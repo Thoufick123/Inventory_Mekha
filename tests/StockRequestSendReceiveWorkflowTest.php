@@ -180,9 +180,25 @@ class StockRequestSendReceiveWorkflowTest {
         // 7. Test Routing
         echo "\n7. Verifying route mappings...\n";
         $routesContent = file_get_contents(dirname(__DIR__) . '/app/routes.php');
+        $controllerContent = file_get_contents(dirname(__DIR__) . '/app/controllers/ProductionStockRequestController.php');
         $this->assert(str_contains($routesContent, "'/production/stock-requests'"), "Route /production/stock-requests exists");
+        $this->assert(str_contains($routesContent, "'/production/stock-requests/edit/{id}'"), "Route for editing sent requisitions exists");
+        $this->assert(str_contains($routesContent, "'/production/stock-requests/update'"), "Route for updating sent requisitions exists");
         $this->assert(str_contains($routesContent, "'/api/stock-requests/variant-stocks'"), "API route /api/stock-requests/variant-stocks exists");
         $this->assert(str_contains($routesContent, "'/m/request'"), "Route /m/request exists");
+        $this->assert(
+            str_contains($controllerContent, 'public function edit(int $id): void')
+            && str_contains($controllerContent, 'public function update(): void')
+            && str_contains($controllerContent, "UPPER(status) = 'PENDING'")
+            && str_contains($controllerContent, 'STOCK_REQUEST_UPDATE'),
+            "Sent requisition edit/update is restricted to pending requests and audited"
+        );
+        $this->assert(
+            str_contains($viewContent, '/production/stock-requests/edit/')
+            && str_contains($viewContent, 'name="redirect_tab" value="send"')
+            && str_contains($viewContent, 'Delete this requisition?'),
+            "Send section exposes edit and safe delete actions"
+        );
 
         echo "\n======================================================\n";
         echo "  RESULTS: {$this->passed} Passed, {$this->failed} Failed\n";

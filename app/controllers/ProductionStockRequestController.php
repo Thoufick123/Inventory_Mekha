@@ -143,7 +143,7 @@ class ProductionStockRequestController extends Controller {
         $sendSql = $baseSelect;
         $sendParams = [];
         if ($cid) {
-            $sendSql .= " AND (psr.concern_id = ? OR psr.source_concern_id = ?)";
+            $sendSql .= " AND (psr.source_concern_id = ? OR (psr.source_concern_id IS NULL AND psr.concern_id = ?))";
             $sendParams[] = $cid;
             $sendParams[] = $cid;
         }
@@ -376,6 +376,12 @@ class ProductionStockRequestController extends Controller {
             "SELECT id, name, code FROM production_units WHERE (concern_id = ? OR ? IS NULL) AND is_active = 1",
             [$cid, $cid]
         );
+        $concerns = DB::fetchAll(
+            "SELECT id, name, code FROM concerns
+             WHERE status = 'active' AND (? IS NULL OR id <> ?)
+             ORDER BY name ASC",
+            [$cid, $cid]
+        );
 
         $this->render('production/stock_requests/create', [
             'pageTitle'     => 'Create Stock Requisition',
@@ -384,12 +390,125 @@ class ProductionStockRequestController extends Controller {
             'warehouses'    => $warehouses,
             'shops'         => $shops,
             'units'         => $units,
+            'concerns'      => $concerns,
+            'request'       => null,
+            'requestItems'  => [],
             'selectedCid'   => $cid,
         ]);
     }
 
+    public function edit(int $id): void {
+        ModuleGuard::enforce('request', 'edit');
+        $cid = Auth::concernId();
+        $request = DB::fetch(
+            "SELECT * FROM production_stock_requests
+             WHERE id = ?
+               AND (source_concern_id = ? OR (source_concern_id IS NULL AND concern_id = ?) OR ? IS NULL)
+               AND UPPER(status) = 'PENDING'
+               AND COALESCE(dispatched_qty, 0) = 0
+               AND COALESCE(in_transit_qty, 0) = 0",
+            [$id, $cid, $cid, $cid]
+        );
+
+        if (!$request) {
+            $this->flash('error', 'Only pending, undispatched requisitions sent by this concern can be edited.');
+            $this->redirect('/production/stock-requests?tab=send');
+            return;
+        }
+
+        $requestItems = DB::fetchAll(
+            "SELECT variant_id, requested_qty FROM production_stock_request_items WHERE request_id = ? ORDER BY id ASC",
+            [$id]
+        );
+        $variantIds = array_values(array_unique(array_map(
+            static fn(array $item): int => (int)$item['variant_id'],
+            $requestItems
+        )));
+        $variantParams = [$cid, $cid];
+        $variantFilter = '';
+        if (!empty($variantIds)) {
+            $variantFilter = ' OR id IN (' . implode(',', array_fill(0, count($variantIds), '?')) . ')';
+            array_push($variantParams, ...$variantIds);
+        }
+        $variants = DB::fetchAll(
+            "SELECT id, product_code, name, size, price FROM variants
+             WHERE ((status = 'active' AND (concern_id = ? OR ? IS NULL)){$variantFilter})
+             ORDER BY name ASC",
+            $variantParams
+        );
+        $concerns = DB::fetchAll(
+            "SELECT id, name, code FROM concerns
+             WHERE status = 'active' AND (? IS NULL OR id <> ?)
+             ORDER BY name ASC",
+            [$cid, $cid]
+        );
+        $warehouses = [
+            ['id' => 1, 'name' => 'Central Warehouse'],
+            ['id' => 2, 'name' => 'Material Store'],
+        ];
+        $shops = [
+            ['id' => 1, 'name' => 'Main Retail Outlet'],
+            ['id' => 2, 'name' => 'Showroom Store'],
+        ];
+        $units = DB::fetchAll(
+            "SELECT id, name, code FROM production_units WHERE (concern_id = ? OR ? IS NULL) AND is_active = 1",
+            [$cid, $cid]
+        );
+
+        $this->render('production/stock_requests/create', [
+            'pageTitle'     => 'Edit Stock Requisition',
+            'currentModule' => 'request',
+            'variants'      => $variants,
+            'warehouses'    => $warehouses,
+            'shops'         => $shops,
+            'units'         => $units,
+            'concerns'      => $concerns,
+            'request'       => $request,
+            'requestItems'  => $requestItems,
+            'selectedCid'   => $cid,
+        ]);
+    }
+
+    private function parseSubmittedItems(): array {
+        $rawItems = $_POST['items'] ?? null;
+        if (is_string($rawItems)) {
+            $rawItems = json_decode($rawItems, true);
+        }
+
+        $items = [];
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $key => $item) {
+                if (!is_array($item)) {
+                    return [];
+                }
+                $variantId = (int)($item['variant_id'] ?? (is_numeric($key) ? $key : 0));
+                $quantity = filter_var($item['requested_qty'] ?? null, FILTER_VALIDATE_FLOAT);
+                if ($variantId <= 0 || $quantity === false || !is_finite((float)$quantity) || (float)$quantity <= 0) {
+                    return [];
+                }
+                $items[] = ['variant_id' => $variantId, 'requested_qty' => (float)$quantity];
+            }
+        }
+
+        if (empty($items) && !empty($_POST['variant_id'])) {
+            $variantId = (int)$_POST['variant_id'];
+            $quantity = filter_var($_POST['requested_qty'] ?? 1, FILTER_VALIDATE_FLOAT);
+            if ($variantId > 0 && $quantity !== false && is_finite((float)$quantity) && (float)$quantity > 0) {
+                $items[] = ['variant_id' => $variantId, 'requested_qty' => (float)$quantity];
+            }
+        }
+
+        return $items;
+    }
+
     public function store(): void {
         ModuleGuard::enforce('request', 'add');
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect('/production/stock-requests?tab=send');
+            return;
+        }
+
         $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
         if (!$cid) {
             $firstCon = DB::fetch("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1");
@@ -412,37 +531,7 @@ class ProductionStockRequestController extends Controller {
         $expectedDate = !empty($_POST['expected_date']) ? trim($_POST['expected_date']) : date('Y-m-d', strtotime('+3 days'));
         $notes = trim($_POST['notes'] ?? '');
 
-        $rawItems = $_POST['items'] ?? null;
-        $items = [];
-        if (is_array($rawItems)) {
-            foreach ($rawItems as $k => $it) {
-                $vId = (int)($it['variant_id'] ?? $k);
-                $rq = (float)($it['requested_qty'] ?? 0);
-                if ($vId > 0 && $rq > 0) {
-                    $items[] = ['variant_id' => $vId, 'requested_qty' => $rq];
-                }
-            }
-        } elseif (is_string($rawItems)) {
-            $decoded = json_decode($rawItems, true);
-            if (is_array($decoded)) {
-                foreach ($decoded as $it) {
-                    $vId = (int)($it['variant_id'] ?? 0);
-                    $rq = (float)($it['requested_qty'] ?? 0);
-                    if ($vId > 0 && $rq > 0) {
-                        $items[] = ['variant_id' => $vId, 'requested_qty' => $rq];
-                    }
-                }
-            }
-        }
-
-        // Fallback for single variant input
-        if (empty($items) && !empty($_POST['variant_id'])) {
-            $vId = (int)$_POST['variant_id'];
-            $rq = (float)($_POST['requested_qty'] ?? 1);
-            if ($vId > 0 && $rq > 0) {
-                $items[] = ['variant_id' => $vId, 'requested_qty' => $rq];
-            }
-        }
+        $items = $this->parseSubmittedItems();
 
         if (empty($items)) {
             $this->flash('error', 'Please add at least one line item to the requisition.');
@@ -536,6 +625,135 @@ class ProductionStockRequestController extends Controller {
             $this->flash('error', 'Failed to create requisition: ' . $e->getMessage());
             $this->redirect('/production/stock-requests?tab=send');
         }
+    }
+
+    public function update(): void {
+        ModuleGuard::enforce('request', 'edit');
+        $id = (int)($_POST['request_id'] ?? 0);
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect('/production/stock-requests?tab=send');
+            return;
+        }
+
+        $items = $this->parseSubmittedItems();
+        $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
+        $fromType = strtoupper(trim((string)($_POST['from_location_type'] ?? '')));
+        $fromId = (int)($_POST['from_location_id'] ?? 0);
+        $toType = strtoupper(trim((string)($_POST['to_location_type'] ?? '')));
+        $toId = (int)($_POST['to_location_id'] ?? 0);
+        $priority = strtoupper(trim((string)($_POST['priority'] ?? 'NORMAL')));
+        $expectedDate = trim((string)($_POST['expected_date'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $locationTypes = ['WAREHOUSE', 'PRODUCTION_UNIT', 'SHOP'];
+        $expectedDateValue = \DateTime::createFromFormat('!Y-m-d', $expectedDate);
+
+        if (
+            $id <= 0
+            || empty($items)
+            || !in_array($fromType, $locationTypes, true)
+            || !in_array($toType, $locationTypes, true)
+            || $fromId <= 0
+            || $toId <= 0
+            || !in_array($priority, ['NORMAL', 'HIGH', 'URGENT'], true)
+            || !$expectedDateValue
+            || $expectedDateValue->format('Y-m-d') !== $expectedDate
+        ) {
+            $this->flash('error', 'Enter valid requisition details and at least one valid line item.');
+            $this->redirect($id > 0 ? '/production/stock-requests/edit/' . $id : '/production/stock-requests?tab=send');
+            return;
+        }
+
+        $cid = Auth::concernId();
+        $hasActiveTx = DB::pdo()->inTransaction();
+        if (!$hasActiveTx) {
+            DB::beginTransaction();
+        }
+
+        try {
+            $request = DB::fetch(
+                "SELECT * FROM production_stock_requests
+                 WHERE id = ?
+                   AND (source_concern_id = ? OR (source_concern_id IS NULL AND concern_id = ?) OR ? IS NULL)
+                 FOR UPDATE",
+                [$id, $cid, $cid, $cid]
+            );
+            if (
+                !$request
+                || strtoupper((string)$request['status']) !== 'PENDING'
+                || (float)($request['dispatched_qty'] ?? 0) > 0
+                || (float)($request['in_transit_qty'] ?? 0) > 0
+            ) {
+                throw new \RuntimeException('Only pending, undispatched requisitions sent by this concern can be edited.');
+            }
+
+            $sourceConcernId = (int)($request['source_concern_id'] ?: $request['concern_id']);
+            if ($destinationConcernId === $sourceConcernId || !DB::fetch(
+                "SELECT id FROM concerns WHERE id = ? AND status = 'active'",
+                [$destinationConcernId]
+            )) {
+                throw new \RuntimeException('Select a different active destination concern.');
+            }
+
+            $variantIds = array_values(array_unique(array_map(
+                static fn(array $item): int => (int)$item['variant_id'],
+                $items
+            )));
+            $variantPlaceholders = implode(',', array_fill(0, count($variantIds), '?'));
+            $validVariantCount = (int)DB::fetchValue(
+                "SELECT COUNT(DISTINCT id) FROM variants WHERE id IN ({$variantPlaceholders})",
+                $variantIds
+            );
+            if ($validVariantCount !== count($variantIds)) {
+                throw new \RuntimeException('One or more selected variants no longer exist.');
+            }
+
+            $totalRequestedQty = array_sum(array_column($items, 'requested_qty'));
+            DB::query(
+                "UPDATE production_stock_requests
+                 SET destination_concern_id = ?, from_location_type = ?, from_location_id = ?,
+                     to_location_type = ?, to_location_id = ?, priority = ?, requested_qty = ?,
+                     expected_date = ?, notes = ?
+                 WHERE id = ?",
+                [
+                    $destinationConcernId, $fromType, $fromId, $toType, $toId, $priority,
+                    $totalRequestedQty, $expectedDate, $notes, $id
+                ]
+            );
+            DB::query("DELETE FROM production_stock_request_items WHERE request_id = ?", [$id]);
+            foreach ($items as $item) {
+                DB::query(
+                    "INSERT INTO production_stock_request_items (request_id, variant_id, requested_qty, status, created_at)
+                     VALUES (?, ?, ?, 'PENDING', NOW())",
+                    [$id, (int)$item['variant_id'], (float)$item['requested_qty']]
+                );
+            }
+
+            DB::query(
+                "INSERT INTO production_stock_request_audits (request_id, action, qty, actor_id, notes, created_at)
+                 VALUES (?, 'UPDATE', ?, ?, ?, NOW())",
+                [$id, $totalRequestedQty, Auth::id(), 'Pending requisition details and line items updated.']
+            );
+            AuditService::log('STOCK_REQUEST_UPDATE', 'production_stock_requests', $id, [
+                'destination_concern_id' => (int)$request['destination_concern_id'],
+                'requested_qty' => (float)$request['requested_qty'],
+            ], [
+                'destination_concern_id' => $destinationConcernId,
+                'requested_qty' => $totalRequestedQty,
+            ]);
+
+            if (!$hasActiveTx) {
+                DB::commit();
+            }
+            $this->flash('success', "Requisition '{$request['request_no']}' was updated.");
+        } catch (\Throwable $e) {
+            if (!$hasActiveTx) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to update requisition: ' . $e->getMessage());
+        }
+
+        $this->redirect('/production/stock-requests?tab=send');
     }
 
     public function view(int $id): void {
@@ -1024,26 +1242,37 @@ class ProductionStockRequestController extends Controller {
         $id = (int)($_POST['id'] ?? 0);
         $reason = trim($_POST['cancel_reason'] ?? 'Cancelled by user');
         $cid = Auth::concernId();
+        $returnTo = ($_POST['redirect_tab'] ?? '') === 'send'
+            ? '/production/stock-requests?tab=send'
+            : ($id > 0 ? '/production/stock-requests/view/' . $id : '/production/stock-requests');
+
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect($returnTo);
+            return;
+        }
 
         $request = DB::fetch(
-            "SELECT * FROM production_stock_requests WHERE id = ? AND (concern_id = ? OR source_concern_id = ? OR ? IS NULL)",
+            "SELECT * FROM production_stock_requests
+             WHERE id = ?
+               AND (source_concern_id = ? OR (source_concern_id IS NULL AND concern_id = ?) OR ? IS NULL)",
             [$id, $cid, $cid, $cid]
         );
 
         if (!$request) {
             $this->flash('error', 'Requisition not found.');
-            $this->redirect('/production/stock-requests');
+            $this->redirect($returnTo);
             return;
         }
 
-        if (in_array($request['status'], ['RECEIVED', 'CANCELLED', 'REJECTED'], true)) {
+        if (in_array(strtoupper((string)$request['status']), ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true)) {
             $this->flash('error', "Cannot cancel requisition in status '{$request['status']}'.");
-            $this->redirect('/production/stock-requests/view/' . $id);
+            $this->redirect($returnTo);
             return;
         }
 
         $items = DB::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ?", [$id]);
-        $concernId = (int)$request['concern_id'];
+        $concernId = (int)($request['source_concern_id'] ?: $request['concern_id']);
         $inTransitLoc = StockService::formatLocation($request['from_location_type'], $request['from_location_id'], 'IN_TRANSIT');
         $sourceLoc = StockService::formatLocation($request['from_location_type'], $request['from_location_id'], 'AVAILABLE');
 
@@ -1105,7 +1334,7 @@ class ProductionStockRequestController extends Controller {
             $this->flash('error', 'Cancellation failed: ' . $e->getMessage());
         }
 
-        $this->redirect('/production/stock-requests/view/' . $id);
+        $this->redirect($returnTo);
     }
 
     public function printChallan(int $id): void {

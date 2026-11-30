@@ -239,7 +239,9 @@ $router->get('/api/customers/details', [SalesController::class, 'customerProfile
 $router->get('/production/stock-requests', [ProductionStockRequestController::class, 'index'], 'request', 'view');
 $router->get('/production/stock-requests/export', [ProductionStockRequestController::class, 'export'], 'request', 'export');
 $router->get('/production/stock-requests/create', [ProductionStockRequestController::class, 'create'], 'request', 'add');
+$router->get('/production/stock-requests/edit/{id}', [ProductionStockRequestController::class, 'edit'], 'request', 'edit');
 $router->post('/production/stock-requests/store', [ProductionStockRequestController::class, 'store'], 'request', 'add');
+$router->post('/production/stock-requests/update', [ProductionStockRequestController::class, 'update'], 'request', 'edit');
 $router->get('/production/stock-requests/view/{id}', [ProductionStockRequestController::class, 'view'], 'request', 'view');
 $router->post('/production/stock-requests/reply', [ProductionStockRequestController::class, 'reply'], 'request', 'view');
 $router->post('/production/stock-requests/send', [ProductionStockRequestController::class, 'sendStocks'], 'request', 'edit');

@@ -254,12 +254,14 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <th style="min-width: 240px;">ITEMS &amp; QTY</th>
                             <th style="min-width: 220px;">NOTES &amp; REPLIES</th>
                             <th style="min-width: 130px;">REQUESTED BY</th>
+                            <th style="min-width: 100px;" class="text-center">STATUS</th>
+                            <th style="min-width: 190px;" class="text-end">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($sentRequests)): ?>
                             <tr>
-                                <td colspan="5" class="text-center py-5">
+                                <td colspan="7" class="text-center py-5">
                                     <div class="my-4">
                                         <i class="bi bi-send text-muted" style="font-size: 3.5rem; opacity: 0.4;"></i>
                                         <h5 class="fw-bold text-secondary mt-3 mb-1">No Sent Requisitions Found</h5>
@@ -276,6 +278,21 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <?php foreach ($sentRequests as $req):
                                 $reqItems = $req['items'] ?? [];
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
+                                $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
+                                $canEditRequest = \App\Core\Auth::can('request', 'edit')
+                                    && $requestStatus === 'PENDING'
+                                    && (float)($req['dispatched_qty'] ?? 0) <= 0
+                                    && (float)($req['in_transit_qty'] ?? 0) <= 0;
+                                $canDeleteRequest = \App\Core\Auth::can('request', 'delete')
+                                    && !in_array($requestStatus, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
+                                $requestBadgeClass = match ($requestStatus) {
+                                    'RECEIVED' => 'bg-success',
+                                    'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
+                                    'SHORTAGE' => 'bg-warning text-dark',
+                                    'APPROVED', 'REPLIED' => 'bg-primary',
+                                    'CANCELLED', 'REJECTED' => 'bg-secondary',
+                                    default => 'bg-dark'
+                                };
                             ?>
                                 <tr>
                                     <td>
@@ -324,6 +341,35 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                     <td>
                                         <div class="fw-semibold text-dark"><?= htmlspecialchars($req['creator_name'] ?? 'Master Super Admin') ?></div>
                                         <small class="text-muted"><?= date('d M Y', strtotime($req['created_at'])) ?></small>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge <?= $requestBadgeClass ?> px-2 py-1"><?= htmlspecialchars($requestStatus) ?></span>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                               class="btn btn-sm btn-outline-secondary" title="View requisition">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            <?php if ($canEditRequest): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-primary" title="Edit pending requisition">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($canDeleteRequest): ?>
+                                                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>"
+                                                      onsubmit="return confirm('Delete this requisition? It will be marked cancelled, and any in-transit stock will be returned to the source.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                                                    <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
+                                                    <input type="hidden" name="cancel_reason" value="Deleted from Send Section">
+                                                    <input type="hidden" name="redirect_tab" value="send">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete requisition">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
