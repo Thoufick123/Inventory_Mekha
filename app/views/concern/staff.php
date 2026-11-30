@@ -15,8 +15,10 @@
             <form method="GET" action="<?= \App\Core\Controller::url('/m/staff') ?>" class="row g-2 align-items-center">
                 <div class="col-md-3">
                     <select name="concern_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <?php if (empty($concernScopeLocked)): ?>
                         <option value="all" <?= empty($selectedCid) ? 'selected' : '' ?>>-- All Concerns (Consolidated) --</option>
-                        <?php foreach ($allConcerns as $c): ?>
+                        <?php endif; ?>
+                        <?php foreach ($staffConcernOptions as $c): ?>
                             <option value="<?= $c['id'] ?>" <?= ($selectedCid == $c['id']) ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($c['name']) ?> (<?= htmlspecialchars($c['code']) ?>)
                             </option>

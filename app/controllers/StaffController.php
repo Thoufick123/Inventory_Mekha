@@ -160,9 +160,13 @@ class StaffController extends Controller {
              ORDER BY c.name ASC"
         );
 
-        // Concern selection logic
+        // A selected workspace is the maximum scope for the staff list.
+        $workspaceConcernId = Auth::concernId();
+        $concernScopeLocked = $workspaceConcernId !== null;
         $selectedCid = null;
-        if (isset($_GET['concern_id'])) {
+        if ($concernScopeLocked) {
+            $selectedCid = $workspaceConcernId;
+        } elseif (isset($_GET['concern_id'])) {
             if ($_GET['concern_id'] === '' || $_GET['concern_id'] === 'all' || $_GET['concern_id'] === '0') {
                 $selectedCid = null;
                 unset($_SESSION['staff_selected_concern_id']);
@@ -171,12 +175,15 @@ class StaffController extends Controller {
                 $_SESSION['staff_selected_concern_id'] = $selectedCid;
             }
         } elseif (Auth::isSuperAdmin() || Auth::concernId() === null) {
-            // For Super Admin or All Concerns mode, default to ALL concerns consolidated view
             $selectedCid = null;
-        } elseif (!empty($_SESSION['staff_selected_concern_id'])) {
-            $selectedCid = (int)$_SESSION['staff_selected_concern_id'];
-        } else {
-            $selectedCid = Auth::concernId();
+        }
+
+        $staffConcernOptions = $allConcerns;
+        if ($concernScopeLocked) {
+            $staffConcernOptions = array_values(array_filter(
+                $allConcerns,
+                static fn(array $concern): bool => (int)$concern['id'] === (int)$workspaceConcernId
+            ));
         }
 
         // Show roles actively assigned to existing staff in the selected concern (excluding system default roles)
@@ -211,9 +218,6 @@ class StaffController extends Controller {
         $activeConcern = null;
         if ($selectedCid) {
             $activeConcern = DB::fetch("SELECT id, name, code FROM concerns WHERE id = ?", [$selectedCid]);
-            if (!$activeConcern) {
-                $selectedCid = null;
-            }
         }
 
         // Filters: search, role_id, department, status
@@ -274,6 +278,8 @@ class StaffController extends Controller {
             'allRoles'         => $allRoles,
             'allDepartments'   => $allDepartments,
             'selectedCid'      => $selectedCid,
+            'staffConcernOptions' => $staffConcernOptions,
+            'concernScopeLocked' => $concernScopeLocked,
             'activeConcern'    => $activeConcern,
             'staffMembers'     => $staffMembers,
             'modules'          => $matrixCtx['modules'],
