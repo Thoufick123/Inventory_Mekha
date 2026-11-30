@@ -21,13 +21,41 @@
         <div class="card-header bg-white py-3 border-bottom">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-buildings me-2 text-primary"></i> Active Concerns Registry</h6>
         </div>
+        <style>
+        .concerns-table-format {
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+        .concerns-table-format thead th {
+            background-color: #f1f5f9 !important;
+            color: #475569 !important;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 0.65rem 0.75rem;
+            border-bottom: 2px solid #cbd5e1 !important;
+            white-space: nowrap;
+        }
+        .concerns-table-format tbody td {
+            padding: 0.55rem 0.75rem;
+            border-color: #e2e8f0 !important;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+        .concerns-table-format tbody tr:hover {
+            background-color: #f8fafc;
+        }
+        </style>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-custom">
+            <table class="table table-bordered table-hover align-middle mb-0 concerns-table-format">
                 <thead>
                     <tr>
                         <th>Code</th>
-                        <th>Concern Information</th>
-                        <th>Contact / GSTIN</th>
+                        <th>Concern Name</th>
+                        <th>Address</th>
+                        <th>Phone</th>
+                        <th>GSTIN</th>
                         <th>Active Modules</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
@@ -37,22 +65,24 @@
                     <?php foreach ($concerns as $c): ?>
                         <tr>
                             <td>
-                                <span class="badge bg-dark font-monospace fs-6"><?= htmlspecialchars($c['code']) ?></span>
+                                <span class="badge bg-dark font-monospace"><?= htmlspecialchars($c['code']) ?></span>
                             </td>
                             <td>
-                                <div class="d-flex align-items-center gap-2">
+                                <div class="d-inline-flex align-items-center gap-2">
                                     <?php if (!empty($c['logo'])): ?>
-                                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($c['logo'])) ?>" alt="<?= htmlspecialchars($c['name']) ?>" class="rounded border bg-white p-1" style="width: 36px; height: 36px; object-fit: contain;">
+                                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($c['logo'])) ?>" alt="<?= htmlspecialchars($c['name']) ?>" class="rounded border bg-white" style="width: 24px; height: 24px; object-fit: contain;">
                                     <?php endif; ?>
-                                    <div>
-                                        <div class="fw-bold text-dark fs-6"><?= htmlspecialchars($c['name']) ?></div>
-                                        <div class="text-muted small"><?= htmlspecialchars($c['address'] ?: 'No address specified') ?></div>
-                                    </div>
+                                    <span class="fw-bold text-dark"><?= htmlspecialchars($c['name']) ?></span>
                                 </div>
                             </td>
-                            <td>
-                                <div><i class="bi bi-telephone text-muted me-1"></i> <?= htmlspecialchars($c['phone'] ?: '-') ?></div>
-                                <div class="small text-muted"><i class="bi bi-receipt text-muted me-1"></i> <?= htmlspecialchars($c['gstin'] ?: 'Unregistered') ?></div>
+                            <td class="text-muted small" style="max-width: 260px; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($c['address'] ?: '') ?>">
+                                <?= htmlspecialchars($c['address'] ?: 'No address specified') ?>
+                            </td>
+                            <td class="text-nowrap">
+                                <i class="bi bi-telephone text-muted me-1"></i><?= htmlspecialchars($c['phone'] ?: '-') ?>
+                            </td>
+                            <td class="text-muted font-monospace small">
+                                <?= htmlspecialchars($c['gstin'] ?: 'Unregistered') ?>
                             </td>
                             <td>
                                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
