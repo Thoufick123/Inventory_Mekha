@@ -185,22 +185,22 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover table-bordered align-middle mb-0 small" id="tableReconcile" style="font-size: 0.84rem;">
-                <thead class="table-light text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.04em; color: #475569;">
-                    <tr class="text-nowrap">
-                        <th style="width: 42px;" class="text-center">#</th>
-                        <th>PRODUCT</th>
-                        <th>CODE</th>
-                        <th>CATEGORY</th>
-                        <th class="text-center">SIZE</th>
-                        <th class="text-center">COLOR</th>
-                        <th class="text-end">OUTWARD</th>
-                        <th class="text-end">CREDITED</th>
-                        <th class="text-end">LEFT</th>
-                        <th class="text-center <?= $isDamageTransfer ? 'd-none' : '' ?>" style="width: 115px;">VERIFIED QTY</th>
-                        <th class="text-center" style="width: 115px;">DAMAGED QTY</th>
-                        <th class="text-center">STATUS</th>
-                        <th class="text-center" style="width: 64px;">VIEW</th>
+            <table class="table table-hover table-bordered align-middle mb-0 small text-nowrap" id="tableReconcile" style="font-size: 0.78rem;">
+                <thead class="table-light text-uppercase fw-bold" style="font-size: 0.68rem; letter-spacing: 0.03em; color: #475569;">
+                    <tr>
+                        <th class="text-center px-2">#</th>
+                        <th class="px-2">PRODUCT</th>
+                        <th class="px-2">CODE</th>
+                        <th class="px-2">CATEGORY</th>
+                        <th class="text-center px-2">SIZE</th>
+                        <th class="text-center px-2">COLOR</th>
+                        <th class="text-end px-2">OUTWARD</th>
+                        <th class="text-end px-2">CREDITED</th>
+                        <th class="text-end px-2">LEFT</th>
+                        <th class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">VERIFIED QTY</th>
+                        <th class="text-center px-2">DAMAGED QTY</th>
+                        <th class="text-center px-2">STATUS</th>
+                        <th class="text-center px-2">VIEW</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -220,26 +220,26 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
                         data-credited-qty="<?= (int)$it['credited_qty'] ?>"
                         data-damaged-qty="<?= (int)$it['damaged_qty'] ?>"
                         data-remaining-qty="<?= (int)$it['remaining_qty'] ?>">
-                        <td class="text-center fw-bold text-muted"><?= $idx + 1 ?></td>
-                        <td class="fw-bold text-dark"><?= htmlspecialchars($it['variant_name']) ?></td>
-                        <td class="font-monospace text-primary text-nowrap"><?= htmlspecialchars((string)$it['tag_code'] ?: (\App\Services\QrService::formatBrandVariantCode((int)$it['variant_id']) ?: (string)$it['variant_id'])) ?></td>
-                        <td class="text-muted text-nowrap"><?= htmlspecialchars($it['category_name'] ?: '—') ?></td>
-                        <td class="text-center text-nowrap"><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($it['size'] ?? '') ?: '—') ?></span></td>
-                        <td class="text-center text-nowrap"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><?= htmlspecialchars((string)($it['color'] ?? '') ?: '—') ?></span></td>
-                        <td class="text-end fw-bold text-dark text-nowrap"><?= number_format($it['dispatched_qty']) ?> pcs</td>
-                        <td class="text-end text-success fw-semibold text-nowrap"><?= number_format($it['credited_qty']) ?> pcs</td>
-                        <td class="text-end text-muted font-monospace text-nowrap"><?= number_format($it['remaining_qty']) ?> pcs</td>
-                        <td class="text-center <?= $isDamageTransfer ? 'd-none' : '' ?>">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto" style="background: #f0fdf4; width: 82px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                        <td class="text-center fw-bold text-muted px-2"><?= $idx + 1 ?></td>
+                        <td class="fw-bold text-dark px-2"><?= htmlspecialchars($it['variant_name']) ?></td>
+                        <td class="font-monospace text-primary px-2"><?= htmlspecialchars((string)$it['tag_code'] ?: (\App\Services\QrService::formatBrandVariantCode((int)$it['variant_id']) ?: (string)$it['variant_id'])) ?></td>
+                        <td class="text-muted px-2"><?= htmlspecialchars($it['category_name'] ?: '—') ?></td>
+                        <td class="text-center px-2"><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($it['size'] ?? '') ?: '—') ?></span></td>
+                        <td class="text-center px-2"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><?= htmlspecialchars((string)($it['color'] ?? '') ?: '—') ?></span></td>
+                        <td class="text-end fw-bold text-dark px-2"><?= number_format($it['dispatched_qty']) ?> pcs</td>
+                        <td class="text-end text-success fw-semibold px-2"><?= number_format($it['credited_qty']) ?> pcs</td>
+                        <td class="text-end text-muted font-monospace px-2"><?= number_format($it['remaining_qty']) ?> pcs</td>
+                        <td class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
                         </td>
-                        <td class="text-center">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto" style="background: #fef2f2; width: 82px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                        <td class="text-center px-2">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
                         </td>
-                        <td class="text-center text-nowrap">
+                        <td class="text-center px-2">
                             <span class="badge bg-danger text-white px-2 py-1 font-monospace diff-badge me-1" style="font-size: 0.68rem;">-<?= (int)$it['remaining_qty'] ?> pcs</span>
                             <span class="badge border border-danger text-danger bg-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">SHORT (<?= (int)$it['remaining_qty'] ?>)</span>
                         </td>
-                        <td class="text-center">
+                        <td class="text-center px-2">
                             <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" onclick="openPieceModal(<?= (int)$outward['id'] ?>, <?= (int)$it['variant_id'] ?>)" title="View Individual Piece QR Codes">
                                 <i class="bi bi-eye"></i>
                             </button>
