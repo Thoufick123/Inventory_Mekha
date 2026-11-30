@@ -10,6 +10,7 @@ use App\Core\ModuleGuard;
 
 class ConcernDashboardController extends Controller {
     public function index(): void {
+        \App\Services\SalesInvoiceSchema::ensure();
         $cid = Auth::concernId();
 
         if ($cid) {

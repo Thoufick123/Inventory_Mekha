@@ -191,6 +191,7 @@ class AdminController extends Controller {
     }
 
     public function dashboard(): void {
+        \App\Services\SalesInvoiceSchema::ensure();
         $concernsCount = DB::fetchValue("SELECT COUNT(*) FROM concerns WHERE status = 'active'");
         $usersCount = DB::fetchValue("SELECT COUNT(*) FROM users WHERE status = 'active'");
         $assetsCount = DB::fetchValue("SELECT COUNT(*) FROM assets WHERE status = 'active'");
