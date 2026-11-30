@@ -388,6 +388,12 @@
                             <i class="bi <?= htmlspecialchars($m['icon']) ?>"></i>
                             <span><?= htmlspecialchars($m['name']) ?></span>
                         </a>
+                        <?php if ($isSuperAdmin && $m['code'] === 'admin_dashboard'): ?>
+                        <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') ? 'active' : '' ?>">
+                            <i class="bi bi-gear"></i>
+                            <span>Backup</span>
+                        </a>
+                        <?php endif; ?>
                         <?php if ($m['code'] === 'admin_reports'): ?>
                         <a href="<?= \App\Core\Controller::url('/admin/export-center') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'export_center') ? 'active' : '' ?>">
                             <i class="bi bi-cloud-download"></i>

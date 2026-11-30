@@ -5,6 +5,10 @@ namespace App\Services;
 
 class ExportService {
 
+    public static function getReportData(?string $startDate = null, ?string $endDate = null): array {
+        return ReportService::getOverviewPnlReport($startDate, $endDate);
+    }
+
     /**
      * Resolve date range based on period selection
      */

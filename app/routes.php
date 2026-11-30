@@ -23,6 +23,7 @@ use App\Controllers\ProductionStockRequestController;
 use App\Controllers\OutwardController;
 use App\Controllers\ProductAddingController;
 use App\Controllers\CouponController;
+use App\Controllers\SystemController;
 
 /** @var Router $router */
 
@@ -64,6 +65,20 @@ $router->get('/admin/reports/export', [AdminController::class, 'exportReports'],
 $router->get('/admin/export-center', [AdminController::class, 'exportCenter'], 'super_admin');
 $router->get('/admin/export-center/counts', [AdminController::class, 'exportCenterCounts'], 'super_admin');
 $router->post('/admin/export-center/download', [AdminController::class, 'downloadExportCenter'], 'super_admin');
+
+// Unified system settings and super-admin backup management
+$router->get('/system/settings', [SystemController::class, 'settings'], 'super_admin');
+$router->get('/system/backup', [SystemController::class, 'backupRedirect'], 'super_admin');
+$router->get('/system/backup/export-report', [SystemController::class, 'exportReport'], 'super_admin');
+$router->get('/system/backup/download', [SystemController::class, 'downloadArchive'], 'super_admin');
+$router->post('/system/backup/settings', [SystemController::class, 'updateBackupSettings'], 'super_admin');
+$router->post('/system/backup/run-auto-now', [SystemController::class, 'runAutoBackupNow'], 'super_admin');
+$router->post('/system/backup/clear-error', [SystemController::class, 'clearBackupError'], 'super_admin');
+$router->post('/system/backup/create-whole', [SystemController::class, 'createWholeBackup'], 'super_admin');
+$router->post('/system/backup/restore', [SystemController::class, 'restoreArchive'], 'super_admin');
+$router->post('/system/backup/import', [SystemController::class, 'importBackup'], 'super_admin');
+$router->post('/system/backup/delete', [SystemController::class, 'deleteArchive'], 'super_admin');
+$router->post('/system/backup/reset-concerns', [SystemController::class, 'resetConcernData'], 'super_admin');
 
 // ==========================================
 // CONCERN MODULES (Strictly Guarded by concern_modules)

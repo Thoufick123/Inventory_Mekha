@@ -10,6 +10,7 @@ use App\Core\ModuleRegistry;
 use App\Models\Concern;
 use App\Models\Asset;
 use App\Services\AuditLog;
+use App\Services\BackupService;
 use Exception;
 
 class AdminController extends Controller {
@@ -191,6 +192,16 @@ class AdminController extends Controller {
     }
 
     public function dashboard(): void {
+        try {
+            $backupRun = BackupService::runScheduledBackupIfDue(true);
+            if ($backupRun['status'] === 'failed') {
+                $this->flash('error', 'Scheduled backup failed: ' . $backupRun['message']);
+            }
+        } catch (\Throwable $e) {
+            error_log('Web scheduled backup check failed: ' . $e->getMessage());
+            $this->flash('error', 'Scheduled backup check failed: ' . $e->getMessage());
+        }
+
         $concernsCount = DB::fetchValue("SELECT COUNT(*) FROM concerns WHERE status = 'active'");
         $usersCount = DB::fetchValue("SELECT COUNT(*) FROM users WHERE status = 'active'");
         $assetsCount = DB::fetchValue("SELECT COUNT(*) FROM assets WHERE status = 'active'");

@@ -1016,6 +1016,19 @@ try {
     echo "  ! Error updating modules: " . $e->getMessage() . "\n";
 }
 
+// 30. SYSTEM SETTINGS for backup configuration
+echo "\n30. Ensuring the `settings` table exists...\n";
+DB::query("CREATE TABLE IF NOT EXISTS `settings` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `setting_group` VARCHAR(50) NOT NULL,
+    `setting_key` VARCHAR(100) NOT NULL,
+    `setting_value` LONGTEXT NULL,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_settings_group_key` (`setting_group`, `setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+echo "  + Ensured the `settings` table exists\n";
+
 echo "\n========================================================\n";
 echo "SUCCESS: All tables in local DB migrated successfully!\n";
 echo "========================================================\n";
