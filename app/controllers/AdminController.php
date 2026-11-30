@@ -54,10 +54,12 @@ class AdminController extends Controller {
         $concerns = DB::fetchAll("SELECT id FROM concerns WHERE status = 'active' OR status IS NULL OR status = ''");
         $allMods = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND code != 'dispatch'");
         foreach ($concerns as $cn) {
+            $existingCount = (int)DB::fetchValue("SELECT COUNT(*) FROM concern_modules WHERE concern_id = ?", [$cn['id']]);
+            $defaultEnabled = $existingCount > 0 ? 0 : 1;
             foreach ($allMods as $m) {
                 $has = DB::fetchValue("SELECT id FROM concern_modules WHERE concern_id = ? AND module_id = ?", [$cn['id'], $m['id']]);
                 if (!$has) {
-                    DB::query("INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)", [$cn['id'], $m['id']]);
+                    DB::query("INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, ?)", [$cn['id'], $m['id'], $defaultEnabled]);
                 }
             }
         }
@@ -153,7 +155,7 @@ class AdminController extends Controller {
             }
 
             // Ensure Super Admin modules are strictly super admin only and removed from concern modules
-            DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns', 'admin_assets', 'admin_reports')");
+            DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
             DB::query("DELETE cm FROM concern_modules cm JOIN modules m ON cm.module_id = m.id WHERE m.is_super_admin_only = 1");
             DB::query("DELETE rp FROM role_permissions rp JOIN modules m ON rp.module_id = m.id WHERE m.is_super_admin_only = 1 AND rp.role_id > 1");
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
@@ -729,6 +731,29 @@ class AdminController extends Controller {
                 foreach ($allConcernModules as $m) {
                     $enabled = in_array((int)$m['id'], $pickedModuleIds, true) ? 1 : 0;
                     $upsertCm->execute([$id, $m['id'], $enabled]);
+                }
+
+                // Prune disabled modules from all roles and user_permissions scoped to this concern
+                $disabledModuleIds = [];
+                foreach ($allConcernModules as $m) {
+                    $mid = (int)$m['id'];
+                    if (!in_array($mid, $pickedModuleIds, true)) {
+                        $disabledModuleIds[] = $mid;
+                    }
+                }
+                if (!empty($disabledModuleIds)) {
+                    $placeholders = implode(',', array_fill(0, count($disabledModuleIds), '?'));
+                    $concernRoles = DB::fetchAll("SELECT id FROM roles WHERE concern_id = ? AND id > 1", [$id]);
+                    foreach ($concernRoles as $cr) {
+                        DB::query(
+                            "DELETE FROM role_permissions WHERE role_id = ? AND module_id IN ($placeholders)",
+                            array_merge([(int)$cr['id']], $disabledModuleIds)
+                        );
+                    }
+                    DB::query(
+                        "DELETE FROM user_permissions WHERE concern_id = ? AND module_id IN ($placeholders)",
+                        array_merge([$id], $disabledModuleIds)
+                    );
                 }
 
                 $adminRoles = DB::fetchAll(

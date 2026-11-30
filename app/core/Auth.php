@@ -31,49 +31,43 @@ class Auth {
                 );
             }
 
-            // 2. Ensure all active concerns have rows in concern_modules for all standard modules
+            // 2. Ensure all active concerns have rows in concern_modules for all standard modules (disabled by default if concern already has modules configured)
             $concerns = DB::fetchAll("SELECT id FROM concerns WHERE status = 'active' OR status IS NULL OR status = ''");
             $allConcernMods = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND code != 'dispatch'");
             foreach ($concerns as $cn) {
+                $existingCount = (int)DB::fetchValue("SELECT COUNT(*) FROM concern_modules WHERE concern_id = ?", [$cn['id']]);
+                $defaultEnabled = $existingCount > 0 ? 0 : 1;
                 foreach ($allConcernMods as $m) {
                     $has = DB::fetchValue("SELECT id FROM concern_modules WHERE concern_id = ? AND module_id = ?", [$cn['id'], $m['id']]);
                     if (!$has) {
-                        DB::query("INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)", [$cn['id'], $m['id']]);
+                        DB::query("INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, ?)", [$cn['id'], $m['id'], $defaultEnabled]);
                     }
                 }
             }
 
-            // 3. Auto-enable concern_modules where users or roles have active CRUD permissions
-            DB::query("
-                UPDATE concern_modules cm
-                JOIN modules m ON cm.module_id = m.id
-                SET cm.enabled = 1
-                WHERE cm.enabled = 0
-                  AND (
-                      EXISTS (
-                          SELECT 1 FROM user_permissions up
-                          JOIN users u ON up.user_id = u.id
-                          WHERE up.module_id = cm.module_id
-                            AND (up.concern_id = cm.concern_id OR (up.concern_id IS NULL AND u.concern_id = cm.concern_id))
-                            AND (up.can_view = 1 OR up.can_add = 1 OR up.can_edit = 1 OR up.can_delete = 1)
-                      )
-                      OR EXISTS (
-                          SELECT 1 FROM role_permissions rp
-                          JOIN roles r ON rp.role_id = r.id
-                          WHERE rp.module_id = cm.module_id
-                            AND (r.concern_id = cm.concern_id OR r.concern_id IS NULL)
-                            AND (rp.can_view = 1 OR rp.can_add = 1 OR rp.can_edit = 1 OR rp.can_delete = 1)
-                      )
-                  )
-            ");
-
-            // 4. Ensure Concern Administrator roles have full permissions for all concern modules
-            $adminRoles = DB::fetchAll("SELECT id FROM roles WHERE (name LIKE '%Administrator%' OR name LIKE '%Admin%') AND id > 1");
+            // 3. Ensure Concern Administrator roles only have permissions for modules enabled in their concern
+            $adminRoles = DB::fetchAll("SELECT id, concern_id FROM roles WHERE (name LIKE '%Administrator%' OR name LIKE '%Admin%') AND id > 1");
             foreach ($adminRoles as $ar) {
-                foreach ($allConcernMods as $m) {
-                    $hasRp = DB::fetchValue("SELECT id FROM role_permissions WHERE role_id = ? AND module_id = ?", [$ar['id'], $m['id']]);
-                    if (!$hasRp) {
-                        DB::query("INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 1, 1, 1, 1)", [$ar['id'], $m['id']]);
+                $arCid = (int)($ar['concern_id'] ?? 0);
+                if ($arCid > 0) {
+                    $enabledMods = DB::fetchAll(
+                        "SELECT cm.module_id FROM concern_modules cm
+                         JOIN modules m ON cm.module_id = m.id
+                         WHERE cm.concern_id = ? AND cm.enabled = 1 AND m.is_super_admin_only = 0 AND m.code != 'dispatch'",
+                        [$arCid]
+                    );
+                    foreach ($enabledMods as $em) {
+                        $hasRp = DB::fetchValue("SELECT id FROM role_permissions WHERE role_id = ? AND module_id = ?", [$ar['id'], $em['module_id']]);
+                        if (!$hasRp) {
+                            DB::query("INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 1, 1, 1, 1)", [$ar['id'], $em['module_id']]);
+                        }
+                    }
+                } else {
+                    foreach ($allConcernMods as $m) {
+                        $hasRp = DB::fetchValue("SELECT id FROM role_permissions WHERE role_id = ? AND module_id = ?", [$ar['id'], $m['id']]);
+                        if (!$hasRp) {
+                            DB::query("INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 1, 1, 1, 1)", [$ar['id'], $m['id']]);
+                        }
                     }
                 }
             }
@@ -638,33 +632,16 @@ class Auth {
             return true;
         }
 
-        // 1. Check if user or role has active permissions for this module
-        $userPerms = $_SESSION['user_permissions'] ?? [];
-        if (!empty($userPerms[$moduleCode]) && (!empty($userPerms[$moduleCode]['view']) || !empty($userPerms[$moduleCode]['add']) || !empty($userPerms[$moduleCode]['edit']) || !empty($userPerms[$moduleCode]['delete']))) {
-            self::healConcernModule($moduleCode);
-            $_SESSION['enabled_modules'][] = $moduleCode;
-            return true;
-        }
-
-        $rolePerms = $_SESSION['role_permissions'] ?? [];
-        if (!empty($rolePerms[$moduleCode]) && (!empty($rolePerms[$moduleCode]['view']) || !empty($rolePerms[$moduleCode]['add']) || !empty($rolePerms[$moduleCode]['edit']) || !empty($rolePerms[$moduleCode]['delete']))) {
-            self::healConcernModule($moduleCode);
-            $_SESSION['enabled_modules'][] = $moduleCode;
-            return true;
-        }
-
-        // 2. Check if registered concern module and not explicitly disabled (cm.enabled = 0)
+        // Check if registered concern module is enabled in concern_modules
         $cid = self::concernId();
         if ($cid > 0) {
-            $isExplicitlyDisabled = (int)DB::fetchValue(
+            $isEnabled = (int)DB::fetchValue(
                 "SELECT COUNT(*) FROM concern_modules cm
                  JOIN modules m ON cm.module_id = m.id
-                 WHERE cm.concern_id = ? AND m.code = ? AND cm.enabled = 0",
+                 WHERE cm.concern_id = ? AND m.code = ? AND cm.enabled = 1",
                 [$cid, $moduleCode]
             );
-            $isConcernModule = in_array($moduleCode, ModuleRegistry::concernCodes(), true);
-            if ($isConcernModule && !$isExplicitlyDisabled) {
-                self::healConcernModule($moduleCode);
+            if ($isEnabled > 0) {
                 $_SESSION['enabled_modules'][] = $moduleCode;
                 return true;
             }

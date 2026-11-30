@@ -403,7 +403,7 @@ $activeTab = $activeTab ?? 'staff';
                                         </tr>
                                         <?php foreach ($visibleMods as $m): 
                                             $mid = (int)$m['id'];
-                                            $p = $matrixPerms[$mid] ?? ['can_view' => 1, 'can_add' => 0, 'can_edit' => 0, 'can_delete' => 0];
+                                            $p = $matrixPerms[$mid] ?? ['can_view' => 0, 'can_add' => 0, 'can_edit' => 0, 'can_delete' => 0];
                                         ?>
                                             <tr id="row_mod_<?= $mid ?>">
                                                 <td class="ps-4">
@@ -993,6 +993,45 @@ function openViewRoleModal(role) {
     }
 }
 
+window.concernModules = window.concernModules || <?= json_encode($concernModules ?? []) ?>;
+
+function filterEditRoleMatrixByConcern(cid) {
+    const concernId = parseInt(cid) || 0;
+    const allowed = (concernId > 0 && window.concernModules && window.concernModules[concernId])
+        ? window.concernModules[concernId].map(Number)
+        : null;
+    const searchInput = document.querySelector('#modalEditRole input[placeholder="Search modules..."]');
+    const term = (searchInput ? searchInput.value : '').trim().toLowerCase();
+    const groupCount = {};
+
+    document.querySelectorAll('.edit-matrix-mod-row').forEach(row => {
+        const mid = parseInt(row.getAttribute('data-mid')) || 0;
+        const grp = row.getAttribute('data-group') || '';
+        const name = (row.getAttribute('data-name') || '').toLowerCase();
+        const code = (row.getAttribute('data-code') || '').toLowerCase();
+        const isAllowed = (allowed === null) || allowed.includes(mid);
+        row.setAttribute('data-concern-allowed', isAllowed ? '1' : '0');
+
+        const matchesSearch = (!term || name.includes(term) || code.includes(term) || grp.includes(term));
+        if (isAllowed && matchesSearch) {
+            row.style.display = '';
+            groupCount[grp] = (groupCount[grp] || 0) + 1;
+        } else {
+            row.style.display = 'none';
+            if (!isAllowed) {
+                row.querySelectorAll('.edit-matrix-perm-check').forEach(cb => cb.checked = false);
+            }
+        }
+    });
+
+    document.querySelectorAll('.edit-matrix-group-header').forEach(header => {
+        const grp = header.getAttribute('data-group') || '';
+        header.style.display = (groupCount[grp] && groupCount[grp] > 0) ? '' : 'none';
+    });
+
+    syncEditRoleHeaderCheckboxes();
+}
+
 function openEditRoleModal(role) {
     if (!role) return;
     const roleId = parseInt(role.id);
@@ -1026,7 +1065,7 @@ function openEditRoleModal(role) {
         if (d) d.checked = (p.delete === 1);
     });
 
-    syncEditRoleHeaderCheckboxes();
+    filterEditRoleMatrixByConcern(role.concern_id ? role.concern_id : '');
 
     const modalEl = document.getElementById('modalEditRole');
     if (modalEl) {
@@ -1112,6 +1151,10 @@ function filterEditRoleModules(val) {
     const groupCount = {};
 
     document.querySelectorAll('.edit-matrix-mod-row').forEach(row => {
+        if (row.getAttribute('data-concern-allowed') === '0') {
+            row.style.display = 'none';
+            return;
+        }
         const name = (row.getAttribute('data-name') || '').toLowerCase();
         const code = (row.getAttribute('data-code') || '').toLowerCase();
         const grp = row.getAttribute('data-group') || '';
@@ -1280,7 +1323,7 @@ function filterViewRoleModules(val) {
                         <label class="form-label small fw-bold text-secondary mb-1">
                             Scope / Concern <span class="text-danger">*</span>
                         </label>
-                        <select name="concern_id" id="edit_role_concern_id" class="form-select" style="border-radius: 8px;">
+                        <select name="concern_id" id="edit_role_concern_id" class="form-select" onchange="filterEditRoleMatrixByConcern(this.value)" style="border-radius: 8px;">
                             <option value="">Global (All Concerns)</option>
                             <?php foreach ($allConcerns as $c): ?>
                                 <option value="<?= (int)$c['id'] ?>">

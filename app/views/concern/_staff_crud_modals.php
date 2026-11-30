@@ -446,22 +446,17 @@ function openEditStaffModal(stf) {
     setVal('edit_staff_status', stf.status === 'inactive' ? 'inactive' : 'active');
 
     const staffCid = parseInt(stf.concern_id) || <?= $defaultStaffCid ?>;
-    const allowedMods = (window.concernModules && window.concernModules[staffCid]) ? window.concernModules[staffCid] : [];
+    const allowedMods = (window.concernModules && window.concernModules[staffCid]) ? window.concernModules[staffCid].map(Number) : [];
 
     const groupCount = {};
     document.querySelectorAll('.matrix-mod-row').forEach(row => {
         const mid = parseInt(row.getAttribute('data-mid'));
         const grp = row.getAttribute('data-group');
-        if (allowedMods.length > 0) {
-            if (allowedMods.includes(mid)) {
-                row.style.display = '';
-                groupCount[grp] = (groupCount[grp] || 0) + 1;
-            } else {
-                row.style.display = 'none';
-            }
-        } else {
+        if (allowedMods.includes(mid)) {
             row.style.display = '';
             groupCount[grp] = (groupCount[grp] || 0) + 1;
+        } else {
+            row.style.display = 'none';
         }
     });
 
@@ -470,7 +465,11 @@ function openEditStaffModal(stf) {
         header.style.display = (groupCount[grp] && groupCount[grp] > 0) ? '' : 'none';
     });
 
-    document.querySelectorAll('.edit-matrix-perm-check').forEach(cb => cb.checked = false);
+    document.querySelectorAll('.edit-matrix-perm-check').forEach(cb => {
+        cb.checked = false;
+        cb.disabled = false;
+        cb.removeAttribute('title');
+    });
     updateEditHeaderCheckboxesState();
 
     const statusBadge = document.getElementById('edit_matrix_status_badge');
@@ -492,18 +491,50 @@ function openEditStaffModal(stf) {
                 }
                 if (data && data.success && data.effective) {
                     markEditPermsDirty();
+                    const rolePerms = data.role_permissions || null;
+                    const roleId = parseInt(stf.role_id || (data.user && data.user.role_id) || 0);
+                    const hasRoleCeiling = rolePerms && roleId > 1;
+                    const groupCount2 = {};
+
+                    document.querySelectorAll('#modalEditStaff .matrix-mod-row').forEach(row => {
+                        const mid = parseInt(row.getAttribute('data-mid'));
+                        const grp = row.getAttribute('data-group');
+                        const inConcern = allowedMods.includes(mid);
+                        let inRole = true;
+                        if (hasRoleCeiling) {
+                            const rp = rolePerms[mid];
+                            inRole = !!(rp && (rp.view || rp.add || rp.edit || rp.delete));
+                        }
+                        if (inConcern && inRole) {
+                            row.style.display = '';
+                            groupCount2[grp] = (groupCount2[grp] || 0) + 1;
+                        } else {
+                            row.style.display = 'none';
+                        }
+                    });
+                    document.querySelectorAll('#modalEditStaff .matrix-group-header').forEach(header => {
+                        const grp = header.getAttribute('data-group');
+                        header.style.display = (groupCount2[grp] && groupCount2[grp] > 0) ? '' : 'none';
+                    });
+
                     Object.keys(data.effective).forEach(mid => {
                         const eff = data.effective[mid];
+                        const rp = hasRoleCeiling ? (rolePerms[mid] || {}) : null;
                         const vCb = document.getElementById('edit_m_view_' + mid);
                         const aCb = document.getElementById('edit_m_add_' + mid);
                         const eCb = document.getElementById('edit_m_edit_' + mid);
                         const dCb = document.getElementById('edit_m_delete_' + mid);
 
-                        const isView = !!(eff.view && eff.view.allowed);
-                        if (vCb) vCb.checked = isView;
-                        if (aCb) aCb.checked = isView && !!(eff.add && eff.add.allowed);
-                        if (eCb) eCb.checked = isView && !!(eff.edit && eff.edit.allowed);
-                        if (dCb) dCb.checked = isView && !!(eff.delete && eff.delete.allowed);
+                        const allowV = !rp || !!rp.view;
+                        const allowA = !rp || !!rp.add;
+                        const allowE = !rp || !!rp.edit;
+                        const allowD = !rp || !!rp.delete;
+
+                        const isView = allowV && !!(eff.view && eff.view.allowed);
+                        if (vCb) { vCb.disabled = !allowV; vCb.checked = isView; }
+                        if (aCb) { aCb.disabled = !allowA; aCb.checked = isView && allowA && !!(eff.add && eff.add.allowed); }
+                        if (eCb) { eCb.disabled = !allowE; eCb.checked = isView && allowE && !!(eff.edit && eff.edit.allowed); }
+                        if (dCb) { dCb.disabled = !allowD; dCb.checked = isView && allowD && !!(eff.delete && eff.delete.allowed); }
                     });
                     updateEditHeaderCheckboxesState();
                     if (statusBadge) {

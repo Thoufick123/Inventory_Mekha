@@ -91,7 +91,7 @@ class StaffController extends Controller {
             }
 
             // Ensure Super Admin modules are strictly super admin only and removed from concern modules
-            DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns', 'admin_assets', 'admin_reports')");
+            DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
             DB::query("DELETE cm FROM concern_modules cm JOIN modules m ON cm.module_id = m.id WHERE m.is_super_admin_only = 1");
             DB::query("DELETE rp FROM role_permissions rp JOIN modules m ON rp.module_id = m.id WHERE m.is_super_admin_only = 1 AND rp.role_id > 1");
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
@@ -1604,6 +1604,14 @@ class StaffController extends Controller {
 
         DB::beginTransaction();
         try {
+            $roleRow = DB::fetch("SELECT name, concern_id FROM roles WHERE id = ?", [$roleId]);
+            $roleConcernId = (int)($roleRow['concern_id'] ?? 0);
+            $allowedConcernMods = null;
+            if ($roleConcernId > 0) {
+                $cmRows = DB::fetchAll("SELECT module_id FROM concern_modules WHERE concern_id = ? AND enabled = 1", [$roleConcernId]);
+                $allowedConcernMods = array_fill_keys(array_map('intval', array_column($cmRows, 'module_id')), true);
+            }
+
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0");
             $stmt = DB::pdo()->prepare(
                 "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
@@ -1613,31 +1621,22 @@ class StaffController extends Controller {
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
-                $canView = !empty($permissions[$mid]['view']) ? 1 : 0;
-                $canAdd = !empty($permissions[$mid]['add']) ? 1 : 0;
-                $canEdit = !empty($permissions[$mid]['edit']) ? 1 : 0;
-                $canDelete = !empty($permissions[$mid]['delete']) ? 1 : 0;
-
-                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
-                if ($canView || $canAdd || $canEdit || $canDelete) {
-                    if ($concernId && $concernId > 0) {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$concernId, $mid]
-                        );
-                    } else {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled)
-                             SELECT c.id, ?, 1 FROM concerns c WHERE c.status = 'active'
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$mid]
-                        );
+                if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
+                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                } else {
+                    $canView = !empty($permissions[$mid]['view']) ? 1 : 0;
+                    $canAdd = !empty($permissions[$mid]['add']) ? 1 : 0;
+                    $canEdit = !empty($permissions[$mid]['edit']) ? 1 : 0;
+                    $canDelete = !empty($permissions[$mid]['delete']) ? 1 : 0;
+                    if (!$canView) {
+                        $canAdd = $canEdit = $canDelete = 0;
                     }
                 }
+
+                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
             }
 
-            $roleName = DB::fetchValue("SELECT name FROM roles WHERE id = ?", [$roleId]) ?: "Role #{$roleId}";
+            $roleName = ($roleRow['name'] ?? '') ?: "Role #{$roleId}";
 
             AuditLog::record(
                 Auth::concernId(),
@@ -1741,6 +1740,12 @@ class StaffController extends Controller {
             );
             $newRoleId = (int)DB::lastInsertId();
 
+            $allowedConcernMods = null;
+            if ($concernId && $concernId > 0) {
+                $cmRows = DB::fetchAll("SELECT module_id FROM concern_modules WHERE concern_id = ? AND enabled = 1", [$concernId]);
+                $allowedConcernMods = array_fill_keys(array_map('intval', array_column($cmRows, 'module_id')), true);
+            }
+
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
                 "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, ?, ?, ?, ?)"
@@ -1748,32 +1753,20 @@ class StaffController extends Controller {
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
-                $canView = !empty($perms[$mid]['view']) ? 1 : 0;
-                $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
-                $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
-                $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
-                if (!$canView) {
-                    $canAdd = 0;
-                    $canEdit = 0;
-                    $canDelete = 0;
-                }
-                $stmt->execute([$newRoleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
-                if ($canView || $canAdd || $canEdit || $canDelete) {
-                    if ($concernId && $concernId > 0) {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$concernId, $mid]
-                        );
-                    } else {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled)
-                             SELECT c.id, ?, 1 FROM concerns c WHERE c.status = 'active'
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$mid]
-                        );
+                if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
+                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                } else {
+                    $canView = !empty($perms[$mid]['view']) ? 1 : 0;
+                    $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
+                    $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
+                    $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
+                    if (!$canView) {
+                        $canAdd = 0;
+                        $canEdit = 0;
+                        $canDelete = 0;
                     }
                 }
+                $stmt->execute([$newRoleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
             }
 
             AuditLog::record(
@@ -1829,7 +1822,13 @@ class StaffController extends Controller {
                 [$name, $description, $concernId, $roleId]
             );
 
-            // Update role permissions
+            // Update role permissions (scoped to concern's enabled modules)
+            $allowedConcernMods = null;
+            if ($concernId && $concernId > 0) {
+                $cmRows = DB::fetchAll("SELECT module_id FROM concern_modules WHERE concern_id = ? AND enabled = 1", [$concernId]);
+                $allowedConcernMods = array_fill_keys(array_map('intval', array_column($cmRows, 'module_id')), true);
+            }
+
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
                 "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
@@ -1839,32 +1838,20 @@ class StaffController extends Controller {
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
-                $canView = !empty($perms[$mid]['view']) ? 1 : 0;
-                $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
-                $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
-                $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
-                if (!$canView) {
-                    $canAdd = 0;
-                    $canEdit = 0;
-                    $canDelete = 0;
-                }
-                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
-                if ($canView || $canAdd || $canEdit || $canDelete) {
-                    if ($concernId && $concernId > 0) {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$concernId, $mid]
-                        );
-                    } else {
-                        DB::query(
-                            "INSERT INTO concern_modules (concern_id, module_id, enabled)
-                             SELECT c.id, ?, 1 FROM concerns c WHERE c.status = 'active'
-                             ON DUPLICATE KEY UPDATE enabled = 1",
-                            [$mid]
-                        );
+                if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
+                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                } else {
+                    $canView = !empty($perms[$mid]['view']) ? 1 : 0;
+                    $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
+                    $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
+                    $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
+                    if (!$canView) {
+                        $canAdd = 0;
+                        $canEdit = 0;
+                        $canDelete = 0;
                     }
                 }
+                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
             }
 
             AuditLog::record(
@@ -2045,6 +2032,25 @@ class StaffController extends Controller {
             $normalizedPerms[$cashModId] = $normalizedPerms[$cashFlowModId];
         }
 
+        // Fetch user's assigned role_id and its role_permissions to enforce role-to-staff ceiling
+        $userRoleId = (int)DB::fetchValue("SELECT role_id FROM users WHERE id = ?", [$userId]);
+        $rolePermMap = null;
+        if ($userRoleId > 1) {
+            $rolePermMap = [];
+            $rpRows = DB::fetchAll(
+                "SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?",
+                [$userRoleId]
+            );
+            foreach ($rpRows as $rp) {
+                $rolePermMap[(int)$rp['module_id']] = [
+                    'view'   => (int)$rp['can_view'],
+                    'add'    => (int)$rp['can_add'],
+                    'edit'   => (int)$rp['can_edit'],
+                    'delete' => (int)$rp['can_delete'],
+                ];
+            }
+        }
+
         // Resolve all authorized concern IDs for this user
         $ucRows = DB::fetchAll("SELECT concern_id FROM user_concerns WHERE user_id = ?", [$userId]);
         $existingCids = array_filter(array_map('intval', array_column($ucRows, 'concern_id')));
@@ -2053,14 +2059,53 @@ class StaffController extends Controller {
         
         $targetCids = array_unique(array_filter(array_merge($concernIds, $existingCids, [$uCid, $sCid])));
 
+        // Load enabled concern_modules for each target concern and union across target concerns
+        $concernEnabledMap = [];
+        $unionEnabledMods = [];
+        foreach ($targetCids as $authCid) {
+            if ($authCid <= 0) continue;
+            $cmRows = DB::fetchAll("SELECT module_id FROM concern_modules WHERE concern_id = ? AND enabled = 1", [$authCid]);
+            $modSet = array_fill_keys(array_map('intval', array_column($cmRows, 'module_id')), true);
+            $concernEnabledMap[$authCid] = $modSet;
+            foreach ($modSet as $midKey => $_) {
+                $unionEnabledMods[$midKey] = true;
+            }
+        }
+
+        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet, ?array $rolePerms) use ($dashModId): array {
+            if ($dashModId && $mid === $dashModId) {
+                return [1, 0, 0, 0];
+            }
+            if ($allowedConcernSet !== null && !isset($allowedConcernSet[$mid])) {
+                return [0, 0, 0, 0];
+            }
+            $v = !empty($rawPerm['view']) && $rawPerm['view'] != '0' ? 1 : 0;
+            $a = !empty($rawPerm['add']) && $rawPerm['add'] != '0' ? 1 : 0;
+            $e = !empty($rawPerm['edit']) && $rawPerm['edit'] != '0' ? 1 : 0;
+            $d = !empty($rawPerm['delete']) && $rawPerm['delete'] != '0' ? 1 : 0;
+            if (!$v) {
+                $a = $e = $d = 0;
+            }
+            if ($rolePerms !== null) {
+                $rp = $rolePerms[$mid] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0];
+                $v = ($v && !empty($rp['view'])) ? 1 : 0;
+                $a = ($v && $a && !empty($rp['add'])) ? 1 : 0;
+                $e = ($v && $e && !empty($rp['edit'])) ? 1 : 0;
+                $d = ($v && $d && !empty($rp['delete'])) ? 1 : 0;
+            }
+            return [$v, $a, $e, $d];
+        };
+
         // Compute whether user has any operational add/edit access for concern_dashboard alignment
         $hasAnyAdd = false;
         $hasAnyEdit = false;
+        $fallbackConcernSet = !empty($targetCids) ? $unionEnabledMods : null;
         foreach ($allMods as $m) {
             $mid = (int)$m['id'];
             if ($dashModId && $mid === $dashModId) continue;
-            if (!empty($normalizedPerms[$mid]['add']) && $normalizedPerms[$mid]['add'] != '0') $hasAnyAdd = true;
-            if (!empty($normalizedPerms[$mid]['edit']) && $normalizedPerms[$mid]['edit'] != '0') $hasAnyEdit = true;
+            [, $a, $e, ] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet, $rolePermMap);
+            if ($a) $hasAnyAdd = true;
+            if ($e) $hasAnyEdit = true;
         }
 
         // 1. Insert global fallback row (concern_id = NULL) for each module
@@ -2072,15 +2117,7 @@ class StaffController extends Controller {
                 $e = $hasAnyEdit ? 1 : 0;
                 $d = 0;
             } else {
-                $v = !empty($normalizedPerms[$mid]['view']) && $normalizedPerms[$mid]['view'] != '0' ? 1 : 0;
-                $a = !empty($normalizedPerms[$mid]['add']) && $normalizedPerms[$mid]['add'] != '0' ? 1 : 0;
-                $e = !empty($normalizedPerms[$mid]['edit']) && $normalizedPerms[$mid]['edit'] != '0' ? 1 : 0;
-                $d = !empty($normalizedPerms[$mid]['delete']) && $normalizedPerms[$mid]['delete'] != '0' ? 1 : 0;
-                if (!$v) {
-                    $a = 0;
-                    $e = 0;
-                    $d = 0;
-                }
+                [$v, $a, $e, $d] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet, $rolePermMap);
             }
             $stmtUp->execute([$userId, null, $mid, $v, $a, $e, $d]);
         }
@@ -2092,6 +2129,7 @@ class StaffController extends Controller {
             $concernPerms = (isset($postedPerms[$authCid]) && is_array($postedPerms[$authCid])) 
                 ? $postedPerms[$authCid] 
                 : $normalizedPerms;
+            $allowedSet = $concernEnabledMap[$authCid] ?? [];
 
             foreach ($allMods as $m) {
                 $mid = (int)$m['id'];
@@ -2101,24 +2139,9 @@ class StaffController extends Controller {
                     $e = $hasAnyEdit ? 1 : 0;
                     $d = 0;
                 } else {
-                    $v = !empty($concernPerms[$mid]['view']) && $concernPerms[$mid]['view'] != '0' ? 1 : 0;
-                    $a = !empty($concernPerms[$mid]['add']) && $concernPerms[$mid]['add'] != '0' ? 1 : 0;
-                    $e = !empty($concernPerms[$mid]['edit']) && $concernPerms[$mid]['edit'] != '0' ? 1 : 0;
-                    $d = !empty($concernPerms[$mid]['delete']) && $concernPerms[$mid]['delete'] != '0' ? 1 : 0;
-                    if (!$v) {
-                        $a = 0;
-                        $e = 0;
-                        $d = 0;
-                    }
+                    [$v, $a, $e, $d] = $clampPerm($mid, $concernPerms[$mid] ?? [], $allowedSet, $rolePermMap);
                 }
                 $stmtUp->execute([$userId, $authCid, $mid, $v, $a, $e, $d]);
-                if ($v || $a || $e || $d) {
-                    DB::query(
-                        "INSERT INTO concern_modules (concern_id, module_id, enabled) VALUES (?, ?, 1)
-                         ON DUPLICATE KEY UPDATE enabled = 1",
-                        [$authCid, $mid]
-                    );
-                }
             }
         }
     }

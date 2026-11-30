@@ -544,14 +544,33 @@ function switchConcernTab(newCid) {
     renderConcernTabs();
 }
 
+function getSelectedStaffRoleId() {
+    const roleSelect = document.getElementById('staff_create_role_id');
+    return roleSelect ? (parseInt(roleSelect.value) || 0) : 0;
+}
+
+function getEffectiveAllowedModulesForConcern(cid) {
+    const concernAllowed = (window.concernModules && window.concernModules[cid])
+        ? window.concernModules[cid].map(Number)
+        : [];
+    const roleId = getSelectedStaffRoleId();
+    if (!roleId || !window.allRolePerms) {
+        return concernAllowed;
+    }
+    const rPerms = window.allRolePerms[roleId] || {};
+    return concernAllowed.filter(mid => {
+        const rp = rPerms[mid];
+        return rp && (rp.view === 1 || rp.add === 1 || rp.edit === 1 || rp.delete === 1);
+    });
+}
+
 function applyConcernView(cid) {
     if (!cid) return;
     const c = (window.allConcerns || []).find(item => parseInt(item.id) === cid);
     const name = c ? c.name : 'Concern #' + cid;
-    const allModIds = (window.allModules || []).map(m => parseInt(m.id));
-    const allowed = (window.concernModules[cid] && window.concernModules[cid].length > 0)
-        ? window.concernModules[cid]
-        : allModIds;
+    const allowed = getEffectiveAllowedModulesForConcern(cid);
+    const roleId = getSelectedStaffRoleId();
+    const rPerms = (roleId && window.allRolePerms && window.allRolePerms[roleId]) ? window.allRolePerms[roleId] : null;
 
     const badge = document.getElementById('active_tab_module_count_badge');
     if (badge) {
@@ -575,18 +594,24 @@ function applyConcernView(cid) {
         header.style.display = (groupCount[grp] && groupCount[grp] > 0) ? '' : 'none';
     });
 
-    // Populate checkboxes from memory for this concern
+    // Populate checkboxes from memory for this concern, clamped to role permissions
     const perms = window.concernPerms[cid] || {};
     allowed.forEach(mid => {
         const p = perms[mid] || {};
-        const v = document.getElementById('m_view_' + mid);
-        const a = document.getElementById('m_add_' + mid);
-        const e = document.getElementById('m_edit_' + mid);
-        const d = document.getElementById('m_delete_' + mid);
-        if (v) v.checked = (p.view === 1);
-        if (a) a.checked = (p.add === 1);
-        if (e) e.checked = (p.edit === 1);
-        if (d) d.checked = (p.delete === 1);
+        const rp = rPerms ? (rPerms[mid] || {}) : null;
+        const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_' };
+        Object.keys(map).forEach(act => {
+            const cb = document.getElementById(map[act] + mid);
+            if (!cb) return;
+            const roleAllows = rp ? (rp[act] === 1) : true;
+            cb.disabled = !roleAllows;
+            cb.checked = roleAllows && (p[act] === 1);
+            if (!roleAllows) {
+                cb.title = 'Not permitted by the selected role';
+            } else {
+                cb.removeAttribute('title');
+            }
+        });
     });
 
     updateHeaderCheckboxesState();
@@ -626,10 +651,9 @@ function populateConcernPermsFromRole(cid, roleId) {
     if (!cid || !roleId || !window.allRolePerms) return;
     const roleIdInt = parseInt(roleId);
     const rPerms = window.allRolePerms[roleIdInt] || {};
-    const allModIds = (window.allModules || []).map(m => parseInt(m.id));
-    const allowed = (window.concernModules[cid] && window.concernModules[cid].length > 0)
-        ? window.concernModules[cid]
-        : allModIds;
+    const allowed = (window.concernModules && window.concernModules[cid])
+        ? window.concernModules[cid].map(Number)
+        : [];
 
     window.concernPerms[cid] = {};
     allowed.forEach(mid => {
@@ -677,10 +701,10 @@ function toggleHeaderColumn(action, checked) {
         alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
         return;
     }
-    const allowed = window.concernModules[window.activeConcernId] || [];
+    const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
     document.querySelectorAll('.matrix-perm-' + action).forEach(cb => {
         const row = cb.closest('tr');
-        if (row && row.style.display !== 'none') {
+        if (row && row.style.display !== 'none' && !cb.disabled) {
             cb.checked = checked;
             const mid = parseInt(row.getAttribute('data-mid'));
             if (mid && allowed.includes(mid)) {
@@ -700,8 +724,10 @@ function toggleHeaderColumn(action, checked) {
                     window.concernPerms[window.activeConcernId][mid]['delete'] = 0;
                 } else if (action !== 'view' && checked) {
                     const vCb = document.getElementById('m_view_' + mid);
-                    if (vCb) vCb.checked = true;
-                    window.concernPerms[window.activeConcernId][mid]['view'] = 1;
+                    if (vCb && !vCb.disabled) {
+                        vCb.checked = true;
+                        window.concernPerms[window.activeConcernId][mid]['view'] = 1;
+                    }
                 }
             }
         }
@@ -783,10 +809,10 @@ function setAllMatrixPerms(checked) {
         alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
         return;
     }
-    const allowed = window.concernModules[window.activeConcernId] || [];
+    const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
     document.querySelectorAll('.matrix-perm-check').forEach(cb => {
         const row = cb.closest('tr');
-        if (row && row.style.display !== 'none') {
+        if (row && row.style.display !== 'none' && !cb.disabled) {
             cb.checked = checked;
             const mid = parseInt(row.getAttribute('data-mid'));
             if (mid && allowed.includes(mid)) {
@@ -808,10 +834,10 @@ function setAllMatrixReadOnly() {
         alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
         return;
     }
-    const allowed = window.concernModules[window.activeConcernId] || [];
+    const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
     document.querySelectorAll('.matrix-perm-check').forEach(cb => {
         const row = cb.closest('tr');
-        if (row && row.style.display !== 'none') {
+        if (row && row.style.display !== 'none' && !cb.disabled) {
             const isView = cb.classList.contains('matrix-perm-view');
             cb.checked = isView;
             const mid = parseInt(row.getAttribute('data-mid'));
@@ -980,17 +1006,18 @@ function preparePermsOnSubmit() {
     if (!container) return;
     container.innerHTML = '';
 
+    const roleId = getSelectedStaffRoleId();
+    const rPerms = (roleId && window.allRolePerms && window.allRolePerms[roleId]) ? window.allRolePerms[roleId] : null;
     const selectedCids = getSelectedConcernIds();
     selectedCids.forEach(cid => {
-        const allModIds = (window.allModules || []).map(m => parseInt(m.id));
-        const allowed = (window.concernModules[cid] && window.concernModules[cid].length > 0)
-            ? window.concernModules[cid]
-            : allModIds;
+        const allowed = getEffectiveAllowedModulesForConcern(cid);
         const perms = window.concernPerms[cid] || {};
         allowed.forEach(mid => {
             const p = perms[mid] || {};
+            const rp = rPerms ? (rPerms[mid] || {}) : null;
             ['view', 'add', 'edit', 'delete'].forEach(act => {
-                if (p[act] === 1) {
+                const roleAllows = rp ? (rp[act] === 1) : true;
+                if (p[act] === 1 && roleAllows) {
                     const input = document.createElement('input');
                     input.type = 'hidden';
                     input.name = `perms[${cid}][${mid}][${act}]`;
