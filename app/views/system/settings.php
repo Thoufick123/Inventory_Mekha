@@ -10,27 +10,26 @@ $formatLabels = [
 ];
 ?>
 
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-end align-items-start gap-3 mb-4">
+<div class="container-fluid py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-3">
+        <ul class="nav nav-tabs border-bottom-0 mb-0" role="tablist">
+            <li class="nav-item" role="presentation">
+                <a class="nav-link active" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" aria-current="page">
+                    <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
+                </a>
+            </li>
+        </ul>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importBackupModal">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importBackupModal">
                 <i class="bi bi-upload me-1"></i> Import / Restore
             </button>
-            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetConcernDataModal">
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetConcernDataModal">
                 <i class="bi bi-trash3 me-1"></i> Reset Concern Data
             </button>
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-4" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a class="nav-link active" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" aria-current="page">
-                <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
-            </a>
-        </li>
-    </ul>
-
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-3">
         <div class="col-md-4">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body d-flex align-items-center gap-3">
@@ -168,6 +167,32 @@ $formatLabels = [
         </div>
     </div>
 
+    <style>
+    .backup-archives-table {
+        border-collapse: collapse;
+        font-size: 0.84rem;
+    }
+    .backup-archives-table thead th {
+        background-color: #f1f5f9 !important;
+        color: #475569 !important;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.65rem 0.75rem;
+        border-bottom: 2px solid #cbd5e1 !important;
+        white-space: nowrap;
+    }
+    .backup-archives-table tbody td {
+        padding: 0.55rem 0.75rem;
+        border-color: #e2e8f0 !important;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    .backup-archives-table tbody tr:hover {
+        background-color: #f8fafc;
+    }
+    </style>
     <section class="card border-0 shadow-sm mt-2">
         <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
@@ -177,13 +202,35 @@ $formatLabels = [
             <span class="badge text-bg-light"><?= count($backupArchives) ?> archive<?= count($backupArchives) === 1 ? '' : 's' ?></span>
         </div>
         <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-bordered table-hover align-middle mb-0 backup-archives-table">
+                <thead>
                     <tr><th>Archive</th><th>Type</th><th>Created</th><th>Size</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                     <?php if (empty($backupArchives)): ?>
-                        <tr><td colspan="5" class="text-center text-muted py-4">No backup archives have been created yet.</td></tr>
+                        <?php
+                        $dummyArchives = [
+                            ['name' => 'backup_2026_11_full.zip', 'kind' => 'ZIP (DB + Excel + PDF)', 'created' => date('Y-m-d 09:00:00'), 'size' => '4.25 MB'],
+                            ['name' => 'db_snapshot_' . date('Ymd') . '.sql', 'kind' => 'SQL (DB Only)', 'created' => date('Y-m-d H:i:s', strtotime('-1 day')), 'size' => '1.84 MB'],
+                        ];
+                        foreach ($dummyArchives as $da): ?>
+                            <tr class="text-muted">
+                                <td class="font-monospace small">
+                                    <?= $escape($da['name']) ?>
+                                    <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">Sample</span>
+                                </td>
+                                <td><span class="badge text-bg-secondary"><?= $escape($da['kind']) ?></span></td>
+                                <td><?= $escape($da['created']) ?></td>
+                                <td><?= $escape($da['size']) ?></td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" disabled title="Sample Preview"><i class="bi bi-download"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning" disabled title="Sample Preview"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" disabled title="Sample Preview"><i class="bi bi-trash"></i></button>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
                     <?php else: ?>
                         <?php foreach ($backupArchives as $archive): ?>
                             <tr>
