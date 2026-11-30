@@ -508,7 +508,9 @@ if (!empty($multiLabels)) {
                 $paMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
                 $paSellVal = (float)($lbl['price'] ?? $pVal);
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
-                $paCodeDisplay = trim((string)($lbl['product_code'] ?? '')) ?: $displayCode;
+                $paCodeDisplay = $isPurchaseFinishedGoodsLabel
+                    ? $displayCode
+                    : (trim((string)($lbl['product_code'] ?? '')) ?: $displayCode);
             ?>
             <div class="label-sticker pa-label-sticker">
                 <div class="pa-label-concern-header"><?= htmlspecialchars($cName) ?></div>
@@ -523,7 +525,7 @@ if (!empty($multiLabels)) {
                         <div class="pa-label-brand"><?= htmlspecialchars($paBrandTag) ?></div>
                         <div class="pa-label-product"><?= htmlspecialchars($paProductTitle) ?></div>
                         <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
-                        <?php if ($paHasDiscount): ?>
+                        <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">Disc: ₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>

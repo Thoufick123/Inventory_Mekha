@@ -735,8 +735,8 @@ class LabelController extends Controller {
                         }
                     }
                 }
-                $tagCode = QrService::generateFinishedGoodsCode($variantId);
-                if ($variantId <= 0 || $tagCode === null) {
+                $tagCode = QrService::formatBrandVariantCode($variantId);
+                if ($variantId <= 0 || $tagCode === '') {
                     $this->failProductAddingLabel($billId, "Map '{$item['item_name']}' to a valid catalog variant before printing labels.");
                     return;
                 }
@@ -752,7 +752,7 @@ class LabelController extends Controller {
                     ?: trim((string)($item['pattern'] ?? ''))
                     ?: trim((string)($item['specification'] ?? ''))
                     ?: 'STANDARD';
-                $price = (float)($item['variant_price'] ?: ($item['selling_price'] ?: ($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']))));
+                $price = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']))));
                 $productCodeBadge = trim((string)($item['product_code'] ?? '')) ?: (string)$variantId;
                 $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                 $lineLabel = [

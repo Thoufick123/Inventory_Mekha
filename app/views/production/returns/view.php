@@ -13,8 +13,11 @@
             </span>
         </div>
         <div class="d-flex gap-2">
-            <a href="<?= \App\Core\Controller::url('/production/returns/print/' . $return['id']) ?>" target="_blank" class="btn btn-outline-primary">
-                <i class="bi bi-printer me-1"></i> Print Voucher
+            <a href="<?= \App\Core\Controller::url('/production/returns/print/' . (int)$return['id'] . '?format=a4') ?>" target="_blank" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-text me-1"></i> A4 Invoice
+            </a>
+            <a href="<?= \App\Core\Controller::url('/production/returns/print/' . (int)$return['id'] . '?format=pos') ?>" target="_blank" class="btn btn-primary">
+                <i class="bi bi-receipt me-1"></i> POS Format
             </a>
             <?php if ($return['status'] !== 'CANCELLED' && \App\Core\Auth::can('return_exchange', 'delete')): ?>
                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalCancelRma">

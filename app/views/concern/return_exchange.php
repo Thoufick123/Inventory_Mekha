@@ -249,17 +249,17 @@
                     </div>
                     <div class="table-responsive border rounded-3 mb-3">
                         <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light"><tr><th>Replacement Product</th><th class="text-center">Available</th><th class="text-center">Qty</th><th class="text-end">Unit Rate</th><th class="text-end">Line Total</th><th></th></tr></thead>
+                            <thead class="table-light"><tr><th>Replacement Product</th><th class="text-center">Available</th><th class="text-center">Qty</th><th class="text-end">Unit Rate</th><th class="text-end">GST</th><th class="text-end">Line Total</th><th></th></tr></thead>
                             <tbody id="shop_return_replacement_items">
-                                <tr><td colspan="6" class="text-center text-muted py-3">Scan a replacement product from shop stock.</td></tr>
+                                <tr><td colspan="7" class="text-center text-muted py-3">Scan a replacement product from shop stock.</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </section>
 
                 <div class="border rounded-3 p-3 bg-light">
-                    <div class="d-flex justify-content-between small mb-1"><span>Return Product Paid Amount</span><strong id="shop_return_paid_total">₹0.00</strong></div>
-                    <div class="d-flex justify-content-between small mb-1"><span>Current Choose Product Amount</span><strong id="shop_return_replacement_total">₹0.00</strong></div>
+                    <div class="d-flex justify-content-between small mb-1"><span>Return Product Paid Amount (incl. GST)</span><strong id="shop_return_paid_total">₹0.00</strong></div>
+                    <div class="d-flex justify-content-between small mb-1"><span>Replacement Product Amount (incl. GST)</span><strong id="shop_return_replacement_total">₹0.00</strong></div>
                     <div class="border-top pt-2 mt-2 d-flex justify-content-between align-items-center">
                         <strong>Total Pay Amount</strong>
                         <strong id="shop_return_balance" class="text-success">Even Swap (₹0.00 − ₹0.00)</strong>
@@ -410,6 +410,34 @@ document.addEventListener('DOMContentLoaded', function() {
         return '₹' + (Number(value) || 0).toFixed(2);
     }
 
+    function calculateReplacementAmounts(item, quantity) {
+        const configuredRate = item.gst_rate === null || item.gst_rate === undefined || item.gst_rate === ''
+            ? null
+            : Number(item.gst_rate);
+        const isExempt = activeInvoice && activeInvoice.gst_type === 'exempt';
+        const gstRate = isExempt ? 0 : (configuredRate === null ? 0 : configuredRate);
+        const priceMode = activeInvoice && activeInvoice.gst_price_mode === 'include' ? 'include' : 'exclude';
+        const grossAmount = Math.round(Number(item.price) * quantity * 100) / 100;
+        let taxAmount = 0;
+        let totalAmount = grossAmount;
+
+        if (priceMode === 'include' && gstRate > 0) {
+            const taxableAmount = Math.round((grossAmount / (1 + gstRate / 100)) * 100) / 100;
+            taxAmount = Math.round((grossAmount - taxableAmount) * 100) / 100;
+        } else {
+            taxAmount = Math.round((grossAmount * gstRate / 100) * 100) / 100;
+            totalAmount = Math.round((grossAmount + taxAmount) * 100) / 100;
+        }
+
+        return {
+            taxAmount: taxAmount,
+            totalAmount: totalAmount,
+            gstLabel: isExempt
+                ? 'Exempt'
+                : (configuredRate === null ? 'Not set' : gstRate.toFixed(2) + '%')
+        };
+    }
+
     function showFormError(message) {
         const error = document.getElementById('shop_return_form_error');
         error.textContent = message;
@@ -507,18 +535,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function renderReplacementItems() {
         if (!replacementItems.length) {
-            replacementItemsBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Scan a replacement product from shop stock.</td></tr>';
+            replacementItemsBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Scan a replacement product from shop stock.</td></tr>';
             return;
         }
         replacementItemsBody.innerHTML = replacementItems.map(function(item, index) {
             const scannedCodes = Array.isArray(item.scanned_codes) ? item.scanned_codes : [];
+            const lineAmounts = calculateReplacementAmounts(item, Number(item.qty));
             return '<tr data-replacement-index="' + index + '">' +
                 '<td><strong class="d-block">' + escapeHtml(item.name) + '</strong><small class="text-muted font-monospace d-block">' + escapeHtml(item.product_code) + '</small>' +
                     (scannedCodes.length ? '<small class="text-primary font-monospace d-block">Scanned: ' + escapeHtml(scannedCodes.join(', ')) + '</small>' : '') + '</td>' +
                 '<td class="text-center">' + Number(item.available_qty) + '</td>' +
                 '<td class="text-center"><input type="number" class="form-control form-control-sm text-center shop-replacement-qty" min="0" max="' + Number(item.available_qty) + '" step="1" value="' + Number(item.qty) + '" aria-label="Replacement quantity for ' + escapeHtml(item.product_code) + '"></td>' +
                 '<td class="text-end font-monospace">' + formatMoney(item.price) + '</td>' +
-                '<td class="text-end fw-bold font-monospace">' + formatMoney(Number(item.price) * Number(item.qty)) + '</td>' +
+                '<td class="text-end"><span class="shop-replacement-gst-rate">' + escapeHtml(lineAmounts.gstLabel) + '</span><small class="d-block text-muted shop-replacement-gst-amount">' + formatMoney(lineAmounts.taxAmount) + '</small></td>' +
+                '<td class="text-end fw-bold font-monospace">' + formatMoney(lineAmounts.totalAmount) + '</td>' +
                 '<td><button type="button" class="btn btn-sm btn-link text-danger p-0 shop-remove-replacement" aria-label="Remove ' + escapeHtml(item.product_code) + '"><i class="bi bi-x-circle"></i></button></td>' +
             '</tr>';
         }).join('');
@@ -571,9 +601,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const item = replacementItems[index];
             const qtyInput = row.querySelector('.shop-replacement-qty');
             item.qty = Math.min(Number(item.available_qty), Math.max(0, Number(qtyInput.value) || 0));
-            const lineTotal = item.qty * Number(item.price);
-            row.children[4].textContent = formatMoney(lineTotal);
-            replacementAmount += lineTotal;
+            const lineAmounts = calculateReplacementAmounts(item, item.qty);
+            row.querySelector('.shop-replacement-gst-rate').textContent = lineAmounts.gstLabel;
+            row.querySelector('.shop-replacement-gst-amount').textContent = formatMoney(lineAmounts.taxAmount);
+            row.children[5].textContent = formatMoney(lineAmounts.totalAmount);
+            replacementAmount += lineAmounts.totalAmount;
         });
 
         document.getElementById('shop_return_selected_count').textContent =
@@ -694,6 +726,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     name: variant.name,
                     size: variant.size,
                     price: Number(variant.price),
+                    gst_rate: variant.gst_rate === null || variant.gst_rate === undefined
+                        ? null
+                        : Number(variant.gst_rate),
                     available_qty: Number(variant.available_qty),
                     qty: 1,
                     scanned_codes: [sku]

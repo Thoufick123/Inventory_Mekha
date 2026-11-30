@@ -37,6 +37,14 @@ $checks = [
         && str_contains($purchaseControllerSource, 'editBillFromProductAdding')
         && str_contains($viewSource, 'Load existing invoice to edit')
         && str_contains($viewSource, 'str_contains($formAction, \'/m/product_adding/store\') || !empty($productAddingEdit)'),
+    'Saved Product Adding bills use the Product Adding edit form and remain locked after stock-in' =>
+        str_contains($viewSource, '$savedBillEditUrl')
+        && str_contains($viewSource, "'/m/product_adding/edit_purchase_bill?id='")
+        && str_contains($viewSource, '$canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)')
+        && str_contains($purchaseControllerSource, "['purchase_billing', 'product_adding']")
+        && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
+        && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
+        && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
     'Product Adding bill list exposes a permission-scoped delete action' =>
         str_contains($routeSource, "'/m/product_adding/delete_purchase_bill'")
         && str_contains($purchaseControllerSource, 'function deleteBillFromProductAdding')

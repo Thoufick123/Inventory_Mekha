@@ -15,6 +15,7 @@ use App\Services\DocumentNumberService;
 use App\Services\AuditService;
 use App\Services\ReturnExchangeSchema;
 use App\Services\ExportService;
+use App\Services\ShopReturnTax;
 use Exception;
 
 class ProductionReturnController extends Controller {
@@ -353,7 +354,7 @@ class ProductionReturnController extends Controller {
 
             $concernId = (int)$return['concern_id'];
             $invoice = DB::fetch(
-                "SELECT id, concern_id, customer_id, total_amount, tax_amount
+                "SELECT id, concern_id, customer_id, total_amount, tax_amount, notes
                  FROM sales_invoices
                  WHERE id = ? AND concern_id = ? AND voided_at IS NULL
                  LIMIT 1 FOR UPDATE",
@@ -362,6 +363,7 @@ class ProductionReturnController extends Controller {
             if (!$invoice) {
                 throw new \RuntimeException('The selected invoice does not belong to this concern.');
             }
+            $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
             if ((int)$invoice['customer_id'] !== $customerId) {
                 throw new \RuntimeException('The selected customer does not match the invoice.');
             }
@@ -532,8 +534,13 @@ class ProductionReturnController extends Controller {
                     throw new \RuntimeException('A replacement product or quantity is invalid.');
                 }
                 $variant = DB::fetch(
-                    "SELECT id, name, price FROM variants
-                     WHERE id = ? AND concern_id = ? AND status = 'active'
+                    "SELECT v.id, v.name, v.price, v.attributes,
+                            c.hsn_code AS catalog_hsn,
+                            COALESCE(c.gst_rate, cat.default_gst_rate) AS gst_rate
+                     FROM variants v
+                     LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
+                     LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+                     WHERE v.id = ? AND v.concern_id = ? AND v.status = 'active'
                      LIMIT 1 FOR UPDATE",
                     [$variantId, $concernId]
                 );
@@ -557,10 +564,19 @@ class ProductionReturnController extends Controller {
                         "Replacement product '{$variant['name']}' has {$availableQty} good units available; requested {$requestedOutQtyByVariant[$variantId]}."
                     );
                 }
+                $line = ShopReturnTax::calculateLine(
+                    (float)$variant['price'],
+                    (float)$qty,
+                    ShopReturnTax::resolveGstRate($variant, $concernId),
+                    $invoiceTaxSettings['gst_type'],
+                    $invoiceTaxSettings['price_mode']
+                );
                 $validatedOutItems[] = [
                     'variant_id' => $variantId,
                     'qty' => (float)$qty,
-                    'unit_price' => (float)$variant['price'],
+                    'unit_price' => $line['unit_price'],
+                    'tax_amount' => $line['tax_amount'],
+                    'total_amount' => $line['total_amount'],
                     'scanned_codes' => $item['scanned_codes'] ?? [],
                 ];
             }
@@ -572,7 +588,7 @@ class ProductionReturnController extends Controller {
                 $totalInAmount += (float)$item['qty'] * (float)$item['unit_price'];
             }
             foreach ($outItems as $item) {
-                $totalOutAmount += (float)$item['qty'] * (float)$item['unit_price'];
+                $totalOutAmount += (float)$item['total_amount'];
             }
             $priceDifference = $totalOutAmount - $totalInAmount;
             $refundAmount = $priceDifference < 0 ? abs($priceDifference) : 0.0;
@@ -675,13 +691,14 @@ class ProductionReturnController extends Controller {
                 $variantId = (int)$item['variant_id'];
                 $qty = (float)$item['qty'];
                 $price = (float)$item['unit_price'];
+                $taxAmount = (float)$item['tax_amount'];
                 $scannedCodesJson = $this->encodeScannedCodes($item['scanned_codes'] ?? []);
-                $total = $qty * $price;
+                $total = (float)$item['total_amount'];
                 DB::query(
                     "INSERT INTO production_return_exchange_items (
-                        return_id, direction, variant_id, tag_code, scanned_codes, qty, unit_price, total_amount, created_at
-                     ) VALUES (?, 'OUT', ?, '', ?, ?, ?, ?, NOW())",
-                    [$id, $variantId, $scannedCodesJson, $qty, $price, $total]
+                        return_id, direction, variant_id, tag_code, scanned_codes, qty, unit_price, tax_amount, total_amount, created_at
+                     ) VALUES (?, 'OUT', ?, '', ?, ?, ?, ?, ?, NOW())",
+                    [$id, $variantId, $scannedCodesJson, $qty, $price, $taxAmount, $total]
                 );
                 DB::query(
                     "INSERT INTO return_exchange_items (
@@ -879,7 +896,7 @@ class ProductionReturnController extends Controller {
         try {
             if ($salesInvoiceId) {
                 $invoice = DB::fetch(
-                    "SELECT id, concern_id, customer_id, total_amount, tax_amount
+                    "SELECT id, concern_id, customer_id, total_amount, tax_amount, notes
                      FROM sales_invoices
                      WHERE id = ? AND concern_id = ? AND voided_at IS NULL
                      LIMIT 1 FOR UPDATE",
@@ -888,6 +905,7 @@ class ProductionReturnController extends Controller {
                 if (!$invoice) {
                     throw new \RuntimeException('The selected invoice does not belong to this concern.');
                 }
+                $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
                 if ($customerId !== null && (int)$invoice['customer_id'] !== $customerId) {
                     throw new \RuntimeException('The selected customer does not match the invoice.');
                 }
@@ -981,7 +999,14 @@ class ProductionReturnController extends Controller {
                         throw new \RuntimeException('A replacement product or quantity is invalid.');
                     }
                     $variant = DB::fetch(
-                        "SELECT id, name, price FROM variants WHERE id = ? AND concern_id = ? AND status = 'active' LIMIT 1",
+                        "SELECT v.id, v.name, v.price, v.attributes,
+                                c.hsn_code AS catalog_hsn,
+                                COALESCE(c.gst_rate, cat.default_gst_rate) AS gst_rate
+                         FROM variants v
+                         LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
+                         LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+                         WHERE v.id = ? AND v.concern_id = ? AND v.status = 'active'
+                         LIMIT 1 FOR UPDATE",
                         [$variantId, $cid]
                     );
                     if (!$variant) {
@@ -1004,7 +1029,16 @@ class ProductionReturnController extends Controller {
                             "Replacement product '{$variant['name']}' has {$availableQty} good units available in shop stock; requested {$requestedOutQtyByVariant[$variantId]}."
                         );
                     }
-                    $item['unit_price'] = (float)$variant['price'];
+                    $line = ShopReturnTax::calculateLine(
+                        (float)$variant['price'],
+                        (float)$qty,
+                        ShopReturnTax::resolveGstRate($variant, $cid),
+                        $invoiceTaxSettings['gst_type'],
+                        $invoiceTaxSettings['price_mode']
+                    );
+                    $item['unit_price'] = $line['unit_price'];
+                    $item['tax_amount'] = $line['tax_amount'];
+                    $item['total_amount'] = $line['total_amount'];
                     $item['qty'] = (float)$qty;
                     $validatedOutItems[] = $item;
                 }
@@ -1022,9 +1056,7 @@ class ProductionReturnController extends Controller {
                 $totalInAmount += ($q * $p);
             }
             foreach ($outItems as $item) {
-                $q = (float)($item['qty'] ?? 0);
-                $p = (float)($item['unit_price'] ?? 0);
-                $totalOutAmount += ($q * $p);
+                $totalOutAmount += (float)($item['total_amount'] ?? 0);
             }
 
             $priceDifference = $totalOutAmount - $totalInAmount;
@@ -1126,17 +1158,18 @@ class ProductionReturnController extends Controller {
                     $variantId = (int)($item['variant_id'] ?? 0);
                     $qty = (float)($item['qty'] ?? 0);
                     $price = (float)($item['unit_price'] ?? 0);
+                    $taxAmount = (float)($item['tax_amount'] ?? 0);
                     $tagCode = trim((string)($item['tag_code'] ?? ''));
                     $scannedCodesJson = $this->encodeScannedCodes($item['scanned_codes'] ?? []);
-                    $tot = $qty * $price;
+                    $tot = (float)($item['total_amount'] ?? 0);
 
                     if ($variantId <= 0 || $qty <= 0) continue;
 
                     DB::query(
                         "INSERT INTO production_return_exchange_items (
-                            return_id, direction, variant_id, tag_code, scanned_codes, qty, unit_price, total_amount, created_at
-                         ) VALUES (?, 'OUT', ?, ?, ?, ?, ?, ?, NOW())",
-                        [$returnId, $variantId, $tagCode, $scannedCodesJson, $qty, $price, $tot]
+                            return_id, direction, variant_id, tag_code, scanned_codes, qty, unit_price, tax_amount, total_amount, created_at
+                         ) VALUES (?, 'OUT', ?, ?, ?, ?, ?, ?, ?, NOW())",
+                        [$returnId, $variantId, $tagCode, $scannedCodesJson, $qty, $price, $taxAmount, $tot]
                     );
 
                     // Deduct from live stock
@@ -1220,7 +1253,7 @@ class ProductionReturnController extends Controller {
                         "INSERT INTO return_exchange_items (
                             return_id, direction, variant_id, qty, unit_price, total_amount, created_at
                          ) VALUES (?, 'OUT', ?, ?, ?, ?, NOW())",
-                        [$legacyReturnId, (int)$item['variant_id'], $qty, $price, $qty * $price]
+                        [$legacyReturnId, (int)$item['variant_id'], $qty, $price, (float)$item['total_amount']]
                     );
                 }
             }
@@ -1290,10 +1323,17 @@ class ProductionReturnController extends Controller {
 
     public function print(int $id): void {
         $cid = Auth::concernId();
+        $requestedFormat = is_scalar($_GET['format'] ?? null) ? (string)$_GET['format'] : 'a4';
+        $format = strtolower(trim($requestedFormat));
+        if (!in_array($format, ['a4', 'pos'], true)) {
+            $format = 'a4';
+        }
 
         $return = DB::fetch(
             "SELECT pr.*, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address,
-                    si.invoice_no, con.name AS concern_name, con.code AS concern_code, con.gstin, con.phone AS concern_phone, con.logo AS concern_logo,
+                    si.invoice_no, con.name AS concern_name, con.code AS concern_code,
+                    con.address AS concern_address, con.gstin AS concern_gstin,
+                    con.phone AS concern_phone, con.logo AS concern_logo,
                     u.name AS user_name
              FROM production_returns pr
              LEFT JOIN customers c ON pr.customer_id = c.id
@@ -1321,9 +1361,10 @@ class ProductionReturnController extends Controller {
         $items = $this->withScannedCodeDisplay($items);
 
         $this->render('production/returns/print', [
-            'pageTitle' => "Print Voucher {$return['return_no']}",
+            'pageTitle' => "Print Return / Exchange {$return['return_no']}",
             'return'    => $return,
             'items'     => $items,
+            'format'    => $format,
         ]);
     }
 

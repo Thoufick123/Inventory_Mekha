@@ -518,9 +518,12 @@ class PurchaseController extends Controller
         }
 
         $bill = DB::fetch($sql, $params);
-        if (!$bill || ($isProductAddingEdit && ($bill['source_module'] ?? '') !== 'purchase_billing')) {
+        if (
+            !$bill ||
+            ($isProductAddingEdit && !in_array($bill['source_module'] ?? '', ['purchase_billing', 'product_adding'], true))
+        ) {
             $this->flash('error', 'Purchase Bill not found or access denied.');
-            $this->redirect($isProductAddingEdit ? '/m/product_adding/create?bill_id=' . $billId : '/m/purchase_billing');
+            $this->redirect($isProductAddingEdit ? '/m/product_adding' : '/m/purchase_billing');
             return;
         }
 
@@ -606,10 +609,10 @@ class PurchaseController extends Controller
         }
 
         $this->render('concern/purchase_billing_create', [
-            'pageTitle' => ($isProductAddingEdit ? 'Edit Existing Purchase Invoice: #' : 'Edit Purchase Bill: #') . $bill['bill_no'],
-            'pageHeading' => ($isProductAddingEdit ? 'Edit Existing Purchase Invoice: #' : 'Edit Purchase Bill: #') . $bill['bill_no'],
+            'pageTitle' => ($isProductAddingEdit ? 'Edit Product Adding Bill: #' : 'Edit Purchase Bill: #') . $bill['bill_no'],
+            'pageHeading' => ($isProductAddingEdit ? 'Edit Product Adding Bill: #' : 'Edit Purchase Bill: #') . $bill['bill_no'],
             'pageDescription' => $isProductAddingEdit
-                ? 'Review and update the existing Purchase Billing invoice before adding it to stock.'
+                ? 'Update the bill using the Product Adding fields before adding it to stock.'
                 : 'Update fabric rolls, garment supplies/accessories and finished goods for this bill.',
             'currentModule' => $isProductAddingEdit ? 'product_adding' : 'purchase_billing',
             'suppliers' => $suppliers,
@@ -2267,8 +2270,11 @@ class PurchaseController extends Controller
             $this->redirect($billListUrl);
             return;
         }
-        if ($isProductAddingEdit && ($bill['source_module'] ?? '') !== 'purchase_billing') {
-            $this->flash('error', 'Only Purchase Billing invoices can be edited from Product Adding.');
+        if (
+            $isProductAddingEdit &&
+            !in_array($bill['source_module'] ?? '', ['purchase_billing', 'product_adding'], true)
+        ) {
+            $this->flash('error', 'Only Product Adding or Purchase Billing invoices can be edited from Product Adding.');
             $this->redirect($billListUrl);
             return;
         }
@@ -2561,7 +2567,10 @@ class PurchaseController extends Controller
         try {
             $lockedBillSql = 'SELECT id, concern_id, source_module, inward_status FROM purchase_bills WHERE id = ? AND concern_id = ? FOR UPDATE';
             $lockedBill = DB::fetch($lockedBillSql, [$billId, $cid]);
-            if (!$lockedBill || ($isProductAddingEdit && ($lockedBill['source_module'] ?? '') !== 'purchase_billing')) {
+            if (
+                !$lockedBill ||
+                ($isProductAddingEdit && !in_array($lockedBill['source_module'] ?? '', ['purchase_billing', 'product_adding'], true))
+            ) {
                 throw new \RuntimeException('Purchase Bill not found or access denied.');
             }
             if ($isProductAddingEdit) {

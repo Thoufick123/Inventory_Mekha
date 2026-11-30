@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 $controllerSource = file_get_contents(__DIR__ . '/../app/controllers/LabelController.php');
+$labelSheetSource = file_get_contents(__DIR__ . '/../app/views/concern/label_print_sheet.php');
 $stockServiceSource = file_get_contents(__DIR__ . '/../app/services/StockService.php');
 $purchaseSource = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
 $productAddingSource = file_get_contents(__DIR__ . '/../app/controllers/ProductAddingController.php');
@@ -53,8 +54,12 @@ $checks = [
         && str_contains($formSource, 'name="item_ids[]"'),
     'Product Adding finished-goods labels use the product name and shared unique variant-code flow' =>
         str_contains($controllerSource, "'label_1_val' => \$variantName")
-        && str_contains($controllerSource, 'QrService::generateFinishedGoodsCode($variantId)')
-        && str_contains($controllerSource, "'variant_id' => \$variantId"),
+        && str_contains($controllerSource, 'QrService::formatBrandVariantCode($variantId)')
+        && str_contains($controllerSource, "'variant_id' => \$variantId")
+        && str_contains($controllerSource, "\$price = (float)(\$item['selling_price'] ?:")
+        && str_contains($labelSheetSource, '$isPurchaseFinishedGoodsLabel && $paHasDiscount')
+        && str_contains($labelSheetSource, '$paCodeDisplay = $isPurchaseFinishedGoodsLabel')
+        && str_contains($labelSheetSource, '? $displayCode'),
     'In-stock finished-goods labels use each variant name and the same unique code generator' =>
         str_contains($controllerSource, "'label_1_val'    => \$prodName")
         && str_contains($controllerSource, "\$variantLabel['label_1_val'] = \$variantName;")

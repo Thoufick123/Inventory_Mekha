@@ -11,6 +11,18 @@ $quickAttributeSaveUrl = $quickAttributeSaveUrl ?? '';
 $invoiceCheckUrl = $invoiceCheckUrl ?? '';
 $isProductAddingForm = ($currentModule ?? '') === 'product_adding';
 $supplierIsOptional = $isProductAddingForm;
+$savedBillHasStock = !empty($savedBill) && ($savedBill['inward_status'] ?? 'pending') === 'completed';
+foreach (($savedBillItems ?? []) as $savedBillItem) {
+    if (($savedBillItem['inward_status'] ?? 'pending') === 'completed') {
+        $savedBillHasStock = true;
+        break;
+    }
+}
+$canEditSavedBill = \App\Core\Auth::isSuperAdmin() ||
+    \App\Core\Auth::can($isProductAddingForm ? 'product_adding' : 'purchase_billing', 'edit');
+$savedBillEditUrl = $isProductAddingForm
+    ? '/m/product_adding/edit_purchase_bill?id='
+    : '/m/purchase_billing/edit?id=';
 $backUrl = $backUrl ?? \App\Core\Controller::url('/m/purchase_billing');
 $backLabel = $backLabel ?? 'Back to Purchases';
 $submitLabel = $submitLabel ?? ($isEdit ? 'Update Purchase Bill' : 'Save Purchase');
@@ -583,8 +595,8 @@ if ($isEdit && !empty($existingItems)) {
                                                     disabled
                                                     title="Generate enough labels first">Add stock</button>
                                             <?php endif; ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'edit') || \App\Core\Auth::can('purchase_billing', 'edit')): ?>
-                                                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/edit?id=' . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
+                                            <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                                                <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
                                                     <i class="bi bi-pencil-square me-1"></i>Edit
                                                 </a>
                                             <?php endif; ?>
