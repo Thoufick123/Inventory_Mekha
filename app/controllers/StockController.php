@@ -752,32 +752,31 @@ class StockController extends Controller {
                 throw new \InvalidArgumentException('Select a valid stock line.');
             }
 
-            $variantName = trim((string)($_POST['variant_name'] ?? ''));
-            if ($variantName === '' || strlen($variantName) > 190) {
-                throw new \InvalidArgumentException('Variant name is required and cannot exceed 190 characters.');
+            $rawHsnCode = $_POST['hsn_code'] ?? '';
+            if (!is_scalar($rawHsnCode)) {
+                throw new \InvalidArgumentException('Enter a valid HSN code.');
+            }
+            $hsnCode = trim((string)$rawHsnCode);
+            if (strlen($hsnCode) > 50) {
+                throw new \InvalidArgumentException('HSN code cannot exceed 50 characters.');
             }
 
-            $productCode = trim((string)($_POST['product_code'] ?? ''));
-            if ($productCode === '' || strlen($productCode) > 100) {
-                throw new \InvalidArgumentException('Product code is required and cannot exceed 100 characters.');
+            $rawWeight = $_POST['weight'] ?? null;
+            if (!is_scalar($rawWeight) || !preg_match('/^\d+(?:\.\d{1,3})?$/D', trim((string)$rawWeight))) {
+                throw new \InvalidArgumentException('Enter a valid unit weight with up to 3 decimal places.');
+            }
+            $weight = filter_var(trim((string)$rawWeight), FILTER_VALIDATE_FLOAT);
+            if ($weight === false || !is_finite((float)$weight) || $weight < 0 || $weight > 9999999.999) {
+                throw new \InvalidArgumentException('Unit weight must be between 0 and 9,999,999.999.');
             }
 
-            $size = trim((string)($_POST['size'] ?? ''));
-            $color = trim((string)($_POST['color'] ?? ''));
-            $hsnCode = trim((string)($_POST['hsn_code'] ?? ''));
-
-            $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
-            $categoryId = ($categoryId !== false && $categoryId > 0) ? $categoryId : null;
-
-            $subcategoryId = filter_var($_POST['subcategory_id'] ?? null, FILTER_VALIDATE_INT);
-            $subcategoryId = ($subcategoryId !== false && $subcategoryId > 0) ? $subcategoryId : null;
-
-            $weight = filter_var($_POST['weight'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $weight = ($weight !== false && $weight >= 0) ? $weight : 0.0;
-
-            $weightUnit = trim((string)($_POST['weight_unit'] ?? 'kg'));
+            $rawWeightUnit = $_POST['weight_unit'] ?? 'kg';
+            if (!is_string($rawWeightUnit)) {
+                throw new \InvalidArgumentException('Select a valid unit weight unit.');
+            }
+            $weightUnit = trim($rawWeightUnit);
             if (!in_array($weightUnit, ['kg', 'g', 'pcs', 'm', 'roll'], true)) {
-                $weightUnit = 'kg';
+                throw new \InvalidArgumentException('Select a valid unit weight unit.');
             }
 
             $readPrice = static function (string $field, string $label): float {
@@ -796,12 +795,7 @@ class StockController extends Controller {
                 }
                 return (float)$value;
             };
-            $costPrice = $readPrice('cost_price', 'cost price');
             $price = $readPrice('price', 'selling price');
-            $mrp = $readPrice('mrp', 'MRP');
-            if (!($costPrice < $price && $price < $mrp)) {
-                throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
-            }
 
             $rawQuantity = $_POST['qty'] ?? null;
             $newQuantity = filter_var($rawQuantity, FILTER_VALIDATE_INT);
@@ -831,25 +825,25 @@ class StockController extends Controller {
                 throw new \RuntimeException('This stock line was not found for the selected concern.');
             }
 
-            $existingSku = DB::fetch(
-                "SELECT id FROM variants WHERE concern_id = ? AND product_code = ? AND id != ?",
-                [$concernId, $productCode, $variantId]
-            );
-            if ($existingSku) {
-                throw new \InvalidArgumentException("Product code '{$productCode}' is already used by another variant.");
-            }
-
             $currentVariant = DB::fetch(
-                "SELECT attributes, catalog_id FROM variants WHERE id = ? AND concern_id = ? FOR UPDATE",
+                "SELECT attributes, cost_price, mrp
+                 FROM variants
+                 WHERE id = ? AND concern_id = ?
+                 FOR UPDATE",
                 [$variantId, $concernId]
             );
+            if (!$currentVariant) {
+                throw new \RuntimeException('This product variant was not found for the selected concern.');
+            }
+
+            $costPrice = (float)$currentVariant['cost_price'];
+            $mrp = (float)$currentVariant['mrp'];
+            if (!($costPrice < $price && $price < $mrp)) {
+                throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
+            }
+
             $attributes = json_decode((string)($currentVariant['attributes'] ?? ''), true);
             $attributes = is_array($attributes) ? $attributes : [];
-            if ($color !== '') {
-                $attributes['color'] = $color;
-            } else {
-                unset($attributes['color']);
-            }
             if ($hsnCode !== '') {
                 $attributes['hsn'] = $hsnCode;
             } else {
@@ -859,33 +853,21 @@ class StockController extends Controller {
 
             DB::query(
                 "UPDATE variants
-                 SET name = ?, product_code = ?, size = ?, weight = ?, weight_unit = ?,
-                     cost_price = ?, price = ?, mrp = ?, category_id = ?, subcategory_id = ?, attributes = ?
+                 SET weight = ?, weight_unit = ?, price = ?, attributes = ?
                  WHERE id = ? AND concern_id = ?",
                 [
-                    $variantName, $productCode, $size, $weight, $weightUnit,
-                    $costPrice, $price, $mrp, $categoryId, $subcategoryId, json_encode($attributes),
+                    $weight, $weightUnit, $price, json_encode($attributes),
                     $variantId, $concernId
                 ]
             );
 
-            $catalogId = $currentVariant['catalog_id'] ?? null;
             DB::query(
                 "UPDATE purchase_bill_items
-                 SET item_name = ?,
-                     item_code = ?,
-                     hsn_code = ?,
-                     color = ?,
-                     specification = ?,
-                     unit_price = ?,
-                     mrp = ?,
-                     selling_price = ?
+                 SET hsn_code = ?, selling_price = ?
                  WHERE concern_id = ?
-                   AND (variant_id = ? OR (catalog_id IS NOT NULL AND catalog_id = ?))",
+                   AND variant_id = ?",
                 [
-                    $variantName, $productCode, $hsnCode, $color, $size,
-                    $costPrice, $mrp, $price,
-                    $concernId, $variantId, $catalogId ?: 0
+                    $hsnCode, $price, $concernId, $variantId
                 ]
             );
 

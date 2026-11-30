@@ -780,7 +780,7 @@
                         </div>
                         <div>
                             <h5 class="modal-title fw-bold text-dark mb-0" id="stockEditModalLabel">Edit Product & Stock Details</h5>
-                            <small class="text-muted">Modify product specifications, attributes, pricing, and live inventory balance</small>
+                            <small class="text-muted">Only unit weight, stock quantity, HSN code, and selling price can be changed</small>
                         </div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -802,16 +802,16 @@
                     <h6 class="fw-bold text-dark mb-3 border-bottom pb-1"><i class="bi bi-tag me-1 text-primary"></i> 1. Product Identification</h6>
                     <div class="row g-3 mb-3">
                         <div class="col-md-7">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditName">Variant / Product Name *</label>
-                            <input type="text" class="form-control" id="stockEditName" name="variant_name" required maxlength="190">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditName">Variant / Product Name</label>
+                            <input type="text" class="form-control" id="stockEditName" readonly>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditSku">Product Code *</label>
-                            <input type="text" class="form-control font-monospace" id="stockEditSku" name="product_code" required maxlength="100">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditSku">Product Code</label>
+                            <input type="text" class="form-control font-monospace" id="stockEditSku" readonly>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditCategory">Category</label>
-                            <select class="form-select" id="stockEditCategory" name="category_id">
+                            <select class="form-select" id="stockEditCategory" disabled>
                                 <option value="">-- Select Category --</option>
                                 <?php if (!empty($categories)): ?>
                                     <?php foreach ($categories as $cat): ?>
@@ -824,7 +824,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditSubcategory">Subcategory</label>
-                            <select class="form-select" id="stockEditSubcategory" name="subcategory_id">
+                            <select class="form-select" id="stockEditSubcategory" disabled>
                                 <option value="">-- Select Subcategory --</option>
                                 <?php if (!empty($subcategories)): ?>
                                     <?php foreach ($subcategories as $sub): ?>
@@ -842,11 +842,11 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditSize">Size</label>
-                            <input type="text" class="form-control" id="stockEditSize" name="size" placeholder="e.g. S, M, L, Free" maxlength="50">
+                            <input type="text" class="form-control" id="stockEditSize" readonly>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditColor">Color / Shade</label>
-                            <input type="text" class="form-control" id="stockEditColor" name="color" placeholder="e.g. Red, Black" maxlength="50">
+                            <input type="text" class="form-control" id="stockEditColor" readonly>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditHsn">HSN Code</label>
@@ -855,7 +855,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditWeight">Unit Weight</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" id="stockEditWeight" name="weight" step="0.001" min="0" placeholder="0.000">
+                                <input type="number" class="form-control" id="stockEditWeight" name="weight" step="0.001" min="0" max="9999999.999" placeholder="0.000" required>
                                 <select class="form-select" style="max-width: 100px;" id="stockEditWeightUnit" name="weight_unit">
                                     <option value="kg">kg</option>
                                     <option value="g">g</option>
@@ -873,7 +873,6 @@
 
                     <!-- 3. Pricing -->
                     <h6 class="fw-bold text-dark mb-3 border-bottom pb-1"><i class="bi bi-cash-stack me-1 text-primary"></i> 3. Pricing</h6>
-                    <input type="hidden" id="stockEditCostPrice" name="cost_price" value="0">
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditPrice">Selling Price (₹) *</label>
@@ -883,15 +882,15 @@
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditMrp">Selling MRP (₹) *</label>
+                            <label class="form-label fw-semibold small text-muted" for="stockEditMrp">Selling MRP (₹)</label>
                             <div class="input-group">
                                 <span class="input-group-text">₹</span>
-                                <input type="number" class="form-control" id="stockEditMrp" name="mrp" step="0.01" min="0" max="9999999999.99" required placeholder="0.00">
+                                <input type="number" class="form-control" id="stockEditMrp" readonly>
                             </div>
                         </div>
                         <div class="col-12">
                             <div id="stockEditPriceValidation" class="small text-danger" aria-live="polite"></div>
-                            <small class="form-text text-muted">Enter Selling Price &lt; MRP.</small>
+                            <small class="form-text text-muted">Selling Price must be less than the existing MRP.</small>
                         </div>
                     </div>
                 </div>
@@ -1276,7 +1275,6 @@ if (detailCopyBtn) {
 const categorySelect = document.getElementById('stockEditCategory');
 const subcategorySelect = document.getElementById('stockEditSubcategory');
 const stockEditForm = document.querySelector('#stockEditModal form');
-const stockEditCostPrice = document.getElementById('stockEditCostPrice');
 const stockEditSellingPrice = document.getElementById('stockEditPrice');
 const stockEditMrp = document.getElementById('stockEditMrp');
 const stockEditPriceValidation = document.getElementById('stockEditPriceValidation');
@@ -1284,7 +1282,7 @@ const stockEditPriceValidation = document.getElementById('stockEditPriceValidati
 function validateStockEditPrices() {
     if (!stockEditSellingPrice || !stockEditMrp) return true;
 
-    [stockEditSellingPrice, stockEditMrp].forEach(input => input.setCustomValidity(''));
+    stockEditSellingPrice.setCustomValidity('');
     const sellingPrice = stockEditSellingPrice.valueAsNumber;
     const mrp = stockEditMrp.valueAsNumber;
     if (![sellingPrice, mrp].every(Number.isFinite)) {
@@ -1293,16 +1291,15 @@ function validateStockEditPrices() {
     }
 
     let message = '';
-    if (mrp > 0 && sellingPrice >= mrp) {
+    if (mrp <= 0 || sellingPrice >= mrp) {
         message = 'Selling Price must be less than MRP.';
         stockEditSellingPrice.setCustomValidity(message);
-        stockEditMrp.setCustomValidity('MRP must be greater than Selling Price.');
     }
     if (stockEditPriceValidation) stockEditPriceValidation.textContent = message;
     return message === '';
 }
 
-[stockEditCostPrice, stockEditSellingPrice, stockEditMrp].forEach(input => {
+[stockEditSellingPrice].forEach(input => {
     if (input) input.addEventListener('input', validateStockEditPrices);
 });
 if (stockEditForm) {
@@ -1358,7 +1355,6 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             document.getElementById('stockEditHsn').value = d.hsn || '';
             document.getElementById('stockEditWeight').value = d.weight || '0';
             document.getElementById('stockEditWeightUnit').value = d.weightUnit || 'kg';
-            document.getElementById('stockEditCostPrice').value = d.costPrice || '0.00';
             document.getElementById('stockEditPrice').value = d.price || '0.00';
             document.getElementById('stockEditMrp').value = d.mrp || '0.00';
             document.getElementById('stockEditQuantity').value = d.quantity || '0';
