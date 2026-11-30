@@ -1445,7 +1445,9 @@ class SalesController extends Controller {
                              OR COALESCE(sub.is_complementary, 0) = 1
                              OR COALESCE(ssc.is_complementary, 0) = 1
                         THEN 1 ELSE 0 END) AS is_complementary,
-                       c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, COALESCE(s.qty, 0) AS available_qty
+                       COALESCE(c.hsn_code, cat.default_hsn, '') AS catalog_hsn,
+                       COALESCE(c.gst_rate, cat.default_gst_rate) AS catalog_gst_rate,
+                       COALESCE(s.qty, 0) AS available_qty
                 FROM variants v
                 LEFT JOIN (
                     SELECT variant_id, concern_id, SUM(qty) AS qty
