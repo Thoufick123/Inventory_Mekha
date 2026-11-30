@@ -66,6 +66,7 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
         .pos-items .number { text-align: right; white-space: nowrap; }
         .pos-item-name { display: block; font-weight: bold; overflow-wrap: anywhere; }
         .pos-item-detail { display: block; font-size: 8pt; }
+        .pos-item-label { display: inline-block; margin-bottom: 2px; padding: 1px 3px; border: 1px solid #111; font-size: 7pt; font-weight: bold; }
         .pos-summary { border-top: 1px dashed #111; padding-top: 6px; }
         .pos-summary div { display: flex; justify-content: space-between; gap: 6px; }
         .pos-settlement { font-weight: bold; border-top: 1px solid #111; margin-top: 5px; padding-top: 5px; }
@@ -119,10 +120,16 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
                     <?php foreach ($items as $item): ?>
                         <tr>
                             <td>
-                                <span class="pos-item-name"><?= $item['direction'] === 'IN' ? 'RETURN: ' : 'EXCHANGE: ' ?><?= htmlspecialchars($item['variant_name']) ?></span>
+                                <?php $isReturned = ($item['direction'] ?? '') === 'IN'; ?>
+                                <span class="pos-item-label"><?= $isReturned ? 'RETURNED PRODUCT' : 'NEW PRODUCT / REPLACEMENT' ?></span>
+                                <span class="pos-item-name"><?= htmlspecialchars($item['variant_name']) ?></span>
+                                <span class="pos-item-detail">Product Code: <?= htmlspecialchars($item['product_code']) ?></span>
                                 <span class="pos-item-detail">Size: <?= htmlspecialchars($item['size'] ?: 'Standard') ?> · Rate ₹<?= number_format((float)$item['unit_price'], 2) ?></span>
-                                <?php if ($item['direction'] === 'IN' && !empty($item['restock_action'])): ?>
-                                    <span class="pos-item-detail"><?= htmlspecialchars($item['restock_action']) ?></span>
+                                <?php if ($isReturned): ?>
+                                    <span class="pos-item-detail">Condition: <?= htmlspecialchars($item['condition_state'] ?: 'Good') ?> · Action: <?= htmlspecialchars($item['restock_action'] ?: 'Received') ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($item['scanned_code_display'])): ?>
+                                    <span class="pos-item-detail">Scanned codes: <?= htmlspecialchars($item['scanned_code_display']) ?></span>
                                 <?php endif; ?>
                             </td>
                             <td class="number"><?= number_format((float)$item['qty'], 2) ?></td>
@@ -194,12 +201,16 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
                 <tbody>
                     <?php foreach ($items as $item): ?>
                         <tr>
-                            <td><?= $item['direction'] === 'IN' ? 'Return In' : 'Exchange Out' ?></td>
+                            <td><?= ($item['direction'] ?? '') === 'IN' ? 'RETURNED PRODUCT' : 'NEW PRODUCT / REPLACEMENT' ?></td>
                             <td>
                                 <?= htmlspecialchars($item['variant_name']) ?>
+                                <small>Product Code: <?= htmlspecialchars($item['product_code']) ?></small>
                                 <small>Size: <?= htmlspecialchars($item['size'] ?: 'Standard') ?></small>
                                 <?php if ($item['direction'] === 'IN'): ?>
                                     <small>Condition: <?= htmlspecialchars($item['condition_state'] ?: 'Good') ?> · Action: <?= htmlspecialchars($item['restock_action'] ?: 'Delivered') ?></small>
+                                <?php endif; ?>
+                                <?php if (!empty($item['scanned_code_display'])): ?>
+                                    <small>Scanned codes: <?= htmlspecialchars($item['scanned_code_display']) ?></small>
                                 <?php endif; ?>
                             </td>
                             <td class="number"><?= number_format((float)$item['qty'], 2) ?></td>

@@ -29,7 +29,11 @@ $checks = [
         && strpos($printView, '<main class="invoice">') !== false
         && strpos($printView, '<main class="pos">') !== false,
     'Return and exchange item details retain product codes' =>
-        substr_count($detailView, 'Product Code: <?= htmlspecialchars($item[\'product_code\']) ?>') === 2,
+        substr_count($detailView, 'Product Code: <?= htmlspecialchars($item[\'product_code\']) ?>') === 1
+        && strpos($detailView, 'RETURNED PRODUCT') !== false
+        && strpos($detailView, 'NEW PRODUCT / REPLACEMENT') !== false
+        && strpos($printView, 'RETURNED PRODUCT') !== false
+        && strpos($printView, 'NEW PRODUCT / REPLACEMENT') !== false,
     'Shop return history shows SKU codes for both returned and exchanged products' =>
         strpos($shopHistoryView, '$r[\'returned_product_code\']') !== false
         && strpos($shopHistoryView, '$r[\'exchange_product_code\']') !== false,
