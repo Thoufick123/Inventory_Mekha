@@ -288,10 +288,24 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY FIELD(stock_source, 'own', 'purchase', 'other'), COALESCE(cat.name, v.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        $purchaseItemIds = array_values(array_unique(array_filter(array_map('intval', array_column($stocks, 'purchase_item_id')))));
+        $purchaseWeights = [];
+        if ($purchaseItemIds) {
+            $placeholders = implode(',', array_fill(0, count($purchaseItemIds), '?'));
+            $purchaseWeightRows = DB::fetchAll(
+                "SELECT id, net_weight, qty
+                 FROM purchase_bill_items
+                 WHERE id IN ($placeholders) AND section_type = 'finished_goods' AND net_weight > 0",
+                $purchaseItemIds
+            );
+            foreach ($purchaseWeightRows as $purchaseWeightRow) {
+                $purchaseWeights[(int)$purchaseWeightRow['id']] = $purchaseWeightRow;
+            }
+        }
         $hsnMasterRows = DB::fetchAll(
             "SELECT concern_id, hsn_code, gst_rate
              FROM hsn_masters
-             WHERE is_active = 1 AND code_type = 'HSN'" . ($cid ? " AND (concern_id = ? OR concern_id IS NULL)" : "") . "
+             WHERE is_active = 1 AND code_type = 'HSN'" . ($cid ? " AND (concern_id = ? OR concern_id IS NULL OR concern_id = 0)" : "") . "
              ORDER BY concern_id IS NULL ASC, id DESC",
             $cid ? [$cid] : []
         );
@@ -306,6 +320,23 @@ class StockController extends Controller {
         foreach ($stocks as &$stock) {
             $variantAttributes = json_decode((string)($stock['variant_attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $resolvedWeight = (float)($stock['weight'] ?? 0);
+            $resolvedWeightUnit = trim((string)($stock['weight_unit'] ?? '')) ?: 'kg';
+            if ($resolvedWeight <= 0 && isset($variantAttributes['weight']) && is_numeric($variantAttributes['weight'])) {
+                $resolvedWeight = (float)$variantAttributes['weight'];
+            }
+            if ($resolvedWeight <= 0) {
+                $purchaseWeightRow = $purchaseWeights[(int)($stock['purchase_item_id'] ?? 0)] ?? null;
+                if ($purchaseWeightRow && (float)$purchaseWeightRow['net_weight'] > 0) {
+                    $resolvedWeight = round(
+                        (float)$purchaseWeightRow['net_weight'] / max(1.0, (float)$purchaseWeightRow['qty']),
+                        3
+                    );
+                    $resolvedWeightUnit = 'kg';
+                }
+            }
+            $stock['resolved_weight'] = $resolvedWeight;
+            $stock['resolved_weight_unit'] = $resolvedWeightUnit;
             $stockHsn = trim((string)($variantAttributes['hsn'] ?? ''));
             if ($stockHsn === '') {
                 $stockHsn = trim((string)($stock['catalog_hsn'] ?? ''));
@@ -527,10 +558,10 @@ class StockController extends Controller {
                     "SELECT gst_rate
                      FROM hsn_masters
                      WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
-                       AND (concern_id = ? OR concern_id IS NULL)
-                     ORDER BY concern_id IS NULL ASC, id DESC
+                       AND (concern_id = ? OR concern_id IS NULL OR concern_id = 0)
+                     ORDER BY CASE WHEN concern_id = ? THEN 0 ELSE 1 END, concern_id IS NULL ASC, id DESC
                      LIMIT 1",
-                    [$hsn, $concernId]
+                    [$hsn, $concernId, $concernId]
                 );
                 if ($hsnMaster && $hsnMaster['gst_rate'] !== null && $hsnMaster['gst_rate'] !== '') {
                     $gstRate = (float)$hsnMaster['gst_rate'];

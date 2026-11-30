@@ -93,6 +93,9 @@ $stocks = [
         'mrp' => 500.00,
         'label_price_snapshot' => 200.00,
         'label_mrp_snapshot' => 400.00,
+        'resolved_gst_rate' => 18.00,
+        'resolved_weight' => 0.4,
+        'resolved_weight_unit' => 'kg',
         'concern_id' => 1,
         'variant_id' => 201,
     ]
@@ -118,7 +121,9 @@ $checks['Rendered row has data-qr-payload and data-style-code'] =
     strpos($html, 'data-qr-payload="COT-BRN-FS"') !== false
     && strpos($html, 'data-style-code="COT-001"') !== false
     && strpos($html, 'data-color="brown"') !== false
-    && strpos($html, 'data-hsn="6109"') !== false;
+    && strpos($html, 'data-hsn="6109"') !== false
+    && strpos($html, 'data-gst-rate="18"') !== false
+    && strpos($html, 'data-weight="0.400 kg"') !== false;
 
 $checks['Rendered table contains interactive QR button in row'] =
     preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-product-code="COT-B-MI-Free Size"/', $html) === 1;

@@ -370,7 +370,8 @@
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-color="<?= htmlspecialchars((string)$color, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-hsn="<?= htmlspecialchars((string)$hsn, ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-weight="<?= htmlspecialchars((string)((float)$s['weight'] > 0 ? number_format((float)$s['weight'], 3) . ' ' . $s['weight_unit'] : '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-gst-rate="<?= htmlspecialchars((string)($s['resolved_gst_rate'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-weight="<?= htmlspecialchars((string)((float)($s['resolved_weight'] ?? $s['weight']) > 0 ? number_format((float)($s['resolved_weight'] ?? $s['weight']), 3) . ' ' . ($s['resolved_weight_unit'] ?? $s['weight_unit']) : '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-quantity="<?= (int)round((float)$s['qty']) ?>"
                                                         data-unit="<?= htmlspecialchars($stockUnit, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-cost-price="<?= number_format((float)$s['cost_price'], 2) ?>"
@@ -1025,6 +1026,10 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
         document.getElementById('detailSize').textContent = d.size || 'Free';
         document.getElementById('detailColor').textContent = d.color || '-';
         document.getElementById('detailHsn').textContent = d.hsn || '-';
+        const detailGstRateEl = document.getElementById('detailGstRate');
+        if (detailGstRateEl) {
+            detailGstRateEl.textContent = d.gstRate !== '' && Number.isFinite(Number(d.gstRate)) ? (Number(d.gstRate) + '%') : '-';
+        }
         const styleCodeEl = document.getElementById('detailSpecStyleCode');
         if (styleCodeEl) styleCodeEl.textContent = d.styleCode || '-';
         document.getElementById('detailWeight').textContent = d.weight || '-';
@@ -1102,13 +1107,15 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
                     document.getElementById('detailSize').textContent = v.size || 'Free';
                     document.getElementById('detailColor').textContent = v.color || '-';
                     document.getElementById('detailHsn').textContent = v.hsn || '-';
-                    if (document.getElementById('detailGstRate')) {
-                        document.getElementById('detailGstRate').textContent = v.gst_rate ? (v.gst_rate + '%') : '-';
+                    if (detailGstRateEl && v.gst_rate !== null && v.gst_rate !== undefined && v.gst_rate !== '' && Number.isFinite(Number(v.gst_rate))) {
+                        detailGstRateEl.textContent = Number(v.gst_rate) + '%';
                     }
                     if (document.getElementById('detailSpecStyleCode')) {
                         document.getElementById('detailSpecStyleCode').textContent = v.style_code || '-';
                     }
-                    document.getElementById('detailWeight').textContent = v.weight > 0 ? (v.weight + ' ' + v.weight_unit) : '-';
+                    if (Number.isFinite(Number(v.weight)) && Number(v.weight) > 0) {
+                        document.getElementById('detailWeight').textContent = v.weight + ' ' + (v.weight_unit || 'kg');
+                    }
                     const detailCostEl = document.getElementById('detailCostPrice');
                     if (detailCostEl) detailCostEl.textContent = '₹' + Number(v.cost_price).toFixed(2);
                     document.getElementById('detailSellingPrice').textContent = '₹' + Number(v.price).toFixed(2);
