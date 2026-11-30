@@ -89,7 +89,7 @@
                                             <?= htmlspecialchars($a['concern_name']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border">Not a Particular Concern</span>
+                                        <span class="badge bg-warning bg-opacity-10 text-dark border">Concern assignment required</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">₹<?= number_format($a['purchase_cost'], 2) ?></td>
@@ -158,14 +158,14 @@
                             <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code'] ?? '') ?>)</option>
                         <?php endforeach; ?>
                     </select>
-                    <small class="text-muted">For an unassigned asset, choose the physical concern dispatching it.</small>
+                    <small class="text-muted">Only assets assigned to the selected source concern can be dispatched.</small>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Asset *</label>
                     <select class="form-select" name="asset_id" id="asset_transfer_id" required>
                         <option value="">Select dispatching concern first</option>
                         <?php foreach ($assets as $asset): ?>
-                            <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending'])): ?>
+                            <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending']) && !empty($asset['concern_id'])): ?>
                                 <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
                                     <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($asset['asset_code']) ?>)
                                 </option>
@@ -264,14 +264,14 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Assign Concern</label>
-                        <select name="concern_id" class="form-select">
-                            <option value="">Not a Particular Concern</option>
+                        <label class="form-label small fw-semibold">Assign Concern *</label>
+                        <select name="concern_id" class="form-select" required>
+                            <option value="">Select concern</option>
                             <?php foreach ($concerns as $con): ?>
                                 <option value="<?= $con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <small class="text-muted">Select this when the asset is not assigned to a specific concern. Other options are active concerns.</small>
+                        <small class="text-muted">Every asset must be assigned to an active concern.</small>
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
@@ -343,9 +343,9 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Assign Concern</label>
-                        <select name="concern_id" id="edit_asset_concern_id" class="form-select">
-                            <option value="">Not a Particular Concern</option>
+                        <label class="form-label small fw-semibold">Assign Concern *</label>
+                        <select name="concern_id" id="edit_asset_concern_id" class="form-select" required>
+                            <option value="">Select concern</option>
                             <?php foreach ($concerns as $con): ?>
                                 <option value="<?= $con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
                             <?php endforeach; ?>
@@ -430,7 +430,7 @@
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-building text-primary me-2"></i>Assigned Concern:</span>
-                        <span class="badge bg-primary bg-opacity-10 text-primary border" id="view_asset_concern">Not a Particular Concern</span>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border" id="view_asset_concern">Concern assignment required</span>
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-geo-alt text-primary me-2"></i>Location / Room:</span>
@@ -503,7 +503,7 @@ function filterAssetTransferOptions() {
     Array.from(assetSelect.options).forEach(option => {
         if (!option.value) return;
         const assetConcernId = option.dataset.concernId || '';
-        option.disabled = !sourceId || (assetConcernId !== '' && assetConcernId !== '0' && assetConcernId !== sourceId);
+        option.disabled = !sourceId || assetConcernId !== sourceId;
     });
     if (!sourceId) assetSelect.value = '';
 }
@@ -630,7 +630,7 @@ function printAssetLabel(asset) {
     addLine('asset-code', asset.asset_code || '');
     addLine('asset-name', asset.name || '');
     addLine('asset-detail', asset.category || 'General');
-    addLine('asset-detail', [asset.concern_name || 'Not a Particular Concern', asset.location || ''].filter(Boolean).join(' | '));
+    addLine('asset-detail', [asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
     const qr = printWindow.document.createElement('div');
     qr.className = 'asset-qr';
     qr.id = 'asset-label-qr';
@@ -723,7 +723,7 @@ function openViewAssetModal(a) {
     document.getElementById('view_asset_name').innerText = a.name || 'Asset';
     document.getElementById('view_asset_code').innerText = a.asset_code || '';
     document.getElementById('view_asset_category').innerText = a.category || 'General';
-    document.getElementById('view_asset_concern').innerText = a.concern_name || 'Not a Particular Concern';
+    document.getElementById('view_asset_concern').innerText = a.concern_name || 'Concern assignment required';
     document.getElementById('view_asset_location').innerText = a.location || '-';
     document.getElementById('view_asset_date').innerText = a.purchase_date || '-';
     document.getElementById('view_asset_notes').innerText = a.notes || 'None';

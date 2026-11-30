@@ -204,8 +204,25 @@ class AdminController extends Controller {
 
         $concernsCount = DB::fetchValue("SELECT COUNT(*) FROM concerns WHERE status = 'active'");
         $usersCount = DB::fetchValue("SELECT COUNT(*) FROM users WHERE status = 'active'");
-        $assetsCount = DB::fetchValue("SELECT COUNT(*) FROM assets WHERE status = 'active'");
-        $assetsValuation = DB::fetchValue("SELECT COALESCE(SUM(current_value), 0) FROM assets");
+        $assetScopeSql = '';
+        $assetScopeParams = [];
+        if (!Auth::isSuperAdmin()) {
+            $assetConcernId = Auth::concernId();
+            if ($assetConcernId) {
+                $assetScopeSql = ' AND concern_id = ?';
+                $assetScopeParams[] = $assetConcernId;
+            } else {
+                $assetScopeSql = ' AND 1 = 0';
+            }
+        }
+        $assetsCount = DB::fetchValue(
+            "SELECT COUNT(*) FROM assets WHERE status = 'active'{$assetScopeSql}",
+            $assetScopeParams
+        );
+        $assetsValuation = DB::fetchValue(
+            "SELECT COALESCE(SUM(current_value), 0) FROM assets WHERE 1 = 1{$assetScopeSql}",
+            $assetScopeParams
+        );
         
         $concerns = DB::fetchAll(
             "SELECT c.*, 
@@ -877,8 +894,9 @@ class AdminController extends Controller {
 
     public function assets(): void {
         \App\Services\AssetTransferSchema::ensure();
-        $cid = !Auth::isSuperAdmin() ? Auth::concernId() : null;
-        if ($cid) {
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $cid = Auth::concernId();
+        if (!$isSuperAdmin && $cid) {
             $assets = DB::fetchAll(
                 "SELECT a.*, c.name AS concern_name,
                         EXISTS(
@@ -894,7 +912,7 @@ class AdminController extends Controller {
                 [$cid]
             );
             $concerns = DB::fetchAll("SELECT id, name FROM concerns WHERE id = ? AND status = 'active'", [$cid]);
-        } else {
+        } elseif ($isSuperAdmin) {
             $assets = DB::fetchAll(
                 "SELECT a.*, c.name AS concern_name,
                         EXISTS(
@@ -908,9 +926,12 @@ class AdminController extends Controller {
                  ORDER BY a.id DESC"
             );
             $concerns = DB::fetchAll("SELECT id, name FROM concerns WHERE status = 'active'");
+        } else {
+            $assets = [];
+            $concerns = [];
         }
         $assetTransferConcerns = DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC");
-        $assetTransferSourceConcerns = $cid ? $concerns : $assetTransferConcerns;
+        $assetTransferSourceConcerns = $isSuperAdmin ? $assetTransferConcerns : $concerns;
 
         $assetCategories = ['Machinery', 'IT Equipment', 'Vehicles', 'Furniture', 'Building'];
         foreach (DB::fetchAll(
@@ -978,19 +999,28 @@ class AdminController extends Controller {
         $value     = (float)($_POST['current_value'] ?? $cost);
         $date      = $_POST['purchase_date'] ?: date('Y-m-d');
         $location  = trim($_POST['location'] ?? '');
-        $concernId = !empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null;
-        if (!Auth::isSuperAdmin()) {
-            $concernId = Auth::concernId();
-        }
+        $concernId = Auth::isSuperAdmin()
+            ? (int)($_POST['concern_id'] ?? 0)
+            : (int)(Auth::concernId() ?? 0);
         $notes     = trim($_POST['notes'] ?? '');
 
         if ($name === '') {
             $this->flash('error', 'Asset Name is required.');
             $this->redirect('/admin/assets');
+            return;
         }
         if (strlen($category) > 100) {
             $this->flash('error', 'Asset category must be 100 characters or fewer.');
             $this->redirect('/admin/assets');
+            return;
+        }
+        if ($concernId <= 0 || !DB::fetchValue(
+            "SELECT id FROM concerns WHERE id = ? AND status = 'active' LIMIT 1",
+            [$concernId]
+        )) {
+            $this->flash('error', 'Select an active concern for this asset.');
+            $this->redirect('/admin/assets');
+            return;
         }
 
         try {
@@ -1036,14 +1066,19 @@ class AdminController extends Controller {
         $value     = (float)($_POST['current_value'] ?? $asset['current_value']);
         $date      = $_POST['purchase_date'] ?: $asset['purchase_date'];
         $location  = trim($_POST['location'] ?? $asset['location']);
-        $concernId = !empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null;
-        if (!$isSuperAdmin) {
-            $concernId = Auth::concernId();
-        }
+        $concernId = $isSuperAdmin
+            ? (int)($_POST['concern_id'] ?? 0)
+            : (int)(Auth::concernId() ?? 0);
         $status    = trim($_POST['status'] ?? $asset['status']);
         $notes     = trim($_POST['notes'] ?? $asset['notes']);
 
         try {
+            if ($concernId <= 0 || !DB::fetchValue(
+                "SELECT id FROM concerns WHERE id = ? AND status = 'active' LIMIT 1",
+                [$concernId]
+            )) {
+                throw new \RuntimeException('Select an active concern for this asset.');
+            }
             $hasPendingTransfer = DB::fetchValue(
                 "SELECT oai.id
                  FROM outward_asset_items oai
@@ -1055,12 +1090,6 @@ class AdminController extends Controller {
             $originalConcernId = $asset['concern_id'] === null ? null : (int)$asset['concern_id'];
             if ($hasPendingTransfer && $concernId !== $originalConcernId) {
                 throw new \RuntimeException('The assigned concern cannot be changed while this asset is awaiting inward receipt.');
-            }
-            if ($concernId !== null && !DB::fetchValue(
-                "SELECT id FROM concerns WHERE id = ? AND status = 'active' LIMIT 1",
-                [$concernId]
-            )) {
-                throw new \RuntimeException('The selected concern is not active or does not exist.');
             }
             DB::query(
                 "UPDATE assets SET concern_id = ?, asset_code = ?, name = ?, category = ?, purchase_cost = ?, current_value = ?, purchase_date = ?, location = ?, status = ?, notes = ? WHERE id = ?",
@@ -1077,10 +1106,13 @@ class AdminController extends Controller {
     public function deleteAsset(): void {
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
-        $asset = DB::fetch("SELECT * FROM assets WHERE id = ?", [$id]);
+        $asset = Auth::isSuperAdmin()
+            ? DB::fetch("SELECT * FROM assets WHERE id = ?", [$id])
+            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, Auth::concernId()]);
         if (!$asset) {
             $this->flash('error', 'Asset not found.');
             $this->redirect('/admin/assets');
+            return;
         }
 
         try {
@@ -2051,9 +2083,13 @@ class AdminController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
-        if (!Auth::isSuperAdmin() && Auth::concernId()) {
-            $whereClauses[] = "a.concern_id = ?";
-            $params[] = Auth::concernId();
+        if (!Auth::isSuperAdmin()) {
+            if (Auth::concernId()) {
+                $whereClauses[] = "a.concern_id = ?";
+                $params[] = Auth::concernId();
+            } else {
+                $whereClauses[] = "1 = 0";
+            }
         }
         if (!empty($whereClauses)) {
             $sql .= " WHERE " . implode(" AND ", $whereClauses);
@@ -2076,7 +2112,7 @@ class AdminController extends Controller {
             $rows[] = [
                 $a['asset_code'] ?? ('AST-' . str_pad($a['id'], 4, '0', STR_PAD_LEFT)),
                 $a['name'],
-                $a['concern_name'] ?? 'General Corporate',
+                $a['concern_name'] ?: 'Concern assignment required',
                 $a['purchase_date'] ? date('d M Y', strtotime($a['purchase_date'])) : '-',
                 '₹' . number_format($cost, 2),
                 '₹' . number_format($curr, 2),

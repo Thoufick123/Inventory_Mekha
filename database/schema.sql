@@ -14,7 +14,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 CREATE TABLE IF NOT EXISTS `assets` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) DEFAULT NULL,
+  `concern_id` int(11) NOT NULL,
   `asset_code` varchar(50) NOT NULL,
   `name` varchar(150) NOT NULL,
   `category` varchar(100) DEFAULT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `assets` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `asset_code` (`asset_code`),
   KEY `idx_asset_concern` (`concern_id`),
-  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

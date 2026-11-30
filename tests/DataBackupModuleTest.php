@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../app/core/Autoloader.php';
 
 use App\Services\ReportBackupBuilder;
+use App\Services\ReportService;
 use App\Services\SimplePurePdfWriter;
 use App\Services\BackupService;
 use App\Core\Router;
@@ -18,6 +19,9 @@ $report = [
 
 $checks = [
     'Report builder produces six report sheets' => count(ReportBackupBuilder::sheets($report)) === 6,
+    'Report data service autoloads for backup report generation' =>
+        class_exists(ReportService::class)
+        && is_callable([ReportService::class, 'getOverviewPnlReport']),
 ];
 
 $exclusiveZipPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'backup-exclusive-' . bin2hex(random_bytes(6)) . '.zip';

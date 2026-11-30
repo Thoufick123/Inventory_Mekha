@@ -216,11 +216,6 @@
                         <div class="col"><button type="button" class="shop-return-payment w-100 p-2 rounded-2" data-settlement="Cash + UPI"><i class="bi bi-pie-chart d-block fs-5"></i>Cash + UPI</button></div>
                     </div>
                 </section>
-                <div class="mb-3">
-                    <label for="shop_return_reason" class="form-label small fw-semibold mb-1">Reason / Notes</label>
-                    <input type="text" id="shop_return_reason" name="reason" class="form-control form-control-sm" placeholder="e.g. Fitting issue, defect, customer requested refund..." required>
-                </div>
-
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <div><span class="badge bg-danger-subtle text-danger">STEP 2A: RETURNING OLD ITEMS</span> <small class="text-muted ms-2" id="shop_return_selected_count">0 of 0 items selected</small></div>
                     <div class="input-group input-group-sm shop-return-scan">
@@ -256,6 +251,11 @@
                         </table>
                     </div>
                 </section>
+
+                <div class="mb-3">
+                    <label for="shop_return_reason" class="form-label small fw-semibold mb-1">Reason / Notes</label>
+                    <input type="text" id="shop_return_reason" name="reason" class="form-control form-control-sm" placeholder="e.g. Fitting issue, defect, customer requested refund..." required>
+                </div>
 
                 <div class="border rounded-3 p-3 bg-light">
                     <div class="d-flex justify-content-between small mb-1"><span>Return Product Paid Amount (incl. GST)</span><strong id="shop_return_paid_total">₹0.00</strong></div>

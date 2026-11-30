@@ -1281,8 +1281,8 @@ class OutwardController extends Controller {
             if (!$asset || $asset['status'] !== 'active') {
                 throw new Exception('The selected asset was not found or is not active.');
             }
-            if ($asset['concern_id'] !== null && (int)$asset['concern_id'] !== $sourceConcernId) {
-                throw new Exception('The selected asset is assigned to a different source concern.');
+            if ($asset['concern_id'] === null || (int)$asset['concern_id'] !== $sourceConcernId) {
+                throw new Exception('The selected asset must be assigned to the selected source concern before dispatch.');
             }
             if (!DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$sourceConcernId])) {
                 throw new Exception('The selected source concern does not exist or is inactive.');
@@ -1325,7 +1325,7 @@ class OutwardController extends Controller {
             DB::query(
                 "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
                  VALUES (?, ?, ?, ?)",
-                [$sourceConcernId, $outwardId, $assetId, $asset['concern_id']]
+                [$sourceConcernId, $outwardId, $assetId, $sourceConcernId]
             );
             DB::commit();
             $this->flash('success', "Asset {$asset['asset_code']} dispatched to the selected concern.");
