@@ -182,8 +182,13 @@
         const listEl = document.getElementById('stitchingBrandList');
         if (!listEl) return;
         const q = (filterText || '').trim().toLowerCase();
+        const seenNames = new Set();
         const filtered = (Array.isArray(cachedStitchBrands) ? cachedStitchBrands : []).filter(function(b) {
-            return !q || String(b.name || '').toLowerCase().includes(q);
+            const name = String(b.name || '').trim();
+            const normalizedName = name.toLowerCase();
+            if (!name || seenNames.has(normalizedName)) return false;
+            seenNames.add(normalizedName);
+            return !q || normalizedName.includes(q);
         });
         if (!filtered.length) {
             listEl.innerHTML = '<span class="small text-muted">No saved brands match. Type a name and click Save or Generate labels.</span>';
