@@ -13,6 +13,9 @@ $returnExchangeSchema = file_get_contents(__DIR__ . '/../app/services/ReturnExch
 $updateStart = strpos($salesController, 'public function updateReturn(): void {');
 $updateEnd = strpos($salesController, 'public function deleteReturn(): void {', $updateStart);
 $updateMethod = substr($salesController, $updateStart, $updateEnd - $updateStart);
+$returnIndexStart = strpos($productionReturnController, 'public function index(): void {');
+$returnIndexEnd = strpos($productionReturnController, 'public function export(): void {', $returnIndexStart);
+$returnIndexMethod = substr($productionReturnController, $returnIndexStart, $returnIndexEnd - $returnIndexStart);
 $deleteStart = $updateEnd;
 $deleteEnd = strpos($salesController, 'public function ', $deleteStart + 1);
 $deleteMethod = substr($salesController, $deleteStart, $deleteEnd - $deleteStart);
@@ -34,13 +37,15 @@ $checks = [
         strpos($routes, '/api/shop-returns/customer-invoices') !== false
         && strpos($routes, "\$router->get('/production/returns/create', [SalesController::class, 'returnExchange']") !== false
         && strpos($salesController, 'public function lookupShopReturnInvoices(): void') !== false
-        && strpos($returnView, 'Search by Customer Phone or Invoice No.') !== false
+        && strpos($returnView, 'Search by Customer Phone, POS Bill No or Invoice No.') !== false
+        && strpos($productionReturnIndex, 'POS Bill No') !== false
+        && strpos($returnIndexMethod, 'si.invoice_no LIKE ?') !== false
         && strpos($returnView, 'Already Used') !== false,
     'Return lookup accepts exact customer phone or invoice number scans' =>
         strpos($salesController, 'c.phone = ? OR si.invoice_no = ?') !== false
         && strpos($salesController, "\$_GET['query'] ?? \$_GET['phone']") !== false
         && strpos($returnView, '?query=\' + encodeURIComponent(searchTerm)') !== false
-        && strpos($returnView, 'Scan or enter customer phone or invoice number') !== false,
+        && strpos($returnView, 'Scan POS bill / invoice number or enter customer phone') !== false,
     'Invoice selection opens the item return and exchange workflow' =>
         strpos($routes, '/api/shop-returns/invoice') !== false
         && strpos($routes, '/api/shop-returns/replacement') !== false

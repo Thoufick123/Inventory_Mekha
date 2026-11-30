@@ -786,16 +786,18 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 48%;">
-                            <col style="width: 10%;">
-                            <col style="width: 21%;">
-                            <col style="width: 21%;">
+                            <col style="width: 38%;">
+                            <col style="width: 8%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
                         </colgroup>
                         <thead>
                             <tr class="text-muted border-bottom">
                                 <th>Item</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">MRP<br>Price</th>
+                                <th class="text-end">Selling<br>Price</th>
                                 <th class="text-end">Bill<br>Amount</th>
                             </tr>
                         </thead>
@@ -812,6 +814,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                     </td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
+                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format($it['total_price'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -923,7 +926,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                             <th>Item Description</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
-                            <th class="number">Unit Price</th>
+                            <th class="number">Selling Price</th>
                             <th class="number">Taxable Amount</th>
                         </tr>
                     </thead>

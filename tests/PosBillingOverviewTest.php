@@ -116,11 +116,14 @@ $checks = [
         && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false,
     'POS receipt price columns have fixed widths and clear labels' =>
         strpos($thermalReceiptView, 'class="w-100 thermal-receipt-items"') !== false
-        && strpos($thermalReceiptView, '<col style="width: 48%;">') !== false
+        && strpos($thermalReceiptView, '<col style="width: 38%;">') !== false
         && strpos($thermalReceiptView, 'MRP<br>Price') !== false
+        && strpos($thermalReceiptView, 'Selling<br>Price') !== false
         && strpos($thermalReceiptView, 'Bill<br>Amount') !== false
         && strpos($thermalReceiptView, "\$it['mrp_price']") !== false
-        && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false,
+        && strpos($thermalReceiptView, "\$it['selling_price']") !== false
+        && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false
+        && strpos($salesController, "COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price") !== false,
     'A4 invoice places Bill To before invoice details in one row' =>
         strpos($terminalView, 'class="a4-invoice-parties"') !== false
         && strpos($terminalView, 'class="a4-invoice-customer"') < strpos($terminalView, 'class="a4-invoice-meta"')
@@ -128,7 +131,7 @@ $checks = [
         && strpos($terminalView, '<h3>Invoice Details</h3>') !== false
         && strpos($terminalView, '.a4-invoice-parties{display:flex;') !== false,
     'A4 invoice item price columns use clear labels' =>
-        strpos($terminalView, '<th class="number">Unit Price</th>') !== false
+        strpos($terminalView, '<th class="number">Selling Price</th>') !== false
         && strpos($terminalView, '<th class="number">Taxable Amount</th>') !== false,
     'A4 invoice includes the concern logo and omits the redundant variant name' =>
         strpos($a4InvoiceView, "CloudinaryService::url(\$printInvoice['concern_logo'])") !== false

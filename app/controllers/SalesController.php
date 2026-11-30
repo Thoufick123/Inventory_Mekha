@@ -937,6 +937,7 @@ class SalesController extends Controller {
                 $printItems = DB::fetchAll(
                     "SELECT sii.*, v.product_code,
                             COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price,
+                            COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
                             COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                             v.name AS variant_name, v.size, b.batch_no
                      FROM sales_invoice_items sii
@@ -2947,7 +2948,7 @@ class SalesController extends Controller {
     public function lookupShopReturnInvoices(): void {
         $searchTerm = trim((string)($_GET['query'] ?? $_GET['phone'] ?? ''));
         if ($searchTerm === '') {
-            $this->renderJson(['success' => false, 'message' => 'Enter a customer phone number or invoice number.'], 400);
+            $this->renderJson(['success' => false, 'message' => 'Scan a POS bill/invoice number or enter a customer phone number.'], 400);
             return;
         }
 

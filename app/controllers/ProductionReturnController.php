@@ -41,6 +41,7 @@ class ProductionReturnController extends Controller {
                 FROM production_returns pr
                 LEFT JOIN customers c ON pr.customer_id = c.id
                 LEFT JOIN concerns con ON pr.concern_id = con.id
+                LEFT JOIN sales_invoices si ON si.id = pr.sales_invoice_id
                 WHERE 1=1";
         $params = [];
 
@@ -49,7 +50,8 @@ class ProductionReturnController extends Controller {
             $params[] = $cid;
         }
         if ($search !== '') {
-            $sql .= " AND (pr.return_no LIKE ? OR c.name LIKE ? OR pr.reason LIKE ?)";
+            $sql .= " AND (pr.return_no LIKE ? OR si.invoice_no LIKE ? OR c.name LIKE ? OR pr.reason LIKE ?)";
+            $params[] = "%{$search}%";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";

@@ -22,11 +22,11 @@
     <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-body p-3 p-md-4">
             <label for="shop_return_phone" class="form-label fw-semibold small mb-2">
-                <i class="bi bi-search text-success me-1"></i> Search by Customer Phone or Invoice No.
+                <i class="bi bi-search text-success me-1"></i> Search by Customer Phone, POS Bill No or Invoice No.
             </label>
             <form id="shopReturnLookupForm" class="input-group shop-return-lookup">
                 <span class="input-group-text bg-white"><i class="bi bi-qr-code text-success"></i></span>
-                <input type="text" id="shop_return_phone" class="form-control" placeholder="Scan or enter customer phone or invoice number" autocomplete="off" required>
+                <input type="text" id="shop_return_phone" class="form-control" placeholder="Scan POS bill / invoice number or enter customer phone" autocomplete="off" required>
                 <button type="submit" class="btn btn-success px-4 fw-semibold" id="shop_return_lookup_button">
                     <i class="bi bi-search me-1"></i> Lookup Order
                 </button>
@@ -454,7 +454,7 @@ document.addEventListener('DOMContentLoaded', function() {
         invoiceList.innerHTML = '';
         if (!invoices.length) {
             invoiceList.classList.add('d-none');
-            lookupStatus.innerHTML = '<span class="text-warning">No invoices found for this phone number or invoice number.</span>';
+            lookupStatus.innerHTML = '<span class="text-warning">No POS bills or invoices found for this phone number or bill number.</span>';
             return;
         }
 
@@ -486,7 +486,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!searchTerm) return;
 
         lookupButton.disabled = true;
-        lookupStatus.innerHTML = '<span class="text-primary"><i class="bi bi-arrow-repeat me-1"></i>Searching customer invoices...</span>';
+        lookupStatus.innerHTML = '<span class="text-primary"><i class="bi bi-arrow-repeat me-1"></i>Searching POS bills and customer invoices...</span>';
         invoiceList.classList.add('d-none');
         try {
             const editQuery = activeEditReturnId ? '&edit_return_id=' + encodeURIComponent(activeEditReturnId) : '';
