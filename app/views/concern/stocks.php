@@ -1341,7 +1341,6 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             document.getElementById('stockEditConcernId').value = d.concernId || '';
             document.getElementById('stockEditVariantId').value = d.variantId || '';
             document.getElementById('stockEditLocation').value = d.location || '';
-            document.getElementById('stockEditLocationBadge').textContent = d.location || 'Main Store';
             document.getElementById('stockEditName').value = d.stockName || '';
             document.getElementById('stockEditSku').value = d.productCode || '';
             

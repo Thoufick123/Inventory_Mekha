@@ -295,6 +295,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(strpos($html, 'id="stockEditWeight" name="weight"') !== false, 'Unit Weight remains editable');
         $this->assert(strpos($html, 'id="stockEditQuantity"') !== false, 'Edit modal includes Live Stock Quantity input');
         $this->assert(strpos($html, 'Selling Price must be less than the existing MRP.') !== false, 'Edit modal explains the selling-price limit');
+        $this->assert(strpos($html, "document.getElementById('stockEditName').value = d.stockName || '';") !== false && strpos($html, 'stockEditLocationBadge') === false, 'Edit modal fields populate without a missing-element JavaScript error');
         $this->assert(strpos($html, '/m/stocks/update-details') !== false, 'Form action points to /m/stocks/update-details');
         $this->assert(strpos($html, 'data-bs-target="#bulkUndoComplementaryModal"') !== false, 'Bulk action bar contains Undo Complementary button');
         $this->assert(strpos($html, 'id="bulkUndoComplementaryModal"') !== false, 'HTML contains #bulkUndoComplementaryModal');
