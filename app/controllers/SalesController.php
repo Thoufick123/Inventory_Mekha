@@ -1439,7 +1439,7 @@ class SalesController extends Controller {
         }
 
         \App\Controllers\CatalogMappingController::ensureComplementarySchema();
-        $sql = "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes,
+        $sql = "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes,
                        (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                              OR COALESCE(cat.is_complementary, 0) = 1
                              OR COALESCE(sub.is_complementary, 0) = 1
@@ -1496,6 +1496,19 @@ class SalesController extends Controller {
                 [$hsnCode, $cid]
             );
             $gstRate = $masterRate === null ? null : (float)$masterRate;
+        }
+        if ($gstRate === null) {
+            $purchaseRate = DB::fetchValue(
+                "SELECT pbi.gst_rate
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id AND pb.concern_id = pbi.concern_id
+                 WHERE pbi.concern_id = ? AND pbi.inward_status = 'completed' AND pbi.gst_rate > 0
+                   AND (pbi.variant_id = ? OR (pbi.catalog_id IS NOT NULL AND pbi.catalog_id = ?))
+                 ORDER BY pb.bill_date DESC, pbi.id DESC
+                 LIMIT 1",
+                [(int)$variant['concern_id'], (int)$variant['id'], (int)($variant['catalog_id'] ?? 0)]
+            );
+            $gstRate = $purchaseRate === null ? null : (float)$purchaseRate;
         }
 
         $this->renderJson([
