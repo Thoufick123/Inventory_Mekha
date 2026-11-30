@@ -240,8 +240,10 @@ $router->get('/production/stock-requests', [ProductionStockRequestController::cl
 $router->get('/production/stock-requests/export', [ProductionStockRequestController::class, 'export'], 'request', 'export');
 $router->get('/production/stock-requests/create', [ProductionStockRequestController::class, 'create'], 'request', 'add');
 $router->get('/production/stock-requests/edit/{id}', [ProductionStockRequestController::class, 'edit'], 'request', 'edit');
+$router->get('/production/stock-requests/edit-received/{id}', [ProductionStockRequestController::class, 'editReceived'], 'request', 'edit');
 $router->post('/production/stock-requests/store', [ProductionStockRequestController::class, 'store'], 'request', 'add');
 $router->post('/production/stock-requests/update', [ProductionStockRequestController::class, 'update'], 'request', 'edit');
+$router->post('/production/stock-requests/update-received', [ProductionStockRequestController::class, 'updateReceived'], 'request', 'edit');
 $router->get('/production/stock-requests/view/{id}', [ProductionStockRequestController::class, 'view'], 'request', 'view');
 $router->post('/production/stock-requests/reply', [ProductionStockRequestController::class, 'reply'], 'request', 'view');
 $router->post('/production/stock-requests/send', [ProductionStockRequestController::class, 'sendStocks'], 'request', 'edit');
