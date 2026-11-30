@@ -115,7 +115,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <th style="min-width: 220px;">NOTES &amp; REPLIES</th>
                             <th style="min-width: 130px;">REQUESTED BY</th>
                             <th style="min-width: 100px;" class="text-center">STATUS</th>
-                            <th style="min-width: 100px;" class="text-end">ACTION</th>
+                            <th style="min-width: 220px;" class="text-end">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -133,8 +133,14 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <?php foreach ($receivedRequests as $req): 
                                 $reqItems = $req['items'] ?? [];
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
-                                $hasReplied = !empty($reqReplies) || strtoupper((string)$req['status']) === 'REPLIED';
-                                $displayStatus = ($hasReplied && strtoupper((string)$req['status']) === 'PENDING') ? 'REPLIED' : $req['status'];
+                                $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
+                                $hasReplied = !empty($reqReplies) || $requestStatus === 'REPLIED';
+                                $displayStatus = ($hasReplied && $requestStatus === 'PENDING') ? 'REPLIED' : $requestStatus;
+                                $canEditIncoming = \App\Core\Auth::can('request', 'edit')
+                                    && in_array($requestStatus, ['PENDING', 'REPLIED'], true)
+                                    && (float)($req['dispatched_qty'] ?? 0) <= 0
+                                    && (float)($req['in_transit_qty'] ?? 0) <= 0
+                                    && (float)($req['received_qty'] ?? 0) <= 0;
                                 $badgeClass = match ($displayStatus) {
                                     'RECEIVED', 'REPLIED' => 'bg-success',
                                     'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
@@ -209,6 +215,12 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                                class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
                                                 <i class="bi bi-eye me-1"></i> View
                                             </a>
+                                            <?php if ($canEditIncoming): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit-received/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-primary fw-semibold" title="Edit incoming requisition">
+                                                    <i class="bi bi-pencil me-1"></i> Edit
+                                                </a>
+                                            <?php endif; ?>
                                             <?php if ($hasReplied): ?>
                                                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
                                                     <i class="bi bi-check2-circle me-1"></i> Replied
