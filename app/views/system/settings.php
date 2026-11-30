@@ -10,27 +10,26 @@ $formatLabels = [
 ];
 ?>
 
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-end align-items-start gap-3 mb-4">
+<div class="container-fluid py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-3">
+        <ul class="nav nav-tabs border-bottom-0 mb-0" role="tablist">
+            <li class="nav-item" role="presentation">
+                <a class="nav-link active" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" aria-current="page">
+                    <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
+                </a>
+            </li>
+        </ul>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importBackupModal">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importBackupModal">
                 <i class="bi bi-upload me-1"></i> Import / Restore
             </button>
-            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetConcernDataModal">
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetConcernDataModal">
                 <i class="bi bi-trash3 me-1"></i> Reset Concern Data
             </button>
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-4" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a class="nav-link active" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" aria-current="page">
-                <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
-            </a>
-        </li>
-    </ul>
-
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-3">
         <div class="col-md-4">
             <div class="card h-100 border-0 shadow-sm">
                 <div class="card-body d-flex align-items-center gap-3">
