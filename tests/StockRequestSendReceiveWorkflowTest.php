@@ -162,7 +162,7 @@ class StockRequestSendReceiveWorkflowTest {
         $this->assert(str_contains($viewContent, 'REQUEST #'), "Column 'REQUEST #' exists");
         $this->assert(str_contains($viewContent, 'DESTINATION RETAIL STORE'), "Column 'DESTINATION RETAIL STORE' exists");
         $this->assert(str_contains($viewContent, 'SOURCE WAREHOUSE'), "Column 'SOURCE WAREHOUSE' exists");
-        $this->assert(str_contains($viewContent, 'REQUESTED QTY'), "Column 'REQUESTED QTY' exists");
+        $this->assert(str_contains($viewContent, 'ITEMS &amp; QTY'), "Requisition tables show requested item quantities");
         $this->assert(str_contains($viewContent, 'DISPATCHED QTY'), "Column 'DISPATCHED QTY' exists");
         $this->assert(str_contains($viewContent, 'REQUESTED BY'), "Column 'REQUESTED BY' exists");
         $this->assert(str_contains($viewContent, 'STATUS'), "Column 'STATUS' exists");
@@ -186,9 +186,10 @@ class StockRequestSendReceiveWorkflowTest {
         $this->assert(str_contains($viewContent, '-- Choose Product Variant --'), "Variant picker placeholder matches Image 2");
         $this->assert(str_contains($viewContent, 'AVAILABLE STOCK (Source)'), "Table shows available source stock");
         $this->assert(
-            str_contains($viewContent, 'REQUESTED QTY')
-            && str_contains($viewContent, 'indent-item-qty'),
-            "Indent modal exposes editable requested quantities"
+            !str_contains($viewContent, 'REQUESTED QTY')
+            && !str_contains($viewContent, 'indent-item-qty')
+            && str_contains($viewContent, 'name="items[${variantId}][requested_qty]"'),
+            "Indent modal hides the requested quantity field while retaining submitted quantities"
         );
         $this->assert(
             str_contains($viewContent, '/production/stock-requests/update')

@@ -31,10 +31,10 @@ class ProductionReturnController extends Controller {
         $sql = "SELECT pr.*, c.name AS customer_name, c.phone AS customer_phone,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM production_return_exchange_items WHERE return_id = pr.id) AS item_count,
-                       (SELECT GROUP_CONCAT(DISTINCT CONCAT(v.name, ' [', v.product_code, ']') ORDER BY v.name SEPARATOR ' | ')
+                       (SELECT GROUP_CONCAT(DISTINCT v.name ORDER BY v.name SEPARATOR ' | ')
                         FROM production_return_exchange_items prei
                         JOIN variants v ON v.id = prei.variant_id
-                        WHERE prei.return_id = pr.id) AS product_codes,
+                        WHERE prei.return_id = pr.id) AS product_names,
                        (SELECT COALESCE(SUM(total_amount), 0) FROM production_return_exchange_items WHERE return_id = pr.id AND direction = 'IN') AS return_total,
                        (SELECT COALESCE(SUM(total_amount), 0) FROM production_return_exchange_items WHERE return_id = pr.id AND direction = 'OUT') AS exchange_total
                 FROM production_returns pr

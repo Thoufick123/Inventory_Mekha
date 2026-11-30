@@ -146,8 +146,8 @@
                                     <span class="badge bg-light text-dark border"><?= (int)$r['item_count'] ?> Line(s)</span>
                                 </td>
                                 <td class="small">
-                                    <?php if (!empty($r['product_codes'])): ?>
-                                        <span class="font-monospace text-muted"><?= htmlspecialchars((string)$r['product_codes'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if (!empty($r['product_names'])): ?>
+                                        <span class="text-muted"><?= htmlspecialchars((string)$r['product_names'], ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">-</span>
                                     <?php endif; ?>

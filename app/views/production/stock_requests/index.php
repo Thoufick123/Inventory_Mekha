@@ -455,9 +455,8 @@ $editRequestItemsJson = json_encode(
                         <table class="table align-middle mb-0" id="indentItemsTable">
                             <thead class="table-light">
                                 <tr class="text-uppercase small text-secondary">
-                                    <th style="width: 45%;">ITEM</th>
-                                    <th style="width: 20%;" class="text-center">REQUESTED QTY</th>
-                                    <th style="width: 25%;" class="text-center">AVAILABLE STOCK (Source)</th>
+                                    <th style="width: 60%;">ITEM</th>
+                                    <th style="width: 30%;" class="text-center">AVAILABLE STOCK (Source)</th>
                                     <th style="width: 10%;" class="text-end"></th>
                                 </tr>
                             </thead>
@@ -630,12 +629,6 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     // Check if variant already exists in table
     const existingRow = tbody.querySelector(`tr[data-variant-id="${variantId}"]`);
     if (existingRow) {
-        const qtyInput = existingRow.querySelector('.indent-item-qty');
-        if (qtyInput) {
-            qtyInput.value = parseFloat(qtyInput.value || 0) + 1;
-            updateIndentItemQty(qtyInput);
-            qtyInput.focus();
-        }
         return;
     }
 
@@ -651,9 +644,6 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
             <div class="fw-bold text-dark text-uppercase">${escapeHtml(name)}</div>
             <small class="text-muted font-monospace">${escapeHtml(sku)}${size ? ' &bull; ' + escapeHtml(size) : ''}</small>
             <input type="hidden" name="items[${variantId}][variant_id]" value="${variantId}">
-        </td>
-        <td class="text-center">
-            <input type="number" class="form-control form-control-sm text-center fw-semibold indent-item-qty" value="${safeQuantity}" min="0.01" step="0.01" required oninput="updateIndentItemQty(this)">
             <input type="hidden" name="items[${variantId}][requested_qty]" value="${safeQuantity}">
         </td>
         <td class="text-center">
@@ -669,14 +659,6 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     `;
     tbody.appendChild(row);
     if (notice) notice.style.display = 'none';
-}
-
-function updateIndentItemQty(input) {
-    const row = input.closest('tr');
-    const hiddenInput = row ? row.querySelector('input[name$="[requested_qty]"]') : null;
-    if (hiddenInput) {
-        hiddenInput.value = input.value;
-    }
 }
 
 // Remove item row
