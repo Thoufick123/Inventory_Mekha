@@ -1,9 +1,31 @@
+<style>
+.rma-table-format {
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+.rma-table-format thead th {
+    background-color: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 2px solid #cbd5e1 !important;
+    white-space: nowrap;
+}
+.rma-table-format tbody td {
+    padding: 0.55rem 0.75rem;
+    border-color: #e2e8f0 !important;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.rma-table-format tbody tr:hover {
+    background-color: #f8fafc;
+}
+</style>
 <div class="container-fluid px-0">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark"><i class="bi bi-arrow-repeat text-warning me-2"></i>Returns & Exchange (RMA)</h4>
-            <p class="text-secondary small mb-0">Reversible Return Merchandise Authorization with real exchanges, multi-line double-entry ledger & cancellation recovery.</p>
-        </div>
+    <div class="d-flex justify-content-end align-items-center mb-3 flex-wrap gap-2">
         <div class="d-flex gap-2">
             <?php if (\App\Core\Auth::can('return_exchange', 'add')): ?>
             <a href="<?= \App\Core\Controller::url('/m/return_exchange') ?>" class="btn btn-warning shadow-sm fw-semibold">
@@ -74,7 +96,7 @@
             <span class="badge bg-light text-dark border px-2 py-1"><?= count($returns) ?> Records</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-custom">
+            <table class="table table-bordered table-hover align-middle mb-0 rma-table-format">
                 <thead>
                     <tr>
                         <th>Return No</th>
@@ -115,9 +137,9 @@
                                 <td><span class="badge <?= $typeBadge ?>"><?= htmlspecialchars($r['type']) ?></span></td>
                                 <td><span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($r['status']) ?></span></td>
                                 <td>
-                                    <div class="fw-semibold text-dark"><?= htmlspecialchars($r['customer_name'] ?: 'Retail Walk-in') ?></div>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($r['customer_name'] ?: 'Retail Walk-in') ?></span>
                                     <?php if (!empty($r['customer_phone'])): ?>
-                                        <small class="text-muted"><i class="bi bi-telephone me-1"></i><?= htmlspecialchars($r['customer_phone']) ?></small>
+                                        <span class="text-muted small ms-1"><i class="bi bi-telephone me-1"></i><?= htmlspecialchars($r['customer_phone']) ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -125,15 +147,15 @@
                                 </td>
                                 <td class="small">
                                     <?php if (!empty($r['product_codes'])): ?>
-                                        <span class="font-monospace text-muted"><?= nl2br(htmlspecialchars(str_replace(' | ', "\n", $r['product_codes']), ENT_QUOTES, 'UTF-8')) ?></span>
+                                        <span class="font-monospace text-muted"><?= htmlspecialchars((string)$r['product_codes'], ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">-</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="small fw-semibold"><?= htmlspecialchars($r['settlement_mode'] ?: 'Credit Note') ?></div>
+                                    <span class="small fw-semibold"><?= htmlspecialchars($r['settlement_mode'] ?: 'Credit Note') ?></span>
                                     <?php if (!empty($r['settlement_reference'])): ?>
-                                        <small class="text-muted font-monospace"><?= htmlspecialchars($r['settlement_reference']) ?></small>
+                                        <span class="text-muted small font-monospace ms-1">(<?= htmlspecialchars($r['settlement_reference']) ?>)</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>

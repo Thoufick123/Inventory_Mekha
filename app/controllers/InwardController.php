@@ -193,6 +193,9 @@ class InwardController extends Controller {
                    o.driver_contact,
                    o.transporter_name,
                    o.outward_date,
+                   o.location,
+                   o.warehouse_name,
+                   o.notes,
                    o.created_at,
                    o.status AS outward_status,
                    o.destination_concern_id,
@@ -1303,33 +1306,58 @@ class InwardController extends Controller {
     public function update(): void {
         $this->validateCsrf();
         $cid = Auth::concernId();
-        $id = (int)($_POST['id'] ?? 0);
-        $inward = DB::fetch("SELECT * FROM inwards WHERE id = ?", [$id]);
-        if (!$inward) {
-            $this->flash('error', 'Inward record not found.');
+        $outwardId = (int)($_POST['outward_id'] ?? $_POST['id'] ?? 0);
+        $outward = $outwardId > 0 ? DB::fetch("SELECT * FROM outwards WHERE id = ?", [$outwardId]) : null;
+        $inward = $outward
+            ? DB::fetch("SELECT * FROM inwards WHERE outward_id = ? ORDER BY id DESC LIMIT 1", [$outwardId])
+            : DB::fetch("SELECT * FROM inwards WHERE id = ?", [$outwardId]);
+
+        if (!$outward && !$inward) {
+            $this->flash('error', 'Inward consignment record not found.');
             $this->redirect('/m/inward');
             return;
         }
 
-        if ($cid && (int)$inward['concern_id'] !== (int)$cid) {
+        $allowedConcern = true;
+        if ($cid) {
+            if ($outward) {
+                $allowedConcern = ((int)$outward['concern_id'] === (int)$cid)
+                    || ((int)($outward['destination_concern_id'] ?? 0) === (int)$cid);
+            } elseif ($inward) {
+                $allowedConcern = ((int)$inward['concern_id'] === (int)$cid);
+            }
+        }
+        if (!$allowedConcern) {
             $this->flash('error', 'Access Denied: You cannot modify inward consignments of another concern.');
             $this->redirect('/m/inward');
             return;
         }
 
-        $supplierId = !empty($_POST['supplier_id']) ? (int)$_POST['supplier_id'] : $inward['supplier_id'];
-        $location   = trim($_POST['location'] ?? $inward['location']);
-        $remarks    = trim($_POST['remarks'] ?? $inward['remarks']);
-        $inwardDate = $_POST['inward_date'] ?: $inward['inward_date'];
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ($outward['vehicle_number'] ?? '')));
+        $location      = trim((string)($_POST['location'] ?? ($inward['location'] ?? $outward['location'] ?? '')));
+        $remarks       = trim((string)($_POST['remarks'] ?? $_POST['notes'] ?? ($inward['remarks'] ?? $outward['notes'] ?? '')));
+        $inwardDate    = trim((string)($_POST['inward_date'] ?? $_POST['outward_date'] ?? ''));
 
         DB::beginTransaction();
         try {
-            DB::query(
-                "UPDATE inwards SET supplier_id = ?, location = ?, remarks = ?, inward_date = ? WHERE id = ?",
-                [$supplierId, $location, $remarks, $inwardDate, $id]
-            );
+            if ($outward) {
+                $updDate = $inwardDate !== '' ? $inwardDate : $outward['outward_date'];
+                DB::query(
+                    "UPDATE outwards SET vehicle_number = ?, location = ?, notes = ?, outward_date = ? WHERE id = ?",
+                    [$vehicleNumber !== '' ? $vehicleNumber : null, $location !== '' ? $location : $outward['location'], $remarks !== '' ? $remarks : null, $updDate, (int)$outward['id']]
+                );
+            }
+            if ($inward) {
+                $supplierId = !empty($_POST['supplier_id']) ? (int)$_POST['supplier_id'] : $inward['supplier_id'];
+                $updInwDate = $inwardDate !== '' ? $inwardDate : $inward['inward_date'];
+                DB::query(
+                    "UPDATE inwards SET supplier_id = ?, location = ?, remarks = ?, inward_date = ? WHERE id = ?",
+                    [$supplierId, $location !== '' ? $location : $inward['location'], $remarks !== '' ? $remarks : null, $updInwDate, (int)$inward['id']]
+                );
+            }
             DB::commit();
-            $this->flash('success', "Inward consignment '{$inward['inward_no']}' updated successfully.");
+            $label = $outward['outward_no'] ?? $inward['inward_no'] ?? ('#' . $outwardId);
+            $this->flash('success', "Inward consignment '{$label}' updated successfully.");
         } catch (Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Failed to update inward: ' . $e->getMessage());

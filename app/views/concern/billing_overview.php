@@ -36,6 +36,32 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
 };
 ?>
 
+<style>
+.billing-table-format {
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+.billing-table-format thead th {
+    background-color: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 2px solid #cbd5e1 !important;
+    white-space: nowrap;
+}
+.billing-table-format tbody td {
+    padding: 0.55rem 0.75rem;
+    border-color: #e2e8f0 !important;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.billing-table-format tbody tr:hover {
+    background-color: #f8fafc;
+}
+</style>
 <div class="container-fluid px-0 pos-billing-overview">
     <?php
     $exportUrl = \App\Core\Controller::url('/m/billing/export');
@@ -43,18 +69,7 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
     $prefix = 'pos_ov_exp';
     include __DIR__ . '/../partials/export_card.php';
     ?>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div>
-            <div class="text-secondary small mb-1">
-                <a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a>
-                <span class="mx-1">/</span>
-                <span class="text-muted">Shop</span>
-                <span class="mx-1">/</span>
-                <span class="text-dark fw-semibold">POS Billing</span>
-            </div>
-            <h3 class="fw-bold text-dark mb-1">POS Billing</h3>
-            <div class="text-muted">Bills and payment collection overview</div>
-        </div>
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <?php if (\App\Core\Auth::can('customers', 'view') || \App\Core\Auth::can('billing', 'view')): ?>
             <a href="<?= \App\Core\Controller::url('/m/customers') ?>" class="btn btn-outline-primary px-3 py-2 fw-semibold">
@@ -222,17 +237,17 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-bordered table-hover align-middle mb-0 billing-table-format">
+                <thead>
                     <tr>
-                        <th class="text-uppercase small text-muted ps-3">Bill No.</th>
-                        <th class="text-uppercase small text-muted">Date</th>
-                        <th class="text-uppercase small text-muted">Bill To</th>
-                        <th class="text-uppercase small text-muted text-center">Items</th>
-                        <th class="text-uppercase small text-muted text-end">Total</th>
-                        <th class="text-uppercase small text-muted">Payment</th>
-                        <th class="text-uppercase small text-muted">Status</th>
-                        <th class="text-uppercase small text-muted text-end pe-3">Actions</th>
+                        <th class="ps-3">Bill No.</th>
+                        <th>Date</th>
+                        <th>Bill To</th>
+                        <th class="text-center">Items</th>
+                        <th class="text-end">Total</th>
+                        <th>Payment</th>
+                        <th>Status</th>
+                        <th class="text-end pe-3">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -254,18 +269,16 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
                                 <td class="text-muted"><?= htmlspecialchars(date('d M Y', strtotime($invoice['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
                                     <?php $isCompanyBill = trim((string)($invoice['billing_company_name'] ?? '')) !== ''; ?>
-                                    <div class="d-flex align-items-center flex-wrap gap-1">
-                                        <span class="fw-semibold"><?= htmlspecialchars($invoice['customer_name'], ENT_QUOTES, 'UTF-8') ?></span>
-                                        <?php if ($isCompanyBill): ?>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;"><i class="bi bi-building me-1"></i>Company</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.68rem;"><i class="bi bi-person me-1"></i>Customer</span>
-                                        <?php endif; ?>
-                                        <?php if (!empty($invoice['is_direct_bill'])): ?>
-                                            <span class="badge bg-info-subtle text-info-emphasis">Direct</span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <small class="text-muted"><?= htmlspecialchars($invoice['customer_phone'] ?: '-', ENT_QUOTES, 'UTF-8') ?></small>
+                                    <span class="fw-semibold"><?= htmlspecialchars($invoice['customer_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if ($isCompanyBill): ?>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.68rem;"><i class="bi bi-building me-1"></i>Company</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1" style="font-size: 0.68rem;"><i class="bi bi-person me-1"></i>Customer</span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($invoice['is_direct_bill'])): ?>
+                                        <span class="badge bg-info-subtle text-info-emphasis ms-1">Direct</span>
+                                    <?php endif; ?>
+                                    <span class="text-muted small ms-2"><?= htmlspecialchars($invoice['customer_phone'] ?: '-', ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
                                 <td class="text-center"><?= number_format((int)$invoice['items_count']) ?></td>
                                 <td class="text-end fw-bold">₹<?= number_format((float)$invoice['net_amount'], 2) ?></td>

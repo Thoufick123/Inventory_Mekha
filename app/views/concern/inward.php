@@ -28,35 +28,6 @@
 }
 </style>
 <div class="container-fluid px-0">
-    <!-- Breadcrumbs & Header -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-1 small">
-                    <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-                    <li class="breadcrumb-item"><span class="text-muted">Warehouse</span></li>
-                    <li class="breadcrumb-item active text-dark fw-medium" aria-current="page">Inward / GRN</li>
-                </ol>
-            </nav>
-            <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-                <i class="bi bi-box-arrow-in-down text-primary"></i> Production Inward
-                <?php if (!empty($currentConcern)): ?>
-                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fs-6 fw-semibold ms-2">
-                        <i class="bi bi-building me-1"></i> <?= htmlspecialchars($currentConcern['name']) ?> (<?= htmlspecialchars($currentConcern['code']) ?>)
-                    </span>
-                <?php elseif (!empty($selectedCid)): ?>
-                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fs-6 fw-semibold ms-2">
-                        <i class="bi bi-building me-1"></i> Concern #<?= (int)$selectedCid ?>
-                    </span>
-                <?php else: ?>
-                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 fs-6 fw-semibold ms-2">
-                        <i class="bi bi-globe me-1"></i> Consolidated (All Concerns)
-                    </span>
-                <?php endif; ?>
-            </h4>
-        </div>
-    </div>
-
     <!-- 1. Top 3 KPI Summary Cards -->
     <div class="row g-3 mb-3">
         <!-- Awaiting GRN -->
@@ -257,7 +228,18 @@
                                         <a href="<?= $scanUrl ?>" class="btn btn-sm btn-outline-primary" title="View Details"><i class="bi bi-eye"></i></a>
                                     <?php endif; ?>
                                     <?php if (\App\Core\Auth::can('inward', 'edit')): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-warning" title="Edit Consignment Notes"><i class="bi bi-pencil-square"></i></button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-warning"
+                                            title="Edit Consignment"
+                                            data-outward-id="<?= (int)$ib['outward_id'] ?>"
+                                            data-outward-no="<?= htmlspecialchars((string)$ib['outward_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-vehicle="<?= htmlspecialchars((string)($ib['vehicle_number'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-date="<?= htmlspecialchars((string)($ib['outward_date'] ?? date('Y-m-d')), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-location="<?= htmlspecialchars((string)($ib['location'] ?? $ib['warehouse_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-notes="<?= htmlspecialchars((string)($ib['notes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                            onclick="openEditInwardModal(this)">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
                                     <?php endif; ?>
                                     <?php if (\App\Core\Auth::can('inward', 'delete')): ?>
                                     <button type="button" class="btn btn-sm btn-outline-danger" title="Delete Consignment"><i class="bi bi-trash"></i></button>
@@ -303,8 +285,55 @@
     </div>
 </div>
 
+<!-- Edit Inward Consignment Modal -->
+<div class="modal fade" id="modalEditInward" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="<?= \App\Core\Controller::url('/m/inward/update') ?>" class="modal-content border-0 shadow">
+            <?= \App\Core\Csrf::field() ?>
+            <input type="hidden" name="outward_id" id="editInwardOutwardId" value="">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-pencil-square text-warning me-1"></i> Edit Consignment <span id="editInwardOutwardNo" class="text-primary font-monospace"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Dispatch / Inward Date</label>
+                    <input type="date" name="inward_date" id="editInwardDate" class="form-control">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Vehicle Number</label>
+                    <input type="text" name="vehicle_number" id="editInwardVehicle" class="form-control" placeholder="e.g. TN-39-AB-1234">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Warehouse / Location</label>
+                    <input type="text" name="location" id="editInwardLocation" class="form-control" placeholder="Warehouse / Rack location">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Consignment Notes / Remarks</label>
+                    <textarea name="remarks" id="editInwardNotes" class="form-control" rows="3" placeholder="Enter notes or remarks..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-warning fw-semibold px-3"><i class="bi bi-check2 me-1"></i>Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Dynamic Filter Scripts -->
 <script>
+function openEditInwardModal(btn) {
+    document.getElementById('editInwardOutwardId').value = btn.getAttribute('data-outward-id') || '';
+    document.getElementById('editInwardOutwardNo').textContent = btn.getAttribute('data-outward-no') ? ('#' + btn.getAttribute('data-outward-no')) : '';
+    document.getElementById('editInwardDate').value = (btn.getAttribute('data-date') || '').substring(0, 10);
+    document.getElementById('editInwardVehicle').value = btn.getAttribute('data-vehicle') || '';
+    document.getElementById('editInwardLocation').value = btn.getAttribute('data-location') || '';
+    document.getElementById('editInwardNotes').value = btn.getAttribute('data-notes') || '';
+    const modal = new bootstrap.Modal(document.getElementById('modalEditInward'));
+    modal.show();
+}
+
 function filterBatches() {
     const q = (document.getElementById('filterSearch').value || '').toLowerCase().trim();
     const source = (document.getElementById('filterSource').value || '').trim();
