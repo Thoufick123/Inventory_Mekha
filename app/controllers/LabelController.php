@@ -9,6 +9,7 @@ use App\Core\Auth;
 use App\Core\ModuleGuard;
 use App\Models\Variant;
 use App\Services\QrService;
+use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\AuditLog;
 use App\Services\StockService;
 use App\Services\RollRegistryService;
@@ -19,6 +20,7 @@ use Exception;
 class LabelController extends Controller {
     public function __construct() {
         $this->ensureStitchingInwardSchema();
+        VariantLabelPriceSnapshotService::ensureSchema();
     }
 
     /**
@@ -175,7 +177,9 @@ class LabelController extends Controller {
                          s.name AS supplier_name, s.company_name AS supplier_company,
                          fg_concern.name AS item_concern_name,
                          v.product_code, v.name AS variant_name, v.size AS variant_size, v.catalog_id AS variant_catalog_id,
-                         v.price AS variant_price, v.mrp AS variant_mrp, v.attributes AS variant_attributes,
+                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                         COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
+                         v.attributes AS variant_attributes,
                          v.category_id, v.subcategory_id,
                          c.name AS category_name, c.code AS category_code,
                          sc.name AS subcategory_name, sc.code AS subcategory_code,
@@ -370,7 +374,8 @@ class LabelController extends Controller {
                              sl.produced_variant_id AS variant_id,
                              sl.produced_variant_id,
                              v.product_code, v.name AS variant_name, v.size AS variant_size,
-                             v.price AS variant_price, v.mrp AS variant_mrp,
+                             COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                             COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                              sl.inward_status,
                              sl.id AS stitching_log_id,
                              sl.batch_no AS log_no,
@@ -559,7 +564,7 @@ class LabelController extends Controller {
             'product_code'     => $variant['product_code'],
             'variant_id'   => (int)$variant['id'],
             'variant_code' => $variantCode,
-            'mrp'          => $variant['mrp'],
+            'mrp'          => $variant['label_mrp_snapshot'] ?? $variant['mrp'],
             'size'         => $variant['size'],
             'qr'           => $variantCode
         ]);
@@ -660,7 +665,9 @@ class LabelController extends Controller {
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
                     fg_concern.name AS item_concern_name,
                     v.product_code, v.name AS variant_name, v.size AS variant_size,
-                    v.price AS variant_price, v.mrp AS variant_mrp, v.attributes AS variant_attributes,
+                    COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                    COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
+                    v.attributes AS variant_attributes,
                     ssc.name AS sub_subcategory_name
              FROM purchase_bill_items pbi
              JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
@@ -709,7 +716,14 @@ class LabelController extends Controller {
                 if ($variantId <= 0) {
                     $variantId = $this->ensureProductAddingVariant($item, (int)$bill['concern_id']);
                     if ($variantId > 0) {
-                        $refreshedVar = DB::fetch("SELECT id, product_code, name, size, price, mrp, attributes FROM variants WHERE id = ?", [$variantId]);
+                        $refreshedVar = DB::fetch(
+                            "SELECT id, product_code, name, size,
+                                    COALESCE(label_price_snapshot, price) AS price,
+                                    COALESCE(label_mrp_snapshot, mrp) AS mrp,
+                                    attributes
+                             FROM variants WHERE id = ?",
+                            [$variantId]
+                        );
                         if ($refreshedVar) {
                             $item['variant_id'] = $variantId;
                             $item['product_code'] = $refreshedVar['product_code'];
@@ -820,11 +834,14 @@ class LabelController extends Controller {
             }
             $totalCopies += $copies;
             $generatedItemCounts[(int)$item['id']] = $copies;
+            $jobVariantId = (int)($item['variant_id'] ?? 0);
             $labelJobs[] = [
                 'concern_id' => (int)$item['concern_id'],
                 'label_type' => $jobType,
                 'item_id' => (int)$item['id'],
-                'variant_id' => (int)($item['variant_id'] ?? 0) ?: null,
+                'variant_id' => $jobVariantId ?: null,
+                'label_price' => (float)($lineLabel['price'] ?? 0),
+                'label_mrp' => (float)($lineLabel['price_mrp'] ?? $lineLabel['price'] ?? 0),
                 'item_title' => $lineLabel['item_title'],
                 'item_code' => $lineLabel['item_code'],
                 'qr_payload' => $lineLabel['qr_payload'],
@@ -835,6 +852,14 @@ class LabelController extends Controller {
         try {
             DB::beginTransaction();
             foreach ($labelJobs as $labelJob) {
+                if (!empty($labelJob['variant_id'])) {
+                    VariantLabelPriceSnapshotService::captureLabelPrices(
+                        (int)$labelJob['concern_id'],
+                        (int)$labelJob['variant_id'],
+                        (float)$labelJob['label_price'],
+                        (float)$labelJob['label_mrp']
+                    );
+                }
                 DB::query(
                     "INSERT INTO label_jobs (concern_id, label_type, source_module, ref_id, variant_id, item_title, item_code, qr_payload, qty, printed_by, created_at)
                      VALUES (?, ?, 'product_adding', ?, ?, ?, ?, ?, ?, ?, NOW())",
@@ -1111,7 +1136,9 @@ class LabelController extends Controller {
             $item = DB::fetch(
                 "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                         fg_concern.name AS item_concern_name,
-                        v.product_code, v.name AS variant_name, v.size AS variant_size, v.price AS variant_price, v.mrp AS variant_mrp,
+                        v.product_code, v.name AS variant_name, v.size AS variant_size,
+                        COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                        COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                         v.attributes AS variant_attributes, v.category_id, v.subcategory_id,
                         c.name AS category_name, sc.name AS subcategory_name, b.name AS brand_name
                  FROM purchase_bill_items pbi
@@ -1152,7 +1179,7 @@ class LabelController extends Controller {
                     $item['product_code']         = $v['product_code'];
                     $item['variant_name']     = $v['name'];
                     $item['variant_size']     = $v['size'];
-                    $item['variant_mrp']      = $v['mrp'];
+                    $item['variant_mrp']      = $v['label_mrp_snapshot'] ?? $v['mrp'];
                     $item['variant_attributes'] = $v['attributes'] ?? '';
                     $item['category_id']      = $v['category_id'];
                     $item['subcategory_id']   = $v['subcategory_id'];
@@ -1222,7 +1249,10 @@ class LabelController extends Controller {
             }
             if ($mappedCatalogId > 0) {
                 $mappedVariants = DB::fetchAll(
-                    "SELECT id, product_code, name, size, price, mrp, attributes
+                    "SELECT id, product_code, name, size,
+                            COALESCE(label_price_snapshot, price) AS price,
+                            COALESCE(label_mrp_snapshot, mrp) AS mrp,
+                            attributes
                      FROM variants
                      WHERE concern_id = ? AND catalog_id = ? AND status = 'active'
                      ORDER BY id ASC",
@@ -1368,8 +1398,8 @@ class LabelController extends Controller {
                             b.name AS brand_name,
                             v.product_code AS v_sku,
                             v.name AS v_name,
-                            v.mrp AS v_mrp,
-                            v.price AS v_price
+                            COALESCE(v.label_mrp_snapshot, v.mrp) AS v_mrp,
+                            COALESCE(v.label_price_snapshot, v.price) AS v_price
                      FROM stitching_items si
                      JOIN stitching_logs sl ON si.stitching_id = sl.id
                      LEFT JOIN production_programs pp ON sl.program_id = pp.id
@@ -1388,7 +1418,9 @@ class LabelController extends Controller {
                 if (empty($batchItems)) {
                     $sl = DB::fetch(
                         "SELECT sl.*, sl.batch_no AS log_no, v.product_code, v.name AS variant_name, v.size AS variant_size,
-                                v.price AS variant_price, v.mrp AS variant_mrp, c.name AS category_name, sc.name AS subcategory_name,
+                                COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                                COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
+                                c.name AS category_name, sc.name AS subcategory_name,
                                 b.name AS brand_name, pp.program_no
                          FROM stitching_logs sl
                          LEFT JOIN variants v ON sl.produced_variant_id = v.id
@@ -1575,6 +1607,8 @@ class LabelController extends Controller {
                     $jobId = (int)DB::lastInsertId();
                 }
 
+                $this->capturePrintedLabelPriceSnapshots($multiLabels, $batchConcernId);
+
                 AuditLog::log('GENERATE_LABELS', 'label_jobs', $jobId, null, [
                     'label_type'    => 'production_batch',
                     'batch_no'      => $batchNo,
@@ -1638,7 +1672,9 @@ class LabelController extends Controller {
                     "SELECT sl.*, 
                             sl.id AS stitching_log_id,
                             sl.batch_no AS log_no,
-                            v.product_code, v.name AS variant_name, v.size AS variant_size, v.price AS variant_price, v.mrp AS variant_mrp,
+                            v.product_code, v.name AS variant_name, v.size AS variant_size,
+                            COALESCE(v.label_price_snapshot, v.price) AS variant_price,
+                            COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                             v.category_id, v.subcategory_id,
                             c.name AS category_name, sc.name AS subcategory_name, b.name AS brand_name,
                             pp.program_no
@@ -1668,8 +1704,8 @@ class LabelController extends Controller {
                             'product_code'            => $v['product_code'],
                             'variant_name'        => $v['name'],
                             'variant_size'        => $v['size'],
-                            'variant_mrp'         => $v['mrp'],
-                            'variant_price'       => $v['price'],
+                            'variant_mrp'         => $v['label_mrp_snapshot'] ?? $v['mrp'],
+                            'variant_price'       => $v['label_price_snapshot'] ?? $v['price'],
                             'category_id'         => $v['category_id'],
                             'subcategory_id'      => $v['subcategory_id'],
                             'category_name'       => $v['category_name'] ?? 'In-House Production',
@@ -1800,7 +1836,7 @@ class LabelController extends Controller {
 
             $cid = $cid ?: (int)$v['concern_id'];
             $designVal = $v['subcategory_name'] ?: 'STANDARD';
-            $priceVal = (float)$v['mrp'];
+            $priceVal = (float)($v['label_mrp_snapshot'] ?? $v['mrp']);
 
             $variantId = (int)$v['id'];
             $tagCode = QrService::generateFinishedGoodsCode($variantId);
@@ -1870,6 +1906,8 @@ class LabelController extends Controller {
             );
             $jobId = (int)DB::lastInsertId();
 
+            $this->capturePrintedLabelPriceSnapshots($multiLabels ?: [$labelData], (int)$cid);
+
             AuditLog::log('GENERATE_LABELS', 'label_jobs', $jobId, null, [
                 'label_type' => $labelType,
                 'item_title' => $labelData['item_title'],
@@ -1895,6 +1933,26 @@ class LabelController extends Controller {
             'variantCount' => $variantCount,
             'batchNo' => $batchNo,
         ]);
+    }
+
+    private function capturePrintedLabelPriceSnapshots(array $labels, int $defaultConcernId): void
+    {
+        $capturedVariantIds = [];
+        foreach ($labels as $label) {
+            $variantId = (int)($label['variant_id'] ?? 0);
+            $concernId = (int)($label['concern_id'] ?? $defaultConcernId);
+            if ($variantId <= 0 || $concernId <= 0 || isset($capturedVariantIds[$variantId])) {
+                continue;
+            }
+
+            VariantLabelPriceSnapshotService::captureLabelPrices(
+                $concernId,
+                $variantId,
+                (float)($label['price'] ?? $label['price_mrp'] ?? 0),
+                (float)($label['price_mrp'] ?? $label['price'] ?? 0)
+            );
+            $capturedVariantIds[$variantId] = true;
+        }
     }
 
     private static function allocateLabelCopies(array $allocations, int $requestedCopies): array

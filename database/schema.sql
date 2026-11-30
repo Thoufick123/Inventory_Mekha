@@ -1993,6 +1993,8 @@ CREATE TABLE IF NOT EXISTS `variants` (
   `cost_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `mrp` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `label_price_snapshot` decimal(12,2) DEFAULT NULL,
+  `label_mrp_snapshot` decimal(12,2) DEFAULT NULL,
   `is_complementary` tinyint(1) NOT NULL DEFAULT 0,
   `creation_date` date NOT NULL,
   `expiry_date` date DEFAULT NULL,

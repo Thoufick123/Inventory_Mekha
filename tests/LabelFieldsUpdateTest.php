@@ -39,11 +39,27 @@ $genHubFile = dirname(__DIR__) . '/app/views/concern/label_generation.php';
 $hubContent = file_get_contents($genHubFile);
 $labelControllerFile = dirname(__DIR__) . '/app/controllers/LabelController.php';
 $labelControllerContent = file_get_contents($labelControllerFile);
+$stockControllerContent = file_get_contents(dirname(__DIR__) . '/app/controllers/StockController.php');
+$snapshotServiceContent = file_get_contents(dirname(__DIR__) . '/app/services/VariantLabelPriceSnapshotService.php');
 
 // Check print sheet details stack
 assertCheck("Print sheet contains 'Design:' label", strpos($printContent, '<span class="detail-label">Design:</span>') !== false);
 assertCheck("Print sheet renders each dynamic variant attribute", strpos($printContent, '$variantAttributes as $attributeName => $attributeValue') !== false);
 assertCheck("Print sheet contains 'Price:' label", strpos($printContent, '<span class="detail-label">Price:</span>') !== false);
+assertCheck(
+    "Stock edits preserve label price snapshots once a variant has printed labels",
+    strpos($stockControllerContent, 'VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId)') !== false
+    && strpos($snapshotServiceContent, 'label_price_snapshot = COALESCE(label_price_snapshot, price)') !== false
+    && strpos($snapshotServiceContent, 'label_mrp_snapshot = COALESCE(label_mrp_snapshot, mrp)') !== false
+);
+assertCheck(
+    "Label generation captures printed prices and reuses them instead of live edited prices",
+    strpos($labelControllerContent, 'capturePrintedLabelPriceSnapshots') !== false
+    && strpos($labelControllerContent, 'COALESCE(v.label_price_snapshot, v.price)') !== false
+    && strpos($labelControllerContent, 'COALESCE(v.label_mrp_snapshot, v.mrp)') !== false
+    && strpos($snapshotServiceContent, 'label_price_snapshot = COALESCE(label_price_snapshot, ?)') !== false
+    && strpos($snapshotServiceContent, 'label_mrp_snapshot = COALESCE(label_mrp_snapshot, ?)') !== false
+);
 assertCheck("Print sheet does NOT have 'Weight:' in details stack", strpos($printContent, '<span class="detail-label">Weight:</span>') === false);
 assertCheck("Print sheet does NOT have 'Qty:' in details stack", strpos($printContent, '<span class="detail-label">Qty:</span>') === false);
 assertCheck("Print sheet does NOT have 'Quantity:' in details stack", strpos($printContent, '<span class="detail-label">Quantity:</span>') === false);

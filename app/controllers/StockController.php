@@ -7,6 +7,7 @@ use App\Core\Controller;
 use App\Core\DB;
 use App\Core\Auth;
 use App\Core\ModuleGuard;
+use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\StockService;
 
 class StockController extends Controller {
@@ -787,6 +788,7 @@ class StockController extends Controller {
         $this->validateCsrf();
 
         try {
+            VariantLabelPriceSnapshotService::ensureSchema();
             $concernId = $this->resolveStockActionConcern();
             $variantId = filter_var($_POST['variant_id'] ?? null, FILTER_VALIDATE_INT);
             $rawLocation = $_POST['location'] ?? null;
@@ -882,6 +884,7 @@ class StockController extends Controller {
             if (!$currentVariant) {
                 throw new \RuntimeException('This product variant was not found for the selected concern.');
             }
+            VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId);
 
             $costPrice = (float)$currentVariant['cost_price'];
             if (!($costPrice < $price && $price < $mrp)) {
