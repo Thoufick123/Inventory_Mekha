@@ -36,10 +36,32 @@ $checks = [
         && strpos($assetView, "element.textContent = text") !== false,
     'Asset outward requires an active source and destination and blocks pending transfers' =>
         strpos($assetView, '/admin/assets/outward') !== false
+        && strpos($assetView, 'onclick="openAssetTransferModal()"') !== false
+        && strpos($assetView, 'name="asset_id" id="asset_transfer_id"') !== false
+        && strpos($assetView, 'title="Outward Asset"') === false
         && strpos($assetView, 'name="source_concern_id"') !== false
         && strpos($outwardController, 'public function storeAssetTransfer(): void') !== false
         && strpos($outwardController, 'already has an outward transfer awaiting inward receipt') !== false
         && strpos($outwardController, "SELECT id FROM concerns WHERE id = ? AND status = 'active'") !== false,
+    'Asset management removes the marked subtitle' =>
+        strpos($assetView, 'Track fixed equipment, machinery, factory fixtures, and company assets across all concerns.') === false,
+    'Asset outward scanning is limited to eligible assets for the selected concern' =>
+        strpos($assetView, 'id="asset_transfer_scan"') !== false
+        && strpos($assetView, 'id="asset_transfer_reader"') !== false
+        && strpos($assetView, 'function processAssetTransferScan(') !== false
+        && strpos($assetView, 'function filterAssetTransferOptions()') !== false
+        && strpos($assetView, "assetConcernId !== sourceId") !== false
+        && strpos($assetView, 'option.value === scannedCode || option.dataset.assetCode === scannedCode') !== false
+        && strpos($assetView, 'No active asset with that code is available for the selected concern.') !== false,
+    'Asset outward captures and validates driver details' =>
+        strpos($assetView, 'name="driver_name"') !== false
+        && strpos($assetView, 'name="driver_contact"') !== false
+        && strpos($assetView, 'maxlength="150" autocomplete="name" required') !== false
+        && strpos($assetView, 'maxlength="10" pattern="[6-9][0-9]{9}"') !== false
+        && strpos($assetView, 'pattern="[6-9][0-9]{9}"') !== false
+        && strpos($outwardController, 'Enter a valid driver name (2-150 letters') !== false
+        && strpos($outwardController, "preg_match('/^[6-9][0-9]{9}$/D', \$driverContact)") !== false
+        && strpos($outwardController, 'vehicle_number, driver_name, driver_contact, total_boxes') !== false,
     'Asset inward records receipt and assigns the asset to the destination concern' =>
         strpos($inwardController, 'public function receiveAssetTransfer(): void') !== false
         && strpos($inwardController, 'INSERT INTO inward_asset_items') !== false

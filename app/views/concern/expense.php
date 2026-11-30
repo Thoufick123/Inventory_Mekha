@@ -1,5 +1,14 @@
+<?php
+$expenseEmbedded = !empty($expenseEmbedded);
+$expenseRecordOnly = !empty($expenseRecordOnly);
+$expenseListUrl = $expenseEmbedded ? '/m/cash_flow' : '/m/expense';
+$expenseTabUrl = $expenseEmbedded ? '/m/cash_flow' : '/m/expense';
+$canAddExpense = \App\Core\Auth::can('expense', 'add')
+    || ($expenseEmbedded && \App\Core\Auth::can('cash_flow', 'add'));
+?>
+<?php if (!$expenseRecordOnly): ?>
 <div class="container-fluid px-0">
-    <!-- Breadcrumb -->
+    <?php if (!$expenseEmbedded): ?>
     <div class="d-flex align-items-center gap-1 text-secondary small mb-2">
         <a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a>
         <span class="text-muted">/</span>
@@ -7,7 +16,9 @@
         <span class="text-muted">/</span>
         <span class="text-dark fw-semibold">Operational Expenses</span>
     </div>
+    <?php endif; ?>
 
+    <?php if (!$expenseEmbedded): ?>
     <!-- Header Section -->
     <div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-3">
         <div>
@@ -27,16 +38,17 @@
 
         <div class="d-flex align-items-center gap-2">
             <!-- Record Expense Button -->
-            <?php if (\App\Core\Auth::can('expense', 'add')): ?>
+            <?php if (!$expenseEmbedded && $canAddExpense): ?>
             <button class="btn text-white fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-2" style="background: #4f46e5; border-radius: 8px; font-size: 0.88rem;" data-bs-toggle="modal" data-bs-target="#modalAddExpense">
                 <i class="bi bi-plus-circle"></i> Record Warehouse Expense
             </button>
             <?php endif; ?>
         </div>
     </div>
+    <?php endif; ?>
 
     <!-- Executive Export Intelligence Toolbar (Excel, PDF, Single Day, Monthly, 3 Months, 6 Months) -->
-    <?php if (\App\Core\Auth::can('expense', 'export')): ?>
+    <?php if (!$expenseEmbedded && \App\Core\Auth::can('expense', 'export')): ?>
     <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4" style="border: 1px solid #e2e8f0 !important;">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div class="d-flex align-items-center gap-3">
@@ -101,7 +113,6 @@
                 </div>
             </div>
         </div>
-    </div>
     </div>
     <?php endif; ?>
 
@@ -196,9 +207,10 @@
         </div>
     </div>
 
+    <?php if (!$expenseEmbedded): ?>
     <!-- Filter & Search Toolbar Card -->
     <div class="card border-0 shadow-sm p-3 bg-white mb-4" style="border: 1px solid #e2e8f0 !important; border-radius: 12px;">
-        <form method="GET" action="<?= \App\Core\Controller::url('/m/expense') ?>" class="row g-2 align-items-end">
+        <form method="GET" action="<?= \App\Core\Controller::url($expenseListUrl) ?>" class="row g-2 align-items-end">
             <!-- Warehouse / Concern Filter -->
             <div class="col-lg-2 col-md-4 col-sm-6">
                 <label class="form-label small fw-semibold text-secondary mb-1" style="font-size: 0.78rem;">
@@ -272,7 +284,7 @@
                         <i class="bi bi-search"></i>
                     </button>
                     <?php if (!empty($search) || !empty($category) || !empty($payMode) || !empty($filterConcernId)): ?>
-                        <a href="<?= \App\Core\Controller::url('/m/expense') ?>" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px;" title="Reset Filters">
+                        <a href="<?= \App\Core\Controller::url($expenseTabUrl) ?>" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px;" title="Reset Filters">
                             <i class="bi bi-x-lg"></i>
                         </a>
                     <?php endif; ?>
@@ -280,6 +292,7 @@
             </div>
         </form>
     </div>
+    <?php endif; ?>
 
     <!-- Warehouse Expenses Register Table Card -->
     <div class="card border-0 shadow-sm bg-white overflow-hidden mb-4" style="border: 1px solid #e2e8f0 !important; border-radius: 12px;">
@@ -393,6 +406,7 @@
                                         <form action="<?= \App\Core\Controller::url('/m/expense/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete expense voucher #<?= htmlspecialchars($e['expense_no']) ?>? This will reverse any cash register entries.');">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                             <input type="hidden" name="id" value="<?= $e['id'] ?>">
+                                            <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
                                             <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete Voucher" style="border-radius: 6px;">
                                                 <i class="bi bi-trash"></i>
                                             </button>
@@ -408,13 +422,15 @@
         </div>
     </div>
 </div>
+<?php endif; ?>
 
-<?php if (\App\Core\Auth::can('expense', 'add')): ?>
+<?php if ($canAddExpense): ?>
 <!-- RECORD WAREHOUSE EXPENSE MODAL -->
 <div class="modal fade" id="modalAddExpense" tabindex="-1" aria-labelledby="modalAddExpenseLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <form action="<?= \App\Core\Controller::url('/m/expense/store') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
             
             <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);">
                 <div class="d-flex align-items-center gap-2">
@@ -536,24 +552,6 @@
                         </select>
                     </div>
 
-                    <!-- Disbursed From Cash/Bank Account (Cash Flow Interconnection) -->
-                    <div class="col-12">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
-                            <i class="bi bi-wallet2 text-primary me-1"></i> Disbursed From Cash/Bank Account (Cash Flow)
-                        </label>
-                        <select name="account_id" id="add_expense_account_id" class="form-select form-select-sm" style="border-radius: 8px;">
-                            <option value="">-- Auto-detect (Cash Drawer / Bank by Payment Mode) --</option>
-                            <?php foreach ($accounts as $acc): ?>
-                                <option value="<?= $acc['id'] ?>" data-concern="<?= $acc['concern_id'] ?>">
-                                    <?= htmlspecialchars($acc['name']) ?> (<?= ucfirst($acc['account_type']) ?> - Current Bal: ₹<?= number_format((float)$acc['balance'], 2) ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <small class="text-muted" style="font-size: 0.74rem;">
-                            <i class="bi bi-info-circle me-1"></i>Interconnected with Cash Flow. Debits will post immediately to the Cash &amp; Cash Flow ledger.
-                        </small>
-                    </div>
-
                     <!-- Description / Notes -->
                     <div class="col-12">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
@@ -575,6 +573,7 @@
 </div>
 <?php endif; ?>
 
+<?php if (!$expenseRecordOnly): ?>
 <!-- VIEW VOUCHER MODAL -->
 <div class="modal fade" id="modalViewVoucher" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -653,6 +652,7 @@
         <form action="<?= \App\Core\Controller::url('/m/expense/update') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <input type="hidden" name="id" id="edit_expense_id" value="">
+            <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
 
             <div class="modal-header border-bottom px-4 py-3 bg-light">
                 <div class="d-flex align-items-center gap-2">
@@ -704,15 +704,6 @@
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Disbursed From Account</label>
-                        <select name="account_id" id="edit_expense_account_id" class="form-select form-select-sm" style="border-radius: 8px;">
-                            <option value="">-- Auto-detect (Cash Drawer / Bank) --</option>
-                            <?php foreach ($accounts as $acc): ?>
-                                <option value="<?= $acc['id'] ?>"><?= htmlspecialchars($acc['name']) ?> (<?= ucfirst($acc['account_type']) ?> - Bal: ₹<?= number_format((float)$acc['balance'], 2) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
                     <div class="col-12">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Description / Bill Notes</label>
                         <textarea name="description" id="edit_expense_description" class="form-control form-control-sm" rows="2" style="border-radius: 8px;"></textarea>
@@ -729,6 +720,7 @@
         </form>
     </div>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 
 <script>
@@ -996,7 +988,6 @@ function openEditExpenseModal(exp) {
     setVal('edit_expense_paid_to', exp.paid_to || '');
     setVal('edit_expense_particulars', exp.item_particulars || '');
     setVal('edit_expense_payment_mode', exp.payment_mode || 'Cash');
-    setVal('edit_expense_account_id', exp.account_id || '');
     setVal('edit_expense_description', exp.description || '');
 
     const modalEl = document.getElementById('modalEditExpense');

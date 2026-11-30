@@ -2,15 +2,7 @@
     <!-- Breadcrumb & Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <div class="text-secondary small mb-1">
-                <a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a> 
-                <span class="mx-1">/</span> 
-                <span class="text-muted">Finance</span> 
-                <span class="mx-1">/</span> 
-                <span class="text-dark fw-semibold">Cash & Cash Flow</span>
-            </div>
             <h4 class="fw-bold mb-1 text-dark">Cash & Cash Flow Overview</h4>
-            <p class="text-secondary small mb-0">Unified cashier shift registers, cash/bank accounts, and consolidated cash flow intelligence.</p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <?php if ($activeShift): ?>
@@ -26,10 +18,14 @@
                 </button>
                 <?php endif; ?>
             <?php endif; ?>
-            
-            <?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
-            <button class="btn btn-outline-primary shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAddAccount">
-                <i class="bi bi-bank"></i> Add Account
+            <?php if ($activeShift && !empty($canRecordExpenses)): ?>
+            <button type="button" class="btn btn-warning shadow-sm fw-semibold d-flex align-items-center gap-2" onclick="openTopExpenseModal()">
+                <i class="bi bi-plus-circle"></i> Record Expense
+            </button>
+            <?php endif; ?>
+            <?php if ($activeShift && \App\Core\Auth::can('cash_flow', 'add')): ?>
+            <button class="btn btn-success shadow-sm fw-semibold d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
+                <i class="bi bi-plus-circle"></i> Cash Top-Up
             </button>
             <?php endif; ?>
             <button class="btn btn-outline-secondary shadow-sm d-flex align-items-center gap-1" onclick="window.print()">
@@ -96,23 +92,6 @@
                 </div>
             </div>
         </div>
-    <?php else: ?>
-        <div class="alert alert-light border shadow-sm rounded-3 mb-4 d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-3">
-                <div class="stat-icon-box bg-secondary bg-opacity-10 text-secondary" style="width: 42px; height: 42px; border-radius: 8px;">
-                    <i class="bi bi-lock"></i>
-                </div>
-                <div>
-                    <div class="fw-bold text-dark">Cashier Till Drawer is Currently Closed</div>
-                    <small class="text-muted">No active shift is open. Open a cashier shift to record starting cash float and count denominations.</small>
-                </div>
-            </div>
-            <?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
-            <button class="btn btn-sm text-white px-3 py-2 fw-semibold" style="background: #4f46e5; border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#modalOpenShift">
-                <i class="bi bi-door-open me-1"></i> Open Cashier Shift Register
-            </button>
-            <?php endif; ?>
-        </div>
     <?php endif; ?>
 
     <!-- Summary KPI Cards -->
@@ -138,9 +117,9 @@
         <div class="col-md-3">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
-                    <span class="text-secondary small fw-semibold text-uppercase">Total Cash Inflows</span>
+                    <span class="text-secondary small fw-semibold text-uppercase">Total Inflows</span>
                     <h4 class="fw-bold text-success mt-1 mb-0">+₹<?= number_format($totalInflow, 2) ?></h4>
-                    <small class="text-muted">Sales Billing Receipts</small>
+                    <small class="text-muted">Cash, UPI, Card &amp; other receipts</small>
                 </div>
                 <div class="stat-icon-box bg-success bg-opacity-10 text-success">
                     <i class="bi bi-arrow-down-left"></i>
@@ -151,7 +130,7 @@
         <div class="col-md-3">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
-                    <span class="text-secondary small fw-semibold text-uppercase">Total Cash Outflows</span>
+                    <span class="text-secondary small fw-semibold text-uppercase">Total Outflows</span>
                     <h4 class="fw-bold text-danger mt-1 mb-0">-₹<?= number_format($totalOutflow, 2) ?></h4>
                     <small class="text-muted">Expenses & Purchases</small>
                 </div>
@@ -168,7 +147,7 @@
                     <h4 class="fw-bold <?= $netFlow >= 0 ? 'text-primary' : 'text-danger' ?> mt-1 mb-0">
                         ₹<?= number_format($netFlow, 2) ?>
                     </h4>
-                    <small class="text-muted">Total Cash: ₹<?= number_format($totalCashInHand, 2) ?></small>
+                    <small class="text-muted">Cash &amp; Bank: ₹<?= number_format($totalCashInHand, 2) ?></small>
                 </div>
                 <div class="stat-icon-box bg-primary bg-opacity-10 text-primary">
                     <i class="bi bi-graph-up-arrow"></i>
@@ -184,7 +163,7 @@
                 <i class="bi bi-journal-check me-2"></i> Cash Flow Statement & Ledger
             </button>
         </li>
-        <li class="nav-item" role="presentation">
+        <li class="nav-item d-none" role="presentation">
             <button class="nav-link fw-semibold" id="tab-accounts-btn" data-bs-toggle="pill" data-bs-target="#tab-accounts" type="button" role="tab">
                 <i class="bi bi-bank me-2"></i> Cash & Bank Accounts (<?= count($accounts) ?>)
             </button>
@@ -213,12 +192,12 @@
                         <thead>
                             <tr>
                                 <th>Date</th>
-                                <th>Account</th>
                                 <th>Flow Stream</th>
+                                <th>Payment / Channel</th>
                                 <th>Classification</th>
                                 <th>Transaction Particulars</th>
-                                <th class="text-end">Cash In (+)</th>
-                                <th class="text-end">Cash Out (-)</th>
+                                <th class="text-end">Inflow (+)</th>
+                                <th class="text-end">Outflow (-)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -226,11 +205,39 @@
                                 <tr><td colspan="7" class="text-center py-4 text-muted">No cash flow movements recorded.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($feed as $row): ?>
+                                    <?php $flowStream = ($row['ref_module'] ?? '') === 'Warehouse Expense' ? 'Expense' : ($row['ref_module'] ?? '-'); ?>
+                                    <?php
+                                    $paymentMethod = strtolower((string)($row['billing_payment_method'] ?? ''));
+                                    $paymentDescription = strtolower((string)($row['description'] ?? ''));
+                                    $paymentMethodLabels = [
+                                        'cash' => 'Cash',
+                                        'upi' => 'UPI / QR',
+                                        'card' => 'Card / POS',
+                                        'bank_transfer' => 'Bank Transfer',
+                                        'split' => 'Cash + UPI',
+                                    ];
+                                    $paymentLabel = $paymentMethodLabels[$paymentMethod] ?? '';
+                                    if ($paymentMethod === 'split' && strpos($paymentDescription, '[split cash]') !== false) {
+                                        $paymentLabel = 'Cash';
+                                    } elseif ($paymentMethod === 'split' && strpos($paymentDescription, '[split upi]') !== false) {
+                                        $paymentLabel = 'UPI / QR';
+                                    }
+                                    ?>
                                     <tr>
                                         <td class="small text-muted font-monospace"><?= date('d M Y', strtotime($row['txn_date'])) ?></td>
-                                        <td class="fw-semibold text-dark"><?= htmlspecialchars($row['account_name']) ?></td>
                                         <td>
-                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars($row['ref_module']) ?></span>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars($flowStream) ?></span>
+                                        </td>
+                                        <td class="small">
+                                            <?php if ($paymentLabel !== ''): ?>
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25"><?= htmlspecialchars($paymentLabel) ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($row['billing_online_channel'])): ?>
+                                                <span class="badge bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25">Online Channel</span>
+                                            <?php endif; ?>
+                                            <?php if ($paymentLabel === '' && empty($row['billing_online_channel'])): ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <?php if ($row['type'] === 'credit'): ?>
@@ -266,7 +273,7 @@
         </div>
 
         <!-- 2. CASH & BANK ACCOUNTS TAB -->
-        <div class="tab-pane fade" id="tab-accounts" role="tabpanel">
+        <div class="tab-pane fade d-none" id="tab-accounts" role="tabpanel">
             <div class="row g-3 mb-4">
                 <?php foreach ($accounts as $acc): ?>
                     <div class="col-md-4">
@@ -422,6 +429,7 @@
                                 <th>Opened At</th>
                                 <th>Closed At</th>
                                 <th class="text-end">Starting Float (₹)</th>
+                                <th class="text-end">Last Close Amount (₹)</th>
                                 <th class="text-end">Closing Float (₹)</th>
                                 <th class="text-end">Variance (₹)</th>
                                 <th>Status</th>
@@ -429,7 +437,7 @@
                         </thead>
                         <tbody>
                             <?php if (empty($shiftsHistory)): ?>
-                                <tr><td colspan="8" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
+                                <tr><td colspan="9" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($shiftsHistory as $sh): ?>
                                     <tr>
@@ -440,6 +448,9 @@
                                             <?= $sh['closed_at'] ? date('d M Y, h:i A', strtotime($sh['closed_at'])) : '<span class="badge bg-success">In Progress</span>' ?>
                                         </td>
                                         <td class="text-end font-monospace">₹<?= number_format($sh['starting_float'], 2) ?></td>
+                                        <td class="text-end font-monospace">
+                                            <?= $sh['last_close_amount'] !== null ? '₹' . number_format($sh['last_close_amount'], 2) : '-' ?>
+                                        </td>
                                         <td class="text-end font-monospace">
                                             <?= $sh['closing_float'] !== null ? '₹' . number_format($sh['closing_float'], 2) : '-' ?>
                                         </td>
@@ -473,6 +484,19 @@
         </div>
     </div>
 </div>
+
+<?php if (!empty($canRecordExpenses)): ?>
+<?php
+$expenseModalData = $expenseViewData;
+$expenseModalData['csrfToken'] = $csrfToken;
+$expenseModalData['expenseEmbedded'] = true;
+$expenseModalData['expenseRecordOnly'] = true;
+(static function (array $viewData): void {
+    extract($viewData, EXTR_SKIP);
+    require __DIR__ . '/expense.php';
+})($expenseModalData);
+?>
+<?php endif; ?>
 
 <!-- ======================================================== -->
 <!-- MODAL: OPEN CASHIER SHIFT REGISTER (IDENTICAL TO IMAGE 2)  -->
@@ -717,8 +741,48 @@
 <!-- MODAL: CLOSE CASHIER SHIFT REGISTER                        -->
 <!-- ======================================================== -->
 <?php if ($activeShift): ?>
+<?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
+<div class="modal fade" id="modalCashTopUp" tabindex="-1" aria-labelledby="modalCashTopUpLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/top-up') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="concern_id" value="<?= (int)$activeShift['concern_id'] ?>">
+
+            <div class="modal-header border-0 pb-0 pt-4 px-4">
+                <h5 class="modal-title fw-bold text-dark" id="modalCashTopUpLabel">
+                    <i class="bi bi-plus-circle text-success me-1"></i> Cash Injection / Float Top-Up
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4 py-3">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Top-Up Amount (₹) *</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light fw-bold">₹</span>
+                        <input type="number" name="amount" class="form-control form-control-lg fw-bold" min="0.01" step="0.01" placeholder="0.00" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Source / Provided By *</label>
+                    <input type="text" name="source" class="form-control" value="Store Owner" maxlength="150" required>
+                </div>
+                <div>
+                    <label class="form-label small fw-bold">Reason / Description</label>
+                    <input type="text" name="reason" class="form-control" maxlength="500" placeholder="e.g. Added change float for busy weekend">
+                </div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-1">
+                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal" style="border-radius: 9999px;">Cancel</button>
+                <button type="submit" class="btn btn-success px-4 fw-semibold" style="border-radius: 9999px;">
+                    <i class="bi bi-check-circle me-1"></i> Add Cash to Drawer
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 <div class="modal fade" id="modalCloseShift" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 600px;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 680px;">
         <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/close') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <input type="hidden" name="concern_id" value="<?= (int)($activeShift ? $activeShift['concern_id'] : ($selectedCid ?: ($currentConcern['id'] ?? 1))) ?>">
@@ -757,11 +821,68 @@
                     </div>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold text-dark small">Physical Counted Cash in Drawer (₹) *</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-light fw-bold">₹</span>
-                        <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark" value="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" required>
+                <div class="border rounded-4 p-3 mb-3 bg-white" style="border-color: #e2e8f0 !important;">
+                    <div class="row align-items-center g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-dark mb-1 small">Physical Counted Cash in Drawer (₹) *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light fw-bold">₹</span>
+                                <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark" value="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" data-expected-float="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="fw-bold text-dark mb-1 small">Closing Float Match Status &amp; Variance</div>
+                            <div class="text-muted mb-2" style="font-size: 0.77rem;">Physical cash count compared with expected till cash</div>
+                            <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border bg-white" id="closeMatchStatusBox" style="border-color: #e2e8f0 !important; min-height: 48px;">
+                                <div class="fw-bold text-success d-flex align-items-center gap-1" id="closeMatchText" style="font-size: 0.88rem;">
+                                    <i class="bi bi-check-circle-fill"></i> <span>₹0.00 (Exact Match)</span>
+                                </div>
+                                <span class="badge rounded-pill px-3 py-1 fw-bold" id="closeMatchBadge" style="background: #dcfce7; color: #15803d; font-size: 0.75rem;">Matched</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="closingMismatchReasonRow" class="d-none mb-3 p-3 rounded-4" style="background: #fff1f2; border: 1.5px dashed #f43f5e;">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label fw-bold text-danger mb-0 small">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i> Closing Float Mismatch Reason <span class="text-danger">*</span>
+                        </label>
+                        <span class="badge rounded-pill bg-danger text-white px-2 py-1" style="font-size: 0.7rem;">Required on Mismatch</span>
+                    </div>
+                    <div class="text-muted mb-2 small">
+                        The physical cash count differs from the expected closing cash of ₹<span id="label_expected_closing_float" class="fw-bold"><?= number_format($shiftExpectedFloat, 2) ?></span>. Please explain the variance.
+                    </div>
+                    <textarea name="closing_variance_reason" id="closing_variance_reason" class="form-control" rows="2" placeholder="Explain why the counted cash differs from the expected amount." style="border-radius: 10px; border-color: #fca5a5; font-size: 0.88rem;"></textarea>
+                    <div id="closing_variance_reason_error" class="text-danger small mt-1 d-none fw-semibold">
+                        <i class="bi bi-x-circle me-1"></i> Please explain the closing cash variance before closing the shift.
+                    </div>
+                </div>
+
+                <div class="border rounded-4 p-3 mb-3 bg-white" style="border-color: #e2e8f0 !important;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <label class="form-label fw-bold text-dark mb-0 small">
+                            <i class="bi bi-calculator text-primary me-1"></i> Closing Denominations Count (Optional)
+                        </label>
+                        <span class="badge border font-monospace fw-bold px-3 py-2" id="closeDenomTotalBadge" style="background: #f1f5f9; color: #475569; font-size: 0.78rem; border-radius: 8px;">
+                            Denom Total: ₹0.00
+                        </span>
+                    </div>
+                    <div class="row g-2">
+                        <?php foreach (['500', '200', '100', '50', '20', '10', '5'] as $denomination): ?>
+                        <div class="col-6 col-md-3">
+                            <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 58px;">₹<?= $denomination ?></div>
+                                <input type="number" min="0" step="1" name="close_denom_<?= $denomination ?>" class="form-control border-0 shadow-none text-center close-denom-input" value="" placeholder="0" data-value="<?= $denomination ?>">
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="col-6 col-md-3">
+                            <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 58px;">Coins</div>
+                                <input type="number" min="0" step="0.5" name="close_denom_coins" class="form-control border-0 shadow-none text-center close-denom-input" value="" placeholder="0.00" data-value="1">
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -934,14 +1055,19 @@ function openEditAccountModal(acc) {
     const modal = new bootstrap.Modal(document.getElementById('modalEditAccount'));
     modal.show();
 }
+
+function openTopExpenseModal() {
+    const modalEl = document.getElementById('modalAddExpense');
+    if (!modalEl) return;
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
 document.addEventListener('DOMContentLoaded', function() {
-    // 1. Tab restoration via URL hash / query param (?tab=accounts / ?tab=shift)
+    // 1. Tab restoration via URL query param (?tab=shift)
     const urlParams = new URLSearchParams(window.location.search);
     const activeTabParam = urlParams.get('tab');
-    if (activeTabParam === 'accounts') {
-        const btn = document.getElementById('tab-accounts-btn');
-        if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
-    } else if (activeTabParam === 'shift') {
+    if (activeTabParam === 'shift') {
         const btn = document.getElementById('tab-shift-btn');
         if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
     }
@@ -1086,7 +1212,118 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    const closingFloatInput = document.getElementById('closing_float');
+    const closeDenomInputs = document.querySelectorAll('.close-denom-input');
+    const closeDenomTotalBadge = document.getElementById('closeDenomTotalBadge');
+    const closeExpectedFloat = closingFloatInput ? parseFloat(closingFloatInput.dataset.expectedFloat) || 0 : 0;
+    const closingMismatchReason = document.getElementById('closing_variance_reason');
+    const closingMismatchReasonError = document.getElementById('closing_variance_reason_error');
+
+    function updateClosingFloatStatus() {
+        if (!closingFloatInput) return;
+
+        const countedFloat = parseFloat(closingFloatInput.value) || 0;
+        const variance = countedFloat - closeExpectedFloat;
+        const mismatchRow = document.getElementById('closingMismatchReasonRow');
+        const matchText = document.getElementById('closeMatchText');
+        const matchBadge = document.getElementById('closeMatchBadge');
+
+        if (Math.abs(variance) < 0.01) {
+            if (matchText) {
+                matchText.className = 'fw-bold text-success d-flex align-items-center gap-1';
+                matchText.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span>₹0.00 (Exact Match)</span>';
+            }
+            if (matchBadge) {
+                matchBadge.textContent = 'Matched';
+                matchBadge.style.background = '#dcfce7';
+                matchBadge.style.color = '#15803d';
+            }
+            if (mismatchRow) mismatchRow.classList.add('d-none');
+            if (closingMismatchReason) {
+                closingMismatchReason.required = false;
+                closingMismatchReason.classList.remove('is-invalid');
+            }
+            if (closingMismatchReasonError) closingMismatchReasonError.classList.add('d-none');
+            return;
+        }
+
+        const varianceText = (variance > 0 ? '+' : '') + '₹' + variance.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+        if (matchText) {
+            matchText.className = 'fw-bold text-danger d-flex align-items-center gap-1';
+            matchText.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i> <span>Variance: ' + varianceText + '</span>';
+        }
+        if (matchBadge) {
+            matchBadge.textContent = 'Mismatch';
+            matchBadge.style.background = '#fee2e2';
+            matchBadge.style.color = '#b91c1c';
+        }
+        if (mismatchRow) mismatchRow.classList.remove('d-none');
+        if (closingMismatchReason) closingMismatchReason.required = true;
+    }
+
+    function updateClosingDenominationTotal() {
+        let total = 0;
+        let hasCounts = false;
+
+        closeDenomInputs.forEach(input => {
+            const rawCount = input.value.trim();
+            if (rawCount !== '') hasCounts = true;
+            const count = parseFloat(rawCount) || 0;
+            const value = parseFloat(input.dataset.value) || 1;
+            total += count * value;
+        });
+
+        if (closeDenomTotalBadge) {
+            closeDenomTotalBadge.textContent = 'Denom Total: ₹' + total.toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        if (closingFloatInput) {
+            closingFloatInput.readOnly = hasCounts;
+            if (hasCounts) closingFloatInput.value = total.toFixed(2);
+        }
+        updateClosingFloatStatus();
+    }
+
+    closeDenomInputs.forEach(input => {
+        input.addEventListener('input', updateClosingDenominationTotal);
+    });
+    if (closingFloatInput) {
+        closingFloatInput.addEventListener('input', updateClosingFloatStatus);
+    }
+    if (closingMismatchReason) {
+        closingMismatchReason.addEventListener('input', function() {
+            if (this.value.trim()) {
+                this.classList.remove('is-invalid');
+                if (closingMismatchReasonError) closingMismatchReasonError.classList.add('d-none');
+            }
+        });
+    }
+
+    const closeShiftForm = document.querySelector('form[action*="/m/cash_flow/shift/close"]');
+    if (closeShiftForm) {
+        closeShiftForm.addEventListener('submit', function(e) {
+            updateClosingDenominationTotal();
+            const countedFloat = parseFloat(closingFloatInput ? closingFloatInput.value : 0) || 0;
+            if (Math.abs(countedFloat - closeExpectedFloat) >= 0.01
+                && (!closingMismatchReason || !closingMismatchReason.value.trim())) {
+                e.preventDefault();
+                if (closingMismatchReasonError) closingMismatchReasonError.classList.remove('d-none');
+                if (closingMismatchReason) {
+                    closingMismatchReason.focus();
+                    closingMismatchReason.classList.add('is-invalid');
+                }
+            }
+        });
+    }
+
     // Initialize on load
     updateFloatStatus();
+    updateClosingDenominationTotal();
 });
 </script>

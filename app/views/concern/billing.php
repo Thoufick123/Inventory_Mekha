@@ -346,11 +346,11 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         <div class="row g-2">
                             <div class="col-12 col-md-6">
                                 <label for="split_cash_amount" class="form-label small text-muted mb-1"><i class="bi bi-cash me-1"></i>Cash Amount (₹)</label>
-                                <input type="number" id="split_cash_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="0.00">
+                                <input type="number" id="split_cash_amount" name="split_cash_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float)($editData['split_cash_amount'] ?? 0), 2, '.', '') ?>">
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="split_upi_amount" class="form-label small text-muted mb-1"><i class="bi bi-qr-code me-1"></i>UPI Amount (₹)</label>
-                                <input type="number" id="split_upi_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="0.00">
+                                <input type="number" id="split_upi_amount" name="split_upi_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float)($editData['split_upi_amount'] ?? 0), 2, '.', '') ?>">
                             </div>
                             <div class="col-12">
                                 <label for="split_upi_reference" class="form-label small text-muted mb-1">UPI Ref / Transaction ID / App</label>
@@ -2452,6 +2452,21 @@ document.addEventListener('DOMContentLoaded', function() {
         if (paymentStatus === 'unpaid' && advancePaid > 0) {
             showPosInlineError('Unpaid / COD invoices cannot have an advance payment.');
             return false;
+        }
+        if (currentPaymentMethod === 'split') {
+            const cashRaw = splitCashAmount ? splitCashAmount.value.trim() : '';
+            const upiRaw = splitUpiAmount ? splitUpiAmount.value.trim() : '';
+            const cashAmount = Number(cashRaw);
+            const upiAmount = Number(upiRaw);
+            const expectedPaidAmount = getPaidAmount(currentNet);
+            if (!/^\d+(?:\.\d{1,2})?$/.test(cashRaw)
+                || !/^\d+(?:\.\d{1,2})?$/.test(upiRaw)
+                || !Number.isFinite(cashAmount)
+                || !Number.isFinite(upiAmount)
+                || Math.abs(Math.round((cashAmount + upiAmount) * 100) / 100 - expectedPaidAmount) >= 0.01) {
+                showPosInlineError('Cash and UPI split amounts must add up to the amount paid.', splitCashAmount);
+                return false;
+            }
         }
         if (currentPaymentMethod === 'cash' && paymentStatus === 'paid') {
             const cashGiven = calculateCashGiven();

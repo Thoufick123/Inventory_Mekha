@@ -69,7 +69,6 @@ class ExpenseCashFlowInterconnectionTest
             'amount' => '250.00',
             'payment_mode' => 'Cash',
             'status' => 'Paid',
-            'account_id' => '',
             'description' => 'Test courier disbursement'
         ];
 
@@ -109,7 +108,6 @@ class ExpenseCashFlowInterconnectionTest
             'amount' => '300.00', // Increased by 50
             'payment_mode' => 'Cash',
             'status' => 'Paid',
-            'account_id' => $newExp['account_id'],
             'description' => 'Updated description'
         ];
 
@@ -145,9 +143,8 @@ class ExpenseCashFlowInterconnectionTest
 
         // Step 5: Verify view markups in expense.php and cash_flow.php
         $expenseView = file_get_contents(__DIR__ . '/../app/views/concern/expense.php');
-        $this->assert(strpos($expenseView, 'name="account_id"') !== false, 'expense.php contains account_id selector in modalAddExpense');
-        $this->assert(strpos($expenseView, 'id="edit_expense_account_id"') !== false, 'expense.php contains account_id selector in modalEditExpense');
-        $this->assert(strpos($expenseView, 'Disbursed From Cash/Bank Account') !== false, 'expense.php contains Disbursed From Cash/Bank Account label');
+        $this->assert(strpos($expenseView, 'name="account_id"') === false, 'expense forms no longer expose a cash/bank account selector');
+        $this->assert(strpos($expenseView, 'Disbursed From Cash/Bank Account') === false, 'expense forms hide the cash/bank account field');
 
         $cashFlowView = file_get_contents(__DIR__ . '/../app/views/concern/cash_flow.php');
         $this->assert(strpos($cashFlowView, 'Operating Outflow') !== false, 'cash_flow.php renders Operating Outflow badge for Warehouse Expense');

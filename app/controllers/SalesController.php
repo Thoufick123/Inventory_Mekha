@@ -1060,6 +1060,28 @@ class SalesController extends Controller {
             }
             unset($editItem);
 
+            $editSplitCashAmount = 0.00;
+            $editSplitUpiAmount = 0.00;
+            if ((string)$editInvoice['payment_method'] === 'split') {
+                $splitBalances = DB::fetchAll(
+                    "SELECT ca.account_type,
+                            SUM(CASE WHEN ct.type = 'credit' THEN ct.amount ELSE -ct.amount END) AS net_amount
+                     FROM cash_transactions ct
+                     JOIN cash_accounts ca ON ca.id = ct.account_id
+                     WHERE ct.concern_id = ? AND ct.ref_id = ?
+                       AND ct.ref_module IN ('Billing', 'Billing Adjustment')
+                     GROUP BY ca.account_type",
+                    [(int)$cid, $editInvoiceId]
+                );
+                foreach ($splitBalances as $splitBalance) {
+                    if (in_array($splitBalance['account_type'], ['cash', 'petty_cash'], true)) {
+                        $editSplitCashAmount += (float)$splitBalance['net_amount'];
+                    } elseif ($splitBalance['account_type'] === 'bank') {
+                        $editSplitUpiAmount += (float)$splitBalance['net_amount'];
+                    }
+                }
+            }
+
             $notes = (string)($editInvoice['notes'] ?? '');
             $gstType = preg_match('/GST Type: (both|igst|exempt)/i', $notes, $gstTypeMatch) ? strtolower($gstTypeMatch[1]) : 'both';
             $gstPriceMode = preg_match('/GST Price Mode: (include|exclude)/i', $notes, $priceModeMatch) ? strtolower($priceModeMatch[1]) : 'exclude';
@@ -1092,6 +1114,8 @@ class SalesController extends Controller {
                 'payment_method' => (string)$editInvoice['payment_method'],
                 'payment_status' => (string)$editInvoice['payment_status'],
                 'paid_amount' => (float)$editInvoice['paid_amount'],
+                'split_cash_amount' => round($editSplitCashAmount, 2),
+                'split_upi_amount' => round($editSplitUpiAmount, 2),
                 'shipping_amount' => (float)$editInvoice['shipping_amount'],
                 'gst_type' => $gstType,
                 'gst_price_mode' => $gstPriceMode,
@@ -2069,6 +2093,26 @@ class SalesController extends Controller {
             $netPayable = $paymentTotals['net_amount'];
             $paidAmount = $paymentTotals['paid_amount'];
             $balanceDue = $paymentTotals['balance_due'];
+            $splitCashAmount = 0.00;
+            $splitUpiAmount = 0.00;
+            if ($payMethod === 'split') {
+                $splitCashInput = $_POST['split_cash_amount'] ?? null;
+                $splitUpiInput = $_POST['split_upi_amount'] ?? null;
+                if (!is_scalar($splitCashInput) || !is_scalar($splitUpiInput)) {
+                    throw new \RuntimeException('Enter the cash and UPI amounts for the split payment.');
+                }
+                $splitCashInput = trim((string)$splitCashInput);
+                $splitUpiInput = trim((string)$splitUpiInput);
+                if (preg_match('/^\d+(?:\.\d{1,2})?$/D', $splitCashInput) !== 1
+                    || preg_match('/^\d+(?:\.\d{1,2})?$/D', $splitUpiInput) !== 1) {
+                    throw new \RuntimeException('Split payment amounts must be non-negative amounts with no more than two decimal places.');
+                }
+                $splitCashAmount = (float)$splitCashInput;
+                $splitUpiAmount = (float)$splitUpiInput;
+                if (abs(round($splitCashAmount + $splitUpiAmount, 2) - round($paidAmount, 2)) >= 0.01) {
+                    throw new \RuntimeException('Cash and UPI split amounts must add up to the amount paid.');
+                }
+            }
 
             // 3. Keep the existing invoice number when editing.
             $invoiceNo = $existingInvoice
@@ -2174,7 +2218,18 @@ class SalesController extends Controller {
             }
 
             // 5. Reconcile this invoice's cash-ledger balance after the edit.
-            $this->reconcilePosInvoiceCash($cid, $invoiceId, $invDate, $invoiceNo, $payMethod, $paidAmount, true);
+            $this->reconcilePosInvoiceCash(
+                $cid,
+                $invoiceId,
+                $invDate,
+                $invoiceNo,
+                $payMethod,
+                $paidAmount,
+                true,
+                $splitCashAmount,
+                $splitUpiAmount,
+                $isOnline
+            );
 
             // 6. Audit Trail
             AuditLog::log($existingInvoice ? 'POS_INVOICE_EDIT' : 'POS_SALE', 'sales_invoices', $invoiceId, null, [
@@ -2293,6 +2348,43 @@ class SalesController extends Controller {
         );
     }
 
+    private function resolvePosPaymentAccount(int $concernId, string $accountType): int {
+        if ($accountType === 'bank') {
+            $account = DB::fetch(
+                "SELECT id FROM cash_accounts
+                 WHERE concern_id = ? AND account_type = 'bank' AND status = 'active'
+                 ORDER BY id ASC LIMIT 1 FOR UPDATE",
+                [$concernId]
+            );
+            if (!$account) {
+                DB::query(
+                    "INSERT INTO cash_accounts (concern_id, name, account_type, account_number, balance, status, created_at)
+                     VALUES (?, 'Digital Payment Clearing', 'bank', 'DIGITAL-SETTLEMENT', 0.00, 'active', NOW())",
+                    [$concernId]
+                );
+                return (int)DB::lastInsertId();
+            }
+            return (int)$account['id'];
+        }
+
+        $account = DB::fetch(
+            "SELECT id FROM cash_accounts
+             WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash') AND status = 'active'
+             ORDER BY CASE account_type WHEN 'cash' THEN 0 ELSE 1 END, id ASC
+             LIMIT 1 FOR UPDATE",
+            [$concernId]
+        );
+        if (!$account) {
+            DB::query(
+                "INSERT INTO cash_accounts (concern_id, name, account_type, account_number, balance, status, created_at)
+                 VALUES (?, 'Cashier Till Drawer', 'cash', 'TILL-MAIN', 0.00, 'active', NOW())",
+                [$concernId]
+            );
+            return (int)DB::lastInsertId();
+        }
+        return (int)$account['id'];
+    }
+
     private function reconcilePosInvoiceCash(
         int $concernId,
         int $invoiceId,
@@ -2300,7 +2392,10 @@ class SalesController extends Controller {
         string $invoiceNo,
         string $paymentMethod,
         float $paidAmount,
-        bool $postNewPayment
+        bool $postNewPayment,
+        float $splitCashAmount = 0.00,
+        float $splitUpiAmount = 0.00,
+        bool $isOnline = false
     ): void {
         $transactions = DB::fetchAll(
             "SELECT account_id, type, amount
@@ -2335,26 +2430,37 @@ class SalesController extends Controller {
             );
         }
 
-        if (!$postNewPayment || $paidAmount <= 0 || !in_array($paymentMethod, ['cash', 'upi', 'card', 'split'], true)) {
+        if (!$postNewPayment || $paidAmount <= 0 || !in_array($paymentMethod, ['cash', 'bank_transfer', 'upi', 'card', 'split'], true)) {
             return;
         }
-        $cashAccount = DB::fetch(
-            "SELECT id FROM cash_accounts
-             WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash')
-             ORDER BY id ASC LIMIT 1",
-            [$concernId]
-        ) ?: DB::fetch("SELECT id FROM cash_accounts WHERE concern_id = ? ORDER BY id ASC LIMIT 1", [$concernId]);
 
-        if ($cashAccount) {
+        $payments = [];
+        if ($paymentMethod === 'split') {
+            if ($splitCashAmount > 0) {
+                $payments[] = [$this->resolvePosPaymentAccount($concernId, 'cash'), $splitCashAmount, 'split cash'];
+            }
+            if ($splitUpiAmount > 0) {
+                $payments[] = [$this->resolvePosPaymentAccount($concernId, 'bank'), $splitUpiAmount, 'split upi'];
+            }
+        } else {
+            $accountType = in_array($paymentMethod, ['upi', 'card', 'bank_transfer'], true) ? 'bank' : 'cash';
+            $payments[] = [$this->resolvePosPaymentAccount($concernId, $accountType), $paidAmount, $paymentMethod];
+        }
+
+        foreach ($payments as [$accountId, $amount, $methodLabel]) {
+            $description = "POS Sale Invoice #{$invoiceNo} [{$methodLabel}]";
+            if ($isOnline) {
+                $description .= ' [Online Channel]';
+            }
             CashService::postTransaction(
                 $concernId,
-                (int)$cashAccount['id'],
+                $accountId,
                 $invoiceDate,
                 'credit',
-                $paidAmount,
+                $amount,
                 'Billing',
                 $invoiceId,
-                "POS Sale Invoice #{$invoiceNo} [{$paymentMethod}]",
+                $description,
                 Auth::id()
             );
         }

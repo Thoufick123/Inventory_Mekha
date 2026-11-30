@@ -1256,10 +1256,18 @@ class OutwardController extends Controller {
         $authConcernId = Auth::concernId();
         $sourceConcernId = $postedSourceId ?: (int)($authConcernId ?? 0);
         $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
+        $driverName = trim((string)($_POST['driver_name'] ?? ''));
+        $driverContact = trim((string)($_POST['driver_contact'] ?? ''));
 
         try {
             if ($assetId <= 0 || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
                 throw new Exception('Select an asset, source concern, and destination concern.');
+            }
+            if (!preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
+                throw new Exception('Enter a valid driver name (2-150 letters, spaces, apostrophes, periods, or hyphens).');
+            }
+            if (!preg_match('/^[6-9][0-9]{9}$/D', $driverContact)) {
+                throw new Exception('Driver contact must be a valid 10-digit Indian mobile number.');
             }
             if (!Auth::isSuperAdmin() && $authConcernId && $authConcernId !== $sourceConcernId) {
                 throw new Exception('You can only dispatch assets from your assigned concern.');
@@ -1299,13 +1307,15 @@ class OutwardController extends Controller {
             DB::query(
                 "INSERT INTO outwards
                     (concern_id, outward_no, transfer_type, destination_concern_id, outward_date,
-                     vehicle_number, total_boxes, notes, gate_pass_no, status, dispatched_at, created_by)
-                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, 1, ?, ?, 'dispatched', NOW(), ?)",
+                     vehicle_number, driver_name, driver_contact, total_boxes, notes, gate_pass_no, status, dispatched_at, created_by)
+                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, ?, ?, 1, ?, ?, 'dispatched', NOW(), ?)",
                 [
                     $sourceConcernId,
                     $outwardNo,
                     $destinationConcernId,
                     $vehicleNumber !== '' ? $vehicleNumber : null,
+                    $driverName,
+                    $driverContact,
                     $notes !== '' ? $notes : "Fixed asset transfer: {$asset['asset_code']}",
                     'GP-' . date('Ymd') . '-' . substr($outwardNo, 4),
                     Auth::id(),

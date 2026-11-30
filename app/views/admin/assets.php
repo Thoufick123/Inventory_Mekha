@@ -2,13 +2,19 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h4 class="fw-bold mb-1 text-dark">Enterprise Asset Management</h4>
-            <p class="text-secondary small mb-0">Track fixed equipment, machinery, factory fixtures, and company assets across all concerns.</p>
         </div>
-        <?php if (\App\Core\Auth::can('admin_assets', 'add')): ?>
-        <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddAsset">
-            <i class="bi bi-plus-circle me-1"></i> Add Company Asset
-        </button>
-        <?php endif; ?>
+        <div class="d-flex gap-2">
+            <?php if (\App\Core\Auth::can('outward', 'add')): ?>
+            <button type="button" class="btn btn-outline-success shadow-sm" onclick="openAssetTransferModal()">
+                <i class="bi bi-box-arrow-up-right me-1"></i> Outward Asset
+            </button>
+            <?php endif; ?>
+            <?php if (\App\Core\Auth::can('admin_assets', 'add')): ?>
+            <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddAsset">
+                <i class="bi bi-plus-circle me-1"></i> Add Company Asset
+            </button>
+            <?php endif; ?>
+        </div>
     </div>
 
     <!-- Export Intelligence Toolbar -->
@@ -73,10 +79,6 @@
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <?php if (!empty($a['transfer_pending'])): ?>
                                         <span class="badge bg-warning text-dark" title="Waiting for destination concern to receive this asset">Inward Pending</span>
-                                        <?php elseif ($a['status'] === 'active' && \App\Core\Auth::can('outward', 'add')): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-success" onclick='openAssetTransferModal(<?= json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Outward Asset">
-                                            <i class="bi bi-box-arrow-up-right"></i>
-                                        </button>
                                         <?php endif; ?>
                                         <?php if (\App\Core\Auth::can('admin_assets', 'view')): ?>
                                         <button type="button" class="btn btn-sm btn-outline-dark" onclick='printAssetLabel(<?= json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Print Asset Label">
@@ -118,16 +120,11 @@
     <div class="modal-dialog">
         <form action="<?= \App\Core\Controller::url('/admin/assets/outward') ?>" method="POST" class="modal-content">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-            <input type="hidden" name="asset_id" id="asset_transfer_id">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-up-right me-2 text-success"></i>Outward Asset</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <div class="alert alert-light border small mb-3">
-                    <strong id="asset_transfer_name"></strong>
-                    <div class="text-muted" id="asset_transfer_code"></div>
-                </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Dispatching Concern *</label>
                     <select class="form-select" name="source_concern_id" id="asset_transfer_source" required>
@@ -137,6 +134,37 @@
                         <?php endforeach; ?>
                     </select>
                     <small class="text-muted">For an unassigned asset, choose the physical concern dispatching it.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Asset *</label>
+                    <select class="form-select" name="asset_id" id="asset_transfer_id" required>
+                        <option value="">Select dispatching concern first</option>
+                        <?php foreach ($assets as $asset): ?>
+                            <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending'])): ?>
+                                <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
+                                    <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($asset['asset_code']) ?>)
+                                </option>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="asset_transfer_scan">Scan Asset QR / Barcode</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control font-monospace" id="asset_transfer_scan" placeholder="Scan or enter asset code" autocomplete="off">
+                        <button type="button" class="btn btn-outline-primary" onclick="processAssetTransferScan()">
+                            <i class="bi bi-upc-scan me-1"></i> Scan
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" id="asset_transfer_camera_button" onclick="toggleAssetTransferCamera()">
+                            <i class="bi bi-camera-video me-1"></i> Camera
+                        </button>
+                    </div>
+                    <div id="asset_transfer_scan_feedback" class="small mt-1 text-muted" role="status">Choose a dispatching concern before scanning.</div>
+                    <div id="asset_transfer_reader" class="mt-2 d-none" style="max-width: 100%;"></div>
+                </div>
+                <div class="alert alert-light border small mb-3">
+                    <strong id="asset_transfer_name"></strong>
+                    <div class="text-muted" id="asset_transfer_code"></div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Destination Concern *</label>
@@ -150,6 +178,17 @@
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Vehicle Number</label>
                     <input type="text" name="vehicle_number" class="form-control" maxlength="100">
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_name">Driver Name *</label>
+                        <input type="text" name="driver_name" id="asset_transfer_driver_name" class="form-control" minlength="2" maxlength="150" autocomplete="name" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_contact">Driver Phone Number *</label>
+                        <input type="tel" name="driver_contact" id="asset_transfer_driver_contact" class="form-control" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="9876543210" autocomplete="tel-national" required>
+                        <div class="invalid-feedback">Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.</div>
+                    </div>
                 </div>
                 <div>
                     <label class="form-label small fw-semibold">Notes</label>
@@ -394,25 +433,151 @@
 </div>
 
 <script>
-function openAssetTransferModal(asset) {
+let assetTransferScanner = null;
+let assetTransferCameraRunning = false;
+
+function openAssetTransferModal() {
+    const assetSelect = document.getElementById('asset_transfer_id');
     const source = document.getElementById('asset_transfer_source');
     const destination = document.getElementById('asset_transfer_destination');
-    document.getElementById('asset_transfer_id').value = asset.id;
-    document.getElementById('asset_transfer_name').textContent = asset.name || 'Asset';
-    document.getElementById('asset_transfer_code').textContent = asset.asset_code || '';
-    source.value = asset.concern_id || '';
+    stopAssetTransferCamera();
+    document.getElementById('asset_transfer_scan').value = '';
+    assetSelect.value = '';
+    source.value = '';
     destination.value = '';
+    document.getElementById('asset_transfer_name').textContent = '';
+    document.getElementById('asset_transfer_code').textContent = '';
+    setAssetTransferScanFeedback('Choose a dispatching concern before scanning.', 'muted');
+    filterAssetTransferOptions();
     Array.from(destination.options).forEach(option => {
-        option.disabled = Boolean(source.value) && option.value === source.value;
+        option.disabled = false;
     });
+    assetSelect.onchange = updateAssetTransferSelection;
     source.onchange = () => {
+        assetSelect.value = '';
+        updateAssetTransferSelection();
+        filterAssetTransferOptions();
         Array.from(destination.options).forEach(option => {
             option.disabled = Boolean(source.value) && option.value === source.value;
             if (option.disabled && option.selected) destination.value = '';
         });
+        setAssetTransferScanFeedback(
+            source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+            'muted'
+        );
     };
+    Array.from(destination.options).forEach(option => {
+        option.disabled = Boolean(source.value) && option.value === source.value;
+    });
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAssetTransfer')).show();
 }
+
+function filterAssetTransferOptions() {
+    const sourceId = document.getElementById('asset_transfer_source').value;
+    const assetSelect = document.getElementById('asset_transfer_id');
+    Array.from(assetSelect.options).forEach(option => {
+        if (!option.value) return;
+        const assetConcernId = option.dataset.concernId || '';
+        option.disabled = !sourceId || (assetConcernId !== '' && assetConcernId !== '0' && assetConcernId !== sourceId);
+    });
+    if (!sourceId) assetSelect.value = '';
+}
+
+function updateAssetTransferSelection() {
+    const assetSelect = document.getElementById('asset_transfer_id');
+    const selectedAsset = assetSelect.options[assetSelect.selectedIndex];
+    document.getElementById('asset_transfer_name').textContent = selectedAsset.dataset.assetName || '';
+    document.getElementById('asset_transfer_code').textContent = selectedAsset.dataset.assetCode || '';
+}
+
+function setAssetTransferScanFeedback(message, type) {
+    const feedback = document.getElementById('asset_transfer_scan_feedback');
+    feedback.textContent = message;
+    feedback.className = 'small mt-1 ' + (type === 'success' ? 'text-success' : type === 'error' ? 'text-danger' : 'text-muted');
+}
+
+function processAssetTransferScan(scannedValue = null) {
+    const sourceId = document.getElementById('asset_transfer_source').value;
+    const scanInput = document.getElementById('asset_transfer_scan');
+    const scannedCode = String(scannedValue === null ? scanInput.value : scannedValue).trim();
+    if (!sourceId) {
+        setAssetTransferScanFeedback('Choose a dispatching concern before scanning.', 'error');
+        return false;
+    }
+    if (!scannedCode) {
+        setAssetTransferScanFeedback('Scan or enter an asset code first.', 'error');
+        return false;
+    }
+
+    const assetSelect = document.getElementById('asset_transfer_id');
+    const match = Array.from(assetSelect.options).find(option =>
+        option.value && !option.disabled && (option.value === scannedCode || option.dataset.assetCode === scannedCode)
+    );
+    if (!match) {
+        setAssetTransferScanFeedback('No active asset with that code is available for the selected concern.', 'error');
+        return false;
+    }
+
+    assetSelect.value = match.value;
+    updateAssetTransferSelection();
+    scanInput.value = '';
+    setAssetTransferScanFeedback('Asset matched to the selected dispatching concern.', 'success');
+    return true;
+}
+
+function toggleAssetTransferCamera() {
+    const reader = document.getElementById('asset_transfer_reader');
+    const button = document.getElementById('asset_transfer_camera_button');
+    if (assetTransferCameraRunning) {
+        stopAssetTransferCamera();
+        return;
+    }
+    if (typeof Html5Qrcode === 'undefined') {
+        setAssetTransferScanFeedback('Camera scanning is unavailable. Use a barcode scanner or enter the asset code.', 'error');
+        return;
+    }
+
+    reader.classList.remove('d-none');
+    assetTransferScanner = new Html5Qrcode('asset_transfer_reader');
+    assetTransferScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 180 } },
+        decodedText => {
+            if (processAssetTransferScan(decodedText)) stopAssetTransferCamera();
+        },
+        () => {}
+    ).then(() => {
+        assetTransferCameraRunning = true;
+        button.innerHTML = '<i class="bi bi-stop-circle me-1"></i> Stop Camera';
+    }).catch(error => {
+        assetTransferCameraRunning = false;
+        assetTransferScanner = null;
+        reader.classList.add('d-none');
+        button.innerHTML = '<i class="bi bi-camera-video me-1"></i> Camera';
+        setAssetTransferScanFeedback('Could not start camera scanning: ' + error, 'error');
+    });
+}
+
+function stopAssetTransferCamera() {
+    if (!assetTransferCameraRunning || !assetTransferScanner) return;
+    assetTransferScanner.stop().then(() => {
+        assetTransferCameraRunning = false;
+        assetTransferScanner.clear();
+        assetTransferScanner = null;
+        document.getElementById('asset_transfer_reader').classList.add('d-none');
+        document.getElementById('asset_transfer_camera_button').innerHTML = '<i class="bi bi-camera-video me-1"></i> Camera';
+    }).catch(error => {
+        setAssetTransferScanFeedback('Could not stop camera scanning: ' + error, 'error');
+    });
+}
+
+document.getElementById('modalAssetTransfer').addEventListener('hidden.bs.modal', stopAssetTransferCamera);
+document.getElementById('asset_transfer_scan').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        processAssetTransferScan();
+    }
+});
 
 function printAssetLabel(asset) {
     if (!asset) return;
