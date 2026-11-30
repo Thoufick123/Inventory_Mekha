@@ -855,7 +855,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditWeight">Unit Weight</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" id="stockEditWeight" name="weight" step="0.001" min="0" max="9999999.999" placeholder="0.000" required>
+                                <input type="number" class="form-control" id="stockEditWeight" name="weight" step="0.001" min="0" max="9999999.999" required placeholder="0.000">
                                 <select class="form-select" style="max-width: 100px;" id="stockEditWeightUnit" name="weight_unit">
                                     <option value="kg">kg</option>
                                     <option value="g">g</option>

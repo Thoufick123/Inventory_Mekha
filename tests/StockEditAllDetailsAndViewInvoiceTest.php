@@ -48,7 +48,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $_SESSION['role_id'] = (int)$user['role_id'];
 
         $this->testDetailsJsonEndpoint();
-        $this->testUpdateAllowedDetailsAndStockLedger();
+        $this->testUpdateAllDetailsAndStockLedger();
         $this->testBulkComplementaryAndUndo();
         $this->testStocksViewHtmlAndModals();
 
@@ -100,7 +100,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(!array_key_exists('purchase_bill', $data), 'Response omits purchase billing and invoice details');
     }
 
-    private function testUpdateAllowedDetailsAndStockLedger(): void
+    private function testUpdateAllDetailsAndStockLedger(): void
     {
         echo "\nTesting Allowed Stock Detail Updates (/m/stocks/update-details):\n";
 
