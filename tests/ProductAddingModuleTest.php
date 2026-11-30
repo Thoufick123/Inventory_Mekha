@@ -37,6 +37,14 @@ $checks = [
         && str_contains($purchaseControllerSource, 'editBillFromProductAdding')
         && str_contains($viewSource, 'Load existing invoice to edit')
         && str_contains($viewSource, 'str_contains($formAction, \'/m/product_adding/store\') || !empty($productAddingEdit)'),
+    'Saved Product Adding bills use the Product Adding edit form and remain locked after stock-in' =>
+        str_contains($viewSource, '$savedBillEditUrl')
+        && str_contains($viewSource, "'/m/product_adding/edit_purchase_bill?id='")
+        && str_contains($viewSource, '$canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)')
+        && str_contains($purchaseControllerSource, "['purchase_billing', 'product_adding']")
+        && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
+        && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
+        && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
     'Product Adding bill list exposes a permission-scoped delete action' =>
         str_contains($routeSource, "'/m/product_adding/delete_purchase_bill'")
         && str_contains($purchaseControllerSource, 'function deleteBillFromProductAdding')
@@ -99,6 +107,15 @@ $checks = [
         && str_contains($viewSource, 'finished_goods[${cardId}][variants][${rowIndex}]')
         && str_contains($viewSource, 'fg-variant-gst-rate')
         && str_contains($viewSource, 'fg-input-selling'),
+    'Finished-goods weight is editable and quick-fillable per variant' =>
+        str_contains($viewSource, '<th>WEIGHT (kg)</th>')
+        && str_contains($viewSource, 'name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight"')
+        && str_contains($viewSource, 'data-quick-fill-field="weight"')
+        && str_contains($viewSource, 'if (weightValue !== \'\') row.querySelector(\'.fg-variant-weight\').value = weightValue;'),
+    'Finished-goods weight is persisted on the catalog variant' =>
+        str_contains($purchaseControllerSource, "'weight' => (float) (\$f['weight'] ?? 0)")
+        && str_contains($purchaseControllerSource, "'weight' => \$weight")
+        && str_contains($purchaseControllerSource, "'weight_unit' => 'kg'"),
     'Other Garment Supplies table hides Code while preserving saved codes during edits' =>
         $otherEntryTable !== ''
         && !preg_match('/<th[^>]*>\s*Code\s*<\/th>/i', $otherEntryTable)

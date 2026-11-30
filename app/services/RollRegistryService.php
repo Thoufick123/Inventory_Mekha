@@ -44,6 +44,7 @@ class RollRegistryService {
             `design_name` VARCHAR(150) NOT NULL,
             `hsn_code` VARCHAR(50) NOT NULL DEFAULT '',
             `qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `qty_adjustment` DECIMAL(12,2) NULL DEFAULT NULL,
             `net_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `unit` VARCHAR(50) NOT NULL DEFAULT 'Rolls',
             `last_unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -54,6 +55,10 @@ class RollRegistryService {
             INDEX `idx_frso_concern` (`concern_id`),
             CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $overrideColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM `fabric_roll_spec_overrides`'), 'Field');
+        if (!in_array('qty_adjustment', $overrideColumns, true)) {
+            DB::query('ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `qty_adjustment` DECIMAL(12,2) NULL DEFAULT NULL AFTER `qty`');
+        }
     }
 
     /**
@@ -207,6 +212,27 @@ class RollRegistryService {
                 ]
             );
         }
+
+        DB::query(
+            "UPDATE fabric_roll_spec_overrides fro
+             JOIN fabric_roll_specs frs
+               ON frs.concern_id = fro.concern_id
+              AND frs.color = fro.source_color
+              AND frs.design_name = fro.source_design_name
+             SET fro.qty_adjustment = fro.qty - frs.qty - COALESCE((
+                 SELECT SUM(pr.allocated_qty)
+                 FROM program_rolls pr
+                 JOIN production_programs pp ON pp.id = pr.program_id
+                 JOIN purchase_bill_items pbi ON pbi.id = pr.purchase_bill_item_id
+                 WHERE pbi.concern_id = fro.concern_id
+                   AND pbi.section_type = 'rolls'
+                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = fro.source_color
+                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = fro.source_design_name
+                   AND pp.status != 'cancelled'
+                   AND pr.created_at > fro.updated_at
+             ), 0.00)
+             WHERE fro.qty_adjustment IS NULL"
+        );
     }
 
     /**
@@ -369,13 +395,14 @@ class RollRegistryService {
 
         DB::query(
             "INSERT INTO fabric_roll_spec_overrides
-             (concern_id, source_color, source_design_name, color, design_name, hsn_code, qty, net_weight, unit, last_unit_price, total_value)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (concern_id, source_color, source_design_name, color, design_name, hsn_code, qty, qty_adjustment, net_weight, unit, last_unit_price, total_value)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 color = VALUES(color),
                 design_name = VALUES(design_name),
                 hsn_code = VALUES(hsn_code),
                 qty = VALUES(qty),
+                qty_adjustment = VALUES(qty_adjustment),
                 net_weight = VALUES(net_weight),
                 unit = VALUES(unit),
                 last_unit_price = VALUES(last_unit_price),
@@ -389,6 +416,7 @@ class RollRegistryService {
                 $values['design_name'],
                 $values['hsn_code'],
                 $values['qty'],
+                (float)$values['qty'] - (float)$source['qty'],
                 $values['net_weight'],
                 $values['unit'],
                 $values['last_unit_price'],
@@ -547,6 +575,7 @@ class RollRegistryService {
                     fro.design_name AS override_design_name,
                     fro.hsn_code AS override_hsn_code,
                     fro.qty AS override_qty,
+                    fro.qty_adjustment AS override_qty_adjustment,
                     fro.net_weight AS override_net_weight,
                     fro.unit AS override_unit,
                     fro.last_unit_price AS override_last_unit_price,
@@ -579,7 +608,7 @@ class RollRegistryService {
                  LIMIT 1
              )
              {$whereClause}
-             ORDER BY COALESCE(fro.qty, frs.qty) DESC,
+             ORDER BY COALESCE(fro.qty_adjustment + frs.qty, fro.qty, frs.qty) DESC,
                       COALESCE(fro.design_name, frs.design_name) ASC,
                       COALESCE(fro.color, frs.color) ASC",
             $params
@@ -592,7 +621,9 @@ class RollRegistryService {
                 $row['color'] = $row['override_color'];
                 $row['design_name'] = $row['override_design_name'];
                 $row['hsn_code'] = $row['override_hsn_code'];
-                $row['qty'] = $row['override_qty'];
+                $row['qty'] = $row['override_qty_adjustment'] !== null
+                    ? max(0.0, (float)$row['qty'] + (float)$row['override_qty_adjustment'])
+                    : $row['override_qty'];
                 $row['net_weight'] = $row['override_net_weight'];
                 $row['unit'] = $row['override_unit'];
                 $row['last_unit_price'] = $row['override_last_unit_price'];

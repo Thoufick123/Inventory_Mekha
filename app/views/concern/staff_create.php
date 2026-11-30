@@ -19,32 +19,10 @@ foreach (array_keys($groupedModules) as $grpKey) {
 }
 ?>
 <div class="container-fluid px-0">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb small mb-1">
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item text-muted">Staff</li>
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/m/staff') ?>" class="text-decoration-none text-muted">Staff Register</a></li>
-            <li class="breadcrumb-item active fw-semibold text-dark" aria-current="page">Add New Staff</li>
-        </ol>
-    </nav>
-
-    <!-- Header Section -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-3">
-            <div style="width: 46px; height: 46px; background: #eff6ff; color: #2563eb; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; border: 1px solid #bfdbfe;">
-                <i class="bi bi-person-plus-fill"></i>
-            </div>
-            <div>
-                <h4 class="fw-bold mb-0 text-dark">Create New Staff Member</h4>
-                <p class="text-secondary small mb-0">Add a team member and assign View, Create, Edit, or Delete access.</p>
-            </div>
-        </div>
-        <div>
-            <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
-                <i class="bi bi-arrow-left"></i> Back to Staff Directory
-            </a>
-        </div>
+    <div class="d-flex justify-content-end mb-4">
+        <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
+            <i class="bi bi-arrow-left"></i> Back to Staff Directory
+        </a>
     </div>
 
     <!-- Main Registration Form Card -->
@@ -522,6 +500,12 @@ function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function isPermissionEnabled(permissions, action) {
+    if (!permissions) return false;
+    const value = permissions[action] !== undefined ? permissions[action] : permissions['can_' + action];
+    return Number(value || 0) === 1;
+}
+
 function saveActiveTabPerms() {
     if (!window.activeConcernId) return;
     if (!window.concernPerms[window.activeConcernId]) {
@@ -560,7 +544,7 @@ function getEffectiveAllowedModulesForConcern(cid) {
     const rPerms = window.allRolePerms[roleId] || {};
     return concernAllowed.filter(mid => {
         const rp = rPerms[mid];
-        return rp && (rp.view === 1 || rp.add === 1 || rp.edit === 1 || rp.delete === 1);
+        return ['view', 'add', 'edit', 'delete'].some(action => isPermissionEnabled(rp, action));
     });
 }
 
@@ -603,9 +587,9 @@ function applyConcernView(cid) {
         Object.keys(map).forEach(act => {
             const cb = document.getElementById(map[act] + mid);
             if (!cb) return;
-            const roleAllows = rp ? (rp[act] === 1) : true;
+            const roleAllows = rp ? isPermissionEnabled(rp, act) : true;
             cb.disabled = !roleAllows;
-            cb.checked = roleAllows && (p[act] === 1);
+            cb.checked = roleAllows && isPermissionEnabled(p, act);
             if (!roleAllows) {
                 cb.title = 'Not permitted by the selected role';
             } else {
@@ -659,10 +643,10 @@ function populateConcernPermsFromRole(cid, roleId) {
     allowed.forEach(mid => {
         const rp = rPerms[mid];
         window.concernPerms[cid][mid] = rp ? {
-            view: rp.view === 1 ? 1 : 0,
-            add: rp.add === 1 ? 1 : 0,
-            edit: rp.edit === 1 ? 1 : 0,
-            delete: rp.delete === 1 ? 1 : 0
+            view: isPermissionEnabled(rp, 'view') ? 1 : 0,
+            add: isPermissionEnabled(rp, 'add') ? 1 : 0,
+            edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
+            delete: isPermissionEnabled(rp, 'delete') ? 1 : 0
         } : { view: 0, add: 0, edit: 0, delete: 0 };
     });
 }
@@ -794,10 +778,10 @@ function onRoleChangedInCreate(roleId) {
         Object.keys(rolePerms).forEach(mid => {
             const rp = rolePerms[mid];
             window.concernPerms[window.activeConcernId][mid] = {
-                view: rp.view === 1 ? 1 : 0,
-                add: rp.add === 1 ? 1 : 0,
-                edit: rp.edit === 1 ? 1 : 0,
-                delete: rp.delete === 1 ? 1 : 0,
+                view: isPermissionEnabled(rp, 'view') ? 1 : 0,
+                add: isPermissionEnabled(rp, 'add') ? 1 : 0,
+                edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
+                delete: isPermissionEnabled(rp, 'delete') ? 1 : 0,
             };
         });
         applyConcernView(window.activeConcernId);
@@ -1016,8 +1000,8 @@ function preparePermsOnSubmit() {
             const p = perms[mid] || {};
             const rp = rPerms ? (rPerms[mid] || {}) : null;
             ['view', 'add', 'edit', 'delete'].forEach(act => {
-                const roleAllows = rp ? (rp[act] === 1) : true;
-                if (p[act] === 1 && roleAllows) {
+                const roleAllows = rp ? isPermissionEnabled(rp, act) : true;
+                if (isPermissionEnabled(p, act) && roleAllows) {
                     const input = document.createElement('input');
                     input.type = 'hidden';
                     input.name = `perms[${cid}][${mid}][${act}]`;

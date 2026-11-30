@@ -338,6 +338,9 @@
                     if ($m['code'] === 'admin_dashboard') $href = \App\Core\Controller::url('/admin/dashboard');
                     if ($m['code'] === 'admin_concerns') $href = \App\Core\Controller::url('/admin/concerns');
                     if ($m['code'] === 'admin_assets') $href = \App\Core\Controller::url('/admin/assets');
+                    if ($m['code'] === 'export_center') {
+                        $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/export-center' : '/m/export-center');
+                    }
                     if ($m['code'] === 'concern_dashboard') $href = \App\Core\Controller::url('/dashboard');
                     if ($m['code'] === 'catalog_program') $href = \App\Core\Controller::url('/production/catalog');
                     if ($m['code'] === 'catalog_mapping') $href = \App\Core\Controller::url('/production/catalog-mapping');
@@ -356,6 +359,10 @@
                     } elseif ($m['code'] === 'stitching_wastage') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['stitching_wastage', 'stitching'])) || 
                                     (str_contains($activeRoute, 'stitching'));
+                    } elseif ($m['code'] === 'export_center') {
+                        $exportRoute = $isSuperAdmin ? '/admin/export-center' : '/m/export-center';
+                        $isActive = (isset($currentModule) && $currentModule === 'export_center')
+                            || str_contains($activeRoute, $exportRoute);
                     } elseif ($m['code'] === 'qc_stocks') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['qc_stocks', 'qc'])) || 
                                     (str_contains($activeRoute, 'qc'));
@@ -368,10 +375,6 @@
                         <a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi bi-speedometer2"></i>
                             <span>Dashboard</span>
-                        </a>
-                        <a href="<?= \App\Core\Controller::url('/m/export-center') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'export_center') ? 'active' : '' ?>">
-                            <i class="bi bi-cloud-download"></i>
-                            <span>Data Export Center</span>
                         </a>
                     <?php elseif ($m['code'] === 'cash_flow' && $hasFinanceCashFlow): ?>
                         <a href="<?= \App\Core\Controller::url('/m/cash_flow') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
@@ -387,12 +390,6 @@
                         <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') ? 'active' : '' ?>">
                             <i class="bi bi-gear"></i>
                             <span>Backup</span>
-                        </a>
-                        <?php endif; ?>
-                        <?php if ($m['code'] === 'admin_reports'): ?>
-                        <a href="<?= \App\Core\Controller::url('/admin/export-center') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'export_center') ? 'active' : '' ?>">
-                            <i class="bi bi-cloud-download"></i>
-                            <span>Data Export Center</span>
                         </a>
                         <?php endif; ?>
                     <?php endif; ?>
@@ -558,6 +555,7 @@
         </header>
 
         <!-- FLASH NOTIFICATIONS -->
+        <?php if (($currentModule ?? '') !== 'staff'): ?>
         <div class="px-4 pt-3">
             <?php if (!empty($flashSuccess)): ?>
                 <div class="alert alert-success alert-dismissible fade show d-flex align-items-center shadow-sm" role="alert">
@@ -583,6 +581,7 @@
                 </div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
         <!-- CONTENT BODY -->
         <main class="content-body">

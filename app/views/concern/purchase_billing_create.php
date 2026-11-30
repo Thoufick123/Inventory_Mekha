@@ -11,6 +11,18 @@ $quickAttributeSaveUrl = $quickAttributeSaveUrl ?? '';
 $invoiceCheckUrl = $invoiceCheckUrl ?? '';
 $isProductAddingForm = ($currentModule ?? '') === 'product_adding';
 $supplierIsOptional = $isProductAddingForm;
+$savedBillHasStock = !empty($savedBill) && ($savedBill['inward_status'] ?? 'pending') === 'completed';
+foreach (($savedBillItems ?? []) as $savedBillItem) {
+    if (($savedBillItem['inward_status'] ?? 'pending') === 'completed') {
+        $savedBillHasStock = true;
+        break;
+    }
+}
+$canEditSavedBill = \App\Core\Auth::isSuperAdmin() ||
+    \App\Core\Auth::can($isProductAddingForm ? 'product_adding' : 'purchase_billing', 'edit');
+$savedBillEditUrl = $isProductAddingForm
+    ? '/m/product_adding/edit_purchase_bill?id='
+    : '/m/purchase_billing/edit?id=';
 $backUrl = $backUrl ?? \App\Core\Controller::url('/m/purchase_billing');
 $backLabel = $backLabel ?? 'Back to Purchases';
 $submitLabel = $submitLabel ?? ($isEdit ? 'Update Purchase Bill' : 'Save Purchase');
@@ -25,6 +37,7 @@ $paymentMethods = [
 ];
 $existingAttachments = [];
 $savedBillAttachments = [];
+$invoiceNumber = trim((string) ($bill['supplier_invoice_no'] ?? ($savedBill['supplier_invoice_no'] ?? '')));
 if (!empty($savedBill)) {
     $decodedBillAttachments = json_decode((string) ($savedBill['attachment_paths'] ?? ''), true);
     if (is_array($decodedBillAttachments)) {
@@ -35,6 +48,7 @@ if (!empty($savedBill)) {
     if (empty($savedBillAttachments) && !empty($savedBill['attachment_path'])) {
         $savedBillAttachments[] = (string) $savedBill['attachment_path'];
     }
+    $existingAttachments = $savedBillAttachments;
 }
 if ($isEdit) {
     $decodedAttachments = json_decode((string) ($bill['attachment_paths'] ?? ''), true);
@@ -46,6 +60,7 @@ if ($isEdit) {
     if (empty($existingAttachments) && !empty($bill['attachment_path'])) {
         $existingAttachments[] = (string) $bill['attachment_path'];
     }
+    $existingAttachments = array_values(array_unique(array_merge($existingAttachments, $savedBillAttachments)));
 }
 $existingRolls = [];
 $existingOther = [];
@@ -580,8 +595,8 @@ if ($isEdit && !empty($existingItems)) {
                                                     disabled
                                                     title="Generate enough labels first">Add stock</button>
                                             <?php endif; ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'edit') || \App\Core\Auth::can('purchase_billing', 'edit')): ?>
-                                                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/edit?id=' . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
+                                            <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                                                <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
                                                     <i class="bi bi-pencil-square me-1"></i>Edit
                                                 </a>
                                             <?php endif; ?>
@@ -717,6 +732,13 @@ if ($isEdit && !empty($existingItems)) {
                 <h6 class="mb-0 fw-bold text-dark">Purchase & Supplier Details</h6>
             </div>
             <div class="card-body p-3">
+                <?php if ($isEdit): ?>
+                    <div class="alert alert-info py-2 px-3 mb-2 small">
+                        <strong>System Bill No:</strong> <?= htmlspecialchars($bill['bill_no'] ?? '—') ?>
+                        <span class="mx-2">|</span>
+                        <strong>Supplier Invoice No:</strong> <?= htmlspecialchars($invoiceNumber !== '' ? $invoiceNumber : 'Not recorded') ?>
+                    </div>
+                <?php endif; ?>
                 <div class="row g-2 mb-2">
                     <?php if (empty($selectedCid)): ?>
                         <div class="col-lg-3 col-md-6">
@@ -735,7 +757,7 @@ if ($isEdit && !empty($existingItems)) {
 
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice / Bill No <span class="text-danger">*</span></label>
-                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars($isEdit ? ($bill['supplier_invoice_no'] ?? '') : '') ?>" required>
+                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars($invoiceNumber) ?>" required>
                         <div class="invalid-feedback" id="billSupplierInvoiceFeedback" aria-live="polite">Invoice / Bill number is required.</div>
                         <div class="form-text small" id="billSupplierInvoiceStatus" aria-live="polite"></div>
                     </div>
@@ -795,9 +817,10 @@ if ($isEdit && !empty($existingItems)) {
                         <div class="invalid-feedback">Please choose at least one tax invoice / bill attachment file.</div>
                         <?php if (!empty($existingAttachments)): ?>
                             <div class="mt-1 small">
+                                <span class="d-block text-muted mb-1">Existing invoice attachment(s):</span>
                                 <?php foreach ($existingAttachments as $index => $attachmentPath): ?>
                                     <a href="<?= htmlspecialchars(\App\Services\CloudinaryService::url($attachmentPath)) ?>" target="_blank" rel="noopener" class="fw-semibold text-primary me-2">
-                                        <i class="bi bi-paperclip"></i> Attachment <?= $index + 1 ?>
+                                        <i class="bi bi-paperclip"></i> Existing attachment <?= $index + 1 ?>
                                     </a>
                                 <?php endforeach; ?>
                             </div>
@@ -3391,8 +3414,8 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
             <td><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
             <td><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
             ${dynamicAttributeCells}
+            <td><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
             <td>
-                <input type="hidden" name="${prefix}[weight]" class="fg-variant-weight" value="0">
                 <input type="number" step="1" min="1" name="${prefix}[quantity]" class="form-control form-control-sm text-center fg-variant-qty" required oninput="syncFinishedTable()">
             </td>
             <td>
@@ -3686,7 +3709,7 @@ function buildProductAddingFields(id) {
                             <label class="form-check-label small" for="fgQuickBalance_${id}">Auto-Balance total</label>
                         </div>
                     </div>
-                    <div class="d-none">
+                    <div>
                         <label class="fg-quick-fill-label" for="fgQuickWeight_${id}">Weight (kg)</label>
                         <input id="fgQuickWeight_${id}" type="number" min="0" step="0.001" class="form-control form-control-sm" data-quick-fill-field="weight" placeholder="Weight...">
                     </div>
@@ -3723,6 +3746,7 @@ function buildProductAddingFields(id) {
                             <th>SUBCATEGORY</th>
                             <th>SUB-SUBCATEGORY</th>
                             ${getProductAddingMatrixAttributeTypes().map(type => `<th data-attribute-type="${escapeHtml(type)}">${escapeHtml(type.toUpperCase())}</th>`).join('')}
+                            <th>WEIGHT (kg)</th>
                             <th>QTY *</th>
                             <th>HSN CODE *</th>
                             <th>GST %</th>
@@ -5891,55 +5915,96 @@ function syncSimplePurchaseTable() {
 // ==========================================
 // 5. LOAD EXISTING ITEMS ON EDIT
 // ==========================================
+function getSavedSimpleTaxComponents(item) {
+    let sgst = parseFloat(item.sgst) || 0;
+    let cgst = parseFloat(item.cgst) || 0;
+    let igst = parseFloat(item.igst) || 0;
+
+    if (sgst + cgst + igst > 0) {
+        return { sgst, cgst, igst };
+    }
+
+    let gstRate = parseFloat(item.gst_rate) || 0;
+    if (gstRate <= 0) {
+        const base = parseFloat(item.total_price) || 0;
+        const tax = parseFloat(item.tax_amount) || 0;
+        if (base > 0 && tax > 0) {
+            gstRate = Math.round((tax / base) * 10000) / 100;
+        }
+    }
+    gstRate = Math.round(gstRate * 100) / 100;
+
+    switch (item.gst_type) {
+        case 'Both (CGST and SGST)':
+            sgst = Math.round((gstRate / 2) * 100) / 100;
+            cgst = Math.round((gstRate - sgst) * 100) / 100;
+            break;
+        case 'SGST':
+            sgst = gstRate;
+            break;
+        case 'CGST':
+            cgst = gstRate;
+            break;
+        case 'IGST':
+            igst = gstRate;
+            break;
+    }
+
+    return { sgst, cgst, igst };
+}
+
 function loadInitialData() {
     if (!isEditMode) return;
 
     if (!isProductAddingForm) {
         const combined = [];
         if (Array.isArray(existingRolls)) {
-            existingRolls.forEach(r => combined.push({
-                product_type: 'rolls',
-                name: r.fabric_name || r.item_name || '',
-                qty: parseFloat(r.qty) || 1,
-                price: parseFloat(r.unit_price) || 0,
-                hsn: r.hsn_code || '',
-                tax_mode: r.tax_mode || 'Exclude GST',
-                gst_type: r.gst_type || 'Exempted',
-                tax_input_type: r.tax_input_type || 'Percentage',
-                sgst: parseFloat(r.sgst) || 0,
-                cgst: parseFloat(r.cgst) || 0,
-                igst: parseFloat(r.igst) || 0
-            }));
+            existingRolls.forEach(r => {
+                const taxComponents = getSavedSimpleTaxComponents(r);
+                combined.push({
+                    product_type: 'rolls',
+                    name: r.fabric_name || r.item_name || '',
+                    qty: parseFloat(r.qty) || 1,
+                    price: parseFloat(r.unit_price) || 0,
+                    hsn: r.hsn_code || '',
+                    tax_mode: r.tax_mode || 'Exclude GST',
+                    gst_type: r.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (Array.isArray(existingOther)) {
-            existingOther.forEach(g => combined.push({
-                product_type: 'garment_other',
-                name: g.item_name || '',
-                qty: parseFloat(g.qty) || 1,
-                price: parseFloat(g.unit_price) || 0,
-                hsn: g.hsn_code || '',
-                tax_mode: g.tax_mode || 'Exclude GST',
-                gst_type: g.gst_type || 'Exempted',
-                tax_input_type: g.tax_input_type || 'Percentage',
-                sgst: parseFloat(g.sgst) || 0,
-                cgst: parseFloat(g.cgst) || 0,
-                igst: parseFloat(g.igst) || 0
-            }));
+            existingOther.forEach(g => {
+                const taxComponents = getSavedSimpleTaxComponents(g);
+                combined.push({
+                    product_type: 'garment_other',
+                    name: g.item_name || '',
+                    qty: parseFloat(g.qty) || 1,
+                    price: parseFloat(g.unit_price) || 0,
+                    hsn: g.hsn_code || '',
+                    tax_mode: g.tax_mode || 'Exclude GST',
+                    gst_type: g.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (Array.isArray(existingFinished)) {
-            existingFinished.forEach(f => combined.push({
-                product_type: 'finished_goods',
-                name: f.item_name || '',
-                qty: parseFloat(f.qty) || 1,
-                price: parseFloat(f.unit_price) || 0,
-                hsn: f.hsn_code || '',
-                tax_mode: f.tax_mode || 'Exclude GST',
-                gst_type: f.gst_type || 'Exempted',
-                tax_input_type: f.tax_input_type || 'Percentage',
-                sgst: parseFloat(f.sgst) || 0,
-                cgst: parseFloat(f.cgst) || 0,
-                igst: parseFloat(f.igst) || 0
-            }));
+            existingFinished.forEach(f => {
+                const taxComponents = getSavedSimpleTaxComponents(f);
+                combined.push({
+                    product_type: 'finished_goods',
+                    name: f.item_name || '',
+                    qty: parseFloat(f.qty) || 1,
+                    price: parseFloat(f.unit_price) || 0,
+                    hsn: f.hsn_code || '',
+                    tax_mode: f.tax_mode || 'Exclude GST',
+                    gst_type: f.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (combined.length > 0) {
             combined.forEach(item => addSimplePurchaseRow(item));

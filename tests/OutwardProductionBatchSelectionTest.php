@@ -7,6 +7,9 @@ $routes = file_get_contents(__DIR__ . '/../app/routes.php');
 $modules = file_get_contents(__DIR__ . '/../app/core/ModuleRegistry.php');
 $outwardView = file_get_contents(__DIR__ . '/../app/views/concern/outward.php');
 $labelView = file_get_contents(__DIR__ . '/../app/views/concern/label_generation.php');
+$mainLayout = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
+$seed = file_get_contents(__DIR__ . '/../database/seed.sql');
+$exportController = file_get_contents(__DIR__ . '/../app/controllers/ConcernDashboardController.php');
 
 $checks = [
     'Standalone batch CRUD routes are removed while batch print documents remain available' =>
@@ -17,6 +20,14 @@ $checks = [
     'Batch module is absent from navigation even if still present in stored modules' =>
         !str_contains($modules, '\'code\' => \'batch\'')
         && str_contains($modules, '$code !== \'batch\''),
+    'Consolidated Reports is removed and Data Export Center is a concern module' =>
+        str_contains($modules, '\'code\' => \'export_center\'')
+        && str_contains($modules, '$code !== \'admin_reports\'')
+        && str_contains($seed, '\'export_center\'')
+        && !str_contains($seed, 'Consolidated Reports')
+        && str_contains($mainLayout, '/admin/export-center')
+        && str_contains($mainLayout, '/m/export-center')
+        && str_contains($exportController, "ModuleGuard::enforce('export_center', 'view')"),
     'Outward batch list is scoped to QC-inwarded batches with remaining stock' =>
         str_contains($controller, "UPPER(b.status) = 'APPROVED'")
         && str_contains($controller, 'WHERE b.concern_id = ?')

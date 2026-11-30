@@ -6,6 +6,14 @@ $sentCount = count($sentRequests ?? []);
 $concernStocksJson = json_encode($concernStocksMap ?? []);
 $sourceStocksJson  = json_encode($sourceStocksMap ?? []);
 $sourceCid         = (int)($sourceCid ?? 0);
+$editRequest       = $editRequest ?? null;
+$editRequestItems  = $editRequestItems ?? [];
+$isEditingIndent   = is_array($editRequest);
+$modalDestinationId = $isEditingIndent ? (int)($editRequest['destination_concern_id'] ?? 0) : 5;
+$editRequestItemsJson = json_encode(
+    $editRequestItems,
+    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
+);
 ?>
 <div class="container-fluid px-0">
     <!-- Header -->
@@ -115,7 +123,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <th style="min-width: 220px;">NOTES &amp; REPLIES</th>
                             <th style="min-width: 130px;">REQUESTED BY</th>
                             <th style="min-width: 100px;" class="text-center">STATUS</th>
-                            <th style="min-width: 100px;" class="text-end">ACTION</th>
+                            <th style="min-width: 160px;" class="text-end">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -133,8 +141,9 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <?php foreach ($receivedRequests as $req): 
                                 $reqItems = $req['items'] ?? [];
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
-                                $hasReplied = !empty($reqReplies) || strtoupper((string)$req['status']) === 'REPLIED';
-                                $displayStatus = ($hasReplied && strtoupper((string)$req['status']) === 'PENDING') ? 'REPLIED' : $req['status'];
+                                $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
+                                $hasReplied = !empty($reqReplies) || $requestStatus === 'REPLIED';
+                                $displayStatus = ($hasReplied && $requestStatus === 'PENDING') ? 'REPLIED' : $requestStatus;
                                 $badgeClass = match ($displayStatus) {
                                     'RECEIVED', 'REPLIED' => 'bg-success',
                                     'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
@@ -152,11 +161,11 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                     </td>
                                     <td>
                                         <div class="small">
-                                            <span class="text-muted">From:</span>
+                                            <span class="text-muted">Source:</span>
                                             <span class="fw-semibold text-dark"><?= htmlspecialchars($req['source_concern_name'] ?? 'Central Warehouse') ?></span>
                                         </div>
                                         <div class="small mt-1">
-                                            <span class="text-muted">To:</span>
+                                            <span class="text-muted">Destination:</span>
                                             <span class="fw-semibold text-dark"><?= htmlspecialchars($req['destination_concern_name'] ?? 'Destination') ?></span>
                                         </div>
                                     </td>
@@ -204,19 +213,23 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                         <span class="badge <?= $badgeClass ?> px-2 py-1"><?= htmlspecialchars($displayStatus) ?></span>
                                     </td>
                                     <td class="text-end">
-                                        <?php if ($hasReplied): ?>
-                                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
-                                                <i class="bi bi-check2-circle me-1"></i> Replied
-                                            </span>
-                                        <?php elseif (!in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
-                                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
-                                                    onclick="openReplyModal(<?= (int)$req['id'] ?>, '<?= htmlspecialchars($req['request_no'], ENT_QUOTES) ?>')"
-                                                    title="Reply / Add Staff Notes">
-                                                <i class="bi bi-reply me-1"></i> Reply
-                                            </button>
-                                        <?php else: ?>
-                                            <span class="text-muted small">—</span>
-                                        <?php endif; ?>
+                                        <div class="d-inline-flex gap-1 align-items-center">
+                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                               class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
+                                                <i class="bi bi-eye me-1"></i> View
+                                            </a>
+                                            <?php if ($hasReplied): ?>
+                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
+                                                    <i class="bi bi-check2-circle me-1"></i> Replied
+                                                </span>
+                                            <?php elseif (!in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
+                                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
+                                                        onclick="openReplyModal(<?= (int)$req['id'] ?>, '<?= htmlspecialchars($req['request_no'], ENT_QUOTES) ?>')"
+                                                        title="Reply / Add Staff Notes">
+                                                    <i class="bi bi-reply me-1"></i> Reply
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -254,12 +267,14 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <th style="min-width: 240px;">ITEMS &amp; QTY</th>
                             <th style="min-width: 220px;">NOTES &amp; REPLIES</th>
                             <th style="min-width: 130px;">REQUESTED BY</th>
+                            <th style="min-width: 100px;" class="text-center">STATUS</th>
+                            <th style="min-width: 190px;" class="text-end">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($sentRequests)): ?>
                             <tr>
-                                <td colspan="5" class="text-center py-5">
+                                <td colspan="7" class="text-center py-5">
                                     <div class="my-4">
                                         <i class="bi bi-send text-muted" style="font-size: 3.5rem; opacity: 0.4;"></i>
                                         <h5 class="fw-bold text-secondary mt-3 mb-1">No Sent Requisitions Found</h5>
@@ -276,6 +291,21 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <?php foreach ($sentRequests as $req):
                                 $reqItems = $req['items'] ?? [];
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
+                                $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
+                                $canEditRequest = \App\Core\Auth::can('request', 'edit')
+                                    && $requestStatus === 'PENDING'
+                                    && (float)($req['dispatched_qty'] ?? 0) <= 0
+                                    && (float)($req['in_transit_qty'] ?? 0) <= 0;
+                                $canDeleteRequest = \App\Core\Auth::can('request', 'delete')
+                                    && !in_array($requestStatus, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
+                                $requestBadgeClass = match ($requestStatus) {
+                                    'RECEIVED' => 'bg-success',
+                                    'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
+                                    'SHORTAGE' => 'bg-warning text-dark',
+                                    'APPROVED', 'REPLIED' => 'bg-primary',
+                                    'CANCELLED', 'REJECTED' => 'bg-secondary',
+                                    default => 'bg-dark'
+                                };
                             ?>
                                 <tr>
                                     <td>
@@ -325,6 +355,35 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                         <div class="fw-semibold text-dark"><?= htmlspecialchars($req['creator_name'] ?? 'Master Super Admin') ?></div>
                                         <small class="text-muted"><?= date('d M Y', strtotime($req['created_at'])) ?></small>
                                     </td>
+                                    <td class="text-center">
+                                        <span class="badge <?= $requestBadgeClass ?> px-2 py-1"><?= htmlspecialchars($requestStatus) ?></span>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                               class="btn btn-sm btn-outline-secondary" title="View requisition">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            <?php if ($canEditRequest): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-primary" title="Edit pending requisition">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($canDeleteRequest): ?>
+                                                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>"
+                                                      onsubmit="return confirm('Delete this requisition? It will be marked cancelled, and any in-transit stock will be returned to the source.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                                                    <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
+                                                    <input type="hidden" name="cancel_reason" value="Deleted from Send Section">
+                                                    <input type="hidden" name="redirect_tab" value="send">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete requisition">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -335,23 +394,26 @@ $sourceCid         = (int)($sourceCid ?? 0);
     <?php endif; ?>
 </div>
 
-<?php if (\App\Core\Auth::can('request', 'add')): ?>
+<?php if (\App\Core\Auth::can('request', 'add') || ($isEditingIndent && \App\Core\Auth::can('request', 'edit'))): ?>
 <!-- ======================================================= -->
 <!-- INDENT STOCK MODAL (IMAGE 2)                            -->
 <!-- ======================================================= -->
 <div class="modal fade" id="modalIndentStock" tabindex="-1" aria-labelledby="modalIndentStockLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
-            <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/store') ?>" id="formIndentStock">
+            <form method="POST" action="<?= \App\Core\Controller::url($isEditingIndent ? '/production/stock-requests/update' : '/production/stock-requests/store') ?>" id="formIndentStock">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                <?php if ($isEditingIndent): ?>
+                    <input type="hidden" name="request_id" value="<?= (int)$editRequest['id'] ?>">
+                <?php endif; ?>
 
                 <div class="modal-header border-0 pb-0 pt-4 px-4 d-flex justify-content-between align-items-start">
                     <div>
                         <h5 class="modal-title fw-bold text-dark d-flex align-items-center" id="modalIndentStockLabel">
                             <i class="bi bi-box-arrow-in-down-right text-primary me-2 fs-4"></i>
-                            <span>Indent Stock from <span id="indentTargetConcernName" class="text-primary">Central Warehouse</span></span>
+                            <span><?= $isEditingIndent ? 'Edit Requisition for ' : 'Indent Stock from ' ?><span id="indentTargetConcernName" class="text-primary"><?= $isEditingIndent ? htmlspecialchars($editRequest['destination_concern_name'] ?? 'Selected Concern') : 'Central Warehouse' ?></span></span>
                         </h5>
-                        <p class="text-secondary small mb-0 mt-1">Select items and enter the quantity you wish to request from the central warehouse.</p>
+                        <p class="text-secondary small mb-0 mt-1"><?= $isEditingIndent ? 'Update the destination, requested quantities, and notes for this pending requisition.' : 'Select items and enter the quantity you wish to request from the central warehouse.' ?></p>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -364,7 +426,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
                         </label>
                         <select name="destination_concern_id" id="modalDestConcern" class="form-select form-select-md fw-semibold" required onchange="handleDestinationConcernChange(this)">
                             <?php foreach ($concerns as $con): ?>
-                                <option value="<?= $con['id'] ?>" <?= $con['id'] == 5 ? 'selected' : '' ?>>
+                                <option value="<?= $con['id'] ?>" <?= (int)$con['id'] === $modalDestinationId ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -410,14 +472,14 @@ $sourceCid         = (int)($sourceCid ?? 0);
                     <!-- 4. Notes / Purpose -->
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-uppercase text-secondary">Notes / Purpose</label>
-                        <input type="text" name="notes" class="form-control" placeholder="e.g. Weekend retail replenishment">
+                        <input type="text" name="notes" class="form-control" placeholder="e.g. Weekend retail replenishment" value="<?= $isEditingIndent ? htmlspecialchars((string)($editRequest['notes'] ?? '')) : '' ?>">
                     </div>
                 </div>
 
                 <div class="modal-footer border-0 px-4 pb-4 pt-2 d-flex justify-content-end gap-2">
                     <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary px-4 fw-semibold shadow-sm" id="btnSubmitIndent">
-                        <i class="bi bi-send me-1"></i> Submit Request
+                        <i class="bi <?= $isEditingIndent ? 'bi-check2' : 'bi-send' ?> me-1"></i> <?= $isEditingIndent ? 'Save Changes' : 'Submit Request' ?>
                     </button>
                 </div>
             </form>
@@ -514,6 +576,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
 const concernStocksMap = <?= $concernStocksJson ?>;
 // Source (current) concern stock map: { variantId: qty }
 const sourceStocksMap  = <?= $sourceStocksJson ?>;
+const initialIndentItems = <?= $editRequestItemsJson ?: '[]' ?>;
 
 // Get available stock for a given variant from the SOURCE concern
 function getSourceStock(variantId) {
@@ -566,11 +629,6 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     // Check if variant already exists in table
     const existingRow = tbody.querySelector(`tr[data-variant-id="${variantId}"]`);
     if (existingRow) {
-        const qtyInput = existingRow.querySelector('input[type="number"]');
-        if (qtyInput) {
-            qtyInput.value = parseFloat(qtyInput.value || 0) + 1;
-            qtyInput.focus();
-        }
         return;
     }
 
@@ -579,12 +637,14 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
 
     const row = document.createElement('tr');
     row.setAttribute('data-variant-id', variantId);
+    const quantity = Number(defaultQty);
+    const safeQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 10;
     row.innerHTML = `
         <td>
             <div class="fw-bold text-dark text-uppercase">${escapeHtml(name)}</div>
             <small class="text-muted font-monospace">${escapeHtml(sku)}${size ? ' &bull; ' + escapeHtml(size) : ''}</small>
             <input type="hidden" name="items[${variantId}][variant_id]" value="${variantId}">
-            <input type="hidden" name="items[${variantId}][requested_qty]" value="${defaultQty}">
+            <input type="hidden" name="items[${variantId}][requested_qty]" value="${safeQuantity}">
         </td>
         <td class="text-center">
             <span class="badge ${stockBadgeClass} px-2 py-1 source-stock-badge" data-variant-id="${variantId}">
@@ -643,5 +703,22 @@ document.addEventListener('DOMContentLoaded', function() {
     if (destSelect) {
         handleDestinationConcernChange(destSelect);
     }
+
+    initialIndentItems.forEach(function(item) {
+        addIndentItemRow(
+            String(item.variant_id),
+            item.variant_name,
+            item.product_code,
+            item.size || '',
+            item.requested_qty
+        );
+    });
+
+    <?php if ($isEditingIndent): ?>
+    const indentModal = document.getElementById('modalIndentStock');
+    if (indentModal) {
+        new bootstrap.Modal(indentModal).show();
+    }
+    <?php endif; ?>
 });
 </script>

@@ -246,7 +246,7 @@ class ConcernDashboardController extends Controller {
     }
 
     public function exportCenter(): void {
-        ModuleGuard::enforce('concern_dashboard', 'view');
+        ModuleGuard::enforce('export_center', 'view');
         $periodMode = trim($_GET['period_mode'] ?? 'month');
         $month = (int)($_GET['month'] ?? date('n'));
         $year = (int)($_GET['year'] ?? date('Y'));
@@ -277,7 +277,7 @@ class ConcernDashboardController extends Controller {
     }
 
     public function exportCenterCounts(): void {
-        ModuleGuard::enforce('concern_dashboard', 'view');
+        ModuleGuard::enforce('export_center', 'view');
         $periodMode = trim($_GET['period_mode'] ?? 'month');
         $month = (int)($_GET['month'] ?? date('n'));
         $year = (int)($_GET['year'] ?? date('Y'));
@@ -300,7 +300,7 @@ class ConcernDashboardController extends Controller {
     }
 
     public function downloadExportCenter(): void {
-        ModuleGuard::enforce('concern_dashboard', 'view');
+        ModuleGuard::enforce('export_center', 'view');
         $periodMode = trim($_POST['period_mode'] ?? 'month');
         $month = (int)($_POST['month'] ?? date('n'));
         $year = (int)($_POST['year'] ?? date('Y'));

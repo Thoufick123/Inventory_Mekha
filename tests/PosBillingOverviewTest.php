@@ -113,14 +113,20 @@ $checks = [
         strpos($salesController, 'SalesInvoiceSchema::ensure();') !== false
         && strpos($salesInvoiceSchema, 'ADD COLUMN `voided_at` DATETIME NULL') !== false
         && strpos($salesInvoiceSchema, 'ADD COLUMN `voided_by` INT NULL') !== false
-        && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false,
+        && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false
+        && strpos($salesInvoiceSchema, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false
+        && strpos($invoiceMigration, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false,
     'POS receipt price columns have fixed widths and clear labels' =>
         strpos($thermalReceiptView, 'class="w-100 thermal-receipt-items"') !== false
-        && strpos($thermalReceiptView, '<col style="width: 48%;">') !== false
+        && strpos($thermalReceiptView, '<col style="width: 38%;">') !== false
         && strpos($thermalReceiptView, 'MRP<br>Price') !== false
+        && strpos($thermalReceiptView, 'Selling<br>Price') !== false
         && strpos($thermalReceiptView, 'Bill<br>Amount') !== false
         && strpos($thermalReceiptView, "\$it['mrp_price']") !== false
-        && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false,
+        && strpos($thermalReceiptView, "\$it['selling_price']") !== false
+        && strpos($thermalReceiptView, "\$it['total_price'] + (float)\$it['line_gst_amount']") !== false
+        && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false
+        && strpos($salesController, "COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price") !== false,
     'A4 invoice places Bill To before invoice details in one row' =>
         strpos($terminalView, 'class="a4-invoice-parties"') !== false
         && strpos($terminalView, 'class="a4-invoice-customer"') < strpos($terminalView, 'class="a4-invoice-meta"')
@@ -128,7 +134,7 @@ $checks = [
         && strpos($terminalView, '<h3>Invoice Details</h3>') !== false
         && strpos($terminalView, '.a4-invoice-parties{display:flex;') !== false,
     'A4 invoice item price columns use clear labels' =>
-        strpos($terminalView, '<th class="number">Unit Price</th>') !== false
+        strpos($terminalView, '<th class="number">Selling Price</th>') !== false
         && strpos($terminalView, '<th class="number">Taxable Amount</th>') !== false,
     'A4 invoice includes the concern logo and omits the redundant variant name' =>
         strpos($a4InvoiceView, "CloudinaryService::url(\$printInvoice['concern_logo'])") !== false
@@ -189,6 +195,13 @@ $checks = [
         strpos($terminalView, "posCouponsPanel.classList.toggle('d-none', isCompany)") !== false
         && strpos($terminalView, "document.getElementById('pos_coupon_select').value = '';") !== false
         && strpos($completeSaleMethod, "Coupons can only be applied to customer bills.") !== false,
+    'Editing a POS invoice restores its previously applied coupon and mode' =>
+        strpos($salesController, 'SELECT id, concern_id, code, title, discount_type, discount_value, min_redemption_amount') !== false
+        && strpos($salesController, "'applied_coupon_id' => (int)(\$editInvoice['applied_coupon_id'] ?? 0)") !== false
+        && strpos($salesController, "'coupon_mode' => strtoupper((string)(\$editInvoice['coupon_mode'] ?? 'DIRECT'))") !== false
+        && strpos($terminalView, 'Currently applied') !== false
+        && strpos($terminalView, 'couponSelect.value = String(appliedCouponId)') !== false
+        && strpos($terminalView, 'ensureCouponProductSelection();') !== false,
     'Customer channel/source is hidden and ignored for company bills' =>
         strpos($terminalView, 'id="customer_channel_wrap"') !== false
         && strpos($terminalView, "customerChannelWrap.classList.toggle('d-none', isCompany)") !== false

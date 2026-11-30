@@ -74,6 +74,12 @@ assertCondition(strpos($prodControllerContent, "function updateCuttingBatch") !=
 // Check Cutting List Edit Button
 $cuttingListContent = file_get_contents(__DIR__ . '/../app/views/concern/cutting_list.php');
 assertCondition(strpos($cuttingListContent, "production/cutting/edit?id=") !== false, "Edit button present in cutting_list.php");
+assertCondition(
+    strpos($cuttingListContent, "inputSaleRate.value = rate > 0") === false &&
+    strpos($cuttingListContent, "inputSaleTotalPrice.value = ''") !== false &&
+    strpos($cuttingListContent, "inputAmountReceived.value = ''") !== false,
+    "Cutting scrap sale pricing and received amount start blank instead of applying a default rate"
+);
 
 // Check cutting_create wastage input integer attributes
 $cuttingCreateContent = file_get_contents(__DIR__ . '/../app/views/concern/cutting_create.php');
@@ -86,6 +92,35 @@ $cuttingEditContent = file_get_contents(__DIR__ . '/../app/views/concern/cutting
 assertCondition(strpos($cuttingEditContent, 'id="inputWastageWeight"') !== false, "inputWastageWeight present in cutting_edit.php");
 assertCondition(strpos($cuttingEditContent, 'step="1"') !== false, "step='1' set on inputWastageWeight in cutting_edit.php");
 assertCondition(strpos($cuttingEditContent, 'newMasterPhoneError') !== false, "Inline mobile error element present in modal in cutting_edit.php");
+
+// 4. Cutting Outward Scanning, Eligibility, and Register CRUD
+echo "\n--- 4. Testing Cutting Outward Scanning, Eligibility, and CRUD ---\n";
+assertCondition(
+    strpos($cuttingListContent, 'id="cuttingOutwardScanner"') !== false &&
+    strpos($cuttingListContent, 'data-batch-no=') !== false &&
+    strpos($cuttingListContent, 'data-log-no=') !== false,
+    "Cutting Outward scan field matches eligible batch and log numbers"
+);
+assertCondition(
+    strpos($prodControllerContent, 'has_completed_stitching') !== false &&
+    strpos($prodControllerContent, "stitched.status = 'completed'") !== false &&
+    strpos($prodControllerContent, 'A received cutting batch can be outwarded only after its stitching process is completed.') !== false,
+    "Received batches are outward-eligible only after completed stitching"
+);
+assertCondition(
+    strpos($routesContent, "'/production/cutting/outward/update'") !== false &&
+    strpos($routesContent, "'/production/cutting/outward/delete'") !== false &&
+    strpos($prodControllerContent, 'function updateCuttingOutward') !== false &&
+    strpos($prodControllerContent, 'function deleteCuttingOutward') !== false,
+    "Cutting Outward edit and delete routes and controller methods are registered"
+);
+assertCondition(
+    strpos($cuttingListContent, 'modalViewCuttingOutward') !== false &&
+    strpos($cuttingListContent, 'modalEditCuttingOutward') !== false &&
+    strpos($cuttingListContent, 'modalDeleteCuttingOutward') !== false &&
+    strpos($prodControllerContent, 'Received cutting outwards cannot be deleted.') !== false,
+    "Outward register exposes view/edit/cancel actions and protects received transfers"
+);
 
 echo "\n======================================================\n";
 echo "SUMMARY: $pass PASSED, $fail FAILED\n";

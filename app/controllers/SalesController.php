@@ -15,6 +15,7 @@ use App\Services\QrService;
 use App\Services\PosBillingCalculator;
 use App\Services\ReturnExchangeSchema;
 use App\Services\SalesInvoiceSchema;
+use App\Services\ShopReturnTax;
 use Exception;
 
 class SalesController extends Controller {
@@ -935,10 +936,18 @@ class SalesController extends Controller {
             if ($printInvoice) {
                 $printItems = DB::fetchAll(
                     "SELECT sii.*, v.product_code,
+                            COALESCE(sii.gst_amount,
+                                CASE WHEN si.total_amount > 0
+                                    THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                                    ELSE 0
+                                END
+                            ) AS line_gst_amount,
                             COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price,
+                            COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
                             COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                             v.name AS variant_name, v.size, b.batch_no
                      FROM sales_invoice_items sii
+                     JOIN sales_invoices si ON si.id = sii.sales_invoice_id
                      JOIN variants v ON sii.variant_id = v.id
                      LEFT JOIN catalogs cat ON cat.id = v.catalog_id
                      LEFT JOIN batches b ON b.id = sii.production_batch_id
@@ -985,6 +994,31 @@ class SalesController extends Controller {
                 $this->flash('error', $mutationBlockReason);
                 $this->redirect('/m/billing');
                 return;
+            }
+            if (!empty($editInvoice['applied_coupon_id'])) {
+                $appliedCoupon = DB::fetch(
+                    "SELECT id, concern_id, code, title, discount_type, discount_value, min_redemption_amount,
+                            max_uses, used_count, expires_at, status
+                     FROM pos_coupons
+                     WHERE id = ? AND concern_id = ?
+                     LIMIT 1",
+                    [(int)$editInvoice['applied_coupon_id'], (int)$cid]
+                );
+                if ($appliedCoupon) {
+                    $couponListed = false;
+                    foreach ($activeCoupons as &$activeCoupon) {
+                        if ((int)$activeCoupon['id'] === (int)$appliedCoupon['id']) {
+                            $activeCoupon['previously_applied'] = true;
+                            $couponListed = true;
+                            break;
+                        }
+                    }
+                    unset($activeCoupon);
+                    if (!$couponListed) {
+                        $appliedCoupon['previously_applied'] = true;
+                        $activeCoupons[] = $appliedCoupon;
+                    }
+                }
             }
 
             $editItems = DB::fetchAll(
@@ -1111,6 +1145,8 @@ class SalesController extends Controller {
                 'company_email' => (string)($editInvoice['billing_company_email'] ?? ''),
                 'company_gstin' => (string)($editInvoice['billing_company_gstin'] ?? ''),
                 'is_direct_bill' => (int)$editInvoice['is_direct_bill'] === 1,
+                'applied_coupon_id' => (int)($editInvoice['applied_coupon_id'] ?? 0),
+                'coupon_mode' => strtoupper((string)($editInvoice['coupon_mode'] ?? 'DIRECT')),
                 'payment_method' => (string)$editInvoice['payment_method'],
                 'payment_status' => (string)$editInvoice['payment_status'],
                 'paid_amount' => (float)$editInvoice['paid_amount'],
@@ -1411,13 +1447,15 @@ class SalesController extends Controller {
         }
 
         \App\Controllers\CatalogMappingController::ensureComplementarySchema();
-        $sql = "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes,
+        $sql = "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes,
                        (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                              OR COALESCE(cat.is_complementary, 0) = 1
                              OR COALESCE(sub.is_complementary, 0) = 1
                              OR COALESCE(ssc.is_complementary, 0) = 1
                         THEN 1 ELSE 0 END) AS is_complementary,
-                       c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, COALESCE(s.qty, 0) AS available_qty
+                       COALESCE(c.hsn_code, cat.default_hsn, '') AS catalog_hsn,
+                       COALESCE(c.gst_rate, cat.default_gst_rate) AS catalog_gst_rate,
+                       COALESCE(s.qty, 0) AS available_qty
                 FROM variants v
                 LEFT JOIN (
                     SELECT variant_id, concern_id, SUM(qty) AS qty
@@ -1466,6 +1504,19 @@ class SalesController extends Controller {
                 [$hsnCode, $cid]
             );
             $gstRate = $masterRate === null ? null : (float)$masterRate;
+        }
+        if ($gstRate === null) {
+            $purchaseRate = DB::fetchValue(
+                "SELECT pbi.gst_rate
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id AND pb.concern_id = pbi.concern_id
+                 WHERE pbi.concern_id = ? AND pbi.inward_status = 'completed' AND pbi.gst_rate > 0
+                   AND (pbi.variant_id = ? OR (pbi.catalog_id IS NOT NULL AND pbi.catalog_id = ?))
+                 ORDER BY pb.bill_date DESC, pbi.id DESC
+                 LIMIT 1",
+                [(int)$variant['concern_id'], (int)$variant['id'], (int)($variant['catalog_id'] ?? 0)]
+            );
+            $gstRate = $purchaseRate === null ? null : (float)$purchaseRate;
         }
 
         $this->renderJson([
@@ -2003,6 +2054,8 @@ class SalesController extends Controller {
                     'qty' => $qty,
                     'unit_price' => $line['base_unit_price'],
                     'total_price' => $line['taxable_amount'],
+                    'gst_rate' => $gstPct,
+                    'gst_amount' => $line['gst_amount'],
                     'scanned_codes' => $scannedCodesJson,
                 ];
                 $requestedQtyByVariant[$variantId] = ($requestedQtyByVariant[$variantId] ?? 0) + $qty;
@@ -2164,9 +2217,9 @@ class SalesController extends Controller {
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_rate, gst_amount, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
                 );
             }
 
@@ -2904,7 +2957,7 @@ class SalesController extends Controller {
     public function lookupShopReturnInvoices(): void {
         $searchTerm = trim((string)($_GET['query'] ?? $_GET['phone'] ?? ''));
         if ($searchTerm === '') {
-            $this->renderJson(['success' => false, 'message' => 'Enter a customer phone number or invoice number.'], 400);
+            $this->renderJson(['success' => false, 'message' => 'Scan a POS bill/invoice number or enter a customer phone number.'], 400);
             return;
         }
 
@@ -2969,7 +3022,8 @@ class SalesController extends Controller {
         }
 
         $sql = "SELECT si.id, si.concern_id, si.customer_id, si.invoice_no, si.invoice_date,
-                       si.total_amount, si.tax_amount, si.net_amount, c.name AS customer_name, c.phone AS customer_phone
+                       si.total_amount, si.tax_amount, si.net_amount, si.notes,
+                       c.name AS customer_name, c.phone AS customer_phone
                 FROM sales_invoices si
                 JOIN customers c ON c.id = si.customer_id
                 WHERE si.id = ? AND si.voided_at IS NULL";
@@ -2983,6 +3037,9 @@ class SalesController extends Controller {
             $this->renderJson(['success' => false, 'message' => 'Invoice not found for this concern.'], 404);
             return;
         }
+        $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
+        $invoice['gst_type'] = $invoiceTaxSettings['gst_type'];
+        $invoice['gst_price_mode'] = $invoiceTaxSettings['price_mode'];
 
         $used = null;
         if ($editReturn) {
@@ -3026,17 +3083,14 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, v.product_code, v.name AS product_name, v.size,
+                    sii.total_price, sii.gst_rate, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
+                    cat.hsn_code AS catalog_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
-                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name,
-                    ROUND(
-                        (sii.total_price + CASE WHEN si.total_amount > 0
-                            THEN si.tax_amount * sii.total_price / si.total_amount
-                            ELSE 0 END) / NULLIF(sii.qty, 0),
-                        2
-                    ) AS paid_unit_price
+                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON v.id = sii.variant_id
@@ -3049,6 +3103,7 @@ class SalesController extends Controller {
             [$invoiceId]
         );
         foreach ($items as &$item) {
+            $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,
@@ -3151,7 +3206,8 @@ class SalesController extends Controller {
         $invoiceId = (int)$return['sales_invoice_id'];
         $invoice = DB::fetch(
             "SELECT si.id, si.concern_id, si.customer_id, si.invoice_no, si.invoice_date,
-                    si.total_amount, si.tax_amount, si.net_amount, c.name AS customer_name, c.phone AS customer_phone
+                    si.total_amount, si.tax_amount, si.net_amount, si.notes,
+                    c.name AS customer_name, c.phone AS customer_phone
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id
              WHERE si.id = ? AND si.concern_id = ? AND si.voided_at IS NULL",
@@ -3161,20 +3217,20 @@ class SalesController extends Controller {
             $this->renderJson(['success' => false, 'message' => 'The linked sales invoice is no longer available.'], 404);
             return;
         }
+        $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
+        $invoice['gst_type'] = $invoiceTaxSettings['gst_type'];
+        $invoice['gst_price_mode'] = $invoiceTaxSettings['price_mode'];
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, v.product_code, v.name AS product_name, v.size,
+                    sii.total_price, sii.gst_rate, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
+                    cat.hsn_code AS catalog_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
-                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name,
-                    ROUND(
-                        (sii.total_price + CASE WHEN si.total_amount > 0
-                            THEN si.tax_amount * sii.total_price / si.total_amount
-                            ELSE 0 END) / NULLIF(sii.qty, 0),
-                        2
-                    ) AS paid_unit_price
+                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON v.id = sii.variant_id
@@ -3187,6 +3243,7 @@ class SalesController extends Controller {
             [$invoiceId]
         );
         foreach ($items as &$item) {
+            $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,
@@ -3254,7 +3311,8 @@ class SalesController extends Controller {
         }
 
         $outItems = DB::fetchAll(
-            "SELECT prei.variant_id AS id, prei.qty, prei.unit_price AS price, prei.scanned_codes,
+            "SELECT prei.variant_id AS id, prei.qty, prei.unit_price AS price,
+                    prei.tax_amount, prei.total_amount, prei.scanned_codes,
                     v.name, v.product_code, v.size
              FROM production_return_exchange_items prei
              JOIN variants v ON v.id = prei.variant_id
@@ -3271,6 +3329,8 @@ class SalesController extends Controller {
                 $groupedOutItems[$variantId] = $outItem;
             } else {
                 $groupedOutItems[$variantId]['qty'] = (float)$groupedOutItems[$variantId]['qty'] + (float)$outItem['qty'];
+                $groupedOutItems[$variantId]['tax_amount'] = (float)$groupedOutItems[$variantId]['tax_amount'] + (float)$outItem['tax_amount'];
+                $groupedOutItems[$variantId]['total_amount'] = (float)$groupedOutItems[$variantId]['total_amount'] + (float)$outItem['total_amount'];
                 $groupedOutItems[$variantId]['scanned_codes'] = array_merge($groupedOutItems[$variantId]['scanned_codes'], $codes);
             }
         }
@@ -3287,8 +3347,18 @@ class SalesController extends Controller {
             $availableByVariant[(int)$stockRow['variant_id']] = (float)$stockRow['qty'];
         }
         foreach ($outItems as &$item) {
+            $qty = (float)$item['qty'];
+            $taxAmount = (float)$item['tax_amount'];
+            $totalAmount = (float)$item['total_amount'];
+            $taxableAmount = max(0.0, $totalAmount - $taxAmount);
+            $item['gst_rate'] = $taxableAmount > 0
+                ? round($taxAmount / $taxableAmount * 100, 4)
+                : 0.0;
+            if ($invoiceTaxSettings['price_mode'] === 'include' && $qty > 0 && $totalAmount > 0) {
+                $item['price'] = round($totalAmount / $qty, 2);
+            }
             $item['available_qty'] = ($availableByVariant[(int)$item['id']] ?? 0)
-                + (float)$item['qty'];
+                + $qty;
         }
         unset($item);
 
@@ -3350,9 +3420,13 @@ class SalesController extends Controller {
         }
 
         $variant = DB::fetch(
-            "SELECT v.id, v.product_code, v.name, v.size, v.price,
+            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.attributes,
+                    c.hsn_code AS catalog_hsn,
+                    COALESCE(c.gst_rate, cat.default_gst_rate) AS gst_rate,
                     COALESCE(s.qty, 0) AS available_qty
              FROM variants v
+             LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
+             LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
              LEFT JOIN (
                  SELECT concern_id, variant_id, SUM(GREATEST(qty, 0)) AS qty
                  FROM stocks
@@ -3385,6 +3459,11 @@ class SalesController extends Controller {
             $variant['available_qty'] = (float)$variant['available_qty'] + $existingQty;
         }
 
+        $attributes = json_decode((string)($variant['attributes'] ?? ''), true);
+        $attributes = is_array($attributes) ? $attributes : [];
+        $variant['hsn_code'] = trim((string)($attributes['hsn'] ?? ($variant['catalog_hsn'] ?? '')));
+        $variant['gst_rate'] = ShopReturnTax::resolveGstRate($variant, $invoiceConcernId);
+        unset($variant['attributes'], $variant['catalog_hsn']);
         $this->renderJson(['success' => true, 'variant' => $variant]);
     }
 

@@ -128,8 +128,10 @@ class CouponController extends Controller
         if (!in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
             $status = 'ACTIVE';
         }
-        if ($expiresAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiresAt)) {
-            $this->flash('error', 'Enter a valid expiry date (YYYY-MM-DD).');
+        try {
+            CouponService::validateExpiryDate($expiresAt);
+        } catch (\InvalidArgumentException $exception) {
+            $this->flash('error', $exception->getMessage());
             $this->redirect('/m/coupons');
             return;
         }
@@ -204,6 +206,13 @@ class CouponController extends Controller
         }
         if (!in_array($status, ['ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED', 'CANCELLED'], true)) {
             $status = (string) $coupon['status'];
+        }
+        try {
+            CouponService::validateExpiryDate($expiresAt);
+        } catch (\InvalidArgumentException $exception) {
+            $this->flash('error', $exception->getMessage());
+            $this->redirect('/m/coupons');
+            return;
         }
         if (DB::fetchValue("SELECT id FROM pos_coupons WHERE concern_id = ? AND code = ? AND id != ?", [$targetCid, $code, $id])) {
             $this->flash('error', "Duplicate Error: Coupon code '{$code}' already exists.");

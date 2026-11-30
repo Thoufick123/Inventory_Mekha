@@ -9,10 +9,14 @@ $productionReturnIndex = file_get_contents(__DIR__ . '/../app/views/production/r
 $schema = file_get_contents(__DIR__ . '/../database/schema.sql');
 $migration = file_get_contents(__DIR__ . '/../database/migrate_all_tables.php');
 $returnExchangeSchema = file_get_contents(__DIR__ . '/../app/services/ReturnExchangeSchema.php');
+$documentNumberService = file_get_contents(__DIR__ . '/../app/services/DocumentNumberService.php');
 
 $updateStart = strpos($salesController, 'public function updateReturn(): void {');
 $updateEnd = strpos($salesController, 'public function deleteReturn(): void {', $updateStart);
 $updateMethod = substr($salesController, $updateStart, $updateEnd - $updateStart);
+$returnIndexStart = strpos($productionReturnController, 'public function index(): void {');
+$returnIndexEnd = strpos($productionReturnController, 'public function export(): void {', $returnIndexStart);
+$returnIndexMethod = substr($productionReturnController, $returnIndexStart, $returnIndexEnd - $returnIndexStart);
 $deleteStart = $updateEnd;
 $deleteEnd = strpos($salesController, 'public function ', $deleteStart + 1);
 $deleteMethod = substr($salesController, $deleteStart, $deleteEnd - $deleteStart);
@@ -34,20 +38,28 @@ $checks = [
         strpos($routes, '/api/shop-returns/customer-invoices') !== false
         && strpos($routes, "\$router->get('/production/returns/create', [SalesController::class, 'returnExchange']") !== false
         && strpos($salesController, 'public function lookupShopReturnInvoices(): void') !== false
-        && strpos($returnView, 'Search by Customer Phone or Invoice No.') !== false
+        && strpos($returnView, 'Search by Customer Phone, POS Bill No or Invoice No.') !== false
+        && strpos($productionReturnIndex, 'POS Bill No') !== false
+        && strpos($returnIndexMethod, 'si.invoice_no LIKE ?') !== false
         && strpos($returnView, 'Already Used') !== false,
+    'Return numbers synchronize against all globally unique RMA records' =>
+        strpos($documentNumberService, "if (in_array(\$docType, ['RETURN', 'EXCHANGE', 'RMA'], true))") !== false
+        && strpos($documentNumberService, "\$sequenceConcernId = \$docType === 'RETURN' ? 0 : \$concernId") !== false
+        && strpos($documentNumberService, 'FROM production_returns WHERE return_no LIKE ?') !== false
+        && strpos($documentNumberService, 'max((int)$row[\'current_seq\'], $startingSeq) + 1') !== false,
     'Return lookup accepts exact customer phone or invoice number scans' =>
         strpos($salesController, 'c.phone = ? OR si.invoice_no = ?') !== false
         && strpos($salesController, "\$_GET['query'] ?? \$_GET['phone']") !== false
         && strpos($returnView, '?query=\' + encodeURIComponent(searchTerm)') !== false
-        && strpos($returnView, 'Scan or enter customer phone or invoice number') !== false,
+        && strpos($returnView, 'Scan POS bill / invoice number or enter customer phone') !== false,
     'Invoice selection opens the item return and exchange workflow' =>
         strpos($routes, '/api/shop-returns/invoice') !== false
         && strpos($routes, '/api/shop-returns/replacement') !== false
         && strpos($salesController, 'QrService::formatFinishedGoodsCode(') !== false
         && strpos($returnView, 'Step 2: Select Items &amp; Action Type') !== false
         && strpos($returnView, 'STEP 2A: RETURNING OLD ITEMS') !== false
-        && strpos($returnView, 'STEP 2B: ADD REPLACEMENT PRODUCTS') !== false,
+        && strpos($returnView, 'STEP 2B: ADD REPLACEMENT PRODUCTS') !== false
+        && strpos($returnView, 'id="shop_return_replacement_items"') < strpos($returnView, 'id="shop_return_reason"'),
     'Scanning selects the matching invoice item and highlights its row' =>
         strpos($returnView, 'data-tag-code=') !== false
         && strpos($returnView, "const itemCode = pieceTag ? 'Piece Tag: ' + pieceTag : String(item.product_code || '')") !== false

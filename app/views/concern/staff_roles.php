@@ -164,6 +164,9 @@ $activeTab = $activeTab ?? 'staff';
                                                         <?php endif; ?>
                                                     </div>
                                                     <small class="text-muted font-monospace" style="font-size: 0.72rem;">Role #<?= $displayNo ?></small>
+                                                    <span class="badge <?= ($r['status'] ?? 'active') === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>" style="font-size: 0.65rem;">
+                                                        <?= htmlspecialchars(ucfirst($r['status'] ?? 'active')) ?>
+                                                    </span>
                                                 </div>
                                             </div>
                                         </td>
@@ -863,7 +866,17 @@ window.allConcerns = <?= json_encode($allConcerns ?? []) ?>;
 window.allModules = <?= json_encode($modules ?? []) ?>;
 window.groupedModules = <?= json_encode($groupedModules ?? []) ?>;
 window.groupOrder = <?= json_encode($groupOrder ?? []) ?>;
+window.concernModules = <?= json_encode($concernModules ?? []) ?>;
 window.currentViewingRole = null;
+
+function getConcernAvailableModuleIds(concernId) {
+    const modulesByConcern = window.concernModules || {};
+    const scopedConcernId = parseInt(concernId) || 0;
+    const moduleIds = scopedConcernId > 0
+        ? (modulesByConcern[scopedConcernId] || [])
+        : Object.keys(modulesByConcern).reduce((allIds, cid) => allIds.concat(modulesByConcern[cid] || []), []);
+    return new Set(moduleIds.map(Number));
+}
 
 function openViewRoleModal(role) {
     if (!role) return;
@@ -872,6 +885,12 @@ function openViewRoleModal(role) {
     document.getElementById('view_role_title_name').textContent = role.name || 'Role Details';
     document.getElementById('view_role_name').textContent = role.name || '-';
     document.getElementById('view_role_id_badge').textContent = 'Role #' + (role.display_no || role.id);
+    const roleStatus = (role.status || 'active').toLowerCase();
+    const roleStatusBadge = document.getElementById('view_role_status');
+    if (roleStatusBadge) {
+        roleStatusBadge.textContent = roleStatus === 'inactive' ? 'Inactive' : 'Active';
+        roleStatusBadge.className = `badge ${roleStatus === 'inactive' ? 'bg-secondary-subtle text-secondary' : 'bg-success-subtle text-success'}`;
+    }
     
     // Concern badge
     const cBadge = document.getElementById('view_role_concern_badge');
@@ -928,9 +947,16 @@ function openViewRoleModal(role) {
     const tbody = document.getElementById('view_role_permissions_tbody');
     if (tbody) {
         tbody.innerHTML = '';
+        let visiblePermissionCount = 0;
+        const availableModuleIds = getConcernAvailableModuleIds(role.concern_id);
         (window.groupOrder || []).forEach(grp => {
             const grpMods = window.groupedModules[grp] || [];
-            if (!grpMods.length) return;
+            const permittedModules = grpMods.filter(m => {
+                if (!availableModuleIds.has(Number(m.id))) return false;
+                const p = perms[parseInt(m.id)] || {};
+                return ['view', 'add', 'edit', 'delete'].some(action => Number(p[action] || 0) === 1);
+            });
+            if (!permittedModules.length) return;
 
             const grpTr = document.createElement('tr');
             grpTr.className = 'table-light view-role-group-header';
@@ -942,13 +968,13 @@ function openViewRoleModal(role) {
             `;
             tbody.appendChild(grpTr);
 
-            grpMods.forEach(m => {
+            permittedModules.forEach(m => {
                 const mid = parseInt(m.id);
                 const p = perms[mid] || {};
-                const hasView = (p.view === 1);
-                const hasAdd = (p.add === 1);
-                const hasEdit = (p.edit === 1);
-                const hasDelete = (p.delete === 1);
+                const hasView = Number(p.view || 0) === 1;
+                const hasAdd = Number(p.add || 0) === 1;
+                const hasEdit = Number(p.edit || 0) === 1;
+                const hasDelete = Number(p.delete || 0) === 1;
 
                 const tr = document.createElement('tr');
                 tr.className = 'view-role-mod-row';
@@ -985,8 +1011,15 @@ function openViewRoleModal(role) {
                     </td>
                 `;
                 tbody.appendChild(tr);
+                visiblePermissionCount++;
             });
         });
+
+        if (visiblePermissionCount === 0) {
+            const emptyRow = document.createElement('tr');
+            emptyRow.innerHTML = '<td colspan="2" class="text-center text-muted py-4">No module permissions configured for this role.</td>';
+            tbody.appendChild(emptyRow);
+        }
     }
 
     const modalEl = document.getElementById('modalViewRole');
@@ -995,13 +1028,9 @@ function openViewRoleModal(role) {
     }
 }
 
-window.concernModules = window.concernModules || <?= json_encode($concernModules ?? []) ?>;
-
 function filterEditRoleMatrixByConcern(cid) {
     const concernId = parseInt(cid) || 0;
-    const allowed = (concernId > 0 && window.concernModules && window.concernModules[concernId])
-        ? window.concernModules[concernId].map(Number)
-        : null;
+    const allowed = getConcernAvailableModuleIds(concernId);
     const searchInput = document.querySelector('#modalEditRole input[placeholder="Search modules..."]');
     const term = (searchInput ? searchInput.value : '').trim().toLowerCase();
     const groupCount = {};
@@ -1011,7 +1040,7 @@ function filterEditRoleMatrixByConcern(cid) {
         const grp = row.getAttribute('data-group') || '';
         const name = (row.getAttribute('data-name') || '').toLowerCase();
         const code = (row.getAttribute('data-code') || '').toLowerCase();
-        const isAllowed = (allowed === null) || allowed.includes(mid);
+        const isAllowed = allowed.has(mid);
         row.setAttribute('data-concern-allowed', isAllowed ? '1' : '0');
 
         const matchesSearch = (!term || name.includes(term) || code.includes(term) || grp.includes(term));
@@ -1034,7 +1063,22 @@ function filterEditRoleMatrixByConcern(cid) {
     syncEditRoleHeaderCheckboxes();
 }
 
-function openEditRoleModal(role) {
+function populateEditRolePermissions(perms) {
+    document.querySelectorAll('.edit-matrix-mod-row').forEach(row => {
+        const mid = parseInt(row.getAttribute('data-mid')) || 0;
+        const modulePerms = perms[mid] || {};
+        ['view', 'add', 'edit', 'delete'].forEach(action => {
+            const checkbox = document.getElementById('edit_m_' + action + '_' + mid);
+            if (checkbox) {
+                const value = modulePerms[action] !== undefined ? modulePerms[action] : modulePerms['can_' + action];
+                checkbox.checked = Number(value || 0) === 1;
+            }
+        });
+    });
+    syncEditRoleHeaderCheckboxes();
+}
+
+async function openEditRoleModal(role) {
     if (!role) return;
     const roleId = parseInt(role.id);
     if (roleId === 1) {
@@ -1045,31 +1089,40 @@ function openEditRoleModal(role) {
     document.getElementById('edit_role_id').value = role.id;
     document.getElementById('edit_role_title_name').textContent = role.name || '';
     document.getElementById('edit_role_name').value = role.name || '';
-    document.getElementById('edit_role_description').value = role.description || '';
+    document.getElementById('edit_role_description').value = role.description || 'Standard operational permissions.';
+    document.getElementById('edit_role_status').value = (role.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
     
     const concernSelect = document.getElementById('edit_role_concern_id');
     if (concernSelect) {
         concernSelect.value = role.concern_id ? String(role.concern_id) : '';
     }
 
-    // Populate checkboxes from window.allRolePerms
-    const perms = window.allRolePerms[roleId] || {};
-    (window.modules || []).forEach(m => {
-        const mid = parseInt(m.id);
-        const p = perms[mid] || {};
-        const v = document.getElementById('edit_m_view_' + mid);
-        const a = document.getElementById('edit_m_add_' + mid);
-        const e = document.getElementById('edit_m_edit_' + mid);
-        const d = document.getElementById('edit_m_delete_' + mid);
-        if (v) v.checked = (p.view === 1);
-        if (a) a.checked = (p.add === 1);
-        if (e) e.checked = (p.edit === 1);
-        if (d) d.checked = (p.delete === 1);
-    });
+    window.editRoleLoadToken = (window.editRoleLoadToken || 0) + 1;
+    const loadToken = window.editRoleLoadToken;
+    const modalEl = document.getElementById('modalEditRole');
+    const fetchUrl = '<?= \App\Core\Controller::url('/api/staff/role-permissions?role_id=') ?>' + encodeURIComponent(roleId);
 
+    let perms = window.allRolePerms[roleId] || {};
+    try {
+        const response = await fetch(fetchUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+            throw new Error('The server returned HTTP ' + response.status + '.');
+        }
+        const data = await response.json();
+        if (!data.success) {
+            throw new Error(data.error || 'The server could not load role permissions.');
+        }
+        perms = data.permissions || {};
+        window.allRolePerms[roleId] = perms;
+    } catch (error) {
+        if (loadToken !== window.editRoleLoadToken) return;
+        alert('Could not reload saved role permissions: ' + error.message);
+    }
+
+    if (loadToken !== window.editRoleLoadToken) return;
+    populateEditRolePermissions(perms);
     filterEditRoleMatrixByConcern(role.concern_id ? role.concern_id : '');
 
-    const modalEl = document.getElementById('modalEditRole');
     if (modalEl) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -1227,6 +1280,7 @@ function filterViewRoleModules(val) {
                             <div class="d-flex align-items-center gap-1.5 mt-0.5">
                                 <span class="fw-bold text-dark fs-6" id="view_role_name">-</span>
                                 <span class="badge bg-white text-secondary border font-monospace" id="view_role_id_badge">Role #</span>
+                                <span class="badge bg-success-subtle text-success" id="view_role_status">Active</span>
                             </div>
                         </div>
                         <div class="col-sm-6 text-sm-end">
@@ -1289,7 +1343,7 @@ function filterViewRoleModules(val) {
 <!-- ======================================================== -->
 <div class="modal fade" id="modalEditRole" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
-        <form action="<?= \App\Core\Controller::url('/m/staff/roles/update') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <form action="<?= \App\Core\Controller::url('/m/staff/roles/update') ?>" method="POST" class="modal-content border-0 shadow-lg" id="formEditRole" style="border-radius: 16px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
             <input type="hidden" name="id" id="edit_role_id" value="">
 
@@ -1309,8 +1363,8 @@ function filterViewRoleModules(val) {
 
             <div class="modal-body p-4">
                 <!-- ROW 1: Role Information -->
-                <div class="row g-3 mb-4">
-                    <div class="col-md-5">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary mb-1">
                             Role Name <span class="text-danger">*</span>
                         </label>
@@ -1323,7 +1377,7 @@ function filterViewRoleModules(val) {
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-secondary mb-1">
-                            Scope / Concern <span class="text-danger">*</span>
+                            Target Concern <span class="text-danger">*</span>
                         </label>
                         <select name="concern_id" id="edit_role_concern_id" class="form-select" onchange="filterEditRoleMatrixByConcern(this.value)" style="border-radius: 8px;">
                             <option value="">Global (All Concerns)</option>
@@ -1334,11 +1388,16 @@ function filterViewRoleModules(val) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label small fw-bold text-secondary mb-1">
-                            Description
-                        </label>
-                        <input type="text" name="description" id="edit_role_description" class="form-control" placeholder="e.g. Standard operational permissions" style="border-radius: 8px;">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Status <span class="text-danger">*</span></label>
+                        <select name="status" id="edit_role_status" class="form-select" required style="border-radius: 8px;">
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-secondary mb-1">Description</label>
+                        <input type="text" name="description" id="edit_role_description" class="form-control" maxlength="255" placeholder="e.g. Standard operational permissions" style="border-radius: 8px;">
                     </div>
                 </div>
 
@@ -1443,6 +1502,21 @@ function filterViewRoleModules(val) {
         </form>
     </div>
 </div>
+
+<script>
+document.getElementById('formEditRole')?.addEventListener('submit', function(event) {
+    if (this.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+    }
+    this.dataset.submitting = '1';
+    const submitButton = this.querySelector('button[type="submit"]');
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving...';
+    }
+});
+</script>
 
 <?php
 $staffReturnTo = 'roles';

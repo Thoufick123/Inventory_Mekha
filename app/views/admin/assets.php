@@ -31,16 +31,43 @@
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-building-gear me-2 text-primary"></i> Fixed Assets Register</h6>
             <span class="badge bg-light text-dark border"><?= count($assets) ?> Assets Listed</span>
         </div>
+        <style>
+        .assets-table-format {
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+        .assets-table-format thead th {
+            background-color: #f1f5f9 !important;
+            color: #475569 !important;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 0.65rem 0.75rem;
+            border-bottom: 2px solid #cbd5e1 !important;
+            white-space: nowrap;
+        }
+        .assets-table-format tbody td {
+            padding: 0.55rem 0.75rem;
+            border-color: #e2e8f0 !important;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+        .assets-table-format tbody tr:hover {
+            background-color: #f8fafc;
+        }
+        </style>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-custom">
+            <table class="table table-bordered table-hover align-middle mb-0 assets-table-format">
                 <thead>
                     <tr>
                         <th>Asset Code</th>
-                        <th>Name & Description</th>
+                        <th>Asset Name</th>
+                        <th>Description</th>
                         <th>Category</th>
                         <th>Assigned Concern</th>
-                        <th>Purchase Cost</th>
-                        <th>Current Valuation</th>
+                        <th class="text-end">Purchase Cost</th>
+                        <th class="text-end">Current Valuation</th>
                         <th>Location</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
@@ -48,15 +75,13 @@
                 </thead>
                 <tbody>
                     <?php if (empty($assets)): ?>
-                        <tr><td colspan="9" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
+                        <tr><td colspan="10" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
                     <?php else: ?>
                         <?php foreach ($assets as $a): ?>
                             <tr>
                                 <td><span class="badge bg-dark font-monospace"><?= htmlspecialchars($a['asset_code']) ?></span></td>
-                                <td>
-                                    <div class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></div>
-                                    <small class="text-muted"><?= htmlspecialchars($a['notes'] ?: '-') ?></small>
-                                </td>
+                                <td class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></td>
+                                <td class="text-muted small" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($a['notes'] ?: '') ?>"><?= htmlspecialchars($a['notes'] ?: '-') ?></td>
                                 <td><?= htmlspecialchars($a['category'] ?: 'General') ?></td>
                                 <td>
                                     <?php if ($a['concern_name']): ?>
@@ -64,11 +89,11 @@
                                             <?= htmlspecialchars($a['concern_name']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border">Not a Particular Concern</span>
+                                        <span class="badge bg-warning bg-opacity-10 text-dark border">Concern assignment required</span>
                                     <?php endif; ?>
                                 </td>
-                                <td>₹<?= number_format($a['purchase_cost'], 2) ?></td>
-                                <td class="fw-bold text-dark">₹<?= number_format($a['current_value'], 2) ?></td>
+                                <td class="text-end">₹<?= number_format($a['purchase_cost'], 2) ?></td>
+                                <td class="text-end fw-bold text-dark">₹<?= number_format($a['current_value'], 2) ?></td>
                                 <td><?= htmlspecialchars($a['location'] ?: '-') ?></td>
                                 <td>
                                     <span class="badge <?= $a['status'] === 'active' ? 'bg-success' : 'bg-warning' ?>">
@@ -133,14 +158,14 @@
                             <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code'] ?? '') ?>)</option>
                         <?php endforeach; ?>
                     </select>
-                    <small class="text-muted">For an unassigned asset, choose the physical concern dispatching it.</small>
+                    <small class="text-muted">Only assets assigned to the selected source concern can be dispatched.</small>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Asset *</label>
                     <select class="form-select" name="asset_id" id="asset_transfer_id" required>
                         <option value="">Select dispatching concern first</option>
                         <?php foreach ($assets as $asset): ?>
-                            <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending'])): ?>
+                            <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending']) && !empty($asset['concern_id'])): ?>
                                 <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
                                     <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($asset['asset_code']) ?>)
                                 </option>
@@ -239,14 +264,14 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Assign Concern</label>
-                        <select name="concern_id" class="form-select">
-                            <option value="">Not a Particular Concern</option>
+                        <label class="form-label small fw-semibold">Assign Concern *</label>
+                        <select name="concern_id" class="form-select" required>
+                            <option value="">Select concern</option>
                             <?php foreach ($concerns as $con): ?>
                                 <option value="<?= $con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <small class="text-muted">Select this when the asset is not assigned to a specific concern. Other options are active concerns.</small>
+                        <small class="text-muted">Every asset must be assigned to an active concern.</small>
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
@@ -318,9 +343,9 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Assign Concern</label>
-                        <select name="concern_id" id="edit_asset_concern_id" class="form-select">
-                            <option value="">Not a Particular Concern</option>
+                        <label class="form-label small fw-semibold">Assign Concern *</label>
+                        <select name="concern_id" id="edit_asset_concern_id" class="form-select" required>
+                            <option value="">Select concern</option>
                             <?php foreach ($concerns as $con): ?>
                                 <option value="<?= $con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
                             <?php endforeach; ?>
@@ -405,7 +430,7 @@
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-building text-primary me-2"></i>Assigned Concern:</span>
-                        <span class="badge bg-primary bg-opacity-10 text-primary border" id="view_asset_concern">Not a Particular Concern</span>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border" id="view_asset_concern">Concern assignment required</span>
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-geo-alt text-primary me-2"></i>Location / Room:</span>
@@ -478,7 +503,7 @@ function filterAssetTransferOptions() {
     Array.from(assetSelect.options).forEach(option => {
         if (!option.value) return;
         const assetConcernId = option.dataset.concernId || '';
-        option.disabled = !sourceId || (assetConcernId !== '' && assetConcernId !== '0' && assetConcernId !== sourceId);
+        option.disabled = !sourceId || assetConcernId !== sourceId;
     });
     if (!sourceId) assetSelect.value = '';
 }
@@ -605,7 +630,7 @@ function printAssetLabel(asset) {
     addLine('asset-code', asset.asset_code || '');
     addLine('asset-name', asset.name || '');
     addLine('asset-detail', asset.category || 'General');
-    addLine('asset-detail', [asset.concern_name || 'Not a Particular Concern', asset.location || ''].filter(Boolean).join(' | '));
+    addLine('asset-detail', [asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
     const qr = printWindow.document.createElement('div');
     qr.className = 'asset-qr';
     qr.id = 'asset-label-qr';
@@ -698,7 +723,7 @@ function openViewAssetModal(a) {
     document.getElementById('view_asset_name').innerText = a.name || 'Asset';
     document.getElementById('view_asset_code').innerText = a.asset_code || '';
     document.getElementById('view_asset_category').innerText = a.category || 'General';
-    document.getElementById('view_asset_concern').innerText = a.concern_name || 'Not a Particular Concern';
+    document.getElementById('view_asset_concern').innerText = a.concern_name || 'Concern assignment required';
     document.getElementById('view_asset_location').innerText = a.location || '-';
     document.getElementById('view_asset_date').innerText = a.purchase_date || '-';
     document.getElementById('view_asset_notes').innerText = a.notes || 'None';

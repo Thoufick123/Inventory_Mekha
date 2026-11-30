@@ -42,6 +42,30 @@ try {
     $missingCouponProductRejected = strpos($exception->getMessage(), 'exactly one product') !== false;
 }
 
+$today = new DateTimeImmutable('today');
+$pastExpiryRejected = false;
+try {
+    CouponService::validateExpiryDate($today->modify('-1 day')->format('Y-m-d'));
+} catch (InvalidArgumentException $exception) {
+    $pastExpiryRejected = strpos($exception->getMessage(), 'today or later') !== false;
+}
+$todayExpiryAccepted = true;
+$futureExpiryAccepted = true;
+$invalidExpiryRejected = false;
+try {
+    CouponService::validateExpiryDate($today->format('Y-m-d'));
+    CouponService::validateExpiryDate($today->modify('+1 day')->format('Y-m-d'));
+    CouponService::validateExpiryDate('');
+} catch (InvalidArgumentException $exception) {
+    $todayExpiryAccepted = false;
+    $futureExpiryAccepted = false;
+}
+try {
+    CouponService::validateExpiryDate($today->format('Y-m-d') . 'invalid');
+} catch (InvalidArgumentException $exception) {
+    $invalidExpiryRejected = true;
+}
+
 $checks = [
     'Coupon create and edit forms no longer accept customer targeting' =>
         strpos($couponView, 'name="customer_phone"') === false
@@ -75,6 +99,13 @@ $checks = [
         && $couponTableEnd !== false
         && strpos($couponTableSchema, 'customer_phone') === false
         && strpos($couponTableSchema, 'customer_name') === false,
+    'Coupon expiry accepts today and future dates, rejects past or invalid dates, and may be blank' =>
+        $pastExpiryRejected
+        && $todayExpiryAccepted
+        && $futureExpiryAccepted
+        && $invalidExpiryRejected
+        && substr_count($couponController, 'CouponService::validateExpiryDate($expiresAt)') === 2
+        && substr_count($couponView, 'min="<?= date(\'Y-m-d\') ?>"') === 2,
 ];
 
 $failed = false;

@@ -34,7 +34,7 @@ class DocumentNumberService {
     }
 
     /**
-     * Generate next document number scoped by concern and calendar year.
+     * Generate next document number by calendar year; return numbers are global because their database key is global.
      * Guaranteed gap-free sequence with row locking and collision retry.
      *
      * Format: {PREFIX}-{YEAR}-{SEQUENCE:04d} (e.g. RET-2026-0001, REQ-2026-0001, DMG-2026-0001)
@@ -57,8 +57,12 @@ class DocumentNumberService {
         self::initTable();
 
         $docType = strtoupper(trim($docType));
+        if (in_array($docType, ['RETURN', 'EXCHANGE', 'RMA'], true)) {
+            $docType = 'RETURN';
+        }
         $docYear = (int)date('Y');
         $prefix = $customPrefix ? strtoupper(trim($customPrefix)) : self::getDefaultPrefix($docType);
+        $sequenceConcernId = $docType === 'RETURN' ? 0 : $concernId;
 
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             $hasActiveTx = DB::pdo()->inTransaction();
@@ -72,30 +76,31 @@ class DocumentNumberService {
                     "SELECT id, current_seq FROM doc_sequences 
                      WHERE concern_id = ? AND doc_type = ? AND doc_year = ? 
                      FOR UPDATE",
-                    [$concernId, $docType, $docYear]
+                    [$sequenceConcernId, $docType, $docYear]
                 );
 
                 if (!$row) {
                     // Check fallback MAX sequence from existing tables if migrating
-                    $startingSeq = self::detectStartingSequence($docType, $concernId, $docYear, $prefix);
+                    $startingSeq = self::detectStartingSequence($docType, $sequenceConcernId, $docYear, $prefix);
                     $nextSeq = $startingSeq + 1;
 
                     DB::query(
                         "INSERT INTO doc_sequences (concern_id, doc_type, doc_year, prefix, current_seq, updated_at) 
                          VALUES (?, ?, ?, ?, ?, NOW())
                          ON DUPLICATE KEY UPDATE current_seq = current_seq + 1",
-                        [$concernId, $docType, $docYear, $prefix, $nextSeq]
+                        [$sequenceConcernId, $docType, $docYear, $prefix, $nextSeq]
                     );
 
                     // Re-read current sequence after insert/duplicate update
                     $row = DB::fetch(
                         "SELECT current_seq FROM doc_sequences 
                          WHERE concern_id = ? AND doc_type = ? AND doc_year = ?",
-                        [$concernId, $docType, $docYear]
+                        [$sequenceConcernId, $docType, $docYear]
                     );
                     $nextSeq = (int)($row['current_seq'] ?? $nextSeq);
                 } else {
-                    $nextSeq = (int)$row['current_seq'] + 1;
+                    $startingSeq = self::detectStartingSequence($docType, $sequenceConcernId, $docYear, $prefix);
+                    $nextSeq = max((int)$row['current_seq'], $startingSeq) + 1;
                     DB::query(
                         "UPDATE doc_sequences SET current_seq = ?, updated_at = NOW() 
                          WHERE id = ?",
@@ -154,14 +159,22 @@ class DocumentNumberService {
                 case 'RETURN':
                 case 'EXCHANGE':
                 case 'RMA':
-                    // Check returns_exchanges or production_returns
-                    $v1 = DB::fetchValue(
-                        "SELECT MAX(return_no) FROM returns_exchanges WHERE concern_id = ? AND return_no LIKE ?",
-                        [$concernId, $pattern]
+                    // Return numbers are globally unique in production_returns, so scan all concerns.
+                    $existingSequence = DB::fetchValue(
+                        "SELECT MAX(CAST(SUBSTRING_INDEX(return_no, '-', -1) AS UNSIGNED))
+                         FROM production_returns WHERE return_no LIKE ?",
+                        [$pattern]
                     );
-                    if ($v1) {
-                        $parts = explode('-', (string)$v1);
-                        $maxNum = max($maxNum, (int)end($parts));
+                    if ($existingSequence !== null) {
+                        $maxNum = max($maxNum, (int)$existingSequence);
+                    }
+                    $legacySequence = DB::fetchValue(
+                        "SELECT MAX(CAST(SUBSTRING_INDEX(return_no, '-', -1) AS UNSIGNED))
+                         FROM returns_exchanges WHERE return_no LIKE ?",
+                        [$pattern]
+                    );
+                    if ($legacySequence !== null) {
+                        $maxNum = max($maxNum, (int)$legacySequence);
                     }
                     break;
 

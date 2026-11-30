@@ -65,7 +65,6 @@
                     <tr>
                         <th>Variant Style</th>
                         <th class="text-center">Source Live Available</th>
-                        <th class="text-center">Requested</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -78,7 +77,6 @@
                             <td class="text-center">
                                 <span class="badge bg-light text-dark border"><?= number_format((float)($item['live_source_available'] ?? 0), 2) ?> in store</span>
                             </td>
-                            <td class="text-center fw-bold"><?= number_format((float)$item['requested_qty'], 2) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

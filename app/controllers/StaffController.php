@@ -89,6 +89,10 @@ class StaffController extends Controller {
             if (!in_array('password_hash', $staffCols, true)) {
                 DB::query('ALTER TABLE `staff` ADD COLUMN `password_hash` VARCHAR(255) NULL AFTER `email`');
             }
+            $roleCols = array_column(DB::fetchAll('DESCRIBE `roles`'), 'Field');
+            if (!in_array('status', $roleCols, true)) {
+                DB::query("ALTER TABLE `roles` ADD COLUMN `status` ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER `description`");
+            }
 
             // Ensure Super Admin modules are strictly super admin only and removed from concern modules
             DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
@@ -97,7 +101,7 @@ class StaffController extends Controller {
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
 
             // Purge obsolete modules
-            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'];
+            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles', 'admin_reports'];
             foreach ($obsoleteCodes as $obsCode) {
                 $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
                 if ($obsMod) {
@@ -160,9 +164,13 @@ class StaffController extends Controller {
              ORDER BY c.name ASC"
         );
 
-        // Concern selection logic
+        // A selected workspace is the maximum scope for the staff list.
+        $workspaceConcernId = Auth::concernId();
+        $concernScopeLocked = $workspaceConcernId !== null;
         $selectedCid = null;
-        if (isset($_GET['concern_id'])) {
+        if ($concernScopeLocked) {
+            $selectedCid = $workspaceConcernId;
+        } elseif (isset($_GET['concern_id'])) {
             if ($_GET['concern_id'] === '' || $_GET['concern_id'] === 'all' || $_GET['concern_id'] === '0') {
                 $selectedCid = null;
                 unset($_SESSION['staff_selected_concern_id']);
@@ -171,12 +179,15 @@ class StaffController extends Controller {
                 $_SESSION['staff_selected_concern_id'] = $selectedCid;
             }
         } elseif (Auth::isSuperAdmin() || Auth::concernId() === null) {
-            // For Super Admin or All Concerns mode, default to ALL concerns consolidated view
             $selectedCid = null;
-        } elseif (!empty($_SESSION['staff_selected_concern_id'])) {
-            $selectedCid = (int)$_SESSION['staff_selected_concern_id'];
-        } else {
-            $selectedCid = Auth::concernId();
+        }
+
+        $staffConcernOptions = $allConcerns;
+        if ($concernScopeLocked) {
+            $staffConcernOptions = array_values(array_filter(
+                $allConcerns,
+                static fn(array $concern): bool => (int)$concern['id'] === (int)$workspaceConcernId
+            ));
         }
 
         // Show roles actively assigned to existing staff in the selected concern (excluding system default roles)
@@ -211,9 +222,6 @@ class StaffController extends Controller {
         $activeConcern = null;
         if ($selectedCid) {
             $activeConcern = DB::fetch("SELECT id, name, code FROM concerns WHERE id = ?", [$selectedCid]);
-            if (!$activeConcern) {
-                $selectedCid = null;
-            }
         }
 
         // Filters: search, role_id, department, status
@@ -274,6 +282,8 @@ class StaffController extends Controller {
             'allRoles'         => $allRoles,
             'allDepartments'   => $allDepartments,
             'selectedCid'      => $selectedCid,
+            'staffConcernOptions' => $staffConcernOptions,
+            'concernScopeLocked' => $concernScopeLocked,
             'activeConcern'    => $activeConcern,
             'staffMembers'     => $staffMembers,
             'modules'          => $matrixCtx['modules'],
@@ -387,7 +397,12 @@ class StaffController extends Controller {
 
         // Role permissions map for instant pre-fill upon role selection
         $allRolePerms = [];
-        $rpRows = DB::fetchAll("SELECT role_id, module_id, can_view, can_add, can_edit, can_delete FROM role_permissions");
+        $rpRows = DB::fetchAll(
+            "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+             FROM role_permissions
+             GROUP BY role_id, module_id"
+        );
         foreach ($rpRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
                 'view'   => (int)$rp['can_view'],
@@ -469,7 +484,7 @@ class StaffController extends Controller {
                     DB::query("INSERT INTO roles (concern_id, name, description, created_at) VALUES (?, ?, ?, NOW())", [
                         $cid,
                         $roleNameInput,
-                        'Custom role created from staff registration'
+                        'Standard operational permissions.'
                     ]);
                     $selectedRole = (int)DB::lastInsertId();
                     
@@ -1086,7 +1101,7 @@ class StaffController extends Controller {
         $allConcerns = DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' ORDER BY name ASC");
         $concernFilter = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : null;
 
-        $roleSql = "SELECT r.id, r.name, r.description, r.concern_id, r.created_at,
+        $roleSql = "SELECT r.id, r.name, r.description, r.status, r.concern_id, r.created_at,
                            c.name AS concern_name, c.code AS concern_code,
                            COUNT(DISTINCT u.id) AS assigned_users_count,
                            COUNT(DISTINCT s.id) AS assigned_staff_count,
@@ -1185,7 +1200,12 @@ class StaffController extends Controller {
 
         // All roles permissions map for instant view and modal editing
         $allRolePerms = [];
-        $rpAllRows = DB::fetchAll("SELECT role_id, module_id, can_view, can_add, can_edit, can_delete FROM role_permissions");
+        $rpAllRows = DB::fetchAll(
+            "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+             FROM role_permissions
+             GROUP BY role_id, module_id"
+        );
         foreach ($rpAllRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
                 'view'   => (int)$rp['can_view'],
@@ -1381,7 +1401,14 @@ class StaffController extends Controller {
 
             // 1. Role permissions
             $rolePerms = [];
-            $rpRows = DB::fetchAll("SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?", [$roleId]);
+            $rpRows = DB::fetchAll(
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
+                [$roleId]
+            );
             foreach ($rpRows as $rp) {
                 $rolePerms[(int)$rp['module_id']] = [
                     'view'   => (int)$rp['can_view'],
@@ -1570,11 +1597,28 @@ class StaffController extends Controller {
             || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
     }
 
+    private function roleNameExists(string $name, ?int $concernId, ?int $excludeRoleId = null): bool {
+        $sql = "SELECT id FROM roles WHERE LOWER(name) = LOWER(?) AND concern_id <=> ?";
+        $params = [$name, $concernId];
+        if ($excludeRoleId !== null) {
+            $sql .= " AND id != ?";
+            $params[] = $excludeRoleId;
+        }
+        return (bool)DB::fetch($sql . " LIMIT 1", $params);
+    }
+
     public function apiGetRolePermissions(): void {
         $roleId = (int)($_GET['role_id'] ?? 0);
         $perms = [];
         if ($roleId) {
-            $rows = DB::fetchAll("SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?", [$roleId]);
+            $rows = DB::fetchAll(
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
+                [$roleId]
+            );
             foreach ($rows as $r) {
                 $perms[(int)$r['module_id']] = [
                     'view'   => (int)$r['can_view'],
@@ -1722,7 +1766,8 @@ class StaffController extends Controller {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
+        $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
         $concernId = Auth::concernId() ?: (!empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null);
         $perms = (array)($_POST['perms'] ?? []);
 
@@ -1731,11 +1776,17 @@ class StaffController extends Controller {
             $name = 'Role #' . $nextRoleNum;
         }
 
+        if ($this->roleNameExists($name, $concernId)) {
+            $_SESSION['_old_input'] = $_POST;
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
+            $this->redirect('/m/staff/roles/create');
+        }
+
         DB::beginTransaction();
         try {
             DB::query(
-                "INSERT INTO roles (concern_id, name, description, created_at) VALUES (?, ?, ?, NOW())",
-                [$concernId, $name, $description]
+                "INSERT INTO roles (concern_id, name, description, status, created_at) VALUES (?, ?, ?, ?, NOW())",
+                [$concernId, $name, $description, $status]
             );
             $newRoleId = (int)DB::lastInsertId();
 
@@ -1747,7 +1798,9 @@ class StaffController extends Controller {
 
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
             );
 
             foreach ($modules as $m) {
@@ -1774,7 +1827,7 @@ class StaffController extends Controller {
                 $newRoleId,
                 'ROLE_CREATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => $status, 'concern_id' => $concernId],
                 "Created role {$name}"
             );
 
@@ -1797,7 +1850,8 @@ class StaffController extends Controller {
 
         $roleId = (int)($_POST['id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
+        $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
         $concernId = isset($_POST['concern_id']) && $_POST['concern_id'] !== '' ? (int)$_POST['concern_id'] : null;
         if ($concernId === 0) {
             $concernId = null;
@@ -1814,11 +1868,16 @@ class StaffController extends Controller {
             $this->redirect('/m/staff/roles');
         }
 
+        if ($this->roleNameExists($name, $concernId, $roleId)) {
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
+            $this->redirect('/m/staff/roles');
+        }
+
         DB::beginTransaction();
         try {
             DB::query(
-                "UPDATE roles SET name = ?, description = ?, concern_id = ? WHERE id = ?",
-                [$name, $description, $concernId, $roleId]
+                "UPDATE roles SET name = ?, description = ?, status = ?, concern_id = ? WHERE id = ?",
+                [$name, $description, $status, $concernId, $roleId]
             );
 
             // Update role permissions (scoped to concern's enabled modules)
@@ -1859,7 +1918,7 @@ class StaffController extends Controller {
                 $roleId,
                 'ROLE_UPDATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => $status, 'concern_id' => $concernId],
                 "Updated role {$name} (ID: {$roleId})"
             );
 
@@ -1941,11 +2000,16 @@ class StaffController extends Controller {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
         $concernId = !empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null;
 
         if (!$name) {
             $this->flash('error', 'Role name is required.');
+            $this->redirect('/m/staff/roles?tab=matrix');
+        }
+
+        if ($this->roleNameExists($name, $concernId)) {
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
             $this->redirect('/m/staff/roles?tab=matrix');
         }
 
@@ -1960,7 +2024,9 @@ class StaffController extends Controller {
             // Default all modules to unchecked (0, 0, 0, 0)
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 0, 0, 0, 0)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
+                 VALUES (?, ?, 0, 0, 0, 0)
+                 ON DUPLICATE KEY UPDATE can_view = 0, can_add = 0, can_edit = 0, can_delete = 0"
             );
             foreach ($modules as $m) {
                 $stmt->execute([$newRoleId, (int)$m['id']]);
@@ -1972,7 +2038,7 @@ class StaffController extends Controller {
                 $newRoleId,
                 'ROLE_CREATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => 'active', 'concern_id' => $concernId],
                 "Created role {$name}"
             );
 
@@ -2037,7 +2103,11 @@ class StaffController extends Controller {
         if ($userRoleId > 1) {
             $rolePermMap = [];
             $rpRows = DB::fetchAll(
-                "SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?",
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
                 [$userRoleId]
             );
             foreach ($rpRows as $rp) {

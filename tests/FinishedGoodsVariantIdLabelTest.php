@@ -46,6 +46,7 @@ $singleLabel = [
     'variant_size' => 'L',
     'price' => 400,
     'price_mrp' => 400,
+    'brand_name' => 'MEKHA',
     'variant_id' => 2147483647,
     'main_category_code' => 'AP',
     'sub_category_code' => 'SH',
@@ -85,6 +86,16 @@ $checks["Multi-variant labels encode each variant's own ID"] =
     && strpos($multiHtml, '>GRMAPSHRL2147483647</span>') !== false
     && strpos($multiHtml, '>GRMAPSHRL2147483646</span>') !== false
     && strpos($multiHtml, 'data-code="OLD-TAG"') === false;
+$singleProductionHtml = renderFinishedGoodsLabel(
+    $singleLabel,
+    'production',
+    [],
+    1,
+    'GRMAPSHRL2147483647'
+);
+$checks['Single and batch production labels both display the product brand'] =
+    strpos($singleProductionHtml, '>MEKHA</span>') !== false
+    && strpos($multiHtml, '>MEKHA</span>') !== false;
 
 $productAddingLabel = [
     'concern_name' => 'GRM Maternity Store',
@@ -98,6 +109,7 @@ $productAddingLabel = [
     'variant_size' => 'M',
     'variant_attributes' => ['Size' => 'M', 'Material' => 'Cotton'],
     'price' => 299,
+    'price_mrp' => 500,
     'variant_id' => 1,
     'tag_code' => 'GRMAPSHRL01',
     'qr_payload' => 'GRMAPSHRL01',
@@ -116,6 +128,18 @@ $productAddingHtml = renderFinishedGoodsLabel(
     2,
     'GRMAPSHRL01'
 );
+$productAddingNumericIdLabel = $productAddingLabel;
+$productAddingNumericIdLabel['variant_id'] = 47;
+$productAddingNumericIdLabel['product_code'] = '47';
+$productAddingNumericIdLabel['tag_code'] = 'GRMV047';
+$productAddingNumericIdLabel['qr_payload'] = 'GRMV047';
+$productAddingNumericIdHtml = renderFinishedGoodsLabel(
+    $productAddingNumericIdLabel,
+    'product_adding',
+    [$productAddingNumericIdLabel],
+    1,
+    'GRMV047'
+);
 $checks['Product Adding finished-goods labels show the reference fields without extra design attributes'] =
     strpos($productAddingHtml, 'finished-goods-label') !== false
     && strpos($productAddingHtml, 'CON-PO-0102') !== false
@@ -124,6 +148,8 @@ $checks['Product Adding finished-goods labels show the reference fields without 
     && strpos($productAddingHtml, 'Color:</span>') !== false
     && strpos($productAddingHtml, 'Size:</span>') !== false
     && strpos($productAddingHtml, '>M</span>') !== false
+    && strpos($productAddingHtml, 'class="pa-label-mrp">MRP: ₹500</div>') !== false
+    && strpos($productAddingHtml, 'class="pa-label-disc">Disc: ₹299</div>') !== false
     && strpos($productAddingHtml, '₹299.00') !== false
     && strpos($productAddingHtml, 'Product Code:</span>') !== false
     && strpos($productAddingHtml, '>GRMAPSHRL01</span>') !== false
@@ -132,6 +158,17 @@ $checks['Product Adding finished-goods labels show the reference fields without 
     && strpos($productAddingHtml, 'data-code="GRMAPSHRL02"') !== false
     && strpos($productAddingHtml, 'Design:</span>') === false
     && strpos($productAddingHtml, 'Material:</span>') === false;
+$checks['Product Adding finished-goods labels show the formatted GRMV variant code instead of the numeric product code'] =
+    strpos($productAddingNumericIdHtml, '<div class="pa-label-code-text">GRMV047</div>') !== false
+    && strpos($productAddingNumericIdHtml, '<div class="pa-label-code-text">47</div>') === false
+    && strpos($productAddingNumericIdHtml, 'data-code="GRMV047"') !== false;
+
+$rollProductAddingLabel = $productAddingLabel;
+$rollProductAddingLabel['stock_tab'] = 'rolls';
+$rollProductAddingHtml = renderFinishedGoodsLabel($rollProductAddingLabel, 'product_adding', [], 1, 'ROLL-01');
+$checks['Product Adding rolls do not use finished-goods discount styling'] =
+    strpos($rollProductAddingHtml, 'class="pa-label-mrp"') === false
+    && strpos($rollProductAddingHtml, 'class="pa-label-disc">MRP: ₹299</div>') !== false;
 
 $stockPreviewHtml = renderFinishedGoodsLabel(
     $productAddingLabel,

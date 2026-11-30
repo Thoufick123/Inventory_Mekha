@@ -6,6 +6,7 @@ $outwardController = file_get_contents(__DIR__ . '/../app/controllers/OutwardCon
 $inwardController = file_get_contents(__DIR__ . '/../app/controllers/InwardController.php');
 $inwardView = file_get_contents(__DIR__ . '/../app/views/concern/inward.php');
 $assetTransferSchema = file_get_contents(__DIR__ . '/../app/services/AssetTransferSchema.php');
+$databaseSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
 
 $checks = [
     'Asset categories include saved values and allow adding a custom category' =>
@@ -18,12 +19,17 @@ $checks = [
         && strpos($assetView, 'updateAssetCodePreview') !== false
         && strpos($adminController, '$this->generatedAssetCode($category, $assetId)') !== false
         && strpos($adminController, "'MACHINERY' => 'MCH'") !== false,
-    'Unassigned asset label is Not a Particular Concern' =>
-        strpos($assetView, '<option value="">Not a Particular Concern</option>') !== false
-        && strpos($assetView, 'Not a Particular Concern</span>') !== false
-        && strpos($assetView, 'Other options are active concerns.') !== false
-        && strpos($adminController, '$concernId = !empty($_POST[\'concern_id\']) ? (int)$_POST[\'concern_id\'] : null;') !== false
-        && strpos($adminController, 'UPDATE assets SET concern_id = ?, asset_code = ?') !== false,
+    'Assets require an active concern and legacy unassigned assets can be assigned' =>
+        strpos($assetView, 'name="concern_id" class="form-select" required') !== false
+        && strpos($assetView, 'id="edit_asset_concern_id" class="form-select" required') !== false
+        && strpos($assetView, 'Not a Particular Concern') === false
+        && strpos($adminController, 'Select an active concern for this asset.') !== false
+        && strpos($adminController, 'UPDATE assets SET concern_id = ?, asset_code = ?') !== false
+        && strpos($adminController, 'WHERE a.concern_id = ?') !== false
+        && strpos($adminController, '$assetScopeSql') !== false
+        && strpos($adminController, 'AND 1 = 0') !== false
+        && strpos($databaseSchema, '`concern_id` int(11) NOT NULL') !== false
+        && strpos($databaseSchema, 'ON DELETE RESTRICT') !== false,
     'Asset actions provide a printable label with the saved asset details' =>
         strpos($assetView, 'title="Print Asset Label"') !== false
         && strpos($assetView, 'printAssetLabel(') !== false
@@ -42,6 +48,7 @@ $checks = [
         && strpos($assetView, 'name="source_concern_id"') !== false
         && strpos($outwardController, 'public function storeAssetTransfer(): void') !== false
         && strpos($outwardController, 'already has an outward transfer awaiting inward receipt') !== false
+        && strpos($outwardController, 'must be assigned to the selected source concern before dispatch') !== false
         && strpos($outwardController, "SELECT id FROM concerns WHERE id = ? AND status = 'active'") !== false,
     'Asset management removes the marked subtitle' =>
         strpos($assetView, 'Track fixed equipment, machinery, factory fixtures, and company assets across all concerns.') === false,
@@ -51,6 +58,7 @@ $checks = [
         && strpos($assetView, 'function processAssetTransferScan(') !== false
         && strpos($assetView, 'function filterAssetTransferOptions()') !== false
         && strpos($assetView, "assetConcernId !== sourceId") !== false
+        && strpos($assetView, 'Only assets assigned to the selected source concern can be dispatched.') !== false
         && strpos($assetView, 'option.value === scannedCode || option.dataset.assetCode === scannedCode') !== false
         && strpos($assetView, 'No active asset with that code is available for the selected concern.') !== false,
     'Asset outward captures and validates driver details' =>

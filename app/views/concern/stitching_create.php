@@ -291,6 +291,21 @@
     </div>
 </div>
 
+<div class="modal fade" id="bulkPricingUpdatedModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-success-subtle">
+                <h5 class="modal-title fw-bold text-success">Pricing Updated</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="bulkPricingUpdatedMessage"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success px-4" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- JAVASCRIPT LOGIC & DYNAMIC VALIDATION -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -458,7 +473,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <input type="number" step="0.01" name="items[${idx}][base_price]" 
                                class="form-control form-control-sm text-end input-base-price" 
                                value="${parseFloat(it.base_price || 0).toFixed(2)}" min="0" required placeholder="0.00">
-                        <div class="invalid-feedback">Required</div>
+                        <div class="invalid-feedback">Required; must be greater than Discount Price.</div>
                     </div>
                 </td>
                 <td class="text-center pe-3 py-2">
@@ -467,7 +482,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <input type="number" step="0.01" name="items[${idx}][discount_price]" 
                                class="form-control form-control-sm text-end input-disc-price" 
                                value="${parseFloat(it.discount_price || 0).toFixed(2)}" min="0" required placeholder="0.00">
-                        <div class="invalid-feedback">Required</div>
+                        <div class="invalid-feedback">Required; must be less than Base Price.</div>
                     </div>
                 </td>
             `;
@@ -560,7 +575,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         recalculateTotals();
-        alert(`Updated prices for ${matchedCount} variant row(s).`);
+        document.getElementById('bulkPricingUpdatedMessage').textContent = `Updated prices for ${matchedCount} variant row(s).`;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkPricingUpdatedModal')).show();
     });
 
     function recalculateTotals() {
@@ -745,6 +761,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let hasError = false;
         let firstInvalid = null;
         let missingFieldNames = [];
+        let pricingError = false;
 
         function markInvalid(elem, fieldName) {
             if (!elem) return;
@@ -799,6 +816,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!discPrice || discPrice.value.trim() === '' || isNaN(discPrice.value) || Number(discPrice.value) < 0) {
                 markInvalid(discPrice, 'Discount Price');
             }
+            if (basePrice && discPrice && basePrice.value.trim() !== '' && discPrice.value.trim() !== ''
+                && !isNaN(basePrice.value) && !isNaN(discPrice.value)
+                && Number(basePrice.value) <= Number(discPrice.value)) {
+                markInvalid(basePrice);
+                markInvalid(discPrice);
+                pricingError = true;
+            }
         });
 
         if (hasError) {
@@ -806,7 +830,9 @@ document.addEventListener('DOMContentLoaded', function () {
             e.stopPropagation();
             if (errorAlert) {
                 errorAlert.style.display = 'flex';
-                if (missingFieldNames.length > 0) {
+                if (pricingError) {
+                    errorMessage.textContent = 'Base Price must be greater than Discount Price for every variant.';
+                } else if (missingFieldNames.length > 0) {
                     errorMessage.textContent = 'Please fill the empty input fields: ' + missingFieldNames.join(', ');
                 } else {
                     errorMessage.textContent = 'Please fill in all empty required fields before saving.';

@@ -356,7 +356,7 @@ abstract class Controller {
                 $databaseModules = DB::fetchAll(
                     "SELECT DISTINCT m.* FROM modules m
                      LEFT JOIN concern_modules cm ON cm.module_id = m.id AND cm.concern_id = ?
-                     WHERE m.is_super_admin_only = 0 AND m.code != 'dispatch'
+                     WHERE m.is_super_admin_only = 0 AND m.code NOT IN ('dispatch', 'admin_reports')
                        AND (cm.enabled = 1 OR cm.enabled IS NULL)
                      ORDER BY m.sort_order ASC",
                     [$cid]

@@ -102,7 +102,7 @@ class StockEditAllDetailsAndViewInvoiceTest
 
     private function testUpdateAllDetailsAndStockLedger(): void
     {
-        echo "\nTesting Update All Details (/m/stocks/update-details):\n";
+        echo "\nTesting Allowed Stock Detail Updates (/m/stocks/update-details):\n";
 
         $concernId = (int)$_SESSION['concern_id'];
 
@@ -146,20 +146,25 @@ class StockEditAllDetailsAndViewInvoiceTest
         }
 
         $variantId = (int)$testVariant['id'];
+        DB::query("UPDATE variants SET cost_price = 100.00, price = 200.00, mrp = 250.00 WHERE id = ?", [$variantId]);
+        $testVariant = DB::fetch("SELECT * FROM variants WHERE id = ?", [$variantId]);
         $location = 'Main Store';
         $currentStock = DB::fetch("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ?", [$concernId, $variantId, $location]);
         $currentQty = (float)($currentStock['qty'] ?? 10);
         $newQty = (int)($currentQty + 3);
 
-        $updatedName = 'Updated Test Product ' . rand(100, 999);
-        $updatedSku = 'TEST-SKU-' . rand(1000, 9999);
-        $updatedColor = 'Navy Blue';
+        $originalName = (string)$testVariant['name'];
+        $originalSku = (string)$testVariant['product_code'];
+        $originalSize = (string)($testVariant['size'] ?? '');
+        $originalCategoryId = $testVariant['category_id'] ?? null;
+        $originalSubcategoryId = $testVariant['subcategory_id'] ?? null;
+        $originalAttributes = json_decode((string)($testVariant['attributes'] ?? ''), true);
+        $originalAttributes = is_array($originalAttributes) ? $originalAttributes : [];
+        $originalColor = (string)($originalAttributes['color'] ?? '');
         $updatedHsn = '6205';
-        $updatedSize = 'XL';
         $updatedWeight = 0.350;
-        $updatedCostPrice = 249.50;
-        $updatedPrice = 299.50;
-        $updatedMrp = 399.00;
+        $updatedPrice = 220.00;
+        $updatedMrp = 300.00;
 
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $token = Auth::csrfToken();
@@ -168,19 +173,19 @@ class StockEditAllDetailsAndViewInvoiceTest
             'concern_id' => (string)$concernId,
             'variant_id' => (string)$variantId,
             'location' => $location,
-            'variant_name' => $updatedName,
-            'product_code' => $updatedSku,
-            'size' => $updatedSize,
-            'color' => $updatedColor,
+            'variant_name' => 'Tampered Product Name',
+            'product_code' => 'TAMPERED-SKU',
+            'size' => 'TAMPERED-SIZE',
+            'color' => 'Tampered Color',
             'hsn_code' => $updatedHsn,
             'weight' => (string)$updatedWeight,
-            'weight_unit' => 'kg',
-            'cost_price' => (string)$updatedCostPrice,
+            'weight_unit' => 'g',
+            'cost_price' => '0.01',
             'price' => (string)$updatedPrice,
             'mrp' => (string)$updatedMrp,
             'qty' => (string)$newQty,
-            'category_id' => (string)($testVariant['category_id'] ?? ''),
-            'subcategory_id' => (string)($testVariant['subcategory_id'] ?? ''),
+            'category_id' => '999999',
+            'subcategory_id' => '999999',
         ];
 
         ob_start();
@@ -200,15 +205,19 @@ class StockEditAllDetailsAndViewInvoiceTest
 
         // Verify variant in DB
         $reloadedVariant = DB::fetch("SELECT * FROM variants WHERE id = ?", [$variantId]);
-        $this->assert($reloadedVariant['name'] === $updatedName, 'Variant name updated to: ' . $reloadedVariant['name']);
-        $this->assert($reloadedVariant['product_code'] === $updatedSku, 'SKU code updated to: ' . $reloadedVariant['product_code']);
-        $this->assert($reloadedVariant['size'] === $updatedSize, 'Size updated to: ' . $reloadedVariant['size']);
-        $this->assert((float)$reloadedVariant['cost_price'] === $updatedCostPrice, 'Cost price updated to: ' . $reloadedVariant['cost_price']);
+        $this->assert($reloadedVariant['name'] === $originalName, 'Product name is unchanged');
+        $this->assert($reloadedVariant['product_code'] === $originalSku, 'Product code is unchanged');
+        $this->assert((string)($reloadedVariant['size'] ?? '') === $originalSize, 'Size is unchanged');
+        $this->assert((int)($reloadedVariant['category_id'] ?? 0) === (int)($originalCategoryId ?? 0), 'Category is unchanged');
+        $this->assert((int)($reloadedVariant['subcategory_id'] ?? 0) === (int)($originalSubcategoryId ?? 0), 'Subcategory is unchanged');
+        $this->assert((float)$reloadedVariant['cost_price'] === 100.00, 'Cost price is unchanged');
         $this->assert((float)$reloadedVariant['price'] === $updatedPrice, 'Price updated to: ' . $reloadedVariant['price']);
         $this->assert((float)$reloadedVariant['mrp'] === $updatedMrp, 'MRP updated to: ' . $reloadedVariant['mrp']);
+        $this->assert((float)$reloadedVariant['weight'] === $updatedWeight, 'Unit weight updated');
+        $this->assert($reloadedVariant['weight_unit'] === 'g', 'Unit weight unit updated');
 
         $attributes = json_decode((string)$reloadedVariant['attributes'], true);
-        $this->assert(($attributes['color'] ?? '') === $updatedColor, 'Variant attribute color updated to: ' . ($attributes['color'] ?? ''));
+        $this->assert(($attributes['color'] ?? '') === $originalColor, 'Color is unchanged');
         $this->assert(($attributes['hsn'] ?? '') === $updatedHsn, 'Variant attribute HSN updated to: ' . ($attributes['hsn'] ?? ''));
 
         // Verify stock quantity in DB
@@ -226,9 +235,9 @@ class StockEditAllDetailsAndViewInvoiceTest
         echo "\nTesting stock edit price-order validation:\n";
         $validPost = $_POST;
         $invalidPrices = [
-            ['cost_price' => $updatedPrice + 1, 'price' => $updatedPrice, 'mrp' => $updatedMrp],
-            ['cost_price' => $updatedCostPrice, 'price' => $updatedMrp, 'mrp' => $updatedMrp],
-            ['cost_price' => $updatedCostPrice, 'price' => $updatedMrp + 1, 'mrp' => $updatedMrp],
+            ['price' => 100.00, 'mrp' => 300.00],
+            ['price' => 250.00, 'mrp' => 250.00],
+            ['price' => 251.00, 'mrp' => 250.00],
         ];
         foreach ($invalidPrices as $invalidPrice) {
             $_POST = array_merge($validPost, array_map('strval', $invalidPrice));
@@ -243,7 +252,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         }
         $unchangedVariant = DB::fetch("SELECT cost_price, price, mrp FROM variants WHERE id = ?", [$variantId]);
         $this->assert(
-            (float)$unchangedVariant['cost_price'] === $updatedCostPrice
+            (float)$unchangedVariant['cost_price'] === 100.00
             && (float)$unchangedVariant['price'] === $updatedPrice
             && (float)$unchangedVariant['mrp'] === $updatedMrp,
             'Invalid price order leaves stored prices unchanged'
@@ -275,17 +284,32 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(strpos($html, 'Purchase Billing & Invoice Information') === false, 'Details modal omits purchase billing and invoice information');
         $this->assert(strpos($html, 'id="detailSupplierInvoiceNo"') === false, 'Details modal omits Supplier Invoice Number');
         $this->assert(strpos($html, 'id="detailAttachmentContainer"') === false, 'Details modal omits invoice attachments');
-        $this->assert(strpos($html, 'id="stockEditName"') !== false, 'Edit modal includes Product Name input');
-        $this->assert(strpos($html, 'id="stockEditSku"') !== false, 'Edit modal includes SKU Code input');
-        $this->assert(strpos($html, 'id="stockEditCategory"') !== false, 'Edit modal includes Category select');
-        $this->assert(strpos($html, 'id="stockEditSubcategory"') !== false, 'Edit modal includes Subcategory select');
-        $this->assert(strpos($html, 'id="stockEditColor"') !== false, 'Edit modal includes Color input');
+        $this->assert(strpos($html, 'id="stockEditName" readonly') !== false, 'Product Name is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSku"') === false, 'Product Code is removed from the edit modal');
+        $this->assert(strpos($html, 'id="stockEditCategory" readonly') !== false, 'Category is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSubcategory" readonly') !== false, 'Subcategory is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSubSubcategory" readonly') !== false, 'Sub-subcategory is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSize" readonly') !== false, 'Size is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditColor" readonly') !== false, 'Color is read-only in the edit modal');
         $this->assert(strpos($html, 'id="stockEditHsn"') !== false, 'Edit modal includes HSN Code input');
-        $this->assert(strpos($html, 'id="stockEditCostPrice"') !== false, 'Edit modal includes Cost Price input');
+        $this->assert(
+            preg_match('/<input[^>]*id="stockEditHsn"[^>]*data-hsn-autocomplete[^>]*>/', $html) === 1,
+            'HSN input uses the shared suggestion selector'
+        );
+        $this->assert(strpos($html, 'data-hsn-gst-target="#stockEditGstRate"') !== false && strpos($html, 'id="stockEditGstRate"') !== false, 'Selecting an HSN fills the read-only GST rate');
+        $this->assert(strpos($html, "document.getElementById('stockEditGstRate').value = d.gstRate || '';") !== false, 'Existing GST rate is populated in the edit modal');
         $this->assert(strpos($html, 'id="stockEditPrice"') !== false, 'Edit modal includes Selling Price input');
-        $this->assert(strpos($html, 'id="stockEditMrp"') !== false, 'Edit modal includes MRP input');
+        $this->assert(strpos($html, 'id="stockEditMrp" name="mrp"') !== false, 'MRP remains editable in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditWeight" name="weight"') !== false, 'Unit Weight remains editable');
         $this->assert(strpos($html, 'id="stockEditQuantity"') !== false, 'Edit modal includes Live Stock Quantity input');
-        $this->assert(strpos($html, 'Cost Price &lt; Selling Price &lt; MRP') !== false, 'Edit modal explains the required price order');
+        $this->assert(strpos($html, 'Selling Price must be less than MRP.') !== false, 'Edit modal explains the selling-price limit');
+        $this->assert(
+            strpos($html, "document.getElementById('stockEditName').value = d.stockName || '';") !== false
+            && strpos($html, "document.getElementById('stockEditCategory').value = d.categoryName || '';") !== false
+            && strpos($html, "document.getElementById('stockEditSubSubcategory').value = d.subSubcategory || '';") !== false
+            && strpos($html, 'stockEditLocationBadge') === false,
+            'Edit modal fields populate without a missing-element JavaScript error'
+        );
         $this->assert(strpos($html, '/m/stocks/update-details') !== false, 'Form action points to /m/stocks/update-details');
         $this->assert(strpos($html, 'data-bs-target="#bulkUndoComplementaryModal"') !== false, 'Bulk action bar contains Undo Complementary button');
         $this->assert(strpos($html, 'id="bulkUndoComplementaryModal"') !== false, 'HTML contains #bulkUndoComplementaryModal');

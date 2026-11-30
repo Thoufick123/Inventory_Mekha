@@ -1,7 +1,7 @@
 <div class="container-fluid px-0">
     <?php
     $exportUrl = \App\Core\Controller::url('/admin/reports/export');
-    $currentModule = 'admin_reports';
+    $currentModule = 'admin_dashboard';
     $prefix = 'admin_dash_exp';
     include __DIR__ . '/../partials/export_card.php';
     ?>
@@ -106,12 +106,39 @@
                         <i class="bi bi-plus-lg"></i> Add Concern
                     </a>
                 </div>
+                <style>
+                .admin-concerns-table {
+                    border-collapse: collapse;
+                    font-size: 0.84rem;
+                }
+                .admin-concerns-table thead th {
+                    background-color: #f1f5f9 !important;
+                    color: #475569 !important;
+                    font-size: 0.72rem;
+                    font-weight: 700;
+                    letter-spacing: 0.04em;
+                    text-transform: uppercase;
+                    padding: 0.65rem 0.75rem;
+                    border-bottom: 2px solid #cbd5e1 !important;
+                    white-space: nowrap;
+                }
+                .admin-concerns-table tbody td {
+                    padding: 0.55rem 0.75rem;
+                    border-color: #e2e8f0 !important;
+                    vertical-align: middle;
+                    white-space: nowrap;
+                }
+                .admin-concerns-table tbody tr:hover {
+                    background-color: #f8fafc;
+                }
+                </style>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 table-custom">
+                    <table class="table table-bordered table-hover align-middle mb-0 admin-concerns-table">
                         <thead>
                             <tr>
                                 <th>Code</th>
                                 <th>Concern Name</th>
+                                <th>GSTIN</th>
                                 <th>Active Modules</th>
                                 <th>Staff Users</th>
                                 <th>Status</th>
@@ -122,10 +149,8 @@
                             <?php foreach ($concerns as $c): ?>
                                 <tr>
                                     <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($c['code']) ?></span></td>
-                                    <td>
-                                        <div class="fw-semibold text-dark"><?= htmlspecialchars($c['name']) ?></div>
-                                        <small class="text-muted"><?= htmlspecialchars($c['gstin'] ?: 'No GSTIN') ?></small>
-                                    </td>
+                                    <td class="fw-semibold text-dark"><?= htmlspecialchars($c['name']) ?></td>
+                                    <td class="text-muted font-monospace small"><?= htmlspecialchars($c['gstin'] ?: 'No GSTIN') ?></td>
                                     <td>
                                         <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
                                             <i class="bi bi-check2-circle me-1"></i> <?= (int)$c['active_modules_count'] ?> Active

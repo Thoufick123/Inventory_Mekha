@@ -55,7 +55,7 @@
                 <div class="col-12 col-md-4">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" name="search" class="form-control border-start-0" placeholder="Search Return No, Customer, Reason..." value="<?= htmlspecialchars($search ?? '') ?>">
+                        <input type="text" name="search" class="form-control border-start-0" placeholder="Search Return No, POS Bill No, Customer, Reason..." value="<?= htmlspecialchars($search ?? '') ?>">
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
@@ -146,8 +146,8 @@
                                     <span class="badge bg-light text-dark border"><?= (int)$r['item_count'] ?> Line(s)</span>
                                 </td>
                                 <td class="small">
-                                    <?php if (!empty($r['product_codes'])): ?>
-                                        <span class="font-monospace text-muted"><?= htmlspecialchars((string)$r['product_codes'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if (!empty($r['product_names'])): ?>
+                                        <span class="text-muted"><?= htmlspecialchars((string)$r['product_names'], ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">-</span>
                                     <?php endif; ?>

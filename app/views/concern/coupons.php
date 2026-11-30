@@ -233,7 +233,7 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Expiry Date</label>
-                        <input type="date" name="expires_at" class="form-control">
+                        <input type="date" name="expires_at" class="form-control" min="<?= date('Y-m-d') ?>">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Status</label>
@@ -298,7 +298,7 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Expiry Date</label>
-                        <input type="date" name="expires_at" id="editCouponExpires" class="form-control">
+                        <input type="date" name="expires_at" id="editCouponExpires" class="form-control" min="<?= date('Y-m-d') ?>">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Status</label>

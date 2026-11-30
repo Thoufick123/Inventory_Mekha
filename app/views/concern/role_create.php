@@ -2,27 +2,10 @@
 // app/views/concern/role_create.php
 ?>
 <div class="container-fluid px-0">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb small mb-1">
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item text-muted">Staff</li>
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="text-decoration-none text-muted">Roles</a></li>
-            <li class="breadcrumb-item active fw-semibold text-dark" aria-current="page">Create</li>
-        </ol>
-    </nav>
-
-    <!-- Header Section -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">Add New Role</h4>
-            <p class="text-secondary small mb-0">Define the role and assign View, Create, Edit, or Delete access by module.</p>
-        </div>
-        <div>
-            <a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
-                <i class="bi bi-arrow-left"></i> Back to Roles
-            </a>
-        </div>
+    <div class="d-flex justify-content-end mb-4">
+        <a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
+            <i class="bi bi-arrow-left"></i> Back to Roles
+        </a>
     </div>
 
     <form action="<?= \App\Core\Controller::url('/m/staff/roles/store') ?>" method="POST" id="formCreateRole" autocomplete="off">
@@ -71,6 +54,12 @@
                             <option value="active" <?= ($oldInput['status'] ?? 'active') === 'active' ? 'selected' : '' ?>>Active</option>
                             <option value="inactive" <?= ($oldInput['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactive</option>
                         </select>
+                    </div>
+                </div>
+                <div class="row g-3 mt-2">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-secondary mb-1">Description</label>
+                        <input type="text" name="description" id="role_input_description" class="form-control" maxlength="255" placeholder="e.g. Standard operational permissions" value="<?= htmlspecialchars($oldInput['description'] ?? 'Standard operational permissions.') ?>" style="border-radius: 8px;">
                     </div>
                 </div>
             </div>
@@ -288,16 +277,31 @@
 <script>
 window.concernModules = <?= json_encode($concernModules ?? []) ?>;
 
+document.getElementById('formCreateRole')?.addEventListener('submit', function(event) {
+    if (this.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+    }
+    this.dataset.submitting = '1';
+    const submitButton = this.querySelector('button[type="submit"]');
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving role...';
+    }
+});
+
 function filterRoleMatrixByConcern(cid) {
     const concernId = parseInt(cid) || 0;
-    const allowed = (window.concernModules && window.concernModules[concernId]) ? window.concernModules[concernId] : [];
+    const allowedModuleIds = new Set(
+        (window.concernModules && window.concernModules[concernId] ? window.concernModules[concernId] : []).map(Number)
+    );
     const searchTerm = (document.getElementById('search_matrix_input')?.value || '').trim().toLowerCase();
 
     const groupCount = {};
     document.querySelectorAll('.module-row').forEach(row => {
-        const mid = parseInt(row.getAttribute('data-mid'));
+        const mid = parseInt(row.getAttribute('data-mid')) || 0;
         const grp = row.getAttribute('data-group');
-        const isAllowed = (!concernId || allowed.includes(mid));
+        const isAllowed = concernId > 0 && allowedModuleIds.has(mid);
         row.setAttribute('data-concern-allowed', isAllowed ? '1' : '0');
 
         const name = row.getAttribute('data-name') || '';
@@ -330,14 +334,7 @@ function filterRoleMatrixByConcern(cid) {
 
 document.addEventListener('DOMContentLoaded', () => {
     const concernSelect = document.getElementById('role_concern_id');
-    if (concernSelect && concernSelect.value) {
-        filterRoleMatrixByConcern(concernSelect.value);
-    } else {
-        document.querySelectorAll('.module-row').forEach(r => r.setAttribute('data-concern-allowed', '1'));
-        syncAllGroupToggles();
-        syncHeaderCheckboxes();
-        updatePermCounter();
-    }
+    filterRoleMatrixByConcern(concernSelect ? concernSelect.value : '');
 });
 
 function syncRowCheck(mid) {

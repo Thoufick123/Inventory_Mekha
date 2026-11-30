@@ -24,6 +24,9 @@ final class ReturnExchangeSchema {
         if (!in_array('scanned_codes', $returnItemColumns, true)) {
             DB::query("ALTER TABLE `production_return_exchange_items` ADD COLUMN `scanned_codes` TEXT NULL");
         }
+        if (!in_array('tax_amount', $returnItemColumns, true)) {
+            DB::query("ALTER TABLE `production_return_exchange_items` ADD COLUMN `tax_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `unit_price`");
+        }
 
         $invoiceItemColumns = array_column(
             DB::fetchAll("SHOW COLUMNS FROM `sales_invoice_items`"),

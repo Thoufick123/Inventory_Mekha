@@ -257,7 +257,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     <input type="hidden" name="applied_coupon_mode" id="applied_coupon_mode" value="DIRECT">
                     <div class="row g-2 align-items-end">
                         <div class="col-12">
-                            <label for="pos_coupon_select" class="form-label small text-muted mb-1 fw-semibold">Select Active Coupon</label>
+                            <label for="pos_coupon_select" class="form-label small text-muted mb-1 fw-semibold">Select Coupon</label>
                             <select id="pos_coupon_select" class="form-select form-select-sm">
                                 <option value="">-- No Coupon Applied --</option>
                                 <?php foreach (($activeCoupons ?? []) as $cp):
@@ -270,7 +270,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                             data-type="<?= htmlspecialchars($cp['discount_type']) ?>"
                                             data-value="<?= (float)$cp['discount_value'] ?>"
                                             data-min="<?= (float)$cp['min_redemption_amount'] ?>">
-                                        <?= htmlspecialchars($cp['code']) ?> — <?= htmlspecialchars($cp['title']) ?> (<?= $offerText ?>)
+                                        <?= htmlspecialchars($cp['code']) ?> — <?= htmlspecialchars($cp['title']) ?> (<?= $offerText ?>)<?= !empty($cp['previously_applied']) ? ' — Currently applied' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -786,16 +786,18 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 48%;">
-                            <col style="width: 10%;">
-                            <col style="width: 21%;">
-                            <col style="width: 21%;">
+                            <col style="width: 38%;">
+                            <col style="width: 8%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
                         </colgroup>
                         <thead>
                             <tr class="text-muted border-bottom">
                                 <th>Item</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">MRP<br>Price</th>
+                                <th class="text-end">Selling<br>Price</th>
                                 <th class="text-end">Bill<br>Amount</th>
                             </tr>
                         </thead>
@@ -812,7 +814,8 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                     </td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
-                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format($it['total_price'], 2) ?></td>
+                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -923,7 +926,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                             <th>Item Description</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
-                            <th class="number">Unit Price</th>
+                            <th class="number">Selling Price</th>
                             <th class="number">Taxable Amount</th>
                         </tr>
                     </thead>
@@ -2564,6 +2567,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (directBillCheckbox) directBillCheckbox.checked = posEditData.is_direct_bill;
         if (gstTypeSelect) gstTypeSelect.value = posEditData.gst_type;
         if (gstPriceModeSelect) gstPriceModeSelect.value = posEditData.gst_price_mode;
+        const couponSelect = document.getElementById('pos_coupon_select');
+        const appliedCouponId = Number(posEditData.applied_coupon_id) || 0;
+        const couponMode = posEditData.coupon_mode === 'PRODUCT_BUY' ? 'PRODUCT_BUY' : 'DIRECT';
+        if (couponSelect && appliedCouponId) couponSelect.value = String(appliedCouponId);
+        document.getElementById('coupon_mode_direct').checked = couponMode === 'DIRECT';
+        document.getElementById('coupon_mode_product').checked = couponMode === 'PRODUCT_BUY';
+        document.getElementById('applied_coupon_id').value = appliedCouponId ? String(appliedCouponId) : '';
+        document.getElementById('applied_coupon_mode').value = couponMode;
         if (paymentStatusSelect) paymentStatusSelect.value = posEditData.payment_status;
         if (shippingAmountInput) shippingAmountInput.value = Number(posEditData.shipping_amount).toFixed(2);
         if (advancePaidInput) advancePaidInput.value = Number(posEditData.paid_amount).toFixed(2);
@@ -2574,6 +2585,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const paymentButton = document.querySelector('.pay-method-btn[data-method="' + posEditData.payment_method + '"]');
         if (paymentButton) paymentButton.click();
         cart = Array.isArray(posEditData.items) ? posEditData.items : [];
+        if (appliedCouponId && couponMode === 'PRODUCT_BUY') {
+            ensureCouponProductSelection();
+        }
     }
     updateCustomerChannelFields();
     renderCart();

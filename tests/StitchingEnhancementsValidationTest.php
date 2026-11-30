@@ -81,6 +81,25 @@ assertCondition(
     strpos($stitchingEditContent, 'validateTailorPhoneInline') !== false,
     "validateTailorPhoneInline JS function present in stitching_edit.php"
 );
+assertCondition(
+    strpos($stitchingCreateContent, 'id="bulkPricingUpdatedModal"') !== false &&
+    strpos($stitchingCreateContent, 'alert(`Updated prices for') === false &&
+    strpos($stitchingEditContent, 'id="bulkPricingUpdatedModal"') !== false &&
+    strpos($stitchingEditContent, 'alert(`Updated prices for') === false,
+    "Bulk pricing success uses a popup modal on both create and edit forms"
+);
+
+assertCondition(
+    substr_count($prodControllerContent, 'if ((float)$basePrStr <= (float)$discPrStr)') === 2,
+    "Server rejects equal or higher discount prices on both create and edit"
+);
+assertCondition(
+    strpos($stitchingCreateContent, "Number(basePrice.value) <= Number(discPrice.value)") !== false &&
+    strpos($stitchingCreateContent, 'Base Price must be greater than Discount Price for every variant.') !== false &&
+    strpos($stitchingEditContent, "Number(basePrice.value) <= Number(discPrice.value)") !== false &&
+    strpos($stitchingEditContent, 'Base Price must be greater than Discount Price for every variant.') !== false,
+    "Create and edit forms validate Base Price greater than Discount Price"
+);
 
 // 2. Stitching View CRUD Operation Test
 echo "\n--- 2. Testing Stitching View CRUD Operation ---\n";

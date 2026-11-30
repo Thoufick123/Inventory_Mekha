@@ -954,6 +954,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const inputTotal = document.getElementById('scrapTotalPrice');
     const inputReceived = document.getElementById('scrapAmountReceived');
     const calcDisplay = document.getElementById('scrapCalcDisplay');
+    let pricingMode = null;
+
+    function clearScrapPricing() {
+        if (inputTotal) inputTotal.value = '';
+        if (inputReceived) inputReceived.value = '';
+        if (calcDisplay) calcDisplay.textContent = 'Enter a selling rate or total sale price to calculate.';
+    }
 
     if (batchSelect) {
         batchSelect.addEventListener('change', function () {
@@ -961,6 +968,9 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!opt || !this.value) {
                 if (chipDiv) chipDiv.style.display = 'none';
                 if (infoBox) infoBox.style.display = 'none';
+                pricingMode = null;
+                if (inputRate) inputRate.value = '';
+                clearScrapPricing();
                 return;
             }
 
@@ -983,6 +993,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 infoWeight.textContent = `${weight} kg`;
                 infoSold.textContent = `${sold} kg`;
             }
+
+            pricingMode = null;
+            if (inputRate) inputRate.value = '';
+            clearScrapPricing();
         });
     }
 
@@ -998,21 +1012,41 @@ document.addEventListener('DOMContentLoaded', function () {
         const qty = parseFloat(inputQty.value) || 0;
         const rate = parseFloat(inputRate.value) || 0;
         const unit = unitSelect ? unitSelect.value : 'KG';
-        const tot = (qty * rate).toFixed(2);
 
-        inputTotal.value = tot;
-        if (inputReceived) inputReceived.value = tot;
-        if (calcDisplay) calcDisplay.textContent = `${qty.toFixed(2)} ${unit} × ₹${rate.toFixed(2)}/${unit} = ₹${tot}`;
+        if (pricingMode === 'rate' && inputRate.value.trim()) {
+            const tot = (qty * rate).toFixed(2);
+            inputTotal.value = tot;
+            if (inputReceived) inputReceived.value = tot;
+            if (calcDisplay) calcDisplay.textContent = `${qty.toFixed(2)} ${unit} × ₹${rate.toFixed(2)}/${unit} = ₹${tot}`;
+            return;
+        }
+
+        if (pricingMode === 'total' && inputTotal.value.trim()) {
+            const total = parseFloat(inputTotal.value) || 0;
+            if (inputReceived) inputReceived.value = total.toFixed(2);
+            if (calcDisplay) calcDisplay.textContent = `Custom Sale Total: ₹${total.toFixed(2)}`;
+            return;
+        }
+
+        clearScrapPricing();
     }
 
     if (inputQty) inputQty.addEventListener('input', updateCalculation);
-    if (inputRate) inputRate.addEventListener('input', updateCalculation);
+    if (inputRate) {
+        inputRate.addEventListener('input', function () {
+            pricingMode = inputRate.value.trim()
+                ? 'rate'
+                : (inputTotal?.value.trim() ? 'total' : null);
+            updateCalculation();
+        });
+    }
 
     if (inputTotal) {
         inputTotal.addEventListener('input', function () {
-            const tot = parseFloat(this.value) || 0;
-            if (inputReceived) inputReceived.value = tot.toFixed(2);
-            if (calcDisplay) calcDisplay.textContent = `Custom Sale Total: ₹${tot.toFixed(2)}`;
+            pricingMode = this.value.trim()
+                ? 'total'
+                : (inputRate?.value.trim() ? 'rate' : null);
+            updateCalculation();
         });
     }
 

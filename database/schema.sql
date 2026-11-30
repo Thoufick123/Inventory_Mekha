@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Updated Complete Schema (2026-11-27)
+-- GRM Inventory (Invento ERP) - Complete Application Schema (2026-11-30)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -14,7 +14,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 CREATE TABLE IF NOT EXISTS `assets` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) DEFAULT NULL,
+  `concern_id` int(11) NOT NULL,
   `asset_code` varchar(50) NOT NULL,
   `name` varchar(150) NOT NULL,
   `category` varchar(100) DEFAULT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `assets` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `asset_code` (`asset_code`),
   KEY `idx_asset_concern` (`concern_id`),
-  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -617,6 +617,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `design_name` varchar(150) NOT NULL,
   `hsn_code` varchar(50) NOT NULL DEFAULT '',
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `qty_adjustment` decimal(12,2) DEFAULT NULL,
   `net_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
   `last_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -1544,6 +1545,7 @@ CREATE TABLE IF NOT EXISTS `roles` (
   `concern_id` int(11) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
   `description` varchar(255) DEFAULT NULL,
+  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `fk_roles_concern` (`concern_id`),
@@ -1564,6 +1566,8 @@ CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
   `qty` decimal(12,2) NOT NULL,
   `unit_price` decimal(12,2) NOT NULL,
   `total_price` decimal(12,2) NOT NULL,
+  `gst_rate` decimal(7,4) DEFAULT NULL,
+  `gst_amount` decimal(12,2) DEFAULT NULL,
   `inward_status` varchar(30) NOT NULL DEFAULT 'completed',
   PRIMARY KEY (`id`),
   KEY `idx_sii_concern` (`concern_id`),
@@ -1992,6 +1996,8 @@ CREATE TABLE IF NOT EXISTS `variants` (
   `cost_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `mrp` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `label_price_snapshot` decimal(12,2) DEFAULT NULL,
+  `label_mrp_snapshot` decimal(12,2) DEFAULT NULL,
   `is_complementary` tinyint(1) NOT NULL DEFAULT 0,
   `creation_date` date NOT NULL,
   `expiry_date` date DEFAULT NULL,

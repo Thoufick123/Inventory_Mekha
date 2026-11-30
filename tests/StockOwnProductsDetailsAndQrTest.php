@@ -6,6 +6,11 @@ $checks = [];
 // 1. Controller Code Inspection
 $controllerSource = file_get_contents(__DIR__ . '/../app/controllers/StockController.php');
 
+$checks['StockController exposes saved label prices and preserves them on bulk price edits'] =
+    strpos($controllerSource, 'COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot') !== false
+    && strpos($controllerSource, 'COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot') !== false
+    && strpos($controllerSource, 'VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, (int)$variantId)') !== false;
+
 $checks['StockController generates QR payload in details()'] =
     strpos($controllerSource, "generateFinishedGoodsCode") !== false
     && strpos($controllerSource, "'qr'                 => \$qrData") !== false;
@@ -16,6 +21,16 @@ $checks['StockController includes production_journey in details()'] =
     && strpos($controllerSource, "stitching_logs") !== false
     && strpos($controllerSource, "cutting_logs") !== false;
 
+$totalStockQueryPosition = strpos($controllerSource, '$totalStock = DB::fetch(');
+$totalStockQuery = $totalStockQueryPosition === false
+    ? ''
+    : substr($controllerSource, $totalStockQueryPosition, 500);
+$checks['StockController total stock excludes non-available locations'] =
+    strpos($totalStockQuery, "location NOT LIKE '%:DAMAGED%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:QUARANTINE%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:RESERVED%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:IN_TRANSIT%'") !== false;
+
 $checks['StockController resolves color via cascade fallback'] =
     strpos($controllerSource, "FROM qc_inspection_items WHERE variant_id = ?") !== false
     && strpos($controllerSource, "FROM stitching_items WHERE variant_id = ?") !== false
@@ -25,6 +40,11 @@ $checks['StockController resolves color via cascade fallback'] =
 $checks['StockController resolves HSN via cascade fallback'] =
     strpos($controllerSource, "catalog_hsn") !== false
     && strpos($controllerSource, "SELECT hsn_code FROM categories") !== false;
+
+$checks['StockController resolves unit weight from the matching finished-goods purchase item'] =
+    strpos($controllerSource, "section_type = 'finished_goods' AND net_weight > 0") !== false
+    && strpos($controllerSource, "LOWER(TRIM(COALESCE(specification, ''))) = LOWER(TRIM(?))") !== false
+    && strpos($controllerSource, "pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))") !== false;
 
 // 2. View Template Inspection
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/stocks.php');
@@ -86,6 +106,11 @@ $stocks = [
         'cost_price' => 150.00,
         'price' => 250.00,
         'mrp' => 500.00,
+        'label_price_snapshot' => 200.00,
+        'label_mrp_snapshot' => 400.00,
+        'resolved_gst_rate' => 18.00,
+        'resolved_weight' => 0.4,
+        'resolved_weight_unit' => 'kg',
         'concern_id' => 1,
         'variant_id' => 201,
     ]
@@ -111,10 +136,15 @@ $checks['Rendered row has data-qr-payload and data-style-code'] =
     strpos($html, 'data-qr-payload="COT-BRN-FS"') !== false
     && strpos($html, 'data-style-code="COT-001"') !== false
     && strpos($html, 'data-color="brown"') !== false
-    && strpos($html, 'data-hsn="6109"') !== false;
+    && strpos($html, 'data-hsn="6109"') !== false
+    && strpos($html, 'data-gst-rate="18"') !== false
+    && strpos($html, 'data-weight="0.400 kg"') !== false;
 
 $checks['Rendered table contains interactive QR button in row'] =
     preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-product-code="COT-B-MI-Free Size"/', $html) === 1;
+
+$checks['Stock QR preview uses the saved printed-label prices instead of live edited prices'] =
+    preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-price="200\.00"[^>]*data-mrp="400\.00"/', $html) === 1;
 
 $checks['Rendered modal contains Product QR Code section'] =
     strpos($html, 'Product QR Code & Identification') !== false;

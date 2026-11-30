@@ -7,6 +7,7 @@ use App\Core\Controller;
 use App\Core\DB;
 use App\Core\Auth;
 use App\Core\ModuleGuard;
+use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\StockService;
 
 class StockController extends Controller {
@@ -128,16 +129,22 @@ class StockController extends Controller {
 
     public function index(): void {
         self::ensureVariantSchema();
+        VariantLabelPriceSnapshotService::ensureSchema();
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp, v.catalog_id,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+                       COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot,
+                       COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot,
+                       v.catalog_id,
                        v.category_id, v.subcategory_id, v.is_complementary,
                        v.attributes AS variant_attributes,
                        COALESCE(c.name, 'General') AS category_name, 
                        COALESCE(sub.name, ssc.name, '-') AS subcategory_name,
                        ssc.name AS sub_subcategory_name,
                        cat.name AS catalog_name, cat.style_code, cat.short_code AS whole_code, cat.hierarchy_path, cat.hsn_code AS catalog_hsn,
+                       cat.gst_rate AS catalog_gst_rate, c.default_hsn AS category_default_hsn,
+                       c.default_gst_rate AS category_gst_rate,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT pbi.id
                         FROM purchase_bill_items pbi
@@ -145,16 +152,21 @@ class StockController extends Controller {
                           AND COALESCE(pbi.inward_status, 'pending') = 'completed'
                           AND (
                               (pbi.concern_id = s.concern_id AND pbi.variant_id = v.id)
-                              OR (v.catalog_id IS NOT NULL AND pbi.catalog_id = v.catalog_id)
-                              OR pbi.item_code = v.product_code
-                              OR (cat.style_code IS NOT NULL AND pbi.item_code = cat.style_code)
+                              OR (pbi.concern_id = s.concern_id
+                                  AND v.catalog_id IS NOT NULL
+                                  AND pbi.catalog_id = v.catalog_id
+                                  AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))))
+                              OR (pbi.concern_id = s.concern_id AND pbi.item_code = v.product_code)
                           )
                           AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward Item' OR pbi.id = latest_purchase.ref_id)
                           AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward' OR pbi.purchase_bill_id = latest_purchase.ref_id)
                         ORDER BY CASE
                                    WHEN latest_purchase.ref_module = 'Purchase Inward Item' AND pbi.id = latest_purchase.ref_id THEN 0
                                    WHEN pbi.variant_id = v.id THEN 1
-                                   ELSE 2
+                                   WHEN pbi.item_code = v.product_code THEN 2
+                                   WHEN pbi.catalog_id = v.catalog_id
+                                     AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))) THEN 3
+                                   ELSE 4
                                  END,
                                  pbi.id DESC
                         LIMIT 1) AS purchase_item_id,
@@ -281,9 +293,72 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY FIELD(stock_source, 'own', 'purchase', 'other'), COALESCE(cat.name, v.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        $purchaseItemIds = array_values(array_unique(array_filter(array_map('intval', array_column($stocks, 'purchase_item_id')))));
+        $purchaseWeights = [];
+        if ($purchaseItemIds) {
+            $placeholders = implode(',', array_fill(0, count($purchaseItemIds), '?'));
+            $purchaseWeightRows = DB::fetchAll(
+                "SELECT id, net_weight, qty
+                 FROM purchase_bill_items
+                 WHERE id IN ($placeholders) AND section_type = 'finished_goods' AND net_weight > 0",
+                $purchaseItemIds
+            );
+            foreach ($purchaseWeightRows as $purchaseWeightRow) {
+                $purchaseWeights[(int)$purchaseWeightRow['id']] = $purchaseWeightRow;
+            }
+        }
+        $hsnMasterRows = DB::fetchAll(
+            "SELECT concern_id, hsn_code, gst_rate
+             FROM hsn_masters
+             WHERE is_active = 1 AND code_type = 'HSN'" . ($cid ? " AND (concern_id = ? OR concern_id IS NULL OR concern_id = 0)" : "") . "
+             ORDER BY concern_id IS NULL ASC, id DESC",
+            $cid ? [$cid] : []
+        );
+        $hsnRates = [];
+        foreach ($hsnMasterRows as $hsnRow) {
+            $scopeId = (int)($hsnRow['concern_id'] ?? 0);
+            $code = strtoupper(trim((string)$hsnRow['hsn_code']));
+            if ($code !== '' && !array_key_exists($code, $hsnRates[$scopeId] ?? [])) {
+                $hsnRates[$scopeId][$code] = $hsnRow['gst_rate'];
+            }
+        }
         foreach ($stocks as &$stock) {
             $variantAttributes = json_decode((string)($stock['variant_attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $resolvedWeight = (float)($stock['weight'] ?? 0);
+            $resolvedWeightUnit = trim((string)($stock['weight_unit'] ?? '')) ?: 'kg';
+            if ($resolvedWeight <= 0 && isset($variantAttributes['weight']) && is_numeric($variantAttributes['weight'])) {
+                $resolvedWeight = (float)$variantAttributes['weight'];
+            }
+            if ($resolvedWeight <= 0) {
+                $purchaseWeightRow = $purchaseWeights[(int)($stock['purchase_item_id'] ?? 0)] ?? null;
+                if ($purchaseWeightRow && (float)$purchaseWeightRow['net_weight'] > 0) {
+                    $resolvedWeight = round(
+                        (float)$purchaseWeightRow['net_weight'] / max(1.0, (float)$purchaseWeightRow['qty']),
+                        3
+                    );
+                    $resolvedWeightUnit = 'kg';
+                }
+            }
+            $stock['resolved_weight'] = $resolvedWeight;
+            $stock['resolved_weight_unit'] = $resolvedWeightUnit;
+            $stockHsn = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($stockHsn === '') {
+                $stockHsn = trim((string)($stock['catalog_hsn'] ?? ''));
+            }
+            if ($stockHsn === '') {
+                $stockHsn = trim((string)($stock['category_default_hsn'] ?? ''));
+            }
+            $stock['resolved_hsn'] = $stockHsn;
+            $concernHsnRates = $hsnRates[(int)$stock['concern_id']] ?? [];
+            $masterHsnRates = $hsnRates[0] ?? [];
+            $resolvedGstRate = $concernHsnRates[strtoupper($stockHsn)] ?? $masterHsnRates[strtoupper($stockHsn)] ?? null;
+            if ($resolvedGstRate === null || $resolvedGstRate === '') {
+                $resolvedGstRate = $stock['catalog_gst_rate'] ?? $stock['category_gst_rate'] ?? null;
+            }
+            $stock['resolved_gst_rate'] = is_numeric($resolvedGstRate) && (float)$resolvedGstRate >= 0 && (float)$resolvedGstRate <= 100
+                ? (float)$resolvedGstRate
+                : '';
             $stock['resolved_color'] = self::resolveStockLabelColor(
                 $variantAttributes,
                 (int)$stock['variant_id'],
@@ -372,6 +447,7 @@ class StockController extends Controller {
             $variant = DB::fetch(
                 "SELECT v.*, 
                         c.name AS category_name, c.code AS category_code,
+                        c.default_hsn AS category_default_hsn, c.default_gst_rate AS category_default_gst_rate,
                         sub.name AS subcategory_name, sub.code AS subcategory_code,
                         ssc.name AS sub_subcategory_name, ssc.code AS sub_subcategory_code,
                         cat.id AS catalog_style_id, cat.style_code, cat.short_code AS whole_code, cat.name AS style_name,
@@ -459,7 +535,13 @@ class StockController extends Controller {
             }
 
             $totalStock = DB::fetch(
-                "SELECT COALESCE(SUM(qty), 0) AS total_qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND qty > 0",
+                "SELECT COALESCE(SUM(qty), 0) AS total_qty
+                 FROM stocks
+                 WHERE concern_id = ? AND variant_id = ? AND qty > 0
+                   AND location NOT LIKE '%:DAMAGED%'
+                   AND location NOT LIKE '%:QUARANTINE%'
+                   AND location NOT LIKE '%:RESERVED%'
+                   AND location NOT LIKE '%:IN_TRANSIT%'",
                 [$concernId, $variantId]
             );
 
@@ -476,20 +558,31 @@ class StockController extends Controller {
             if ($hsn === '' && !empty($variant['catalog_hsn'])) {
                 $hsn = trim((string)$variant['catalog_hsn']);
             }
-            if ($hsn === '') {
-                $catHsn = DB::fetchValue("SELECT hsn_code FROM categories WHERE id = ?", [$variant['category_id'] ?: 0]);
-                if ($catHsn) {
-                    $hsn = trim((string)$catHsn);
-                }
+            if ($hsn === '' && !empty($variant['category_default_hsn'])) {
+                $hsn = trim((string)$variant['category_default_hsn']);
             }
 
-            // Resolve GST Rate
-            $gstRate = isset($variant['catalog_gst_rate']) && $variant['catalog_gst_rate'] !== null ? (float)$variant['catalog_gst_rate'] : null;
-            if ($gstRate === null) {
-                $catGst = DB::fetchValue("SELECT gst_rate FROM categories WHERE id = ?", [$variant['category_id'] ?: 0]);
-                if ($catGst !== false && $catGst !== null) {
-                    $gstRate = (float)$catGst;
+            // Resolve the GST rate from the selected HSN before applying catalog defaults.
+            $gstRate = null;
+            if ($hsn !== '') {
+                $hsnMaster = DB::fetch(
+                    "SELECT gst_rate
+                     FROM hsn_masters
+                     WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
+                       AND (concern_id = ? OR concern_id IS NULL OR concern_id = 0)
+                     ORDER BY CASE WHEN concern_id = ? THEN 0 ELSE 1 END, concern_id IS NULL ASC, id DESC
+                     LIMIT 1",
+                    [$hsn, $concernId, $concernId]
+                );
+                if ($hsnMaster && $hsnMaster['gst_rate'] !== null && $hsnMaster['gst_rate'] !== '') {
+                    $gstRate = (float)$hsnMaster['gst_rate'];
                 }
+            }
+            if ($gstRate === null && isset($variant['catalog_gst_rate']) && $variant['catalog_gst_rate'] !== null) {
+                $gstRate = (float)$variant['catalog_gst_rate'];
+            }
+            if ($gstRate === null && $variant['category_default_gst_rate'] !== null) {
+                $gstRate = (float)$variant['category_default_gst_rate'];
             }
 
             // QR Code Data
@@ -679,9 +772,38 @@ class StockController extends Controller {
                 $effectiveWeight = (float)$variantAttributes['weight'];
             }
             if ($effectiveWeight <= 0) {
+                $variantCatalogId = (int)($variant['catalog_id'] ?? $catId ?? 0);
+                $variantSize = trim((string)($variant['size'] ?? ''));
+                $variantProductCode = trim((string)($variant['product_code'] ?? ''));
                 $pbiWeightRow = DB::fetch(
-                    "SELECT net_weight, qty FROM purchase_bill_items WHERE variant_id = ? AND net_weight > 0 ORDER BY id DESC LIMIT 1",
-                    [$variantId]
+                    "SELECT net_weight, qty
+                     FROM purchase_bill_items
+                     WHERE concern_id = ? AND section_type = 'finished_goods' AND net_weight > 0
+                       AND (
+                           variant_id = ?
+                           OR (catalog_id = ? AND ? <> ''
+                               AND LOWER(TRIM(COALESCE(specification, ''))) = LOWER(TRIM(?)))
+                           OR (item_code = ? AND ? <> '')
+                       )
+                     ORDER BY CASE
+                                WHEN variant_id = ? THEN 0
+                                WHEN item_code = ? THEN 1
+                                ELSE 2
+                              END,
+                              CASE WHEN COALESCE(inward_status, 'pending') = 'completed' THEN 0 ELSE 1 END,
+                              id DESC
+                     LIMIT 1",
+                    [
+                        $concernId,
+                        $variantId,
+                        $variantCatalogId,
+                        $variantSize,
+                        $variantSize,
+                        $variantProductCode,
+                        $variantProductCode,
+                        $variantId,
+                        $variantProductCode,
+                    ]
                 );
                 if ($pbiWeightRow && (float)$pbiWeightRow['net_weight'] > 0) {
                     $pbiQty = max(1.0, (float)($pbiWeightRow['qty'] ?? 1));
@@ -741,6 +863,7 @@ class StockController extends Controller {
         $this->validateCsrf();
 
         try {
+            VariantLabelPriceSnapshotService::ensureSchema();
             $concernId = $this->resolveStockActionConcern();
             $variantId = filter_var($_POST['variant_id'] ?? null, FILTER_VALIDATE_INT);
             $rawLocation = $_POST['location'] ?? null;
@@ -752,32 +875,31 @@ class StockController extends Controller {
                 throw new \InvalidArgumentException('Select a valid stock line.');
             }
 
-            $variantName = trim((string)($_POST['variant_name'] ?? ''));
-            if ($variantName === '' || strlen($variantName) > 190) {
-                throw new \InvalidArgumentException('Variant name is required and cannot exceed 190 characters.');
+            $rawHsnCode = $_POST['hsn_code'] ?? '';
+            if (!is_scalar($rawHsnCode)) {
+                throw new \InvalidArgumentException('Enter a valid HSN code.');
+            }
+            $hsnCode = trim((string)$rawHsnCode);
+            if (strlen($hsnCode) > 50) {
+                throw new \InvalidArgumentException('HSN code cannot exceed 50 characters.');
             }
 
-            $productCode = trim((string)($_POST['product_code'] ?? ''));
-            if ($productCode === '' || strlen($productCode) > 100) {
-                throw new \InvalidArgumentException('Product code is required and cannot exceed 100 characters.');
+            $rawWeight = $_POST['weight'] ?? null;
+            if (!is_scalar($rawWeight) || !preg_match('/^\d+(?:\.\d{1,3})?$/D', trim((string)$rawWeight))) {
+                throw new \InvalidArgumentException('Enter a valid unit weight with up to 3 decimal places.');
+            }
+            $weight = filter_var(trim((string)$rawWeight), FILTER_VALIDATE_FLOAT);
+            if ($weight === false || !is_finite((float)$weight) || $weight < 0 || $weight > 9999999.999) {
+                throw new \InvalidArgumentException('Unit weight must be between 0 and 9,999,999.999.');
             }
 
-            $size = trim((string)($_POST['size'] ?? ''));
-            $color = trim((string)($_POST['color'] ?? ''));
-            $hsnCode = trim((string)($_POST['hsn_code'] ?? ''));
-
-            $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
-            $categoryId = ($categoryId !== false && $categoryId > 0) ? $categoryId : null;
-
-            $subcategoryId = filter_var($_POST['subcategory_id'] ?? null, FILTER_VALIDATE_INT);
-            $subcategoryId = ($subcategoryId !== false && $subcategoryId > 0) ? $subcategoryId : null;
-
-            $weight = filter_var($_POST['weight'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $weight = ($weight !== false && $weight >= 0) ? $weight : 0.0;
-
-            $weightUnit = trim((string)($_POST['weight_unit'] ?? 'kg'));
+            $rawWeightUnit = $_POST['weight_unit'] ?? 'kg';
+            if (!is_string($rawWeightUnit)) {
+                throw new \InvalidArgumentException('Select a valid unit weight unit.');
+            }
+            $weightUnit = trim($rawWeightUnit);
             if (!in_array($weightUnit, ['kg', 'g', 'pcs', 'm', 'roll'], true)) {
-                $weightUnit = 'kg';
+                throw new \InvalidArgumentException('Select a valid unit weight unit.');
             }
 
             $readPrice = static function (string $field, string $label): float {
@@ -796,12 +918,8 @@ class StockController extends Controller {
                 }
                 return (float)$value;
             };
-            $costPrice = $readPrice('cost_price', 'cost price');
             $price = $readPrice('price', 'selling price');
             $mrp = $readPrice('mrp', 'MRP');
-            if (!($costPrice < $price && $price < $mrp)) {
-                throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
-            }
 
             $rawQuantity = $_POST['qty'] ?? null;
             $newQuantity = filter_var($rawQuantity, FILTER_VALIDATE_INT);
@@ -831,25 +949,25 @@ class StockController extends Controller {
                 throw new \RuntimeException('This stock line was not found for the selected concern.');
             }
 
-            $existingSku = DB::fetch(
-                "SELECT id FROM variants WHERE concern_id = ? AND product_code = ? AND id != ?",
-                [$concernId, $productCode, $variantId]
-            );
-            if ($existingSku) {
-                throw new \InvalidArgumentException("Product code '{$productCode}' is already used by another variant.");
-            }
-
             $currentVariant = DB::fetch(
-                "SELECT attributes, catalog_id FROM variants WHERE id = ? AND concern_id = ? FOR UPDATE",
+                "SELECT attributes, cost_price
+                 FROM variants
+                 WHERE id = ? AND concern_id = ?
+                 FOR UPDATE",
                 [$variantId, $concernId]
             );
+            if (!$currentVariant) {
+                throw new \RuntimeException('This product variant was not found for the selected concern.');
+            }
+            VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId);
+
+            $costPrice = (float)$currentVariant['cost_price'];
+            if (!($costPrice < $price && $price < $mrp)) {
+                throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
+            }
+
             $attributes = json_decode((string)($currentVariant['attributes'] ?? ''), true);
             $attributes = is_array($attributes) ? $attributes : [];
-            if ($color !== '') {
-                $attributes['color'] = $color;
-            } else {
-                unset($attributes['color']);
-            }
             if ($hsnCode !== '') {
                 $attributes['hsn'] = $hsnCode;
             } else {
@@ -859,33 +977,21 @@ class StockController extends Controller {
 
             DB::query(
                 "UPDATE variants
-                 SET name = ?, product_code = ?, size = ?, weight = ?, weight_unit = ?,
-                     cost_price = ?, price = ?, mrp = ?, category_id = ?, subcategory_id = ?, attributes = ?
+                 SET weight = ?, weight_unit = ?, price = ?, mrp = ?, attributes = ?
                  WHERE id = ? AND concern_id = ?",
                 [
-                    $variantName, $productCode, $size, $weight, $weightUnit,
-                    $costPrice, $price, $mrp, $categoryId, $subcategoryId, json_encode($attributes),
+                    $weight, $weightUnit, $price, $mrp, json_encode($attributes),
                     $variantId, $concernId
                 ]
             );
 
-            $catalogId = $currentVariant['catalog_id'] ?? null;
             DB::query(
                 "UPDATE purchase_bill_items
-                 SET item_name = ?,
-                     item_code = ?,
-                     hsn_code = ?,
-                     color = ?,
-                     specification = ?,
-                     unit_price = ?,
-                     mrp = ?,
-                     selling_price = ?
+                 SET hsn_code = ?, selling_price = ?, mrp = ?
                  WHERE concern_id = ?
-                   AND (variant_id = ? OR (catalog_id IS NOT NULL AND catalog_id = ?))",
+                   AND variant_id = ?",
                 [
-                    $variantName, $productCode, $hsnCode, $color, $size,
-                    $costPrice, $mrp, $price,
-                    $concernId, $variantId, $catalogId ?: 0
+                    $hsnCode, $price, $mrp, $concernId, $variantId
                 ]
             );
 
@@ -1072,6 +1178,10 @@ class StockController extends Controller {
                 if (!((float)$selectedVariant['cost_price'] < $newPrice && $newPrice < $targetMrp)) {
                     throw new \InvalidArgumentException('Bulk prices must follow Cost Price < Selling Price < MRP for every selected product.');
                 }
+            }
+
+            foreach ($variantIds as $variantId) {
+                VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, (int)$variantId);
             }
 
             if ($newMrp !== null) {

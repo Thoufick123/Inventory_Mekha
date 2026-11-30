@@ -79,6 +79,26 @@ class HsnSeedDataTest {
         $this->assert(str_contains($seedSql, "'5201'"), "database/seed.sql contains HSN 5201");
         $this->assert(str_contains($seedSql, "'6109'"), "database/seed.sql contains HSN 6109");
         $this->assert(str_contains($seedSql, "'998821'"), "database/seed.sql contains SAC 998821");
+        $this->assert(
+            preg_match('/INSERT\s+(?:IGNORE\s+)?INTO\s+`?(?:categories|subcategories|sub_subcategories|variants)`?/i', $seedSql) === 0,
+            "database/seed.sql does not seed categories, subcategories, sub-subcategories, or variants"
+        );
+
+        $adminController = file_get_contents(dirname(__DIR__) . '/app/controllers/AdminController.php');
+        $storeConcernStart = strpos($adminController, 'public function storeConcern(): void {');
+        $storeConcernEnd = $storeConcernStart !== false
+            ? strpos($adminController, 'private function generateConcernCode', $storeConcernStart)
+            : false;
+        $storeConcernMethod = $storeConcernStart !== false && $storeConcernEnd !== false
+            ? substr($adminController, $storeConcernStart, $storeConcernEnd - $storeConcernStart)
+            : '';
+        $this->assert(
+            !str_contains($storeConcernMethod, 'INSERT INTO categories')
+            && !str_contains($storeConcernMethod, 'INSERT INTO subcategories')
+            && !str_contains($storeConcernMethod, 'INSERT INTO sub_subcategories')
+            && !str_contains($storeConcernMethod, 'INSERT INTO variants'),
+            "New concerns are not provisioned with product hierarchy or variant seed rows"
+        );
 
         // 4. Test direct execution of seed.sql against invento_db
         echo "\n4. Testing execution of database/seed.sql on invento_db...\n";

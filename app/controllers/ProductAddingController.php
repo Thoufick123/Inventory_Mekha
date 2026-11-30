@@ -1032,19 +1032,22 @@ class ProductAddingController extends Controller
             $this->renderJson(['success' => false, 'message' => 'Enter a valid brand name (max 100 characters).'], 422);
             return;
         }
-        $existing = DB::fetch(
-            "SELECT id, name, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
-            [$cid, $name]
-        );
-        if ($existing) {
-            if (($existing['status'] ?? 'active') !== 'active') {
-                DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$name, (int)$existing['id']]);
-            }
-            $brand = ['id' => (int)$existing['id'], 'name' => $name];
-        } else {
-            DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$cid, $name]);
-            $brand = ['id' => (int)DB::lastInsertId(), 'name' => $name];
+        $duplicateSql = "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?)";
+        $duplicateParams = [$name];
+        if ($cid > 0) {
+            $duplicateSql .= " AND concern_id = ?";
+            $duplicateParams[] = $cid;
         }
+        $duplicate = DB::fetch($duplicateSql . " LIMIT 1", $duplicateParams);
+        if ($duplicate) {
+            $this->renderJson([
+                'success' => false,
+                'message' => 'A brand with this name already exists. Select it from the saved brands list.',
+            ], 422);
+            return;
+        }
+        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$cid, $name]);
+        $brand = ['id' => (int)DB::lastInsertId(), 'name' => $name];
         $brands = DB::fetchAll(
             "SELECT id, name FROM brands WHERE status = 'active' AND (? = 0 OR concern_id = ?) ORDER BY name ASC",
             [$cid, $cid]
@@ -1062,10 +1065,13 @@ class ProductAddingController extends Controller
             $this->renderJson(['success' => false, 'message' => 'Provide a valid brand ID and name.'], 422);
             return;
         }
-        $dup = DB::fetch(
-            "SELECT id FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) AND id != ? AND status = 'active' LIMIT 1",
-            [$cid, $name, $id]
-        );
+        $duplicateSql = "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ?";
+        $duplicateParams = [$name, $id];
+        if ($cid > 0) {
+            $duplicateSql .= " AND concern_id = ?";
+            $duplicateParams[] = $cid;
+        }
+        $dup = DB::fetch($duplicateSql . " LIMIT 1", $duplicateParams);
         if ($dup) {
             $this->renderJson(['success' => false, 'message' => 'Another brand with that name already exists.'], 422);
             return;

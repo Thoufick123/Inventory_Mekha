@@ -60,6 +60,7 @@ echo "\n--- Group 2: Duplicate Entry Removal & Qty Accumulation ---\n";
 // Clear test specific records if any
 DB::query("DELETE FROM purchase_bill_items WHERE item_code LIKE 'TEST-ROLL-%'");
 DB::query("DELETE FROM fabric_roll_specs WHERE concern_id = ? AND color = 'BLACK' AND design_name = 'FLORAL 01'", [$testConcernId]);
+DB::query("DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = 'BLACK' AND source_design_name = 'FLORAL 01'", [$testConcernId]);
 $supplierId = (int)DB::fetchValue("SELECT id FROM suppliers WHERE concern_id = ? ORDER BY id LIMIT 1", [$testConcernId]);
 if (!$supplierId) {
     $supplierId = (int)DB::fetchValue("SELECT id FROM suppliers ORDER BY id LIMIT 1");
@@ -223,6 +224,35 @@ assertCheck("Edited consolidated values persist after stock synchronization", !e
 assertCheck("Edited consolidated values remain searchable", count(RollRegistryService::getConsolidatedStock($testConcernId, 'EDITED')) === 1);
 $sourceQty = (float)DB::fetchValue("SELECT SUM(qty) FROM purchase_bill_items WHERE item_code LIKE 'TEST-ROLL-%'");
 assertCheck("Editing consolidated values preserves source purchase quantities", $sourceQty === 15.0);
+
+$testProgramNo = 'TEST-ROLL-ALLOC-' . time();
+DB::query(
+    "INSERT INTO production_programs (concern_id, program_no, program_name, planned_qty, start_date, target_date, status, created_at)
+     VALUES (?, ?, 'Roll Registry Allocation Test', 3.00, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 14 DAY), 'planned', NOW())",
+    [$testConcernId, $testProgramNo]
+);
+$testProgramId = (int)DB::lastInsertId();
+$allocatedPurchaseItemId = (int)DB::fetchValue("SELECT id FROM purchase_bill_items WHERE item_code = 'TEST-ROLL-01' LIMIT 1");
+DB::query(
+    "INSERT INTO program_rolls (concern_id, program_id, purchase_bill_item_id, fabric_name, color, unit, total_roll_qty, allocated_qty, roll_weight, created_at)
+     VALUES (?, ?, ?, 'FLORAL 01 Fabric', 'BLACK', 'Rolls', 15.00, 3.00, 3.00, NOW())",
+    [$testConcernId, $testProgramId, $allocatedPurchaseItemId]
+);
+RollRegistryService::syncSpecs($testConcernId);
+$allocatedRows = RollRegistryService::getConsolidatedStock($testConcernId);
+$allocatedRow = null;
+foreach ($allocatedRows as $r) {
+    if ($r['source_color'] === 'BLACK' && $r['source_design_name'] === 'FLORAL 01') {
+        $allocatedRow = $r;
+        break;
+    }
+}
+assertCheck(
+    "Program roll allocation reduces the edited consolidated stock quantity",
+    !empty($allocatedRow) && abs((float)$allocatedRow['qty'] - 14.0) < 0.001
+);
+DB::query("DELETE FROM program_rolls WHERE program_id = ?", [$testProgramId]);
+DB::query("DELETE FROM production_programs WHERE id = ?", [$testProgramId]);
 
 // Clean up test entry
 DB::query("DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = 'BLACK' AND source_design_name = 'FLORAL 01'", [$testConcernId]);

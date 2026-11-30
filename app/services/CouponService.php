@@ -12,6 +12,28 @@ class CouponService
 {
     private static bool $schemaEnsured = false;
 
+    public static function validateExpiryDate(string $expiresAt): void
+    {
+        $expiresAt = trim($expiresAt);
+        if ($expiresAt === '') {
+            return;
+        }
+
+        $expiryDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $expiresAt);
+        $dateErrors = \DateTimeImmutable::getLastErrors();
+        if (
+            !$expiryDate
+            || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+            || $expiryDate->format('Y-m-d') !== $expiresAt
+        ) {
+            throw new InvalidArgumentException('Enter a valid expiry date (YYYY-MM-DD).');
+        }
+
+        if ($expiryDate < new \DateTimeImmutable('today')) {
+            throw new InvalidArgumentException('Expiry date must be today or later.');
+        }
+    }
+
     public static function ensureSchema(): void
     {
         if (self::$schemaEnsured) {
