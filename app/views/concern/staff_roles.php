@@ -1089,7 +1089,6 @@ async function openEditRoleModal(role) {
     document.getElementById('edit_role_id').value = role.id;
     document.getElementById('edit_role_title_name').textContent = role.name || '';
     document.getElementById('edit_role_name').value = role.name || '';
-    document.getElementById('edit_role_description').value = role.description || 'Standard operational permissions.';
     document.getElementById('edit_role_status').value = (role.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
     
     const concernSelect = document.getElementById('edit_role_concern_id');
@@ -1355,7 +1354,7 @@ function filterViewRoleModules(val) {
                     </div>
                     <div>
                         <h5 class="modal-title fw-bold text-white mb-0">Edit Role: <span id="edit_role_title_name">-</span></h5>
-                        <small class="text-white text-opacity-75">Modify role scope, description, and module CRUD access</small>
+                        <small class="text-white text-opacity-75">Modify role scope and module CRUD access</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1394,10 +1393,6 @@ function filterViewRoleModules(val) {
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                         </select>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label small fw-bold text-secondary mb-1">Description</label>
-                        <input type="text" name="description" id="edit_role_description" class="form-control" maxlength="255" placeholder="e.g. Standard operational permissions" style="border-radius: 8px;">
                     </div>
                 </div>
 
