@@ -651,8 +651,12 @@ if (!in_array('scanned_codes', $salesItemCols, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `scanned_codes` TEXT NULL AFTER `production_batch_id`");
     echo "  + Added `scanned_codes` to `sales_invoice_items`\n";
 }
+if (!in_array('gst_rate', $salesItemCols, true)) {
+    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_rate` DECIMAL(7,4) NULL AFTER `total_price`");
+    echo "  + Added `gst_rate` to `sales_invoice_items`\n";
+}
 if (!in_array('gst_amount', $salesItemCols, true)) {
-    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`");
+    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `gst_rate`");
     echo "  + Added `gst_amount` to `sales_invoice_items`\n";
 }
 $salesItemIndexes = array_column(DB::fetchAll("SHOW INDEX FROM `sales_invoice_items`"), 'Key_name');

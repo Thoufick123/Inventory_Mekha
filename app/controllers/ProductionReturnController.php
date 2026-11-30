@@ -392,7 +392,7 @@ class ProductionReturnController extends Controller {
             }
 
             $invoiceItems = DB::fetchAll(
-                "SELECT id, variant_id, qty, total_price, gst_amount
+                "SELECT id, variant_id, qty, total_price, gst_rate, gst_amount
                  FROM sales_invoice_items
                  WHERE sales_invoice_id = ?
                  ORDER BY id ASC
@@ -934,7 +934,7 @@ class ProductionReturnController extends Controller {
                         throw new \RuntimeException('Choose a valid refund or exchange settlement method.');
                     }
                     $invoiceItems = DB::fetchAll(
-                        "SELECT id, variant_id, qty, total_price, gst_amount
+                        "SELECT id, variant_id, qty, total_price, gst_rate, gst_amount
                          FROM sales_invoice_items
                          WHERE sales_invoice_id = ?
                          ORDER BY id ASC

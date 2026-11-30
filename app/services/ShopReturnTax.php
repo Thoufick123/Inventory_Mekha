@@ -20,8 +20,13 @@ final class ShopReturnTax {
     }
 
     public static function invoiceLineTaxAmount(array $invoiceLine, array $invoice): float {
-        if (isset($invoiceLine['gst_amount']) && is_numeric($invoiceLine['gst_amount'])) {
-            return round((float)$invoiceLine['gst_amount'], 2);
+        $taxableAmount = (float)($invoiceLine['total_price'] ?? 0);
+        $recordedRate = $invoiceLine['gst_rate'] ?? null;
+        $recordedTaxAmount = $invoiceLine['gst_amount'] ?? null;
+        if ($recordedRate !== null && is_numeric($recordedRate)) {
+            return is_numeric($recordedTaxAmount)
+                ? round((float)$recordedTaxAmount, 2)
+                : round($taxableAmount * ((float)$recordedRate / 100), 2);
         }
 
         $settings = self::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
@@ -29,8 +34,7 @@ final class ShopReturnTax {
             return 0.0;
         }
 
-        $taxableAmount = (float)($invoiceLine['total_price'] ?? 0);
-        $gstRate = $invoiceLine['gst_rate'] ?? null;
+        $gstRate = $invoiceLine['catalog_gst_rate'] ?? null;
         if (($gstRate === null || !is_numeric($gstRate)) && !empty($invoiceLine['variant_id'])) {
             $concernId = (int)($invoice['concern_id'] ?? 0);
             $variant = DB::fetch(
@@ -49,6 +53,9 @@ final class ShopReturnTax {
         }
         if ($gstRate !== null && is_numeric($gstRate)) {
             return round($taxableAmount * ((float)$gstRate / 100), 2);
+        }
+        if (is_numeric($recordedTaxAmount)) {
+            return round((float)$recordedTaxAmount, 2);
         }
 
         $invoiceTaxableAmount = (float)($invoice['total_amount'] ?? 0);

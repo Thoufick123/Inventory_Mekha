@@ -2054,6 +2054,7 @@ class SalesController extends Controller {
                     'qty' => $qty,
                     'unit_price' => $line['base_unit_price'],
                     'total_price' => $line['taxable_amount'],
+                    'gst_rate' => $gstPct,
                     'gst_amount' => $line['gst_amount'],
                     'scanned_codes' => $scannedCodesJson,
                 ];
@@ -2216,9 +2217,9 @@ class SalesController extends Controller {
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_amount, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_amount'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_rate, gst_amount, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
                 );
             }
 
@@ -3082,8 +3083,8 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, sii.gst_amount,
-                    COALESCE(cat.gst_rate, c.default_gst_rate) AS gst_rate,
+                    sii.total_price, sii.gst_rate, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
                     cat.hsn_code AS catalog_hsn, v.attributes,
                     v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
@@ -3222,8 +3223,8 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, sii.gst_amount,
-                    COALESCE(cat.gst_rate, c.default_gst_rate) AS gst_rate,
+                    sii.total_price, sii.gst_rate, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
                     cat.hsn_code AS catalog_hsn, v.attributes,
                     v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,

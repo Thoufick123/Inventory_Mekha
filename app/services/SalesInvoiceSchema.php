@@ -26,8 +26,11 @@ final class SalesInvoiceSchema {
         }
 
         $itemColumns = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoice_items`"), 'Field');
+        if (!in_array('gst_rate', $itemColumns, true)) {
+            DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_rate` DECIMAL(7,4) NULL AFTER `total_price`");
+        }
         if (!in_array('gst_amount', $itemColumns, true)) {
-            DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`");
+            DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `gst_rate`");
         }
 
         $indexes = array_column(DB::fetchAll("SHOW INDEX FROM `sales_invoices`"), 'Key_name');
