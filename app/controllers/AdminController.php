@@ -509,11 +509,6 @@ class AdminController extends Controller {
                 [$concernId]
             );
 
-            // 8. Seed Default Master Categories
-            DB::query("INSERT INTO categories (concern_id, name) VALUES (?, 'General Raw Materials')", [$concernId]);
-            $catId = (int)DB::lastInsertId();
-            DB::query("INSERT INTO subcategories (concern_id, category_id, name) VALUES (?, ?, 'Default')", [$concernId, $catId]);
-
             DB::commit();
 
             AuditLog::log('CREATE_CONCERN', 'concerns', $concernId, null, ['name' => $name, 'code' => $code]);

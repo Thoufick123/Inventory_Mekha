@@ -10,6 +10,10 @@ $checks = [
         str_contains($catalogView, '$selectedSizes = [];')
         && str_contains($catalogView, '$isSel = $isEdit && $style[\'category_id\'] == $cat[\'id\'];')
         && str_contains($catalogView, '$isChecked = in_array($sz, $selectedSizes);'),
+    'Program creation removes the product style selector but keeps automatic catalog mapping' =>
+        !str_contains($programView, 'Product Style / Catalog Style')
+        && str_contains($programView, '<input type="hidden" name="rolls[${index}][catalog_id]" class="select-roll-catalog">')
+        && str_contains($programView, 'CATALOGS.find(c => String(c.id) === String(catalogSelect.value))'),
     'Program roll selection leaves catalog hierarchy empty until manually selected' =>
         str_contains($programView, 'Catalog hierarchy is selected explicitly for each program.')
         && str_contains($programView, 'catalogSelect.value = \'\';')

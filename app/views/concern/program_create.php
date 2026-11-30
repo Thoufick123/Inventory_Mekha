@@ -249,11 +249,6 @@ function createRollCardHtml(index, preselectedRollId = null) {
         catOptionsHtml += `<option value="${c.id}" data-name="${c.name}">${c.name}</option>`;
     });
 
-    let catlgOptionsHtml = '<option value="">-- Select Product Style (Optional) --</option>';
-    catalogsData.forEach(cl => {
-        catlgOptionsHtml += `<option value="${cl.id}">${cl.style_code ? `[${cl.style_code}] ` : ''}${cl.name}</option>`;
-    });
-
     return `
         <div class="card border rounded-3 p-3 bg-white roll-card shadow-xs" id="rollCard_${index}" data-index="${index}">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -364,12 +359,7 @@ function createRollCardHtml(index, preselectedRollId = null) {
                     </div>
                 </div>
 
-                <div class="d-none">
-                    <label class="form-label small text-muted mb-1">Product Style / Catalog Style</label>
-                    <select name="rolls[${index}][catalog_id]" class="form-select form-select-sm select-roll-catalog">
-                        ${catlgOptionsHtml}
-                    </select>
-                </div>
+                <input type="hidden" name="rolls[${index}][catalog_id]" class="select-roll-catalog">
 
                 ${window.ProgramCatalogAttributes.buildSectionHtml(index)}
             </div>
@@ -559,18 +549,6 @@ document.addEventListener('DOMContentLoaded', function() {
         weightInput.addEventListener('input', updateSummary);
         priceInput.addEventListener('input', updateSummary);
 
-        // Catalog selection change
-        catalogSelect.addEventListener('change', function() {
-            const opt = this.selectedOptions[0];
-            if (opt && opt.value) {
-                catalogBadge.textContent = opt.textContent.trim();
-                catalogBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
-                window.ProgramCatalogAttributes.syncForCard(card, opt.value, null, true);
-            } else {
-                updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
-            }
-        });
-
         // 3-Tier category cascade
         catSelect.addEventListener('change', function() {
             if (catalogSelect) catalogSelect.value = '';
@@ -739,9 +717,9 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, badgeEl, catalogSelect) {
         const card = badgeEl ? badgeEl.closest('.roll-card') : null;
         if (catalogSelect && catalogSelect.value) {
-            const selOpt = catalogSelect.options[catalogSelect.selectedIndex];
-            if (badgeEl && selOpt) {
-                badgeEl.textContent = selOpt.text.trim();
+            const selectedCatalog = CATALOGS.find(c => String(c.id) === String(catalogSelect.value));
+            if (badgeEl && selectedCatalog) {
+                badgeEl.textContent = `${selectedCatalog.style_code ? '[' + selectedCatalog.style_code + '] ' : ''}${selectedCatalog.name}`;
                 badgeEl.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
             }
             window.ProgramCatalogAttributes.syncForCard(card, catalogSelect.value, null, true);
