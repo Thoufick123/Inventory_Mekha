@@ -31,6 +31,11 @@ $checks['StockController resolves HSN via cascade fallback'] =
     strpos($controllerSource, "catalog_hsn") !== false
     && strpos($controllerSource, "SELECT hsn_code FROM categories") !== false;
 
+$checks['StockController resolves unit weight from the matching finished-goods purchase item'] =
+    strpos($controllerSource, "section_type = 'finished_goods' AND net_weight > 0") !== false
+    && strpos($controllerSource, "LOWER(TRIM(COALESCE(specification, ''))) = LOWER(TRIM(?))") !== false
+    && strpos($controllerSource, "pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))") !== false;
+
 // 2. View Template Inspection
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/stocks.php');
 

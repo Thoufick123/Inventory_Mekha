@@ -986,6 +986,31 @@ class SalesController extends Controller {
                 $this->redirect('/m/billing');
                 return;
             }
+            if (!empty($editInvoice['applied_coupon_id'])) {
+                $appliedCoupon = DB::fetch(
+                    "SELECT id, concern_id, code, title, discount_type, discount_value, min_redemption_amount,
+                            max_uses, used_count, expires_at, status
+                     FROM pos_coupons
+                     WHERE id = ? AND concern_id = ?
+                     LIMIT 1",
+                    [(int)$editInvoice['applied_coupon_id'], (int)$cid]
+                );
+                if ($appliedCoupon) {
+                    $couponListed = false;
+                    foreach ($activeCoupons as &$activeCoupon) {
+                        if ((int)$activeCoupon['id'] === (int)$appliedCoupon['id']) {
+                            $activeCoupon['previously_applied'] = true;
+                            $couponListed = true;
+                            break;
+                        }
+                    }
+                    unset($activeCoupon);
+                    if (!$couponListed) {
+                        $appliedCoupon['previously_applied'] = true;
+                        $activeCoupons[] = $appliedCoupon;
+                    }
+                }
+            }
 
             $editItems = DB::fetchAll(
                 "SELECT sii.variant_id AS id, sii.qty, sii.production_batch_id, sii.scanned_codes,
@@ -1111,6 +1136,8 @@ class SalesController extends Controller {
                 'company_email' => (string)($editInvoice['billing_company_email'] ?? ''),
                 'company_gstin' => (string)($editInvoice['billing_company_gstin'] ?? ''),
                 'is_direct_bill' => (int)$editInvoice['is_direct_bill'] === 1,
+                'applied_coupon_id' => (int)($editInvoice['applied_coupon_id'] ?? 0),
+                'coupon_mode' => strtoupper((string)($editInvoice['coupon_mode'] ?? 'DIRECT')),
                 'payment_method' => (string)$editInvoice['payment_method'],
                 'payment_status' => (string)$editInvoice['payment_status'],
                 'paid_amount' => (float)$editInvoice['paid_amount'],

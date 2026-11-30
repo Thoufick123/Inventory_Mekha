@@ -152,16 +152,21 @@ class StockController extends Controller {
                           AND COALESCE(pbi.inward_status, 'pending') = 'completed'
                           AND (
                               (pbi.concern_id = s.concern_id AND pbi.variant_id = v.id)
-                              OR (v.catalog_id IS NOT NULL AND pbi.catalog_id = v.catalog_id)
-                              OR pbi.item_code = v.product_code
-                              OR (cat.style_code IS NOT NULL AND pbi.item_code = cat.style_code)
+                              OR (pbi.concern_id = s.concern_id
+                                  AND v.catalog_id IS NOT NULL
+                                  AND pbi.catalog_id = v.catalog_id
+                                  AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))))
+                              OR (pbi.concern_id = s.concern_id AND pbi.item_code = v.product_code)
                           )
                           AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward Item' OR pbi.id = latest_purchase.ref_id)
                           AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward' OR pbi.purchase_bill_id = latest_purchase.ref_id)
                         ORDER BY CASE
                                    WHEN latest_purchase.ref_module = 'Purchase Inward Item' AND pbi.id = latest_purchase.ref_id THEN 0
                                    WHEN pbi.variant_id = v.id THEN 1
-                                   ELSE 2
+                                   WHEN pbi.item_code = v.product_code THEN 2
+                                   WHEN pbi.catalog_id = v.catalog_id
+                                     AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))) THEN 3
+                                   ELSE 4
                                  END,
                                  pbi.id DESC
                         LIMIT 1) AS purchase_item_id,
@@ -761,9 +766,38 @@ class StockController extends Controller {
                 $effectiveWeight = (float)$variantAttributes['weight'];
             }
             if ($effectiveWeight <= 0) {
+                $variantCatalogId = (int)($variant['catalog_id'] ?? $catId ?? 0);
+                $variantSize = trim((string)($variant['size'] ?? ''));
+                $variantProductCode = trim((string)($variant['product_code'] ?? ''));
                 $pbiWeightRow = DB::fetch(
-                    "SELECT net_weight, qty FROM purchase_bill_items WHERE variant_id = ? AND net_weight > 0 ORDER BY id DESC LIMIT 1",
-                    [$variantId]
+                    "SELECT net_weight, qty
+                     FROM purchase_bill_items
+                     WHERE concern_id = ? AND section_type = 'finished_goods' AND net_weight > 0
+                       AND (
+                           variant_id = ?
+                           OR (catalog_id = ? AND ? <> ''
+                               AND LOWER(TRIM(COALESCE(specification, ''))) = LOWER(TRIM(?)))
+                           OR (item_code = ? AND ? <> '')
+                       )
+                     ORDER BY CASE
+                                WHEN variant_id = ? THEN 0
+                                WHEN item_code = ? THEN 1
+                                ELSE 2
+                              END,
+                              CASE WHEN COALESCE(inward_status, 'pending') = 'completed' THEN 0 ELSE 1 END,
+                              id DESC
+                     LIMIT 1",
+                    [
+                        $concernId,
+                        $variantId,
+                        $variantCatalogId,
+                        $variantSize,
+                        $variantSize,
+                        $variantProductCode,
+                        $variantProductCode,
+                        $variantId,
+                        $variantProductCode,
+                    ]
                 );
                 if ($pbiWeightRow && (float)$pbiWeightRow['net_weight'] > 0) {
                     $pbiQty = max(1.0, (float)($pbiWeightRow['qty'] ?? 1));

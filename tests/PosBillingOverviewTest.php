@@ -189,6 +189,13 @@ $checks = [
         strpos($terminalView, "posCouponsPanel.classList.toggle('d-none', isCompany)") !== false
         && strpos($terminalView, "document.getElementById('pos_coupon_select').value = '';") !== false
         && strpos($completeSaleMethod, "Coupons can only be applied to customer bills.") !== false,
+    'Editing a POS invoice restores its previously applied coupon and mode' =>
+        strpos($salesController, 'SELECT id, concern_id, code, title, discount_type, discount_value, min_redemption_amount') !== false
+        && strpos($salesController, "'applied_coupon_id' => (int)(\$editInvoice['applied_coupon_id'] ?? 0)") !== false
+        && strpos($salesController, "'coupon_mode' => strtoupper((string)(\$editInvoice['coupon_mode'] ?? 'DIRECT'))") !== false
+        && strpos($terminalView, 'Currently applied') !== false
+        && strpos($terminalView, 'couponSelect.value = String(appliedCouponId)') !== false
+        && strpos($terminalView, 'ensureCouponProductSelection();') !== false,
     'Customer channel/source is hidden and ignored for company bills' =>
         strpos($terminalView, 'id="customer_channel_wrap"') !== false
         && strpos($terminalView, "customerChannelWrap.classList.toggle('d-none', isCompany)") !== false
