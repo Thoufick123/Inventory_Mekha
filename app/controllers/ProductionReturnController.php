@@ -392,7 +392,7 @@ class ProductionReturnController extends Controller {
             }
 
             $invoiceItems = DB::fetchAll(
-                "SELECT id, variant_id, qty, total_price
+                "SELECT id, variant_id, qty, total_price, gst_amount
                  FROM sales_invoice_items
                  WHERE sales_invoice_id = ?
                  ORDER BY id ASC
@@ -426,9 +426,7 @@ class ProductionReturnController extends Controller {
                     throw new \RuntimeException('Choose a valid returned-product condition.');
                 }
                 $taxableValue = (float)$invoiceItem['total_price'];
-                $taxShare = (float)$invoice['total_amount'] > 0
-                    ? (float)$invoice['tax_amount'] * ($taxableValue / (float)$invoice['total_amount'])
-                    : 0.0;
+                $taxShare = ShopReturnTax::invoiceLineTaxAmount($invoiceItem, $invoice);
                 $validatedInItems[] = [
                     'invoice_item_id' => $invoiceItemId,
                     'variant_id' => (int)$invoiceItem['variant_id'],
@@ -936,7 +934,7 @@ class ProductionReturnController extends Controller {
                         throw new \RuntimeException('Choose a valid refund or exchange settlement method.');
                     }
                     $invoiceItems = DB::fetchAll(
-                        "SELECT id, variant_id, qty, total_price
+                        "SELECT id, variant_id, qty, total_price, gst_amount
                          FROM sales_invoice_items
                          WHERE sales_invoice_id = ?
                          ORDER BY id ASC
@@ -965,9 +963,7 @@ class ProductionReturnController extends Controller {
                             throw new \RuntimeException('Returned quantity cannot exceed the quantity sold.');
                         }
                         $taxableValue = (float)$invoiceItem['total_price'];
-                        $taxShare = (float)$invoice['total_amount'] > 0
-                            ? (float)$invoice['tax_amount'] * ($taxableValue / (float)$invoice['total_amount'])
-                            : 0.0;
+                        $taxShare = ShopReturnTax::invoiceLineTaxAmount($invoiceItem, $invoice);
                         $item['variant_id'] = (int)$invoiceItem['variant_id'];
                         $item['unit_price'] = round(($taxableValue + $taxShare) / $soldQty, 2);
                         $condition = trim((string)($item['condition_state'] ?? 'Good (Restock)'));

@@ -3082,17 +3082,14 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, v.product_code, v.name AS product_name, v.size,
+                    sii.total_price, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS gst_rate,
+                    cat.hsn_code AS catalog_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
-                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name,
-                    ROUND(
-                        (sii.total_price + CASE WHEN si.total_amount > 0
-                            THEN si.tax_amount * sii.total_price / si.total_amount
-                            ELSE 0 END) / NULLIF(sii.qty, 0),
-                        2
-                    ) AS paid_unit_price
+                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON v.id = sii.variant_id
@@ -3105,6 +3102,7 @@ class SalesController extends Controller {
             [$invoiceId]
         );
         foreach ($items as &$item) {
+            $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,
@@ -3224,17 +3222,14 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, v.product_code, v.name AS product_name, v.size,
+                    sii.total_price, sii.gst_amount,
+                    COALESCE(cat.gst_rate, c.default_gst_rate) AS gst_rate,
+                    cat.hsn_code AS catalog_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
-                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name,
-                    ROUND(
-                        (sii.total_price + CASE WHEN si.total_amount > 0
-                            THEN si.tax_amount * sii.total_price / si.total_amount
-                            ELSE 0 END) / NULLIF(sii.qty, 0),
-                        2
-                    ) AS paid_unit_price
+                    c.name AS qr_category_name, sc.name AS qr_subcategory_name, ssc.name AS qr_sub_subcategory_name
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON v.id = sii.variant_id
@@ -3247,6 +3242,7 @@ class SalesController extends Controller {
             [$invoiceId]
         );
         foreach ($items as &$item) {
+            $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,

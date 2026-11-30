@@ -19,6 +19,59 @@ final class ShopReturnTax {
         return ['gst_type' => $gstType, 'price_mode' => $priceMode];
     }
 
+    public static function invoiceLineTaxAmount(array $invoiceLine, array $invoice): float {
+        if (isset($invoiceLine['gst_amount']) && is_numeric($invoiceLine['gst_amount'])) {
+            return round((float)$invoiceLine['gst_amount'], 2);
+        }
+
+        $settings = self::settingsFromInvoiceNotes((string)($invoice['notes'] ?? ''));
+        if ($settings['gst_type'] === 'exempt') {
+            return 0.0;
+        }
+
+        $taxableAmount = (float)($invoiceLine['total_price'] ?? 0);
+        $gstRate = $invoiceLine['gst_rate'] ?? null;
+        if (($gstRate === null || !is_numeric($gstRate)) && !empty($invoiceLine['variant_id'])) {
+            $concernId = (int)($invoice['concern_id'] ?? 0);
+            $variant = DB::fetch(
+                "SELECT v.attributes, catalog.hsn_code AS catalog_hsn,
+                        COALESCE(catalog.gst_rate, category.default_gst_rate) AS gst_rate
+                 FROM variants v
+                 LEFT JOIN catalogs catalog ON catalog.id = v.catalog_id AND catalog.concern_id = v.concern_id
+                 LEFT JOIN categories category ON category.id = COALESCE(v.category_id, catalog.category_id)
+                 WHERE v.id = ? AND v.concern_id = ?
+                 LIMIT 1",
+                [(int)$invoiceLine['variant_id'], $concernId]
+            );
+            if ($variant) {
+                $gstRate = self::resolveGstRate($variant, $concernId);
+            }
+        }
+        if ($gstRate !== null && is_numeric($gstRate)) {
+            return round($taxableAmount * ((float)$gstRate / 100), 2);
+        }
+
+        $invoiceTaxableAmount = (float)($invoice['total_amount'] ?? 0);
+        $invoiceTaxAmount = (float)($invoice['tax_amount'] ?? 0);
+
+        return $invoiceTaxableAmount > 0
+            ? round($invoiceTaxAmount * ($taxableAmount / $invoiceTaxableAmount), 2)
+            : 0.0;
+    }
+
+    public static function invoiceLinePaidUnitPrice(array $invoiceLine, array $invoice): float {
+        $quantity = (float)($invoiceLine['sold_qty'] ?? $invoiceLine['qty'] ?? 0);
+        if (!is_finite($quantity) || $quantity <= 0) {
+            return 0.0;
+        }
+
+        return round(
+            ((float)($invoiceLine['total_price'] ?? 0) + self::invoiceLineTaxAmount($invoiceLine, $invoice))
+                / $quantity,
+            2
+        );
+    }
+
     public static function resolveGstRate(array $variant, int $concernId): ?float {
         $rate = $variant['gst_rate'] ?? null;
         if ($rate !== null && is_numeric($rate)) {

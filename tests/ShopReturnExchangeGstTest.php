@@ -12,6 +12,10 @@ $exclusive = ShopReturnTax::calculateLine(500.00, 1, 18.00, 'both', 'exclude');
 $inclusive = ShopReturnTax::calculateLine(500.00, 1, 18.00, 'both', 'include');
 $exempt = ShopReturnTax::calculateLine(500.00, 1, 18.00, 'exempt', 'exclude');
 $invoiceSettings = ShopReturnTax::settingsFromInvoiceNotes('GST Type: igst. GST Price Mode: include.');
+$mixedRateInvoice = ['total_amount' => 1138.01, 'tax_amount' => 161.99];
+$mixedRateLine = ['sold_qty' => 1, 'total_price' => 357.14, 'gst_amount' => 42.86];
+$legacyMixedRateLine = ['sold_qty' => 1, 'total_price' => 357.14, 'gst_amount' => null, 'gst_rate' => 12];
+$unratedLegacyLine = ['sold_qty' => 1, 'total_price' => 357.14, 'gst_amount' => null];
 
 $checks = [
     'GST-exclusive replacement adds GST to the exchange amount' =>
@@ -25,12 +29,20 @@ $checks = [
         && $exempt['total_amount'] === 500.00,
     'Replacement pricing reuses the invoice GST type and price mode' =>
         $invoiceSettings === ['gst_type' => 'igst', 'price_mode' => 'include'],
+    'Returned item credit uses the invoice line GST instead of averaging mixed rates' =>
+        ShopReturnTax::invoiceLinePaidUnitPrice($mixedRateLine, $mixedRateInvoice) === 400.0
+        && ShopReturnTax::invoiceLinePaidUnitPrice($legacyMixedRateLine, $mixedRateInvoice) === 400.0
+        && ShopReturnTax::invoiceLinePaidUnitPrice($unratedLegacyLine, $mixedRateInvoice) > 400.0,
     'Replacement scan resolves the product GST rate and the form displays it' =>
         str_contains($salesController, 'ShopReturnTax::resolveGstRate($variant, $invoiceConcernId)')
         && str_contains($returnView, 'shop-replacement-gst-rate')
         && str_contains($returnView, 'Replacement Product Amount (incl. GST)'),
     'Exchange processing recalculates and persists replacement tax server-side' =>
         substr_count($returnController, 'ShopReturnTax::calculateLine(') >= 2
+        && substr_count($returnController, 'ShopReturnTax::invoiceLineTaxAmount($invoiceItem, $invoice)') >= 2
+        && substr_count($returnController, 'qty, total_price, gst_amount') >= 2
+        && substr_count($salesController, 'ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice)') >= 2
+        && substr_count($salesController, 'sii.total_price, sii.gst_amount') >= 2
         && substr_count($returnController, 'unit_price, tax_amount, total_amount') >= 2,
 ];
 
