@@ -36,7 +36,8 @@
     <?php
     $eligibleOutwardBatches = array_values(array_filter(
         $batches ?? [],
-        static fn($b) => empty($b['outward_id']) && empty($b['inward_source_outward_id'])
+        static fn($b) => empty($b['outward_id'])
+            && (empty($b['inward_source_outward_id']) || !empty($b['has_completed_stitching']))
     ));
     $outwardedBatches = array_values(array_filter(
         $batches ?? [],
@@ -117,22 +118,30 @@
                 <?php if (empty($eligibleOutwardBatches)): ?>
                     <div class="alert alert-light border text-muted mb-0 d-flex align-items-center gap-2">
                         <i class="bi bi-info-circle text-primary fs-5"></i>
-                        <span>All cutting batches have already been outwarded, or no new cutting batches are available to outward.</span>
+                        <span>No cutting batches are currently eligible. Received batches become available after their stitching process is completed.</span>
                     </div>
                 <?php else: ?>
                     <form action="<?= \App\Core\Controller::url('/production/cutting/outward') ?>" method="POST">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
                         <div class="row g-3 align-items-end">
-                            <div class="col-md-5">
+                            <div class="col-md-4">
+                                <label for="cuttingOutwardScanner" class="form-label small fw-bold text-dark">Scan Batch Number</label>
+                                <input type="text" id="cuttingOutwardScanner" class="form-control" autocomplete="off" placeholder="Scan or enter batch number">
+                                <div id="cuttingOutwardScanFeedback" class="form-text" aria-live="polite">Scans match an eligible batch number or log number.</div>
+                            </div>
+                            <div class="col-md-4">
                                 <label class="form-label small fw-bold text-dark">Select Cutting Batch <span class="text-danger">*</span></label>
-                                <select name="cutting_id" class="form-select" required>
+                                <select name="cutting_id" id="cuttingOutwardBatchSelect" class="form-select" required>
                                     <option value="">-- Select Cutting Batch --</option>
                                     <?php foreach ($eligibleOutwardBatches as $eb):
                                         $ebNo = $eb['batch_no'] ?: $eb['log_no'];
+                                        $ebLogNo = $eb['log_no'] ?? '';
                                         $ebPcs = (int)($eb['cut_pieces'] ?: $eb['total_cut_pieces_sum'] ?? 0);
                                         $ebName = $eb['cutting_name'] ?: ($eb['program_name'] ?: 'Lot #' . $eb['id']);
                                     ?>
-                                        <option value="<?= (int)$eb['id'] ?>">
+                                        <option value="<?= (int)$eb['id'] ?>"
+                                                data-batch-no="<?= htmlspecialchars($ebNo) ?>"
+                                                data-log-no="<?= htmlspecialchars($ebLogNo) ?>">
                                             <?= htmlspecialchars($ebNo) ?> — <?= htmlspecialchars($ebName) ?> (<?= $ebPcs ?> pcs)
                                         </option>
                                     <?php endforeach; ?>
@@ -147,11 +156,6 @@
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-3">
-                                <button type="submit" class="btn btn-success w-100 fw-semibold shadow-sm">
-                                    <i class="bi bi-send me-1"></i> Put in Outward
-                                </button>
-                            </div>
                             <div class="col-md-4">
                                 <label class="form-label small fw-semibold text-muted">Vehicle Number</label>
                                 <input type="text" name="vehicle_number" class="form-control form-control-sm" placeholder="Optional">
@@ -163,6 +167,11 @@
                             <div class="col-md-4">
                                 <label class="form-label small fw-semibold text-muted">Notes</label>
                                 <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional dispatch remarks">
+                            </div>
+                            <div class="col-12 d-flex justify-content-end">
+                                <button type="submit" class="btn btn-success fw-semibold shadow-sm">
+                                    <i class="bi bi-send me-1"></i> Put in Outward
+                                </button>
                             </div>
                         </div>
                     </form>
@@ -188,13 +197,14 @@
                             <th>Cut Pieces</th>
                             <th>Destination Concern</th>
                             <th>Status</th>
-                            <th class="pe-4">Date</th>
+                            <th>Date</th>
+                            <th class="text-center pe-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($outwardedBatches)): ?>
                             <tr>
-                                <td colspan="7" class="text-center py-5 text-muted">
+                                <td colspan="8" class="text-center py-5 text-muted">
                                     <i class="bi bi-send fs-2 d-block mb-2 opacity-25"></i>
                                     No cutting batches have been outwarded yet.
                                 </td>
@@ -203,6 +213,9 @@
                             <?php foreach ($outwardedBatches as $ob):
                                 $obNo = $ob['batch_no'] ?: $ob['log_no'];
                                 $obPcs = (int)($ob['cut_pieces'] ?: $ob['total_cut_pieces_sum'] ?? 0);
+                                $canManageOutward = strtolower((string)($ob['outward_record_status'] ?? '')) !== 'received'
+                                    && empty($ob['outward_received_at'])
+                                    && strtoupper((string)($ob['outward_status'] ?? '')) !== 'RECEIVED';
                             ?>
                                 <tr>
                                     <td class="ps-4 font-monospace fw-bold text-primary"><?= htmlspecialchars($ob['outward_no'] ?: ('OUT #' . $ob['outward_id'])) ?></td>
@@ -222,7 +235,45 @@
                                             <span class="badge bg-warning text-dark">Dispatched (In Transit)</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="pe-4 small text-muted"><?= date('d M Y', strtotime($ob['created_at'])) ?></td>
+                                    <td class="small text-muted"><?= !empty($ob['outward_date']) ? date('d M Y', strtotime($ob['outward_date'])) : date('d M Y', strtotime($ob['created_at'])) ?></td>
+                                    <td class="text-center pe-4">
+                                        <div class="btn-group btn-group-sm flex-nowrap">
+                                            <?php if (\App\Core\Auth::can('cutting_wastage', 'view')): ?>
+                                            <button type="button" class="btn btn-outline-secondary" title="View Outward Details"
+                                                    data-bs-toggle="modal" data-bs-target="#modalViewCuttingOutward"
+                                                    data-outward-no="<?= htmlspecialchars($ob['outward_no'] ?? '') ?>"
+                                                    data-batch-no="<?= htmlspecialchars($obNo) ?>"
+                                                    data-cutting-name="<?= htmlspecialchars($ob['cutting_name'] ?: ('Lot #' . $ob['id'])) ?>"
+                                                    data-pieces="<?= $obPcs ?>"
+                                                    data-destination="<?= htmlspecialchars($ob['destination_concern_name'] ?: 'Concern #' . (int)$ob['destination_concern_id']) ?>"
+                                                    data-status="<?= htmlspecialchars(strtoupper((string)($ob['outward_record_status'] ?? $ob['outward_status'] ?? 'DISPATCHED'))) ?>"
+                                                    data-date="<?= htmlspecialchars(!empty($ob['outward_date']) ? date('d M Y', strtotime($ob['outward_date'])) : date('d M Y', strtotime($ob['created_at']))) ?>"
+                                                    data-vehicle="<?= htmlspecialchars($ob['outward_vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= htmlspecialchars($ob['outward_driver_name'] ?? '') ?>"
+                                                    data-notes="<?= htmlspecialchars($ob['outward_notes'] ?? '') ?>">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <?php endif; ?>
+                                            <?php if ($canManageOutward && \App\Core\Auth::can('cutting_wastage', 'edit')): ?>
+                                            <button type="button" class="btn btn-outline-primary" title="Edit Dispatch Details"
+                                                    data-bs-toggle="modal" data-bs-target="#modalEditCuttingOutward"
+                                                    data-outward-id="<?= (int)$ob['outward_id'] ?>"
+                                                    data-vehicle="<?= htmlspecialchars($ob['outward_vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= htmlspecialchars($ob['outward_driver_name'] ?? '') ?>"
+                                                    data-notes="<?= htmlspecialchars($ob['outward_notes'] ?? '') ?>">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <?php endif; ?>
+                                            <?php if ($canManageOutward && \App\Core\Auth::can('cutting_wastage', 'delete')): ?>
+                                            <button type="button" class="btn btn-outline-danger" title="Cancel Unreceived Outward"
+                                                    data-bs-toggle="modal" data-bs-target="#modalDeleteCuttingOutward"
+                                                    data-outward-id="<?= (int)$ob['outward_id'] ?>"
+                                                    data-batch-no="<?= htmlspecialchars($obNo) ?>">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -473,6 +524,8 @@
                         <?php else: ?>
                             <?php foreach ($batches as $b): 
                                 $bNo = $b['batch_no'] ?: $b['log_no'];
+                                $canOutwardBatch = empty($b['outward_id'])
+                                    && (empty($b['inward_source_outward_id']) || !empty($b['has_completed_stitching']));
                                 $availScrap = max(0.00, (float)$b['wastage_qty'] - (float)$b['sold_wastage_qty']);
                                 $catLabels = [];
                                 if (!empty($b['catalogs'])) {
@@ -531,13 +584,15 @@
                                                 <i class="bi bi-pencil"></i>
                                             </a>
                                             <?php endif; ?>
-                                            <?php if (empty($b['outward_id']) && empty($b['inward_source_outward_id']) && \App\Core\Auth::can('cutting_wastage', 'edit')): ?>
+                                            <?php if ($canOutwardBatch && \App\Core\Auth::can('cutting_wastage', 'edit')): ?>
                                                 <button type="button" class="btn btn-outline-success text-nowrap" title="Cutting Outward to Concern"
                                                         onclick="openCuttingOutwardModal(<?= (int)$b['id'] ?>, '<?= htmlspecialchars(addslashes($bNo)) ?>', '<?= htmlspecialchars(addslashes($b['cutting_name'] ?: ('Lot #' . $b['id']))) ?>', <?= (int)($b['cut_pieces'] ?? 0) ?>)">
                                                     <i class="bi bi-send"></i> Outward
                                                 </button>
                                             <?php elseif (!empty($b['outward_id'])): ?>
                                                 <span class="btn btn-sm btn-success disabled text-nowrap" title="Already Outwarded"><i class="bi bi-check2"></i> Outwarded</span>
+                                            <?php elseif (!empty($b['inward_source_outward_id'])): ?>
+                                                <span class="btn btn-sm btn-outline-secondary disabled text-nowrap" title="Complete stitching before outward"><i class="bi bi-hourglass-split"></i> Stitching Required</span>
                                             <?php endif; ?>
                                             <?php if ($availScrap > 0.01 && \App\Core\Auth::can('cutting_wastage', 'add')): ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sell-scrap" 
@@ -563,6 +618,83 @@
         </div>
     <?php endif; ?>
 
+</div>
+
+<!-- VIEW CUTTING OUTWARD DETAILS -->
+<div class="modal fade" id="modalViewCuttingOutward" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title fw-bold"><i class="bi bi-truck me-2 text-primary"></i>Cutting Outward Details</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-5">Outward No</dt><dd class="col-7" id="viewCuttingOutwardNo">-</dd>
+                    <dt class="col-5">Batch</dt><dd class="col-7" id="viewCuttingOutwardBatch">-</dd>
+                    <dt class="col-5">Cutting Name</dt><dd class="col-7" id="viewCuttingOutwardName">-</dd>
+                    <dt class="col-5">Cut Pieces</dt><dd class="col-7" id="viewCuttingOutwardPieces">-</dd>
+                    <dt class="col-5">Destination</dt><dd class="col-7" id="viewCuttingOutwardDestination">-</dd>
+                    <dt class="col-5">Status</dt><dd class="col-7" id="viewCuttingOutwardStatus">-</dd>
+                    <dt class="col-5">Dispatch Date</dt><dd class="col-7" id="viewCuttingOutwardDate">-</dd>
+                    <dt class="col-5">Vehicle</dt><dd class="col-7" id="viewCuttingOutwardVehicle">-</dd>
+                    <dt class="col-5">Driver</dt><dd class="col-7" id="viewCuttingOutwardDriver">-</dd>
+                    <dt class="col-5">Notes</dt><dd class="col-7 text-break" id="viewCuttingOutwardNotes">-</dd>
+                </dl>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- EDIT CUTTING OUTWARD DISPATCH DETAILS -->
+<div class="modal fade" id="modalEditCuttingOutward" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/production/cutting/outward/update') ?>" method="POST" class="modal-content border-0 shadow-lg rounded-4">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+            <input type="hidden" name="outward_id" id="editCuttingOutwardId" value="">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2 text-primary"></i>Edit Dispatch Details</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label small fw-semibold">Vehicle Number</label>
+                <input type="text" name="vehicle_number" id="editCuttingOutwardVehicle" maxlength="100" class="form-control mb-3">
+                <label class="form-label small fw-semibold">Driver Name</label>
+                <input type="text" name="driver_name" id="editCuttingOutwardDriver" maxlength="150" class="form-control mb-3">
+                <label class="form-label small fw-semibold">Notes</label>
+                <textarea name="notes" id="editCuttingOutwardNotes" maxlength="5000" rows="3" class="form-control"></textarea>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2 me-1"></i>Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- CANCEL UNRECEIVED CUTTING OUTWARD -->
+<div class="modal fade" id="modalDeleteCuttingOutward" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/production/cutting/outward/delete') ?>" method="POST" class="modal-content border-0 shadow-lg rounded-4">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+            <input type="hidden" name="outward_id" id="deleteCuttingOutwardId" value="">
+            <div class="modal-header bg-danger text-white">
+                <h6 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle me-2"></i>Cancel Cutting Outward</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                Cancel the unreceived outward for batch <strong id="deleteCuttingOutwardBatch">-</strong>?
+                This restores the source batch so it can be dispatched again. Received outwards cannot be cancelled.
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Keep Outward</button>
+                <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-trash me-1"></i>Cancel Outward</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- CUTTING OUTWARD TO CONCERN MODAL -->
@@ -629,6 +761,71 @@ function openCuttingOutwardModal(id, batchNo, name, pcs) {
     document.getElementById('outwardCuttingPcs').textContent = (pcs || 0) + ' pcs';
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCuttingOutward')).show();
 }
+
+const cuttingOutwardScanner = document.getElementById('cuttingOutwardScanner');
+const cuttingOutwardBatchSelect = document.getElementById('cuttingOutwardBatchSelect');
+const cuttingOutwardScanFeedback = document.getElementById('cuttingOutwardScanFeedback');
+
+function selectScannedCuttingBatch() {
+    if (!cuttingOutwardScanner || !cuttingOutwardBatchSelect) return false;
+    const scan = cuttingOutwardScanner.value.trim().toLocaleUpperCase();
+    const match = Array.from(cuttingOutwardBatchSelect.options).find(option =>
+        option.value && [option.dataset.batchNo, option.dataset.logNo]
+            .some(value => value && value.trim().toLocaleUpperCase() === scan)
+    );
+    if (!match) {
+        cuttingOutwardBatchSelect.value = '';
+        cuttingOutwardScanFeedback.textContent = 'No eligible cutting batch matches that scan.';
+        cuttingOutwardScanFeedback.className = 'form-text text-danger';
+        return false;
+    }
+    cuttingOutwardBatchSelect.value = match.value;
+    cuttingOutwardScanFeedback.textContent = 'Batch selected: ' + match.dataset.batchNo;
+    cuttingOutwardScanFeedback.className = 'form-text text-success';
+    return true;
+}
+
+cuttingOutwardScanner?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        selectScannedCuttingBatch();
+    }
+});
+
+cuttingOutwardScanner?.addEventListener('change', selectScannedCuttingBatch);
+
+document.getElementById('modalViewCuttingOutward')?.addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    const fields = {
+        viewCuttingOutwardNo: button.dataset.outwardNo,
+        viewCuttingOutwardBatch: button.dataset.batchNo,
+        viewCuttingOutwardName: button.dataset.cuttingName,
+        viewCuttingOutwardPieces: button.dataset.pieces + ' pcs',
+        viewCuttingOutwardDestination: button.dataset.destination,
+        viewCuttingOutwardStatus: button.dataset.status,
+        viewCuttingOutwardDate: button.dataset.date,
+        viewCuttingOutwardVehicle: button.dataset.vehicle,
+        viewCuttingOutwardDriver: button.dataset.driver,
+        viewCuttingOutwardNotes: button.dataset.notes
+    };
+    Object.entries(fields).forEach(([id, value]) => {
+        document.getElementById(id).textContent = value || '-';
+    });
+});
+
+document.getElementById('modalEditCuttingOutward')?.addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    document.getElementById('editCuttingOutwardId').value = button.dataset.outwardId;
+    document.getElementById('editCuttingOutwardVehicle').value = button.dataset.vehicle;
+    document.getElementById('editCuttingOutwardDriver').value = button.dataset.driver;
+    document.getElementById('editCuttingOutwardNotes').value = button.dataset.notes;
+});
+
+document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    document.getElementById('deleteCuttingOutwardId').value = button.dataset.outwardId;
+    document.getElementById('deleteCuttingOutwardBatch').textContent = button.dataset.batchNo;
+});
 </script>
 
 <!-- CONFIRM DELETE CUTTING BATCH MODAL -->

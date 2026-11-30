@@ -3609,6 +3609,7 @@ class ProductionController extends Controller {
     public function cuttingIndex(): void {
         ModuleGuard::enforce('cutting_wastage', 'view');
         $this->ensureCuttingSchema();
+        $this->ensureStitchingSchema();
         $cid = Auth::concernId();
         $tab = $_GET['tab'] ?? 'batches';
 
@@ -3621,6 +3622,18 @@ class ProductionController extends Controller {
                        dcon.name AS destination_concern_name,
                        dcon.code AS destination_concern_code,
                        ow.outward_no AS outward_no,
+                       ow.outward_date AS outward_date,
+                       ow.status AS outward_record_status,
+                       ow.received_at AS outward_received_at,
+                       ow.vehicle_number AS outward_vehicle_number,
+                       ow.driver_name AS outward_driver_name,
+                       ow.notes AS outward_notes,
+                       EXISTS (
+                           SELECT 1
+                           FROM stitching_logs stitched
+                           WHERE stitched.cutting_id = cl.id
+                             AND stitched.status = 'completed'
+                       ) AS has_completed_stitching,
                        (SELECT COUNT(*) FROM cutting_items WHERE cutting_id = cl.id) AS variant_count,
                        (SELECT COALESCE(SUM(cut_pieces), 0) FROM cutting_items WHERE cutting_id = cl.id) AS total_cut_pieces_sum,
                        (SELECT COUNT(DISTINCT program_roll_id) FROM cutting_items WHERE cutting_id = cl.id) AS rolls_used_count
@@ -3754,6 +3767,7 @@ class ProductionController extends Controller {
     public function outwardCuttingBatch(): void {
         ModuleGuard::enforce('cutting_wastage', 'edit|add');
         $this->ensureCuttingSchema();
+        $this->ensureStitchingSchema();
         $this->validateCsrf();
 
         $cid = Auth::concernId();
@@ -3782,6 +3796,19 @@ class ProductionController extends Controller {
             $this->flash('warning', 'This cutting batch has already been outwarded.');
             $this->redirect('/production/cutting');
             return;
+        }
+        if (!empty($cutting['inward_source_outward_id'])) {
+            $completedStitching = DB::fetchValue(
+                "SELECT id FROM stitching_logs
+                 WHERE cutting_id = ? AND status = 'completed'
+                 LIMIT 1",
+                [$cuttingId]
+            );
+            if (!$completedStitching) {
+                $this->flash('error', 'A received cutting batch can be outwarded only after its stitching process is completed.');
+                $this->redirect('/production/cutting?tab=outward');
+                return;
+            }
         }
         $sourceCid = (int)$cutting['concern_id'];
         if ($destCid === $sourceCid) {
@@ -3868,6 +3895,140 @@ class ProductionController extends Controller {
         }
 
         $this->redirect('/production/cutting');
+    }
+
+    public function updateCuttingOutward(): void {
+        ModuleGuard::enforce('cutting_wastage', 'edit');
+        $this->ensureCuttingSchema();
+        $this->validateCsrf();
+
+        $outwardId = filter_var($_POST['outward_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$outwardId || $outwardId < 1) {
+            $this->flash('error', 'Select a valid cutting outward record.');
+            $this->redirect('/production/cutting?tab=outward');
+            return;
+        }
+
+        $readOptionalText = static function (string $field, string $label, int $maxLength): ?string {
+            $value = $_POST[$field] ?? '';
+            if (!is_scalar($value)) {
+                throw new \InvalidArgumentException("Enter a valid {$label}.");
+            }
+            $value = trim((string)$value);
+            if (strlen($value) > $maxLength) {
+                throw new \InvalidArgumentException("{$label} cannot exceed {$maxLength} characters.");
+            }
+            return $value === '' ? null : $value;
+        };
+
+        try {
+            $vehicleNumber = $readOptionalText('vehicle_number', 'vehicle number', 100);
+            $driverName = $readOptionalText('driver_name', 'driver name', 150);
+            $notes = $readOptionalText('notes', 'notes', 5000);
+            $concernId = Auth::concernId();
+
+            DB::beginTransaction();
+            $sql = "SELECT o.*
+                    FROM outwards o
+                    JOIN cutting_logs cl ON cl.outward_id = o.id AND cl.id = o.cutting_id
+                    WHERE o.id = ? AND o.transfer_type = 'concern' AND o.cutting_id IS NOT NULL";
+            $params = [(int)$outwardId];
+            if ($concernId) {
+                $sql .= " AND o.concern_id = ?";
+                $params[] = $concernId;
+            }
+            $sql .= " FOR UPDATE";
+            $outward = DB::fetch($sql, $params);
+            if (!$outward) {
+                throw new \RuntimeException('Cutting outward record not found or access denied.');
+            }
+            if (
+                strtolower((string)$outward['status']) === 'received'
+                || !empty($outward['received_at'])
+                || DB::fetchValue("SELECT id FROM inwards WHERE outward_id = ? LIMIT 1", [(int)$outwardId])
+            ) {
+                throw new \RuntimeException('Received cutting outwards can no longer be edited.');
+            }
+
+            DB::query(
+                "UPDATE outwards
+                 SET vehicle_number = ?, driver_name = ?, notes = ?
+                 WHERE id = ?",
+                [$vehicleNumber, $driverName, $notes, (int)$outwardId]
+            );
+            AuditLog::log('UPDATE', 'outwards', (int)$outwardId, $outward, [
+                'vehicle_number' => $vehicleNumber,
+                'driver_name' => $driverName,
+                'notes' => $notes,
+            ]);
+            DB::commit();
+            $this->flash('success', 'Cutting outward dispatch details updated.');
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Unable to update cutting outward: ' . $e->getMessage());
+        }
+
+        $this->redirect('/production/cutting?tab=outward');
+    }
+
+    public function deleteCuttingOutward(): void {
+        ModuleGuard::enforce('cutting_wastage', 'delete');
+        $this->ensureCuttingSchema();
+        $this->validateCsrf();
+
+        $outwardId = filter_var($_POST['outward_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$outwardId || $outwardId < 1) {
+            $this->flash('error', 'Select a valid cutting outward record.');
+            $this->redirect('/production/cutting?tab=outward');
+            return;
+        }
+
+        try {
+            $concernId = Auth::concernId();
+            DB::beginTransaction();
+            $sql = "SELECT o.*, cl.id AS source_cutting_id
+                    FROM outwards o
+                    JOIN cutting_logs cl ON cl.outward_id = o.id AND cl.id = o.cutting_id
+                    WHERE o.id = ? AND o.transfer_type = 'concern' AND o.cutting_id IS NOT NULL";
+            $params = [(int)$outwardId];
+            if ($concernId) {
+                $sql .= " AND o.concern_id = ?";
+                $params[] = $concernId;
+            }
+            $sql .= " FOR UPDATE";
+            $outward = DB::fetch($sql, $params);
+            if (!$outward) {
+                throw new \RuntimeException('Cutting outward record not found or access denied.');
+            }
+            if (
+                strtolower((string)$outward['status']) === 'received'
+                || !empty($outward['received_at'])
+                || DB::fetchValue("SELECT id FROM inwards WHERE outward_id = ? LIMIT 1", [(int)$outwardId])
+            ) {
+                throw new \RuntimeException('Received cutting outwards cannot be deleted.');
+            }
+
+            DB::query("DELETE FROM outward_items WHERE outward_id = ?", [(int)$outwardId]);
+            DB::query("DELETE FROM outwards WHERE id = ?", [(int)$outwardId]);
+            DB::query(
+                "UPDATE cutting_logs
+                 SET outward_id = NULL, destination_concern_id = NULL, outward_status = NULL
+                 WHERE id = ? AND outward_id = ?",
+                [(int)$outward['source_cutting_id'], (int)$outwardId]
+            );
+            AuditLog::log('DELETE', 'outwards', (int)$outwardId, $outward, null);
+            DB::commit();
+            $this->flash('success', 'Unreceived cutting outward cancelled and removed.');
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Unable to delete cutting outward: ' . $e->getMessage());
+        }
+
+        $this->redirect('/production/cutting?tab=outward');
     }
 
     /**
@@ -6163,6 +6324,11 @@ class ProductionController extends Controller {
                 $this->flash('error', 'Please fill all empty input fields (Quantity, Weights, and Prices) for all variant items.');
                 $this->redirect('/production/stitching/create');
             }
+            if ((float)$basePrStr <= (float)$discPrStr) {
+                $this->flash('error', 'Base Price must be greater than Discount Price for every variant.');
+                $this->redirect('/production/stitching/create');
+                return;
+            }
         }
 
         $validatedItems = [];
@@ -6452,6 +6618,11 @@ class ProductionController extends Controller {
                 $discPrStr === '' || !is_numeric($discPrStr) || (float)$discPrStr < 0) {
                 $this->flash('error', 'Please fill all empty input fields (Quantity, Weights, and Prices) for all variant items.');
                 $this->redirect('/production/stitching/edit?id=' . $id);
+            }
+            if ((float)$basePrStr <= (float)$discPrStr) {
+                $this->flash('error', 'Base Price must be greater than Discount Price for every variant.');
+                $this->redirect('/production/stitching/edit?id=' . $id);
+                return;
             }
         }
 

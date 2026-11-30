@@ -389,6 +389,8 @@ $router->post('/production/cutting/update', [ProductionController::class, 'updat
 $router->get('/m/cutting_wastage/edit', [ProductionController::class, 'editCuttingBatch'], 'cutting_wastage', 'edit');
 $router->post('/m/cutting_wastage/update', [ProductionController::class, 'updateCuttingBatch'], 'cutting_wastage', 'edit');
 $router->post('/production/cutting/delete', [ProductionController::class, 'deleteCuttingBatch'], 'cutting_wastage', 'delete');
+$router->post('/production/cutting/outward/update', [ProductionController::class, 'updateCuttingOutward'], 'cutting_wastage', 'edit');
+$router->post('/production/cutting/outward/delete', [ProductionController::class, 'deleteCuttingOutward'], 'cutting_wastage', 'delete');
 $router->get('/production/cutting/export', [ProductionController::class, 'exportCutting'], 'cutting_wastage', 'export');
 $router->get('/m/cutting_wastage/export', [ProductionController::class, 'exportCutting'], 'cutting_wastage', 'export');
 

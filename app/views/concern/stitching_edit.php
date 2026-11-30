@@ -264,7 +264,7 @@
                                                     <input type="number" step="0.01" name="items[<?= (int)$it['id'] ?>][base_price]" 
                                                            class="form-control form-control-sm text-end input-base-price" 
                                                            value="<?= number_format((float)$it['base_price'], 2, '.', '') ?>" min="0" required placeholder="0.00">
-                                                    <div class="invalid-feedback">Required</div>
+                                                    <div class="invalid-feedback">Required; must be greater than Discount Price.</div>
                                                 </div>
                                             </td>
                                             <td class="text-center py-2">
@@ -273,7 +273,7 @@
                                                     <input type="number" step="0.01" name="items[<?= (int)$it['id'] ?>][discount_price]" 
                                                            class="form-control form-control-sm text-end input-disc-price" 
                                                            value="<?= number_format((float)$it['discount_price'], 2, '.', '') ?>" min="0" required placeholder="0.00">
-                                                    <div class="invalid-feedback">Required</div>
+                                                    <div class="invalid-feedback">Required; must be less than Base Price.</div>
                                                 </div>
                                             </td>
                                             <?php if (\App\Core\Auth::can('label_generation', 'add') || \App\Core\Auth::can('stitching_wastage', 'view')): ?>
@@ -522,6 +522,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let hasError = false;
         let firstInvalid = null;
         let missingFieldNames = [];
+        let pricingError = false;
 
         function markInvalid(elem, fieldName) {
             if (!elem) return;
@@ -571,6 +572,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!discPrice || discPrice.value.trim() === '' || isNaN(discPrice.value) || Number(discPrice.value) < 0) {
                 markInvalid(discPrice, 'Discount Price');
             }
+            if (basePrice && discPrice && basePrice.value.trim() !== '' && discPrice.value.trim() !== ''
+                && !isNaN(basePrice.value) && !isNaN(discPrice.value)
+                && Number(basePrice.value) <= Number(discPrice.value)) {
+                markInvalid(basePrice);
+                markInvalid(discPrice);
+                pricingError = true;
+            }
         });
 
         if (hasError) {
@@ -578,7 +586,9 @@ document.addEventListener('DOMContentLoaded', function () {
             e.stopPropagation();
             if (errorAlert) {
                 errorAlert.style.display = 'flex';
-                if (missingFieldNames.length > 0) {
+                if (pricingError) {
+                    errorMessage.textContent = 'Base Price must be greater than Discount Price for every variant.';
+                } else if (missingFieldNames.length > 0) {
                     errorMessage.textContent = 'Please fill the empty input fields: ' + missingFieldNames.join(', ');
                 } else {
                     errorMessage.textContent = 'Please fill in all empty required fields before saving.';
