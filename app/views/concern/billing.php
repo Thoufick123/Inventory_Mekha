@@ -815,7 +815,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
-                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format($it['total_price'], 2) ?></td>
+                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

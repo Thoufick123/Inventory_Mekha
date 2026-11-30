@@ -28,6 +28,11 @@ $checks = [
         && $included['billed_amount'] === 200.0,
     'Inclusive price without discount reconciles to base plus GST' =>
         $includedNoDiscount['taxable_amount'] + $includedNoDiscount['gst_amount'] === 105.0,
+    'Receipt line bill amount includes its saved GST amount' =>
+        str_contains($salesController, "'gst_amount' => \$line['gst_amount']")
+        && str_contains($salesController, 'total_price, gst_amount, scanned_codes')
+        && str_contains($billingView, "\$it['total_price'] + (float)\$it['line_gst_amount']")
+        && str_contains($salesController, 'AS line_gst_amount'),
     'Exempt items do not add GST in either price mode' =>
         $exempt['taxable_amount'] === 195.0
         && $exempt['gst_amount'] === 0.0

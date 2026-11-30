@@ -113,7 +113,9 @@ $checks = [
         strpos($salesController, 'SalesInvoiceSchema::ensure();') !== false
         && strpos($salesInvoiceSchema, 'ADD COLUMN `voided_at` DATETIME NULL') !== false
         && strpos($salesInvoiceSchema, 'ADD COLUMN `voided_by` INT NULL') !== false
-        && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false,
+        && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false
+        && strpos($salesInvoiceSchema, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false
+        && strpos($invoiceMigration, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false,
     'POS receipt price columns have fixed widths and clear labels' =>
         strpos($thermalReceiptView, 'class="w-100 thermal-receipt-items"') !== false
         && strpos($thermalReceiptView, '<col style="width: 38%;">') !== false
@@ -122,6 +124,7 @@ $checks = [
         && strpos($thermalReceiptView, 'Bill<br>Amount') !== false
         && strpos($thermalReceiptView, "\$it['mrp_price']") !== false
         && strpos($thermalReceiptView, "\$it['selling_price']") !== false
+        && strpos($thermalReceiptView, "\$it['total_price'] + (float)\$it['line_gst_amount']") !== false
         && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false
         && strpos($salesController, "COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price") !== false,
     'A4 invoice places Bill To before invoice details in one row' =>

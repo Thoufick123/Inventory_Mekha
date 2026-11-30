@@ -1566,6 +1566,7 @@ CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
   `qty` decimal(12,2) NOT NULL,
   `unit_price` decimal(12,2) NOT NULL,
   `total_price` decimal(12,2) NOT NULL,
+  `gst_amount` decimal(12,2) DEFAULT NULL,
   `inward_status` varchar(30) NOT NULL DEFAULT 'completed',
   PRIMARY KEY (`id`),
   KEY `idx_sii_concern` (`concern_id`),

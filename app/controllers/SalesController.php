@@ -936,11 +936,18 @@ class SalesController extends Controller {
             if ($printInvoice) {
                 $printItems = DB::fetchAll(
                     "SELECT sii.*, v.product_code,
+                            COALESCE(sii.gst_amount,
+                                CASE WHEN si.total_amount > 0
+                                    THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                                    ELSE 0
+                                END
+                            ) AS line_gst_amount,
                             COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price,
                             COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
                             COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                             v.name AS variant_name, v.size, b.batch_no
                      FROM sales_invoice_items sii
+                     JOIN sales_invoices si ON si.id = sii.sales_invoice_id
                      JOIN variants v ON sii.variant_id = v.id
                      LEFT JOIN catalogs cat ON cat.id = v.catalog_id
                      LEFT JOIN batches b ON b.id = sii.production_batch_id
@@ -2047,6 +2054,7 @@ class SalesController extends Controller {
                     'qty' => $qty,
                     'unit_price' => $line['base_unit_price'],
                     'total_price' => $line['taxable_amount'],
+                    'gst_amount' => $line['gst_amount'],
                     'scanned_codes' => $scannedCodesJson,
                 ];
                 $requestedQtyByVariant[$variantId] = ($requestedQtyByVariant[$variantId] ?? 0) + $qty;
@@ -2208,9 +2216,9 @@ class SalesController extends Controller {
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_amount, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_amount'], $item['scanned_codes']]
                 );
             }
 
