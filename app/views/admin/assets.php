@@ -31,16 +31,43 @@
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-building-gear me-2 text-primary"></i> Fixed Assets Register</h6>
             <span class="badge bg-light text-dark border"><?= count($assets) ?> Assets Listed</span>
         </div>
+        <style>
+        .assets-table-format {
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+        .assets-table-format thead th {
+            background-color: #f1f5f9 !important;
+            color: #475569 !important;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 0.65rem 0.75rem;
+            border-bottom: 2px solid #cbd5e1 !important;
+            white-space: nowrap;
+        }
+        .assets-table-format tbody td {
+            padding: 0.55rem 0.75rem;
+            border-color: #e2e8f0 !important;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+        .assets-table-format tbody tr:hover {
+            background-color: #f8fafc;
+        }
+        </style>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-custom">
+            <table class="table table-bordered table-hover align-middle mb-0 assets-table-format">
                 <thead>
                     <tr>
                         <th>Asset Code</th>
-                        <th>Name & Description</th>
+                        <th>Asset Name</th>
+                        <th>Description</th>
                         <th>Category</th>
                         <th>Assigned Concern</th>
-                        <th>Purchase Cost</th>
-                        <th>Current Valuation</th>
+                        <th class="text-end">Purchase Cost</th>
+                        <th class="text-end">Current Valuation</th>
                         <th>Location</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
@@ -48,15 +75,13 @@
                 </thead>
                 <tbody>
                     <?php if (empty($assets)): ?>
-                        <tr><td colspan="9" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
+                        <tr><td colspan="10" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
                     <?php else: ?>
                         <?php foreach ($assets as $a): ?>
                             <tr>
                                 <td><span class="badge bg-dark font-monospace"><?= htmlspecialchars($a['asset_code']) ?></span></td>
-                                <td>
-                                    <div class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></div>
-                                    <small class="text-muted"><?= htmlspecialchars($a['notes'] ?: '-') ?></small>
-                                </td>
+                                <td class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></td>
+                                <td class="text-muted small" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($a['notes'] ?: '') ?>"><?= htmlspecialchars($a['notes'] ?: '-') ?></td>
                                 <td><?= htmlspecialchars($a['category'] ?: 'General') ?></td>
                                 <td>
                                     <?php if ($a['concern_name']): ?>
@@ -67,8 +92,8 @@
                                         <span class="badge bg-secondary bg-opacity-10 text-secondary border">Not a Particular Concern</span>
                                     <?php endif; ?>
                                 </td>
-                                <td>₹<?= number_format($a['purchase_cost'], 2) ?></td>
-                                <td class="fw-bold text-dark">₹<?= number_format($a['current_value'], 2) ?></td>
+                                <td class="text-end">₹<?= number_format($a['purchase_cost'], 2) ?></td>
+                                <td class="text-end fw-bold text-dark">₹<?= number_format($a['current_value'], 2) ?></td>
                                 <td><?= htmlspecialchars($a['location'] ?: '-') ?></td>
                                 <td>
                                     <span class="badge <?= $a['status'] === 'active' ? 'bg-success' : 'bg-warning' ?>">
