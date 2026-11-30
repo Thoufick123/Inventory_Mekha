@@ -46,6 +46,7 @@ $singleLabel = [
     'variant_size' => 'L',
     'price' => 400,
     'price_mrp' => 400,
+    'brand_name' => 'MEKHA',
     'variant_id' => 2147483647,
     'main_category_code' => 'AP',
     'sub_category_code' => 'SH',
@@ -85,6 +86,16 @@ $checks["Multi-variant labels encode each variant's own ID"] =
     && strpos($multiHtml, '>GRMAPSHRL2147483647</span>') !== false
     && strpos($multiHtml, '>GRMAPSHRL2147483646</span>') !== false
     && strpos($multiHtml, 'data-code="OLD-TAG"') === false;
+$singleProductionHtml = renderFinishedGoodsLabel(
+    $singleLabel,
+    'production',
+    [],
+    1,
+    'GRMAPSHRL2147483647'
+);
+$checks['Single and batch production labels both display the product brand'] =
+    strpos($singleProductionHtml, '>MEKHA</span>') !== false
+    && strpos($multiHtml, '>MEKHA</span>') !== false;
 
 $productAddingLabel = [
     'concern_name' => 'GRM Maternity Store',

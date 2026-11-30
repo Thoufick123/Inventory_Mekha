@@ -690,7 +690,13 @@ if (!empty($multiLabels)) {
                             $sBasePrice = (float)($labelData['base_price'] ?? ($labelData['price_mrp'] ?? $priceVal));
                             $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
+                            $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
                         ?>
+                            <?php if ($sProdBrand !== ''): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdBrand) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sSize) ?></span>
