@@ -129,10 +129,14 @@ class StockController extends Controller {
 
     public function index(): void {
         self::ensureVariantSchema();
+        VariantLabelPriceSnapshotService::ensureSchema();
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp, v.catalog_id,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+                       COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot,
+                       COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot,
+                       v.catalog_id,
                        v.category_id, v.subcategory_id, v.is_complementary,
                        v.attributes AS variant_attributes,
                        COALESCE(c.name, 'General') AS category_name, 
@@ -1103,6 +1107,10 @@ class StockController extends Controller {
                 if (!((float)$selectedVariant['cost_price'] < $newPrice && $newPrice < $targetMrp)) {
                     throw new \InvalidArgumentException('Bulk prices must follow Cost Price < Selling Price < MRP for every selected product.');
                 }
+            }
+
+            foreach ($variantIds as $variantId) {
+                VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, (int)$variantId);
             }
 
             if ($newMrp !== null) {

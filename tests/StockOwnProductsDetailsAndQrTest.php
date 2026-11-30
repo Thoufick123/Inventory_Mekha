@@ -6,6 +6,11 @@ $checks = [];
 // 1. Controller Code Inspection
 $controllerSource = file_get_contents(__DIR__ . '/../app/controllers/StockController.php');
 
+$checks['StockController exposes saved label prices and preserves them on bulk price edits'] =
+    strpos($controllerSource, 'COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot') !== false
+    && strpos($controllerSource, 'COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot') !== false
+    && strpos($controllerSource, 'VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, (int)$variantId)') !== false;
+
 $checks['StockController generates QR payload in details()'] =
     strpos($controllerSource, "generateFinishedGoodsCode") !== false
     && strpos($controllerSource, "'qr'                 => \$qrData") !== false;
@@ -86,6 +91,8 @@ $stocks = [
         'cost_price' => 150.00,
         'price' => 250.00,
         'mrp' => 500.00,
+        'label_price_snapshot' => 200.00,
+        'label_mrp_snapshot' => 400.00,
         'concern_id' => 1,
         'variant_id' => 201,
     ]
@@ -115,6 +122,9 @@ $checks['Rendered row has data-qr-payload and data-style-code'] =
 
 $checks['Rendered table contains interactive QR button in row'] =
     preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-product-code="COT-B-MI-Free Size"/', $html) === 1;
+
+$checks['Stock QR preview uses the saved printed-label prices instead of live edited prices'] =
+    preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-price="200\.00"[^>]*data-mrp="400\.00"/', $html) === 1;
 
 $checks['Rendered modal contains Product QR Code section'] =
     strpos($html, 'Product QR Code & Identification') !== false;

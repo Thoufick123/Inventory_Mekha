@@ -393,8 +393,8 @@
                                                         data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? 'Apparel'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-color="<?= htmlspecialchars((string)$color, ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-price="<?= number_format((float)$s['price'], 2) ?>"
-                                                        data-mrp="<?= number_format((float)$s['mrp'], 2) ?>"
+                                                        data-price="<?= number_format((float)($s['label_price_snapshot'] ?? $s['price']), 2) ?>"
+                                                        data-mrp="<?= number_format((float)($s['label_mrp_snapshot'] ?? $s['mrp']), 2) ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'GRM Inventory'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-print-url="<?= \App\Core\Controller::url('/m/label_generation?variant_id=' . $s['variant_id']) ?>"
                                                         title="Quick QR Code">

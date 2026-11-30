@@ -617,6 +617,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `design_name` varchar(150) NOT NULL,
   `hsn_code` varchar(50) NOT NULL DEFAULT '',
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `qty_adjustment` decimal(12,2) DEFAULT NULL,
   `net_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
   `last_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
