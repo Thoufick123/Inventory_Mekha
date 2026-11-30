@@ -152,11 +152,11 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                     </td>
                                     <td>
                                         <div class="small">
-                                            <span class="text-muted">From:</span>
+                                            <span class="text-muted">Source:</span>
                                             <span class="fw-semibold text-dark"><?= htmlspecialchars($req['source_concern_name'] ?? 'Central Warehouse') ?></span>
                                         </div>
                                         <div class="small mt-1">
-                                            <span class="text-muted">To:</span>
+                                            <span class="text-muted">Destination:</span>
                                             <span class="fw-semibold text-dark"><?= htmlspecialchars($req['destination_concern_name'] ?? 'Destination') ?></span>
                                         </div>
                                     </td>
@@ -204,19 +204,23 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                         <span class="badge <?= $badgeClass ?> px-2 py-1"><?= htmlspecialchars($displayStatus) ?></span>
                                     </td>
                                     <td class="text-end">
-                                        <?php if ($hasReplied): ?>
-                                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
-                                                <i class="bi bi-check2-circle me-1"></i> Replied
-                                            </span>
-                                        <?php elseif (!in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
-                                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
-                                                    onclick="openReplyModal(<?= (int)$req['id'] ?>, '<?= htmlspecialchars($req['request_no'], ENT_QUOTES) ?>')"
-                                                    title="Reply / Add Staff Notes">
-                                                <i class="bi bi-reply me-1"></i> Reply
-                                            </button>
-                                        <?php else: ?>
-                                            <span class="text-muted small">—</span>
-                                        <?php endif; ?>
+                                        <div class="d-inline-flex gap-1 align-items-center">
+                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                               class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
+                                                <i class="bi bi-eye me-1"></i> View
+                                            </a>
+                                            <?php if ($hasReplied): ?>
+                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
+                                                    <i class="bi bi-check2-circle me-1"></i> Replied
+                                                </span>
+                                            <?php elseif (!in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
+                                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
+                                                        onclick="openReplyModal(<?= (int)$req['id'] ?>, '<?= htmlspecialchars($req['request_no'], ENT_QUOTES) ?>')"
+                                                        title="Reply / Add Staff Notes">
+                                                    <i class="bi bi-reply me-1"></i> Reply
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

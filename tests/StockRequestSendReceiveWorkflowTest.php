@@ -160,6 +160,12 @@ class StockRequestSendReceiveWorkflowTest {
         $this->assert(str_contains($viewContent, 'REQUESTED BY'), "Column 'REQUESTED BY' exists");
         $this->assert(str_contains($viewContent, 'STATUS'), "Column 'STATUS' exists");
         $this->assert(str_contains($viewContent, 'ACTION'), "Column 'ACTION' exists");
+        $this->assert(
+            str_contains($viewContent, 'title="View requisition"')
+            && str_contains($viewContent, 'Source:</span>')
+            && str_contains($viewContent, 'Destination:</span>'),
+            "Receive section shows source and destination with a View action"
+        );
         $this->assert(str_contains($viewContent, 'No Shop Requests Found'), "Empty state 'No Shop Requests Found' exists matching Image 1");
         $this->assert(str_contains($viewContent, 'No store stock requisitions match the selected criteria.'), "Empty subtitle matches Image 1");
         $this->assert(str_contains($viewContent, 'bi bi-shop'), "Shop icon 'bi bi-shop' exists matching Image 1");
