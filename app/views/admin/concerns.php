@@ -1,9 +1,5 @@
 <div class="container-fluid px-0">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">Concern & Tenant Management</h4>
-            <p class="text-secondary small mb-0">Create new business concerns, toggle licensed modules, and configure tenant isolation.</p>
-        </div>
+    <div class="d-flex justify-content-end align-items-center mb-4">
         <div class="d-flex align-items-center gap-2">
             <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalCreateConcern">
                 <i class="bi bi-plus-circle me-1"></i> Create New Concern
@@ -429,13 +425,7 @@
                         <h6 class="fw-bold text-primary mb-3"><i class="bi bi-info-circle me-1"></i> Concern Business Profile</h6>
                         
                         <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <div class="p-3 rounded-3 bg-light border text-center">
-                                    <span class="text-secondary small d-block">Catalog Products</span>
-                                    <span class="fw-bold fs-5 text-dark font-monospace" id="view_concern_variants">0</span>
-                                </div>
-                            </div>
-                            <div class="col-6">
+                            <div class="col-12">
                                 <div class="p-3 rounded-3 bg-light border text-center">
                                     <span class="text-secondary small d-block">Assigned Users</span>
                                     <span class="fw-bold fs-5 text-dark font-monospace" id="view_concern_users">0</span>
@@ -809,7 +799,6 @@ function openViewConcernModal(con) {
     document.getElementById('view_concern_phone').innerText = con.phone || '-';
     document.getElementById('view_concern_gstin').innerText = con.gstin || 'Unregistered';
     document.getElementById('view_concern_address').innerText = con.address || 'No address specified';
-    document.getElementById('view_concern_variants').innerText = (con.variants_count || 0) + ' SKUs';
     document.getElementById('view_concern_modules').innerText = (con.active_modules_count || 0) + ' Active Modules';
     const usersEl = document.getElementById('view_concern_users');
     if (usersEl) usersEl.innerText = (con.users_count || 0);

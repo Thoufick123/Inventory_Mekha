@@ -1054,7 +1054,7 @@ function openEditRoleModal(role) {
 
     // Populate checkboxes from window.allRolePerms
     const perms = window.allRolePerms[roleId] || {};
-    (window.modules || []).forEach(m => {
+    (window.allModules || []).forEach(m => {
         const mid = parseInt(m.id);
         const p = perms[mid] || {};
         const v = document.getElementById('edit_m_view_' + mid);
@@ -1289,7 +1289,7 @@ function filterViewRoleModules(val) {
 <!-- ======================================================== -->
 <div class="modal fade" id="modalEditRole" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
-        <form action="<?= \App\Core\Controller::url('/m/staff/roles/update') ?>" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <form action="<?= \App\Core\Controller::url('/m/staff/roles/update') ?>" method="POST" class="modal-content border-0 shadow-lg" id="formEditRole" style="border-radius: 16px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
             <input type="hidden" name="id" id="edit_role_id" value="">
 
@@ -1443,6 +1443,21 @@ function filterViewRoleModules(val) {
         </form>
     </div>
 </div>
+
+<script>
+document.getElementById('formEditRole')?.addEventListener('submit', function(event) {
+    if (this.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+    }
+    this.dataset.submitting = '1';
+    const submitButton = this.querySelector('button[type="submit"]');
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving...';
+    }
+});
+</script>
 
 <?php
 $staffReturnTo = 'roles';

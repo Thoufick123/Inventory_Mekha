@@ -19,32 +19,10 @@ foreach (array_keys($groupedModules) as $grpKey) {
 }
 ?>
 <div class="container-fluid px-0">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb small mb-1">
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item text-muted">Staff</li>
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/m/staff') ?>" class="text-decoration-none text-muted">Staff Register</a></li>
-            <li class="breadcrumb-item active fw-semibold text-dark" aria-current="page">Add New Staff</li>
-        </ol>
-    </nav>
-
-    <!-- Header Section -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-3">
-            <div style="width: 46px; height: 46px; background: #eff6ff; color: #2563eb; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; border: 1px solid #bfdbfe;">
-                <i class="bi bi-person-plus-fill"></i>
-            </div>
-            <div>
-                <h4 class="fw-bold mb-0 text-dark">Create New Staff Member</h4>
-                <p class="text-secondary small mb-0">Add a team member and assign View, Create, Edit, or Delete access.</p>
-            </div>
-        </div>
-        <div>
-            <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
-                <i class="bi bi-arrow-left"></i> Back to Staff Directory
-            </a>
-        </div>
+    <div class="d-flex justify-content-end mb-4">
+        <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
+            <i class="bi bi-arrow-left"></i> Back to Staff Directory
+        </a>
     </div>
 
     <!-- Main Registration Form Card -->

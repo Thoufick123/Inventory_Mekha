@@ -1,7 +1,7 @@
 <div class="container-fluid px-0">
     <?php
     $exportUrl = \App\Core\Controller::url('/admin/reports/export');
-    $currentModule = 'admin_reports';
+    $currentModule = 'admin_dashboard';
     $prefix = 'admin_dash_exp';
     include __DIR__ . '/../partials/export_card.php';
     ?>

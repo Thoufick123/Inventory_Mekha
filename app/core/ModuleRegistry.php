@@ -11,6 +11,7 @@ class ModuleRegistry
             ['code' => 'admin_dashboard', 'name' => 'Dashboard', 'icon' => 'bi-speedometer2', 'sort_order' => 1, 'group_name' => 'Super Admin', 'is_super_admin_only' => 1],
             ['code' => 'admin_concerns', 'name' => 'Concern Management', 'icon' => 'bi-buildings', 'sort_order' => 2, 'group_name' => 'Super Admin', 'is_super_admin_only' => 1],
             ['code' => 'admin_assets', 'name' => 'Asset Management', 'icon' => 'bi-building-gear', 'sort_order' => 80, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
+            ['code' => 'export_center', 'name' => 'Data Export Center', 'icon' => 'bi-cloud-download', 'sort_order' => 81, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
 
             ['code' => 'concern_dashboard', 'name' => 'Concern Dashboard', 'icon' => 'bi-speedometer', 'sort_order' => 10, 'group_name' => 'Dashboard', 'is_super_admin_only' => 0],
             ['code' => 'purchase_billing', 'name' => 'Purchase Billing', 'icon' => 'bi-receipt', 'sort_order' => 21, 'group_name' => 'Purchase', 'is_super_admin_only' => 0],
@@ -52,7 +53,7 @@ class ModuleRegistry
         $merged = [];
         foreach ($databaseModules as $module) {
             $code = (string)$module['code'];
-            if ($code !== 'batch' && $code !== 'label_generation') {
+            if ($code !== 'batch' && $code !== 'label_generation' && $code !== 'admin_reports') {
                 $merged[$code] = $module;
             }
         }

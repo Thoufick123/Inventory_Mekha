@@ -1,14 +1,4 @@
 <div class="container-fluid px-0">
-    <!-- Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">Staff Register & Directory</h4>
-            <p class="text-secondary small mb-0">
-                Manage employees, workforce rosters, and user access permissions isolated by business concern.
-            </p>
-        </div>
-    </div>
-
     <!-- Export Toolbar Card -->
     <?php
     $exportTitle = 'Export Staff Directory & Workforce Register (Excel, PDF, CSV)';

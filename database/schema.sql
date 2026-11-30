@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Updated Complete Schema (2026-11-27)
+-- GRM Inventory (Invento ERP) - Complete Application Schema (2026-11-30)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;

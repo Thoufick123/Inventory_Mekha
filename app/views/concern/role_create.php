@@ -2,27 +2,10 @@
 // app/views/concern/role_create.php
 ?>
 <div class="container-fluid px-0">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb small mb-1">
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item text-muted">Staff</li>
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="text-decoration-none text-muted">Roles</a></li>
-            <li class="breadcrumb-item active fw-semibold text-dark" aria-current="page">Create</li>
-        </ol>
-    </nav>
-
-    <!-- Header Section -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">Add New Role</h4>
-            <p class="text-secondary small mb-0">Define the role and assign View, Create, Edit, or Delete access by module.</p>
-        </div>
-        <div>
-            <a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
-                <i class="bi bi-arrow-left"></i> Back to Roles
-            </a>
-        </div>
+    <div class="d-flex justify-content-end mb-4">
+        <a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
+            <i class="bi bi-arrow-left"></i> Back to Roles
+        </a>
     </div>
 
     <form action="<?= \App\Core\Controller::url('/m/staff/roles/store') ?>" method="POST" id="formCreateRole" autocomplete="off">
@@ -287,6 +270,19 @@
 
 <script>
 window.concernModules = <?= json_encode($concernModules ?? []) ?>;
+
+document.getElementById('formCreateRole')?.addEventListener('submit', function(event) {
+    if (this.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+    }
+    this.dataset.submitting = '1';
+    const submitButton = this.querySelector('button[type="submit"]');
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving role...';
+    }
+});
 
 function filterRoleMatrixByConcern(cid) {
     const concernId = parseInt(cid) || 0;

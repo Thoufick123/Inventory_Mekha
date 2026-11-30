@@ -97,7 +97,7 @@ class StaffController extends Controller {
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
 
             // Purge obsolete modules
-            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'];
+            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles', 'admin_reports'];
             foreach ($obsoleteCodes as $obsCode) {
                 $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
                 if ($obsMod) {
@@ -1570,6 +1570,16 @@ class StaffController extends Controller {
             || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
     }
 
+    private function roleNameExists(string $name, ?int $concernId, ?int $excludeRoleId = null): bool {
+        $sql = "SELECT id FROM roles WHERE LOWER(name) = LOWER(?) AND concern_id <=> ?";
+        $params = [$name, $concernId];
+        if ($excludeRoleId !== null) {
+            $sql .= " AND id != ?";
+            $params[] = $excludeRoleId;
+        }
+        return (bool)DB::fetch($sql . " LIMIT 1", $params);
+    }
+
     public function apiGetRolePermissions(): void {
         $roleId = (int)($_GET['role_id'] ?? 0);
         $perms = [];
@@ -1732,6 +1742,12 @@ class StaffController extends Controller {
             $this->redirect('/m/staff/roles/create');
         }
 
+        if ($this->roleNameExists($name, $concernId)) {
+            $_SESSION['_old_input'] = $_POST;
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
+            $this->redirect('/m/staff/roles/create');
+        }
+
         DB::beginTransaction();
         try {
             DB::query(
@@ -1748,7 +1764,9 @@ class StaffController extends Controller {
 
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
             );
 
             foreach ($modules as $m) {
@@ -1812,6 +1830,11 @@ class StaffController extends Controller {
 
         if (!$name) {
             $this->flash('error', 'Role name cannot be empty.');
+            $this->redirect('/m/staff/roles');
+        }
+
+        if ($this->roleNameExists($name, $concernId, $roleId)) {
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
             $this->redirect('/m/staff/roles');
         }
 
@@ -1950,6 +1973,11 @@ class StaffController extends Controller {
             $this->redirect('/m/staff/roles?tab=matrix');
         }
 
+        if ($this->roleNameExists($name, $concernId)) {
+            $this->flash('error', "A role named '{$name}' already exists for this concern.");
+            $this->redirect('/m/staff/roles?tab=matrix');
+        }
+
         DB::beginTransaction();
         try {
             DB::query(
@@ -1961,7 +1989,9 @@ class StaffController extends Controller {
             // Default all modules to unchecked (0, 0, 0, 0)
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 0, 0, 0, 0)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
+                 VALUES (?, ?, 0, 0, 0, 0)
+                 ON DUPLICATE KEY UPDATE can_view = 0, can_add = 0, can_edit = 0, can_delete = 0"
             );
             foreach ($modules as $m) {
                 $stmt->execute([$newRoleId, (int)$m['id']]);
