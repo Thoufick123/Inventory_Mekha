@@ -286,14 +286,16 @@ document.getElementById('formCreateRole')?.addEventListener('submit', function(e
 
 function filterRoleMatrixByConcern(cid) {
     const concernId = parseInt(cid) || 0;
-    const allowed = (window.concernModules && window.concernModules[concernId]) ? window.concernModules[concernId] : [];
+    const allowedModuleIds = new Set(
+        (window.concernModules && window.concernModules[concernId] ? window.concernModules[concernId] : []).map(Number)
+    );
     const searchTerm = (document.getElementById('search_matrix_input')?.value || '').trim().toLowerCase();
 
     const groupCount = {};
     document.querySelectorAll('.module-row').forEach(row => {
-        const mid = parseInt(row.getAttribute('data-mid'));
+        const mid = parseInt(row.getAttribute('data-mid')) || 0;
         const grp = row.getAttribute('data-group');
-        const isAllowed = (!concernId || allowed.includes(mid));
+        const isAllowed = concernId > 0 && allowedModuleIds.has(mid);
         row.setAttribute('data-concern-allowed', isAllowed ? '1' : '0');
 
         const name = row.getAttribute('data-name') || '';
@@ -326,14 +328,7 @@ function filterRoleMatrixByConcern(cid) {
 
 document.addEventListener('DOMContentLoaded', () => {
     const concernSelect = document.getElementById('role_concern_id');
-    if (concernSelect && concernSelect.value) {
-        filterRoleMatrixByConcern(concernSelect.value);
-    } else {
-        document.querySelectorAll('.module-row').forEach(r => r.setAttribute('data-concern-allowed', '1'));
-        syncAllGroupToggles();
-        syncHeaderCheckboxes();
-        updatePermCounter();
-    }
+    filterRoleMatrixByConcern(concernSelect ? concernSelect.value : '');
 });
 
 function syncRowCheck(mid) {

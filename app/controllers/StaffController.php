@@ -393,7 +393,12 @@ class StaffController extends Controller {
 
         // Role permissions map for instant pre-fill upon role selection
         $allRolePerms = [];
-        $rpRows = DB::fetchAll("SELECT role_id, module_id, can_view, can_add, can_edit, can_delete FROM role_permissions");
+        $rpRows = DB::fetchAll(
+            "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+             FROM role_permissions
+             GROUP BY role_id, module_id"
+        );
         foreach ($rpRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
                 'view'   => (int)$rp['can_view'],
@@ -1191,7 +1196,12 @@ class StaffController extends Controller {
 
         // All roles permissions map for instant view and modal editing
         $allRolePerms = [];
-        $rpAllRows = DB::fetchAll("SELECT role_id, module_id, can_view, can_add, can_edit, can_delete FROM role_permissions");
+        $rpAllRows = DB::fetchAll(
+            "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+             FROM role_permissions
+             GROUP BY role_id, module_id"
+        );
         foreach ($rpAllRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
                 'view'   => (int)$rp['can_view'],
@@ -1387,7 +1397,14 @@ class StaffController extends Controller {
 
             // 1. Role permissions
             $rolePerms = [];
-            $rpRows = DB::fetchAll("SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?", [$roleId]);
+            $rpRows = DB::fetchAll(
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
+                [$roleId]
+            );
             foreach ($rpRows as $rp) {
                 $rolePerms[(int)$rp['module_id']] = [
                     'view'   => (int)$rp['can_view'],
@@ -1590,7 +1607,14 @@ class StaffController extends Controller {
         $roleId = (int)($_GET['role_id'] ?? 0);
         $perms = [];
         if ($roleId) {
-            $rows = DB::fetchAll("SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?", [$roleId]);
+            $rows = DB::fetchAll(
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
+                [$roleId]
+            );
             foreach ($rows as $r) {
                 $perms[(int)$r['module_id']] = [
                     'view'   => (int)$r['can_view'],
@@ -2074,7 +2098,11 @@ class StaffController extends Controller {
         if ($userRoleId > 1) {
             $rolePermMap = [];
             $rpRows = DB::fetchAll(
-                "SELECT module_id, can_view, can_add, can_edit, can_delete FROM role_permissions WHERE role_id = ?",
+                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                 FROM role_permissions
+                 WHERE role_id = ?
+                 GROUP BY module_id",
                 [$userRoleId]
             );
             foreach ($rpRows as $rp) {

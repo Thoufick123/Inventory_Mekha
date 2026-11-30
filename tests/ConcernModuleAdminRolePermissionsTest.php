@@ -6,8 +6,14 @@ $updateConcernEnd = strpos($adminController, 'public function ', $updateConcernS
 $updateConcernMethod = substr($adminController, $updateConcernStart, $updateConcernEnd - $updateConcernStart);
 $staffController = file_get_contents(__DIR__ . '/../app/controllers/StaffController.php');
 $staffRolesView = file_get_contents(__DIR__ . '/../app/views/concern/staff_roles.php');
+$staffCreateView = file_get_contents(__DIR__ . '/../app/views/concern/staff_create.php');
+$roleCreateView = file_get_contents(__DIR__ . '/../app/views/concern/role_create.php');
+$staffCrudModals = file_get_contents(__DIR__ . '/../app/views/concern/_staff_crud_modals.php');
 $mainLayout = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
 $schema = file_get_contents(__DIR__ . '/../database/schema.sql');
+$staffCreateStart = strpos($staffController, 'public function create(): void {');
+$staffCreateEnd = strpos($staffController, 'public function ', $staffCreateStart + 1);
+$staffCreateMethod = substr($staffController, $staffCreateStart, $staffCreateEnd - $staffCreateStart);
 
 $checks = [
     'Concern module updates grant selected modules to all concern administrator roles' =>
@@ -16,9 +22,31 @@ $checks = [
         && strpos($updateConcernMethod, 'foreach ($pickedModuleIds as $modId)') !== false,
     'Concern module updates restore existing administrator role permissions' =>
         strpos($updateConcernMethod, 'ON DUPLICATE KEY UPDATE can_view = 1, can_add = 1, can_edit = 1, can_delete = 1') !== false,
-    'Role edit modal reads the modules array published by the page' =>
-        strpos($staffRolesView, '(window.allModules || []).forEach') !== false
-        && strpos($staffRolesView, '(window.modules || []).forEach') === false,
+    'Role view displays only modules with saved permissions' =>
+        strpos($staffRolesView, 'grpMods.filter(m =>') !== false
+        && strpos($staffRolesView, 'visiblePermissionCount === 0') !== false,
+    'Role edit modal hydrates every rendered module row from saved permissions' =>
+        strpos($staffRolesView, "document.querySelectorAll('.edit-matrix-mod-row').forEach") !== false
+        && strpos($staffRolesView, 'populateEditRolePermissions(perms)') !== false
+        && strpos($staffRolesView, 'Number(value || 0) === 1') !== false
+        && strpos($staffRolesView, 'fetch(fetchUrl, { headers: { Accept: \'application/json\' } })') !== false,
+    'Role permission reads merge legacy duplicate rows without losing grants' =>
+        strpos($staffController, 'MAX(can_view) AS can_view') !== false
+        && strpos($staffController, 'GROUP BY role_id, module_id') !== false,
+    'Staff creation merges duplicate role permissions and normalizes checkbox values' =>
+        strpos($staffCreateMethod, 'MAX(can_view) AS can_view') !== false
+        && strpos($staffCreateMethod, 'GROUP BY role_id, module_id') !== false
+        && strpos($staffCreateView, 'function isPermissionEnabled(permissions, action)') !== false
+        && strpos($staffCreateView, 'Number(value || 0) === 1') !== false
+        && strpos($staffCreateView, 'cb.checked = roleAllows && isPermissionEnabled(p, act)') !== false,
+    'Role view and edit only show modules enabled for their concern scope' =>
+        strpos($staffRolesView, 'const availableModuleIds = getConcernAvailableModuleIds(role.concern_id)') !== false
+        && strpos($staffRolesView, 'if (!availableModuleIds.has(Number(m.id))) return false;') !== false
+        && strpos($staffRolesView, 'const isAllowed = allowed.has(mid);') !== false,
+    'Role creation and staff editing scope module rows to enabled concerns' =>
+        strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
+        && strpos($staffCrudModals, 'const allowedMods = (window.concernModules && window.concernModules[staffCid])') !== false
+        && strpos($staffCrudModals, 'const inConcern = allowedMods.includes(mid);') !== false,
     'Role create and update reject duplicate names within the same concern' =>
         substr_count($staffController, '$this->roleNameExists($name, $concernId') >= 3,
     'Role permissions are unique per role and module and saved idempotently' =>

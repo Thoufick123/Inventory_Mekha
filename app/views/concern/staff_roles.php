@@ -863,7 +863,17 @@ window.allConcerns = <?= json_encode($allConcerns ?? []) ?>;
 window.allModules = <?= json_encode($modules ?? []) ?>;
 window.groupedModules = <?= json_encode($groupedModules ?? []) ?>;
 window.groupOrder = <?= json_encode($groupOrder ?? []) ?>;
+window.concernModules = <?= json_encode($concernModules ?? []) ?>;
 window.currentViewingRole = null;
+
+function getConcernAvailableModuleIds(concernId) {
+    const modulesByConcern = window.concernModules || {};
+    const scopedConcernId = parseInt(concernId) || 0;
+    const moduleIds = scopedConcernId > 0
+        ? (modulesByConcern[scopedConcernId] || [])
+        : Object.keys(modulesByConcern).reduce((allIds, cid) => allIds.concat(modulesByConcern[cid] || []), []);
+    return new Set(moduleIds.map(Number));
+}
 
 function openViewRoleModal(role) {
     if (!role) return;
@@ -928,9 +938,16 @@ function openViewRoleModal(role) {
     const tbody = document.getElementById('view_role_permissions_tbody');
     if (tbody) {
         tbody.innerHTML = '';
+        let visiblePermissionCount = 0;
+        const availableModuleIds = getConcernAvailableModuleIds(role.concern_id);
         (window.groupOrder || []).forEach(grp => {
             const grpMods = window.groupedModules[grp] || [];
-            if (!grpMods.length) return;
+            const permittedModules = grpMods.filter(m => {
+                if (!availableModuleIds.has(Number(m.id))) return false;
+                const p = perms[parseInt(m.id)] || {};
+                return ['view', 'add', 'edit', 'delete'].some(action => Number(p[action] || 0) === 1);
+            });
+            if (!permittedModules.length) return;
 
             const grpTr = document.createElement('tr');
             grpTr.className = 'table-light view-role-group-header';
@@ -942,13 +959,13 @@ function openViewRoleModal(role) {
             `;
             tbody.appendChild(grpTr);
 
-            grpMods.forEach(m => {
+            permittedModules.forEach(m => {
                 const mid = parseInt(m.id);
                 const p = perms[mid] || {};
-                const hasView = (p.view === 1);
-                const hasAdd = (p.add === 1);
-                const hasEdit = (p.edit === 1);
-                const hasDelete = (p.delete === 1);
+                const hasView = Number(p.view || 0) === 1;
+                const hasAdd = Number(p.add || 0) === 1;
+                const hasEdit = Number(p.edit || 0) === 1;
+                const hasDelete = Number(p.delete || 0) === 1;
 
                 const tr = document.createElement('tr');
                 tr.className = 'view-role-mod-row';
@@ -985,8 +1002,15 @@ function openViewRoleModal(role) {
                     </td>
                 `;
                 tbody.appendChild(tr);
+                visiblePermissionCount++;
             });
         });
+
+        if (visiblePermissionCount === 0) {
+            const emptyRow = document.createElement('tr');
+            emptyRow.innerHTML = '<td colspan="2" class="text-center text-muted py-4">No module permissions configured for this role.</td>';
+            tbody.appendChild(emptyRow);
+        }
     }
 
     const modalEl = document.getElementById('modalViewRole');
@@ -995,13 +1019,9 @@ function openViewRoleModal(role) {
     }
 }
 
-window.concernModules = window.concernModules || <?= json_encode($concernModules ?? []) ?>;
-
 function filterEditRoleMatrixByConcern(cid) {
     const concernId = parseInt(cid) || 0;
-    const allowed = (concernId > 0 && window.concernModules && window.concernModules[concernId])
-        ? window.concernModules[concernId].map(Number)
-        : null;
+    const allowed = getConcernAvailableModuleIds(concernId);
     const searchInput = document.querySelector('#modalEditRole input[placeholder="Search modules..."]');
     const term = (searchInput ? searchInput.value : '').trim().toLowerCase();
     const groupCount = {};
@@ -1011,7 +1031,7 @@ function filterEditRoleMatrixByConcern(cid) {
         const grp = row.getAttribute('data-group') || '';
         const name = (row.getAttribute('data-name') || '').toLowerCase();
         const code = (row.getAttribute('data-code') || '').toLowerCase();
-        const isAllowed = (allowed === null) || allowed.includes(mid);
+        const isAllowed = allowed.has(mid);
         row.setAttribute('data-concern-allowed', isAllowed ? '1' : '0');
 
         const matchesSearch = (!term || name.includes(term) || code.includes(term) || grp.includes(term));
@@ -1034,7 +1054,22 @@ function filterEditRoleMatrixByConcern(cid) {
     syncEditRoleHeaderCheckboxes();
 }
 
-function openEditRoleModal(role) {
+function populateEditRolePermissions(perms) {
+    document.querySelectorAll('.edit-matrix-mod-row').forEach(row => {
+        const mid = parseInt(row.getAttribute('data-mid')) || 0;
+        const modulePerms = perms[mid] || {};
+        ['view', 'add', 'edit', 'delete'].forEach(action => {
+            const checkbox = document.getElementById('edit_m_' + action + '_' + mid);
+            if (checkbox) {
+                const value = modulePerms[action] !== undefined ? modulePerms[action] : modulePerms['can_' + action];
+                checkbox.checked = Number(value || 0) === 1;
+            }
+        });
+    });
+    syncEditRoleHeaderCheckboxes();
+}
+
+async function openEditRoleModal(role) {
     if (!role) return;
     const roleId = parseInt(role.id);
     if (roleId === 1) {
@@ -1052,24 +1087,32 @@ function openEditRoleModal(role) {
         concernSelect.value = role.concern_id ? String(role.concern_id) : '';
     }
 
-    // Populate checkboxes from window.allRolePerms
-    const perms = window.allRolePerms[roleId] || {};
-    (window.allModules || []).forEach(m => {
-        const mid = parseInt(m.id);
-        const p = perms[mid] || {};
-        const v = document.getElementById('edit_m_view_' + mid);
-        const a = document.getElementById('edit_m_add_' + mid);
-        const e = document.getElementById('edit_m_edit_' + mid);
-        const d = document.getElementById('edit_m_delete_' + mid);
-        if (v) v.checked = (p.view === 1);
-        if (a) a.checked = (p.add === 1);
-        if (e) e.checked = (p.edit === 1);
-        if (d) d.checked = (p.delete === 1);
-    });
+    window.editRoleLoadToken = (window.editRoleLoadToken || 0) + 1;
+    const loadToken = window.editRoleLoadToken;
+    const modalEl = document.getElementById('modalEditRole');
+    const fetchUrl = '<?= \App\Core\Controller::url('/api/staff/role-permissions?role_id=') ?>' + encodeURIComponent(roleId);
 
+    let perms = window.allRolePerms[roleId] || {};
+    try {
+        const response = await fetch(fetchUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+            throw new Error('The server returned HTTP ' + response.status + '.');
+        }
+        const data = await response.json();
+        if (!data.success) {
+            throw new Error(data.error || 'The server could not load role permissions.');
+        }
+        perms = data.permissions || {};
+        window.allRolePerms[roleId] = perms;
+    } catch (error) {
+        if (loadToken !== window.editRoleLoadToken) return;
+        alert('Could not reload saved role permissions: ' + error.message);
+    }
+
+    if (loadToken !== window.editRoleLoadToken) return;
+    populateEditRolePermissions(perms);
     filterEditRoleMatrixByConcern(role.concern_id ? role.concern_id : '');
 
-    const modalEl = document.getElementById('modalEditRole');
     if (modalEl) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
