@@ -21,6 +21,16 @@ $checks['StockController includes production_journey in details()'] =
     && strpos($controllerSource, "stitching_logs") !== false
     && strpos($controllerSource, "cutting_logs") !== false;
 
+$totalStockQueryPosition = strpos($controllerSource, '$totalStock = DB::fetch(');
+$totalStockQuery = $totalStockQueryPosition === false
+    ? ''
+    : substr($controllerSource, $totalStockQueryPosition, 500);
+$checks['StockController total stock excludes non-available locations'] =
+    strpos($totalStockQuery, "location NOT LIKE '%:DAMAGED%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:QUARANTINE%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:RESERVED%'") !== false
+    && strpos($totalStockQuery, "location NOT LIKE '%:IN_TRANSIT%'") !== false;
+
 $checks['StockController resolves color via cascade fallback'] =
     strpos($controllerSource, "FROM qc_inspection_items WHERE variant_id = ?") !== false
     && strpos($controllerSource, "FROM stitching_items WHERE variant_id = ?") !== false

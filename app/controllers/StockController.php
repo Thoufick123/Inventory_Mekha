@@ -535,7 +535,13 @@ class StockController extends Controller {
             }
 
             $totalStock = DB::fetch(
-                "SELECT COALESCE(SUM(qty), 0) AS total_qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND qty > 0",
+                "SELECT COALESCE(SUM(qty), 0) AS total_qty
+                 FROM stocks
+                 WHERE concern_id = ? AND variant_id = ? AND qty > 0
+                   AND location NOT LIKE '%:DAMAGED%'
+                   AND location NOT LIKE '%:QUARANTINE%'
+                   AND location NOT LIKE '%:RESERVED%'
+                   AND location NOT LIKE '%:IN_TRANSIT%'",
                 [$concernId, $variantId]
             );
 
