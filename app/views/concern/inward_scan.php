@@ -104,28 +104,30 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
         </div>
     </div>
 
-    <!-- 2. Main Content Split: Left (Batch QR & Details) | Right (Scanner & Reconcile Table) -->
-    <div class="row g-3 mb-4">
-        <!-- Left Column: Batch Carton QR & Outward Dispatch Details -->
+    <!-- 2. Top Controls: Left (Master QR) | Right (Scanner & Progress) -->
+    <div class="row g-3 mb-3 align-items-stretch">
+        <!-- Left Column: Batch Carton QR -->
         <div class="col-12 col-lg-4">
             <?php $masterOutwardQrCode = trim((string)(($outward['outward_no'] ?? '') ?: ($outward['batch_no'] ?? ''))); ?>
-            <div class="card border-0 shadow-sm rounded-3 p-3 <?= $isDamageTransfer ? 'bg-danger bg-opacity-10' : 'bg-white' ?> mb-3 text-center">
-                <div class="small fw-bold <?= $isDamageTransfer ? 'text-danger' : 'text-muted' ?> text-uppercase mb-2" style="font-size: 0.75rem;">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100 <?= $isDamageTransfer ? 'bg-danger bg-opacity-10' : 'bg-white' ?> text-center d-flex flex-column justify-content-between">
+                <div>
+                    <div class="small fw-bold <?= $isDamageTransfer ? 'text-danger' : 'text-muted' ?> text-uppercase mb-2" style="font-size: 0.75rem;">
+                        <?php if ($isDamageTransfer): ?>
+                            <i class="bi bi-exclamation-triangle me-1"></i> Damage Transfer Manifest QR
+                        <?php else: ?>
+                            <i class="bi bi-qr-code me-1 text-primary"></i> Outward Master QR Code
+                        <?php endif; ?>
+                    </div>
+                    <div class="d-flex justify-content-center py-2">
+                        <div id="batchCartonQrContainer" class="p-2 border rounded-2 bg-white d-flex align-items-center justify-content-center" style="min-width: 140px; min-height: 140px;">
+                            <div id="batchQrCanvas" style="width: 140px; height: 140px;"></div>
+                        </div>
+                    </div>
+                    <div class="fw-bold font-monospace <?= $isDamageTransfer ? 'text-dark' : 'text-primary' ?> fs-6 mt-1"><?= htmlspecialchars($masterOutwardQrCode) ?></div>
                     <?php if ($isDamageTransfer): ?>
-                        <i class="bi bi-exclamation-triangle me-1"></i> Damage Transfer Manifest QR
-                    <?php else: ?>
-                        <i class="bi bi-qr-code me-1 text-primary"></i> Outward Master QR Code
+                        <div class="small text-muted mt-1">All received pieces remain quarantined.</div>
                     <?php endif; ?>
                 </div>
-                <div class="d-flex justify-content-center py-2">
-                    <div id="batchCartonQrContainer" class="p-2 border rounded-2 bg-white d-flex align-items-center justify-content-center" style="min-width: 150px; min-height: 150px;">
-                        <div id="batchQrCanvas" style="width: 150px; height: 150px;"></div>
-                    </div>
-                </div>
-                <div class="fw-bold font-monospace <?= $isDamageTransfer ? 'text-dark' : 'text-primary' ?> fs-6 mt-1"><?= htmlspecialchars($masterOutwardQrCode) ?></div>
-                <?php if ($isDamageTransfer): ?>
-                    <div class="small text-muted mt-1">All received pieces remain quarantined.</div>
-                <?php endif; ?>
                 <?php if (\App\Core\Auth::can('inward', 'add')): ?>
                     <button type="button" class="btn btn-sm <?= $isDamageTransfer ? 'btn-danger' : 'btn-primary' ?> mt-2 w-100 fw-semibold" onclick="bulkScanOutwardMaster()">
                         <i class="bi bi-qr-code-scan me-1"></i> Scan All (Bulk Inward)
@@ -134,10 +136,9 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
             </div>
         </div>
 
-        <!-- Right Column: Live Cross-Check Scanner & Variant Breakdown -->
-        <div class="col-12 col-lg-8">
-            <!-- Card 1: Live Product & QR Cross-Check Scanner -->
-            <div class="card border-0 shadow-sm rounded-3 p-3 bg-white mb-3">
+        <!-- Right Column: Live Cross-Check Scanner & Status Banner -->
+        <div class="col-12 col-lg-8 d-flex flex-column gap-3">
+            <div class="card border-0 shadow-sm rounded-3 p-3 bg-white flex-grow-1 d-flex flex-column justify-content-center">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-1">
                         <i class="bi bi-upc-scan text-primary"></i> <?= $isDamageTransfer ? 'Live Damaged Stock Receipt Scanner' : 'Live Product & QR Cross-Check Scanner' ?>
@@ -156,102 +157,8 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
                 </div>
             </div>
 
-            <!-- Card 2: Variant Breakdown & Inward Reconcile Table -->
-            <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white mb-3">
-                <div class="card-header bg-white py-3 border-bottom">
-                    <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
-                        <i class="bi bi-table text-primary"></i> Variant Breakdown & Inward Reconcile Table
-                    </h6>
-                    <p class="small text-muted mb-0 mt-0.5"><?= $isDamageTransfer ? 'Scan the transferred damaged items; all received quantities remain quarantined.' : 'Outward cross-check and scanned received/damaged counts' ?></p>
-                </div>
-
-                <div>
-                    <table class="table table-sm table-bordered align-middle mb-0 small" id="tableReconcile">
-                        <thead class="table-light text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.04em;">
-                            <tr>
-                                <th style="width: 34px;" class="text-center">#</th>
-                                <th>PRODUCT</th>
-                                <th>SIZE &amp; COLOR</th>
-                                <th>OUTWARD</th>
-                                <th style="width: 138px;"><?= $isDamageTransfer ? 'DAMAGED' : 'VERIFIED / DMG' ?></th>
-                                <th>STATUS</th>
-                                <th class="text-center" style="width: 56px;">VIEW</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($items as $idx => $it): ?>
-                            <tr id="rowVariant-<?= (int)$it['variant_id'] ?>"
-                                data-variant-id="<?= (int)$it['variant_id'] ?>"
-                                data-product-code="<?= htmlspecialchars((string)$it['product_code'], ENT_QUOTES, 'UTF-8') ?>"
-                                data-tag-code="<?= htmlspecialchars((string)$it['tag_code'], ENT_QUOTES, 'UTF-8') ?>"
-                                data-product-name="<?= htmlspecialchars((string)$it['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                data-size="<?= htmlspecialchars((string)($it['size'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                                data-color="<?= htmlspecialchars((string)($it['color'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                                data-mrp="<?= (float)($it['mrp'] ?? 0) ?>"
-                                data-price="<?= (float)($it['price'] ?? 0) ?>"
-                                data-attributes="<?= htmlspecialchars(json_encode($it['extra_attributes'] ?? []), ENT_QUOTES, 'UTF-8') ?>"
-                                data-category="<?= htmlspecialchars((string)($it['category_name'] ?? 'Finished Garment'), ENT_QUOTES, 'UTF-8') ?>"
-                                data-dispatched-qty="<?= (int)$it['dispatched_qty'] ?>"
-                                data-credited-qty="<?= (int)$it['credited_qty'] ?>"
-                                data-damaged-qty="<?= (int)$it['damaged_qty'] ?>"
-                                data-remaining-qty="<?= (int)$it['remaining_qty'] ?>">
-                                <td class="text-center fw-bold text-muted"><?= $idx + 1 ?></td>
-                                <td>
-                                    <div class="fw-bold text-dark lh-sm"><?= htmlspecialchars($it['variant_name']) ?></div>
-                                    <div class="font-monospace text-muted" style="font-size: 0.74rem;"><?= htmlspecialchars((string)$it['tag_code'] ?: (\App\Services\QrService::formatBrandVariantCode((int)$it['variant_id']) ?: (string)$it['variant_id'])) ?></div>
-                                    <span class="badge bg-light text-muted border mt-1" style="font-size: 0.65rem;"><?= htmlspecialchars($it['category_name'] ?: '—') ?></span>
-                                </td>
-                                <td>
-                                    <div><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($it['size'] ?? '') ?: '—') ?></span></div>
-                                    <div class="mt-1"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><?= htmlspecialchars((string)($it['color'] ?? '') ?: '—') ?></span></div>
-                                    <?php
-                                        $displayAttrs = array_filter(
-                                            is_array($it['extra_attributes'] ?? null) ? $it['extra_attributes'] : [],
-                                            static fn($k) => !in_array(strtolower(trim((string)$k)), ['hsn', 'weight'], true),
-                                            ARRAY_FILTER_USE_KEY
-                                        );
-                                    ?>
-                                    <?php if (!empty($displayAttrs)): ?>
-                                        <div class="mt-1 d-flex flex-wrap gap-1">
-                                            <?php foreach ($displayAttrs as $ak => $av): ?>
-                                                <span class="badge bg-light text-secondary border" style="font-size: 0.65rem;"><?= htmlspecialchars((string)$ak) ?>: <?= htmlspecialchars((string)$av) ?></span>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-nowrap">
-                                    <div class="fw-bold text-dark"><?= number_format($it['dispatched_qty']) ?> pcs</div>
-                                    <div class="text-success fw-semibold" style="font-size: 0.74rem;"><?= number_format($it['credited_qty']) ?> Credited</div>
-                                    <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= number_format($it['remaining_qty']) ?> Left</div>
-                                </td>
-                                <td>
-                                    <div class="d-flex gap-1 mb-1 align-items-center <?= $isDamageTransfer ? 'd-none' : '' ?>">
-                                        <span class="fw-bold text-success text-uppercase" style="width: 44px; font-size: 0.65rem;">VER</span>
-                                        <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified px-1" style="background: #f0fdf4; width: 68px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
-                                    </div>
-                                    <div class="d-flex gap-1 align-items-center">
-                                        <span class="fw-bold text-danger text-uppercase" style="width: 44px; font-size: 0.65rem;">DMG</span>
-                                        <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged px-1" style="background: #fef2f2; width: 68px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="mb-1"><span class="badge bg-danger text-white px-2 py-1 font-monospace diff-badge" style="font-size: 0.68rem;">-<?= (int)$it['remaining_qty'] ?> pcs</span></div>
-                                    <div><span class="badge border border-danger text-danger bg-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">SHORT (<?= (int)$it['remaining_qty'] ?>)</span></div>
-                                </td>
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" onclick="openPieceModal(<?= (int)$outward['id'] ?>, <?= (int)$it['variant_id'] ?>)" title="View Individual Piece QR Codes">
-                                        <i class="bi bi-eye"></i>
-                                    </button>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Bottom Warning / Progress Banner -->
-            <div class="alert alert-warning border-warning d-flex justify-content-between align-items-center rounded-3 p-3 mb-3" style="background: #fffbeb;">
+            <!-- Progress Banner -->
+            <div class="alert alert-warning border-warning d-flex justify-content-between align-items-center rounded-3 p-3 mb-0" style="background: #fffbeb;">
                 <div class="small fw-medium text-dark d-flex align-items-center gap-2">
                     <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
                     <div>
@@ -262,33 +169,110 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
                     <?= (int)$pendingMissing ?> pcs pending
                 </span>
             </div>
-
-            <!-- Bottom CTA Button / Form Submission -->
-            <?php if (\App\Core\Auth::can('inward', 'add')): ?>
-            <form action="<?= \App\Core\Controller::url('/m/inward/credit') ?>" method="POST" id="formCreditStock" onsubmit="return validateCreditSubmission(event)">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
-                <input type="hidden" name="outward_id" value="<?= (int)$outward['id'] ?>">
-                <input type="hidden" name="verified_qty" id="submitVerifiedQty" value="0">
-                <input type="hidden" name="damaged_qty" id="submitDamagedQty" value="0">
-                <input type="hidden" name="items_json" id="submitItemsJson" value="[]">
-                <input type="hidden" name="damage_reason" id="submitDamageReason" value="Transit handling defects">
-                <input type="hidden" name="move_to_labels" id="submitMoveToLabels" value="0">
-
-                <div class="row g-2">
-                    <div class="col-12">
-                        <button type="submit" onclick="document.getElementById('submitMoveToLabels').value='0'" class="btn btn-success btn-lg w-100 fw-bold shadow py-3 d-flex align-items-center justify-content-center gap-2 text-uppercase" id="btnSubmitStock" style="letter-spacing: 0.03em;">
-                            <i class="bi bi-box-arrow-in-down fs-4"></i>
-                            <?= $isDamageTransfer ? 'Receive Damaged Stock' : 'Add to Stock' ?> (+<span id="btnIncrementalQty">0</span> pcs) to <?= htmlspecialchars($outward['dest_warehouse_name']) ?>
-                        </button>
-                    </div>
-                </div>
-            </form>
-            <?php else: ?>
-            <div class="alert alert-secondary text-center small py-3 mb-0 rounded-3">
-                <i class="bi bi-eye me-1"></i> View-only access: Inward stock crediting is restricted to staff with create/add permissions.
-            </div>
-            <?php endif; ?>
         </div>
+    </div>
+
+    <!-- 3. Full-Width Variant Breakdown & Inward Reconcile Table -->
+    <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white mb-3">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-table text-primary"></i> Variant Breakdown &amp; Inward Reconcile Table
+                </h6>
+                <p class="small text-muted mb-0"><?= $isDamageTransfer ? 'Scan the transferred damaged items; all received quantities remain quarantined.' : 'Outward cross-check and scanned received/damaged counts' ?></p>
+            </div>
+            <span class="badge bg-light text-dark border"><?= count($items) ?> Variant(s)</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle mb-0 small text-nowrap" id="tableReconcile" style="font-size: 0.78rem;">
+                <thead class="table-light text-uppercase fw-bold" style="font-size: 0.68rem; letter-spacing: 0.03em; color: #475569;">
+                    <tr>
+                        <th class="text-center px-2">#</th>
+                        <th class="px-2">PRODUCT</th>
+                        <th class="px-2">CODE</th>
+                        <th class="px-2">CATEGORY</th>
+                        <th class="text-center px-2">SIZE</th>
+                        <th class="text-center px-2">COLOR</th>
+                        <th class="text-end px-2">OUTWARD</th>
+                        <th class="text-end px-2">CREDITED</th>
+                        <th class="text-end px-2">LEFT</th>
+                        <th class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">VERIFIED QTY</th>
+                        <th class="text-center px-2">DAMAGED QTY</th>
+                        <th class="text-center px-2">STATUS</th>
+                        <th class="text-center px-2">VIEW</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($items as $idx => $it): ?>
+                    <tr id="rowVariant-<?= (int)$it['variant_id'] ?>"
+                        data-variant-id="<?= (int)$it['variant_id'] ?>"
+                        data-product-code="<?= htmlspecialchars((string)$it['product_code'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-tag-code="<?= htmlspecialchars((string)$it['tag_code'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-product-name="<?= htmlspecialchars((string)$it['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-size="<?= htmlspecialchars((string)($it['size'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                        data-color="<?= htmlspecialchars((string)($it['color'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                        data-mrp="<?= (float)($it['mrp'] ?? 0) ?>"
+                        data-price="<?= (float)($it['price'] ?? 0) ?>"
+                        data-attributes="<?= htmlspecialchars(json_encode($it['extra_attributes'] ?? []), ENT_QUOTES, 'UTF-8') ?>"
+                        data-category="<?= htmlspecialchars((string)($it['category_name'] ?? 'Finished Garment'), ENT_QUOTES, 'UTF-8') ?>"
+                        data-dispatched-qty="<?= (int)$it['dispatched_qty'] ?>"
+                        data-credited-qty="<?= (int)$it['credited_qty'] ?>"
+                        data-damaged-qty="<?= (int)$it['damaged_qty'] ?>"
+                        data-remaining-qty="<?= (int)$it['remaining_qty'] ?>">
+                        <td class="text-center fw-bold text-muted px-2"><?= $idx + 1 ?></td>
+                        <td class="fw-bold text-dark px-2"><?= htmlspecialchars($it['variant_name']) ?></td>
+                        <td class="font-monospace text-primary px-2"><?= htmlspecialchars((string)$it['tag_code'] ?: (\App\Services\QrService::formatBrandVariantCode((int)$it['variant_id']) ?: (string)$it['variant_id'])) ?></td>
+                        <td class="text-muted px-2"><?= htmlspecialchars($it['category_name'] ?: '—') ?></td>
+                        <td class="text-center px-2"><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($it['size'] ?? '') ?: '—') ?></span></td>
+                        <td class="text-center px-2"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><?= htmlspecialchars((string)($it['color'] ?? '') ?: '—') ?></span></td>
+                        <td class="text-end fw-bold text-dark px-2"><?= number_format($it['dispatched_qty']) ?> pcs</td>
+                        <td class="text-end text-success fw-semibold px-2"><?= number_format($it['credited_qty']) ?> pcs</td>
+                        <td class="text-end text-muted font-monospace px-2"><?= number_format($it['remaining_qty']) ?> pcs</td>
+                        <td class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                        </td>
+                        <td class="text-center px-2">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                        </td>
+                        <td class="text-center px-2">
+                            <span class="badge bg-danger text-white px-2 py-1 font-monospace diff-badge me-1" style="font-size: 0.68rem;">-<?= (int)$it['remaining_qty'] ?> pcs</span>
+                            <span class="badge border border-danger text-danger bg-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">SHORT (<?= (int)$it['remaining_qty'] ?>)</span>
+                        </td>
+                        <td class="text-center px-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" onclick="openPieceModal(<?= (int)$outward['id'] ?>, <?= (int)$it['variant_id'] ?>)" title="View Individual Piece QR Codes">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Bottom CTA Button / Form Submission -->
+    <div class="mb-4">
+        <?php if (\App\Core\Auth::can('inward', 'add')): ?>
+        <form action="<?= \App\Core\Controller::url('/m/inward/credit') ?>" method="POST" id="formCreditStock" onsubmit="return validateCreditSubmission(event)">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+            <input type="hidden" name="outward_id" value="<?= (int)$outward['id'] ?>">
+            <input type="hidden" name="verified_qty" id="submitVerifiedQty" value="0">
+            <input type="hidden" name="damaged_qty" id="submitDamagedQty" value="0">
+            <input type="hidden" name="items_json" id="submitItemsJson" value="[]">
+            <input type="hidden" name="damage_reason" id="submitDamageReason" value="Transit handling defects">
+            <input type="hidden" name="move_to_labels" id="submitMoveToLabels" value="0">
+
+            <button type="submit" onclick="document.getElementById('submitMoveToLabels').value='0'" class="btn btn-success btn-lg w-100 fw-bold shadow py-3 d-flex align-items-center justify-content-center gap-2 text-uppercase" id="btnSubmitStock" style="letter-spacing: 0.03em;">
+                <i class="bi bi-box-arrow-in-down fs-4"></i>
+                <?= $isDamageTransfer ? 'Receive Damaged Stock' : 'Add to Stock' ?> (+<span id="btnIncrementalQty">0</span> pcs) to <?= htmlspecialchars($outward['dest_warehouse_name']) ?>
+            </button>
+        </form>
+        <?php else: ?>
+        <div class="alert alert-secondary text-center small py-3 mb-0 rounded-3">
+            <i class="bi bi-eye me-1"></i> View-only access: Inward stock crediting is restricted to staff with create/add permissions.
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 

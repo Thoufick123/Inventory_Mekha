@@ -282,7 +282,7 @@
             foreach ($sidebarModules as $m) {
                 if ($m['code'] === 'variants' || $m['code'] === 'suppliers' || $m['code'] === 'customers' || $m['code'] === 'catalog_mapping' || $m['code'] === 'purchase_damage' || $m['code'] === 'label_generation' || $m['code'] === 'concern_dashboard' || $m['code'] === 'admin_concerns' || $m['code'] === 'dispatch' || $m['group_name'] === 'Masters') continue;
                 $groupName = $m['code'] === 'catalog_mapping' ? 'Purchase' : $m['group_name'];
-                if ($isSuperAdmin && in_array($m['code'], ['admin_assets', 'admin_reports'], true)) {
+                if ($isSuperAdmin && $m['code'] === 'admin_assets') {
                     $groupName = 'Super Admin';
                 }
                 if (in_array($groupName, $combinedSidebarGroups, true)) {
@@ -338,7 +338,6 @@
                     if ($m['code'] === 'admin_dashboard') $href = \App\Core\Controller::url('/admin/dashboard');
                     if ($m['code'] === 'admin_concerns') $href = \App\Core\Controller::url('/admin/concerns');
                     if ($m['code'] === 'admin_assets') $href = \App\Core\Controller::url('/admin/assets');
-                    if ($m['code'] === 'admin_reports') $href = \App\Core\Controller::url('/admin/reports');
                     if ($m['code'] === 'concern_dashboard') $href = \App\Core\Controller::url('/dashboard');
                     if ($m['code'] === 'catalog_program') $href = \App\Core\Controller::url('/production/catalog');
                     if ($m['code'] === 'catalog_mapping') $href = \App\Core\Controller::url('/production/catalog-mapping');
@@ -369,10 +368,6 @@
                         <a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi bi-speedometer2"></i>
                             <span>Dashboard</span>
-                        </a>
-                        <a href="<?= \App\Core\Controller::url('/m/reports') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'reports') ? 'active' : '' ?>">
-                            <i class="bi bi-bar-chart-line"></i>
-                            <span>Reports</span>
                         </a>
                         <a href="<?= \App\Core\Controller::url('/m/export-center') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'export_center') ? 'active' : '' ?>">
                             <i class="bi bi-cloud-download"></i>
