@@ -104,8 +104,8 @@ $checks = [
         && $todayExpiryAccepted
         && $futureExpiryAccepted
         && $invalidExpiryRejected
-        && strpos($couponController, 'CouponService::validateExpiryDate($expiresAt)') !== false
-        && strpos($couponView, 'min="<?= date(\'Y-m-d\') ?>"') !== false,
+        && substr_count($couponController, 'CouponService::validateExpiryDate($expiresAt)') === 2
+        && substr_count($couponView, 'min="<?= date(\'Y-m-d\') ?>"') === 2,
 ];
 
 $failed = false;
