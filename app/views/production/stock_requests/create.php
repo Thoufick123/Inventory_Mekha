@@ -1,15 +1,8 @@
 <?php
 $isEdit = !empty($request);
-$formMode = $formMode ?? 'send';
-$isReceiveEdit = $formMode === 'receive';
-$formAction = $isReceiveEdit
-    ? '/production/stock-requests/update-received'
-    : ($isEdit ? '/production/stock-requests/update' : '/production/stock-requests/store');
-$returnTab = $isReceiveEdit ? 'receive' : 'send';
-$formTitle = $isReceiveEdit ? 'Edit Incoming Stock Requisition' : ($isEdit ? 'Edit Stock Requisition' : 'New Stock Requisition');
-$formSubtitle = $isReceiveEdit
-    ? 'Edit request notes, priority, expected date, and requested items before dispatch.'
-    : ($isEdit ? 'Update this pending requisition before any stock is dispatched.' : 'Initiate internal stock requisition across central warehouse, retail shops, or production units.');
+$formAction = $isEdit ? '/production/stock-requests/update' : '/production/stock-requests/store';
+$formTitle = $isEdit ? 'Edit Stock Requisition' : 'New Stock Requisition';
+$formSubtitle = $isEdit ? 'Update this pending requisition before any stock is dispatched.' : 'Initiate internal stock requisition across central warehouse, retail shops, or production units.';
 $requestItemsJson = json_encode(
     array_values($requestItems ?? []),
     JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
@@ -24,7 +17,7 @@ $locationTypeLabels = ['WAREHOUSE' => 'Warehouse', 'PRODUCTION_UNIT' => 'Product
             <h4 class="fw-bold mb-1 text-dark"><i class="bi bi-file-earmark-plus text-primary me-2"></i><?= htmlspecialchars($formTitle) ?></h4>
             <p class="text-secondary small mb-0"><?= htmlspecialchars($formSubtitle) ?></p>
         </div>
-        <a href="<?= \App\Core\Controller::url('/production/stock-requests?tab=' . $returnTab) ?>" class="btn btn-outline-secondary shadow-sm">
+        <a href="<?= \App\Core\Controller::url('/production/stock-requests?tab=send') ?>" class="btn btn-outline-secondary shadow-sm">
             <i class="bi bi-arrow-left me-1"></i> Back to Requisitions
         </a>
     </div>
@@ -45,74 +38,50 @@ $locationTypeLabels = ['WAREHOUSE' => 'Warehouse', 'PRODUCTION_UNIT' => 'Product
                     </div>
                     <div class="card-body">
                         <div class="mb-3">
-                            <?php if ($isReceiveEdit): ?>
-                                <label class="form-label small fw-bold text-muted text-uppercase">Source Concern</label>
-                                <div class="form-control form-control-sm bg-light mb-2"><?= htmlspecialchars($request['source_concern_name'] ?? 'Source concern') ?></div>
-                                <label class="form-label small fw-bold text-muted text-uppercase">Destination Concern</label>
-                                <div class="form-control form-control-sm bg-light"><?= htmlspecialchars($request['destination_concern_name'] ?? 'Destination concern') ?></div>
-                            <?php else: ?>
-                                <label class="form-label small fw-bold text-muted text-uppercase">Destination Concern</label>
-                                <select name="destination_concern_id" class="form-select form-select-sm" required>
-                                    <option value="">-- Select Destination Concern --</option>
-                                    <?php foreach ($concerns as $concern): ?>
-                                        <option value="<?= (int)$concern['id'] ?>" <?= (int)$concern['id'] === $selectedDestinationId ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($concern['name']) ?> (<?= htmlspecialchars($concern['code']) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php endif; ?>
+                            <label class="form-label small fw-bold text-muted text-uppercase">Destination Concern</label>
+                            <select name="destination_concern_id" class="form-select form-select-sm" required>
+                                <option value="">-- Select Destination Concern --</option>
+                                <?php foreach ($concerns as $concern): ?>
+                                    <option value="<?= (int)$concern['id'] ?>" <?= (int)$concern['id'] === $selectedDestinationId ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($concern['name']) ?> (<?= htmlspecialchars($concern['code']) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
 
-                        <?php if ($isReceiveEdit): ?>
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase">Source Location (From)</label>
-                                <div class="form-control form-control-sm bg-light">
-                                    <?= htmlspecialchars($locationTypeLabels[strtoupper((string)$request['from_location_type'])] ?? (string)$request['from_location_type']) ?>
-                                    #<?= (int)$request['from_location_id'] ?>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Source Location (From)</label>
+                            <div class="row g-2">
+                                <div class="col-7">
+                                    <select name="from_location_type" id="fromLocationType" class="form-select form-select-sm" required>
+                                        <?php foreach ($locationTypeLabels as $type => $label): ?>
+                                            <option value="<?= $type ?>" <?= strtoupper((string)($request['from_location_type'] ?? 'WAREHOUSE')) === $type ? 'selected' : '' ?>><?= $label ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-5">
+                                    <input type="number" name="from_location_id" id="fromLocationId" class="form-control form-control-sm" value="<?= (int)($request['from_location_id'] ?? 1) ?>" min="1" required>
                                 </div>
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase">Destination Location (To)</label>
-                                <div class="form-control form-control-sm bg-light">
-                                    <?= htmlspecialchars($locationTypeLabels[strtoupper((string)$request['to_location_type'])] ?? (string)$request['to_location_type']) ?>
-                                    #<?= (int)$request['to_location_id'] ?>
-                                </div>
-                            </div>
-                        <?php else: ?>
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase">Source Location (From)</label>
-                                <div class="row g-2">
-                                    <div class="col-7">
-                                        <select name="from_location_type" id="fromLocationType" class="form-select form-select-sm" required>
-                                            <?php foreach ($locationTypeLabels as $type => $label): ?>
-                                                <option value="<?= $type ?>" <?= strtoupper((string)($request['from_location_type'] ?? 'WAREHOUSE')) === $type ? 'selected' : '' ?>><?= $label ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-5">
-                                        <input type="number" name="from_location_id" id="fromLocationId" class="form-control form-control-sm" value="<?= (int)($request['from_location_id'] ?? 1) ?>" min="1" required>
-                                    </div>
-                                </div>
-                                <small class="text-muted d-block mt-1">Stock will be debited from this location.</small>
-                            </div>
+                            <small class="text-muted d-block mt-1">Stock will be debited from this location.</small>
+                        </div>
 
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase">Destination Location (To)</label>
-                                <div class="row g-2">
-                                    <div class="col-7">
-                                        <select name="to_location_type" id="toLocationType" class="form-select form-select-sm" required>
-                                            <?php foreach (['SHOP' => 'Retail Shop', 'WAREHOUSE' => 'Warehouse', 'PRODUCTION_UNIT' => 'Production Unit'] as $type => $label): ?>
-                                                <option value="<?= $type ?>" <?= strtoupper((string)($request['to_location_type'] ?? 'SHOP')) === $type ? 'selected' : '' ?>><?= $label ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-5">
-                                        <input type="number" name="to_location_id" id="toLocationId" class="form-control form-control-sm" value="<?= (int)($request['to_location_id'] ?? 1) ?>" min="1" required>
-                                    </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Destination Location (To)</label>
+                            <div class="row g-2">
+                                <div class="col-7">
+                                    <select name="to_location_type" id="toLocationType" class="form-select form-select-sm" required>
+                                        <?php foreach (['SHOP' => 'Retail Shop', 'WAREHOUSE' => 'Warehouse', 'PRODUCTION_UNIT' => 'Production Unit'] as $type => $label): ?>
+                                            <option value="<?= $type ?>" <?= strtoupper((string)($request['to_location_type'] ?? 'SHOP')) === $type ? 'selected' : '' ?>><?= $label ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                 </div>
-                                <small class="text-muted d-block mt-1">Stock will be credited here upon receipt.</small>
+                                <div class="col-5">
+                                    <input type="number" name="to_location_id" id="toLocationId" class="form-control form-control-sm" value="<?= (int)($request['to_location_id'] ?? 1) ?>" min="1" required>
+                                </div>
                             </div>
-                        <?php endif; ?>
+                            <small class="text-muted d-block mt-1">Stock will be credited here upon receipt.</small>
+                        </div>
                         <div class="row g-2 mb-3">
                             <div class="col-6">
                                 <label class="form-label small fw-bold text-muted text-uppercase">Priority</label>
@@ -169,7 +138,7 @@ $locationTypeLabels = ['WAREHOUSE' => 'Warehouse', 'PRODUCTION_UNIT' => 'Product
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="<?= \App\Core\Controller::url('/production/stock-requests?tab=' . $returnTab) ?>" class="btn btn-light border px-4">Cancel</a>
+                    <a href="<?= \App\Core\Controller::url('/production/stock-requests?tab=send') ?>" class="btn btn-light border px-4">Cancel</a>
                     <button type="submit" class="btn btn-primary px-5 fw-bold shadow-sm" id="btnSubmitRequisition">
                         <i class="bi bi-send me-1"></i> <?= $isEdit ? 'Save Changes' : 'Submit Requisition' ?>
                     </button>

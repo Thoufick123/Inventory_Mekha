@@ -184,8 +184,17 @@ class StockRequestSendReceiveWorkflowTest {
         $this->assert(str_contains($viewContent, 'name="destination_concern_id"'), "Destination Concern selection option exists");
         $this->assert(str_contains($viewContent, 'Search / Select Item to Indent'), "Variant picker label matches Image 2");
         $this->assert(str_contains($viewContent, '-- Choose Product Variant --'), "Variant picker placeholder matches Image 2");
-        $this->assert(str_contains($viewContent, 'CONCERN STOCK'), "Table column 'CONCERN STOCK' exists matching requirement");
-        $this->assert(str_contains($viewContent, 'REQUEST QTY'), "Table column 'REQUEST QTY' exists matching Image 2");
+        $this->assert(str_contains($viewContent, 'AVAILABLE STOCK (Source)'), "Table shows available source stock");
+        $this->assert(
+            str_contains($viewContent, 'REQUESTED QTY')
+            && str_contains($viewContent, 'indent-item-qty'),
+            "Indent modal exposes editable requested quantities"
+        );
+        $this->assert(
+            str_contains($viewContent, '/production/stock-requests/update')
+            && str_contains($viewContent, 'initialIndentItems'),
+            "Send edit reuses the indent modal with the selected request prefilled"
+        );
         $this->assert(str_contains($viewContent, 'Notes / Purpose'), "Input 'Notes / Purpose' exists matching Image 2");
         $this->assert(str_contains($viewContent, 'e.g. Weekend retail replenishment'), "Notes placeholder matches Image 2");
         $this->assert(str_contains($viewContent, 'Submit Request'), "Button 'Submit Request' exists matching Image 2");
@@ -194,30 +203,28 @@ class StockRequestSendReceiveWorkflowTest {
         echo "\n7. Verifying route mappings...\n";
         $routesContent = file_get_contents(dirname(__DIR__) . '/app/routes.php');
         $controllerContent = file_get_contents(dirname(__DIR__) . '/app/controllers/ProductionStockRequestController.php');
+        $this->assert(
+            str_contains($controllerContent, "tab=send&edit_id=")
+            && str_contains($controllerContent, 'SET destination_concern_id = ?, requested_qty = ?, notes = ?'),
+            "Send edit opens the shared modal and preserves other requisition fields"
+        );
         $this->assert(str_contains($routesContent, "'/production/stock-requests'"), "Route /production/stock-requests exists");
         $this->assert(str_contains($routesContent, "'/production/stock-requests/edit/{id}'"), "Route for editing sent requisitions exists");
-        $this->assert(str_contains($routesContent, "'/production/stock-requests/edit-received/{id}'"), "Route for editing incoming requisitions exists");
         $this->assert(str_contains($routesContent, "'/production/stock-requests/update'"), "Route for updating sent requisitions exists");
-        $this->assert(str_contains($routesContent, "'/production/stock-requests/update-received'"), "Route for updating incoming requisitions exists");
         $this->assert(str_contains($routesContent, "'/api/stock-requests/variant-stocks'"), "API route /api/stock-requests/variant-stocks exists");
         $this->assert(str_contains($routesContent, "'/m/request'"), "Route /m/request exists");
         $this->assert(
             str_contains($controllerContent, 'public function edit(int $id): void')
             && str_contains($controllerContent, 'public function update(): void')
-            && str_contains($controllerContent, 'public function editReceived(int $id): void')
-            && str_contains($controllerContent, 'public function updateReceived(): void')
-            && str_contains($controllerContent, "IN ('PENDING', 'REPLIED')")
-            && str_contains($controllerContent, 'COALESCE(psr.dispatched_qty, 0) = 0')
             && str_contains($controllerContent, "UPPER(status) = 'PENDING'")
             && str_contains($controllerContent, 'STOCK_REQUEST_UPDATE'),
-            "Requisition edits are restricted by concern and lifecycle and audited"
+            "Sent requisition edits are restricted to pending requests and audited"
         );
         $this->assert(
             str_contains($viewContent, '/production/stock-requests/edit/')
-            && str_contains($viewContent, '/production/stock-requests/edit-received/')
             && str_contains($viewContent, 'name="redirect_tab" value="send"')
             && str_contains($viewContent, 'Delete this requisition?'),
-            "Send and Receive sections expose edit actions; Send has safe delete"
+            "Send section exposes edit and safe delete actions"
         );
 
         echo "\n======================================================\n";
