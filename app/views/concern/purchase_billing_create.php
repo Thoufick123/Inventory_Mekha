@@ -5891,55 +5891,96 @@ function syncSimplePurchaseTable() {
 // ==========================================
 // 5. LOAD EXISTING ITEMS ON EDIT
 // ==========================================
+function getSavedSimpleTaxComponents(item) {
+    let sgst = parseFloat(item.sgst) || 0;
+    let cgst = parseFloat(item.cgst) || 0;
+    let igst = parseFloat(item.igst) || 0;
+
+    if (sgst + cgst + igst > 0) {
+        return { sgst, cgst, igst };
+    }
+
+    let gstRate = parseFloat(item.gst_rate) || 0;
+    if (gstRate <= 0) {
+        const base = parseFloat(item.total_price) || 0;
+        const tax = parseFloat(item.tax_amount) || 0;
+        if (base > 0 && tax > 0) {
+            gstRate = Math.round((tax / base) * 10000) / 100;
+        }
+    }
+    gstRate = Math.round(gstRate * 100) / 100;
+
+    switch (item.gst_type) {
+        case 'Both (CGST and SGST)':
+            sgst = Math.round((gstRate / 2) * 100) / 100;
+            cgst = Math.round((gstRate - sgst) * 100) / 100;
+            break;
+        case 'SGST':
+            sgst = gstRate;
+            break;
+        case 'CGST':
+            cgst = gstRate;
+            break;
+        case 'IGST':
+            igst = gstRate;
+            break;
+    }
+
+    return { sgst, cgst, igst };
+}
+
 function loadInitialData() {
     if (!isEditMode) return;
 
     if (!isProductAddingForm) {
         const combined = [];
         if (Array.isArray(existingRolls)) {
-            existingRolls.forEach(r => combined.push({
-                product_type: 'rolls',
-                name: r.fabric_name || r.item_name || '',
-                qty: parseFloat(r.qty) || 1,
-                price: parseFloat(r.unit_price) || 0,
-                hsn: r.hsn_code || '',
-                tax_mode: r.tax_mode || 'Exclude GST',
-                gst_type: r.gst_type || 'Exempted',
-                tax_input_type: r.tax_input_type || 'Percentage',
-                sgst: parseFloat(r.sgst) || 0,
-                cgst: parseFloat(r.cgst) || 0,
-                igst: parseFloat(r.igst) || 0
-            }));
+            existingRolls.forEach(r => {
+                const taxComponents = getSavedSimpleTaxComponents(r);
+                combined.push({
+                    product_type: 'rolls',
+                    name: r.fabric_name || r.item_name || '',
+                    qty: parseFloat(r.qty) || 1,
+                    price: parseFloat(r.unit_price) || 0,
+                    hsn: r.hsn_code || '',
+                    tax_mode: r.tax_mode || 'Exclude GST',
+                    gst_type: r.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (Array.isArray(existingOther)) {
-            existingOther.forEach(g => combined.push({
-                product_type: 'garment_other',
-                name: g.item_name || '',
-                qty: parseFloat(g.qty) || 1,
-                price: parseFloat(g.unit_price) || 0,
-                hsn: g.hsn_code || '',
-                tax_mode: g.tax_mode || 'Exclude GST',
-                gst_type: g.gst_type || 'Exempted',
-                tax_input_type: g.tax_input_type || 'Percentage',
-                sgst: parseFloat(g.sgst) || 0,
-                cgst: parseFloat(g.cgst) || 0,
-                igst: parseFloat(g.igst) || 0
-            }));
+            existingOther.forEach(g => {
+                const taxComponents = getSavedSimpleTaxComponents(g);
+                combined.push({
+                    product_type: 'garment_other',
+                    name: g.item_name || '',
+                    qty: parseFloat(g.qty) || 1,
+                    price: parseFloat(g.unit_price) || 0,
+                    hsn: g.hsn_code || '',
+                    tax_mode: g.tax_mode || 'Exclude GST',
+                    gst_type: g.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (Array.isArray(existingFinished)) {
-            existingFinished.forEach(f => combined.push({
-                product_type: 'finished_goods',
-                name: f.item_name || '',
-                qty: parseFloat(f.qty) || 1,
-                price: parseFloat(f.unit_price) || 0,
-                hsn: f.hsn_code || '',
-                tax_mode: f.tax_mode || 'Exclude GST',
-                gst_type: f.gst_type || 'Exempted',
-                tax_input_type: f.tax_input_type || 'Percentage',
-                sgst: parseFloat(f.sgst) || 0,
-                cgst: parseFloat(f.cgst) || 0,
-                igst: parseFloat(f.igst) || 0
-            }));
+            existingFinished.forEach(f => {
+                const taxComponents = getSavedSimpleTaxComponents(f);
+                combined.push({
+                    product_type: 'finished_goods',
+                    name: f.item_name || '',
+                    qty: parseFloat(f.qty) || 1,
+                    price: parseFloat(f.unit_price) || 0,
+                    hsn: f.hsn_code || '',
+                    tax_mode: f.tax_mode || 'Exclude GST',
+                    gst_type: f.gst_type || 'Exempted',
+                    tax_input_type: 'Percentage',
+                    ...taxComponents
+                });
+            });
         }
         if (combined.length > 0) {
             combined.forEach(item => addSimplePurchaseRow(item));
