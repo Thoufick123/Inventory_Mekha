@@ -138,6 +138,8 @@ class StockController extends Controller {
                        COALESCE(sub.name, ssc.name, '-') AS subcategory_name,
                        ssc.name AS sub_subcategory_name,
                        cat.name AS catalog_name, cat.style_code, cat.short_code AS whole_code, cat.hierarchy_path, cat.hsn_code AS catalog_hsn,
+                       cat.gst_rate AS catalog_gst_rate, c.default_hsn AS category_default_hsn,
+                       c.default_gst_rate AS category_gst_rate,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT pbi.id
                         FROM purchase_bill_items pbi
@@ -281,9 +283,41 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY FIELD(stock_source, 'own', 'purchase', 'other'), COALESCE(cat.name, v.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        $hsnMasterRows = DB::fetchAll(
+            "SELECT concern_id, hsn_code, gst_rate
+             FROM hsn_masters
+             WHERE is_active = 1 AND code_type = 'HSN'" . ($cid ? " AND (concern_id = ? OR concern_id IS NULL)" : "") . "
+             ORDER BY concern_id IS NULL ASC, id DESC",
+            $cid ? [$cid] : []
+        );
+        $hsnRates = [];
+        foreach ($hsnMasterRows as $hsnRow) {
+            $scopeId = (int)($hsnRow['concern_id'] ?? 0);
+            $code = strtoupper(trim((string)$hsnRow['hsn_code']));
+            if ($code !== '' && !array_key_exists($code, $hsnRates[$scopeId] ?? [])) {
+                $hsnRates[$scopeId][$code] = $hsnRow['gst_rate'];
+            }
+        }
         foreach ($stocks as &$stock) {
             $variantAttributes = json_decode((string)($stock['variant_attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $stockHsn = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($stockHsn === '') {
+                $stockHsn = trim((string)($stock['catalog_hsn'] ?? ''));
+            }
+            if ($stockHsn === '') {
+                $stockHsn = trim((string)($stock['category_default_hsn'] ?? ''));
+            }
+            $stock['resolved_hsn'] = $stockHsn;
+            $concernHsnRates = $hsnRates[(int)$stock['concern_id']] ?? [];
+            $masterHsnRates = $hsnRates[0] ?? [];
+            $resolvedGstRate = $concernHsnRates[strtoupper($stockHsn)] ?? $masterHsnRates[strtoupper($stockHsn)] ?? null;
+            if ($resolvedGstRate === null || $resolvedGstRate === '') {
+                $resolvedGstRate = $stock['catalog_gst_rate'] ?? $stock['category_gst_rate'] ?? null;
+            }
+            $stock['resolved_gst_rate'] = is_numeric($resolvedGstRate) && (float)$resolvedGstRate >= 0 && (float)$resolvedGstRate <= 100
+                ? (float)$resolvedGstRate
+                : '';
             $stock['resolved_color'] = self::resolveStockLabelColor(
                 $variantAttributes,
                 (int)$stock['variant_id'],
@@ -372,6 +406,7 @@ class StockController extends Controller {
             $variant = DB::fetch(
                 "SELECT v.*, 
                         c.name AS category_name, c.code AS category_code,
+                        c.default_hsn AS category_default_hsn, c.default_gst_rate AS category_default_gst_rate,
                         sub.name AS subcategory_name, sub.code AS subcategory_code,
                         ssc.name AS sub_subcategory_name, ssc.code AS sub_subcategory_code,
                         cat.id AS catalog_style_id, cat.style_code, cat.short_code AS whole_code, cat.name AS style_name,
@@ -476,20 +511,31 @@ class StockController extends Controller {
             if ($hsn === '' && !empty($variant['catalog_hsn'])) {
                 $hsn = trim((string)$variant['catalog_hsn']);
             }
-            if ($hsn === '') {
-                $catHsn = DB::fetchValue("SELECT hsn_code FROM categories WHERE id = ?", [$variant['category_id'] ?: 0]);
-                if ($catHsn) {
-                    $hsn = trim((string)$catHsn);
-                }
+            if ($hsn === '' && !empty($variant['category_default_hsn'])) {
+                $hsn = trim((string)$variant['category_default_hsn']);
             }
 
-            // Resolve GST Rate
-            $gstRate = isset($variant['catalog_gst_rate']) && $variant['catalog_gst_rate'] !== null ? (float)$variant['catalog_gst_rate'] : null;
-            if ($gstRate === null) {
-                $catGst = DB::fetchValue("SELECT gst_rate FROM categories WHERE id = ?", [$variant['category_id'] ?: 0]);
-                if ($catGst !== false && $catGst !== null) {
-                    $gstRate = (float)$catGst;
+            // Resolve the GST rate from the selected HSN before applying catalog defaults.
+            $gstRate = null;
+            if ($hsn !== '') {
+                $hsnMaster = DB::fetch(
+                    "SELECT gst_rate
+                     FROM hsn_masters
+                     WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
+                       AND (concern_id = ? OR concern_id IS NULL)
+                     ORDER BY concern_id IS NULL ASC, id DESC
+                     LIMIT 1",
+                    [$hsn, $concernId]
+                );
+                if ($hsnMaster && $hsnMaster['gst_rate'] !== null && $hsnMaster['gst_rate'] !== '') {
+                    $gstRate = (float)$hsnMaster['gst_rate'];
                 }
+            }
+            if ($gstRate === null && isset($variant['catalog_gst_rate']) && $variant['catalog_gst_rate'] !== null) {
+                $gstRate = (float)$variant['catalog_gst_rate'];
+            }
+            if ($gstRate === null && $variant['category_default_gst_rate'] !== null) {
+                $gstRate = (float)$variant['category_default_gst_rate'];
             }
 
             // QR Code Data
@@ -796,6 +842,7 @@ class StockController extends Controller {
                 return (float)$value;
             };
             $price = $readPrice('price', 'selling price');
+            $mrp = $readPrice('mrp', 'MRP');
 
             $rawQuantity = $_POST['qty'] ?? null;
             $newQuantity = filter_var($rawQuantity, FILTER_VALIDATE_INT);
@@ -826,7 +873,7 @@ class StockController extends Controller {
             }
 
             $currentVariant = DB::fetch(
-                "SELECT attributes, cost_price, mrp
+                "SELECT attributes, cost_price
                  FROM variants
                  WHERE id = ? AND concern_id = ?
                  FOR UPDATE",
@@ -837,7 +884,6 @@ class StockController extends Controller {
             }
 
             $costPrice = (float)$currentVariant['cost_price'];
-            $mrp = (float)$currentVariant['mrp'];
             if (!($costPrice < $price && $price < $mrp)) {
                 throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
             }
@@ -853,21 +899,21 @@ class StockController extends Controller {
 
             DB::query(
                 "UPDATE variants
-                 SET weight = ?, weight_unit = ?, price = ?, attributes = ?
+                 SET weight = ?, weight_unit = ?, price = ?, mrp = ?, attributes = ?
                  WHERE id = ? AND concern_id = ?",
                 [
-                    $weight, $weightUnit, $price, json_encode($attributes),
+                    $weight, $weightUnit, $price, $mrp, json_encode($attributes),
                     $variantId, $concernId
                 ]
             );
 
             DB::query(
                 "UPDATE purchase_bill_items
-                 SET hsn_code = ?, selling_price = ?
+                 SET hsn_code = ?, selling_price = ?, mrp = ?
                  WHERE concern_id = ?
                    AND variant_id = ?",
                 [
-                    $hsnCode, $price, $concernId, $variantId
+                    $hsnCode, $price, $mrp, $concernId, $variantId
                 ]
             );
 

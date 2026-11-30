@@ -164,6 +164,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $updatedHsn = '6205';
         $updatedWeight = 0.350;
         $updatedPrice = 220.00;
+        $updatedMrp = 300.00;
 
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $token = Auth::csrfToken();
@@ -181,7 +182,7 @@ class StockEditAllDetailsAndViewInvoiceTest
             'weight_unit' => 'g',
             'cost_price' => '0.01',
             'price' => (string)$updatedPrice,
-            'mrp' => '9999.99',
+            'mrp' => (string)$updatedMrp,
             'qty' => (string)$newQty,
             'category_id' => '999999',
             'subcategory_id' => '999999',
@@ -211,7 +212,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert((int)($reloadedVariant['subcategory_id'] ?? 0) === (int)($originalSubcategoryId ?? 0), 'Subcategory is unchanged');
         $this->assert((float)$reloadedVariant['cost_price'] === 100.00, 'Cost price is unchanged');
         $this->assert((float)$reloadedVariant['price'] === $updatedPrice, 'Price updated to: ' . $reloadedVariant['price']);
-        $this->assert((float)$reloadedVariant['mrp'] === 250.00, 'MRP is unchanged');
+        $this->assert((float)$reloadedVariant['mrp'] === $updatedMrp, 'MRP updated to: ' . $reloadedVariant['mrp']);
         $this->assert((float)$reloadedVariant['weight'] === $updatedWeight, 'Unit weight updated');
         $this->assert($reloadedVariant['weight_unit'] === 'g', 'Unit weight unit updated');
 
@@ -234,9 +235,9 @@ class StockEditAllDetailsAndViewInvoiceTest
         echo "\nTesting stock edit price-order validation:\n";
         $validPost = $_POST;
         $invalidPrices = [
-            ['price' => 100.00],
-            ['price' => 250.00],
-            ['price' => 251.00],
+            ['price' => 100.00, 'mrp' => 300.00],
+            ['price' => 250.00, 'mrp' => 250.00],
+            ['price' => 251.00, 'mrp' => 250.00],
         ];
         foreach ($invalidPrices as $invalidPrice) {
             $_POST = array_merge($validPost, array_map('strval', $invalidPrice));
@@ -253,7 +254,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(
             (float)$unchangedVariant['cost_price'] === 100.00
             && (float)$unchangedVariant['price'] === $updatedPrice
-            && (float)$unchangedVariant['mrp'] === 250.00,
+            && (float)$unchangedVariant['mrp'] === $updatedMrp,
             'Invalid price order leaves stored prices unchanged'
         );
 
@@ -284,18 +285,31 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(strpos($html, 'id="detailSupplierInvoiceNo"') === false, 'Details modal omits Supplier Invoice Number');
         $this->assert(strpos($html, 'id="detailAttachmentContainer"') === false, 'Details modal omits invoice attachments');
         $this->assert(strpos($html, 'id="stockEditName" readonly') !== false, 'Product Name is read-only in the edit modal');
-        $this->assert(strpos($html, 'id="stockEditSku" readonly') !== false, 'Product Code is read-only in the edit modal');
-        $this->assert(strpos($html, 'id="stockEditCategory" disabled') !== false, 'Category is disabled in the edit modal');
-        $this->assert(strpos($html, 'id="stockEditSubcategory" disabled') !== false, 'Subcategory is disabled in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSku"') === false, 'Product Code is removed from the edit modal');
+        $this->assert(strpos($html, 'id="stockEditCategory" readonly') !== false, 'Category is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSubcategory" readonly') !== false, 'Subcategory is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditSubSubcategory" readonly') !== false, 'Sub-subcategory is read-only in the edit modal');
         $this->assert(strpos($html, 'id="stockEditSize" readonly') !== false, 'Size is read-only in the edit modal');
         $this->assert(strpos($html, 'id="stockEditColor" readonly') !== false, 'Color is read-only in the edit modal');
         $this->assert(strpos($html, 'id="stockEditHsn"') !== false, 'Edit modal includes HSN Code input');
+        $this->assert(
+            preg_match('/<input[^>]*id="stockEditHsn"[^>]*data-hsn-autocomplete[^>]*>/', $html) === 1,
+            'HSN input uses the shared suggestion selector'
+        );
+        $this->assert(strpos($html, 'data-hsn-gst-target="#stockEditGstRate"') !== false && strpos($html, 'id="stockEditGstRate"') !== false, 'Selecting an HSN fills the read-only GST rate');
+        $this->assert(strpos($html, "document.getElementById('stockEditGstRate').value = d.gstRate || '';") !== false, 'Existing GST rate is populated in the edit modal');
         $this->assert(strpos($html, 'id="stockEditPrice"') !== false, 'Edit modal includes Selling Price input');
-        $this->assert(strpos($html, 'id="stockEditMrp" readonly') !== false, 'MRP is read-only in the edit modal');
+        $this->assert(strpos($html, 'id="stockEditMrp" name="mrp"') !== false, 'MRP remains editable in the edit modal');
         $this->assert(strpos($html, 'id="stockEditWeight" name="weight"') !== false, 'Unit Weight remains editable');
         $this->assert(strpos($html, 'id="stockEditQuantity"') !== false, 'Edit modal includes Live Stock Quantity input');
-        $this->assert(strpos($html, 'Selling Price must be less than the existing MRP.') !== false, 'Edit modal explains the selling-price limit');
-        $this->assert(strpos($html, "document.getElementById('stockEditName').value = d.stockName || '';") !== false && strpos($html, 'stockEditLocationBadge') === false, 'Edit modal fields populate without a missing-element JavaScript error');
+        $this->assert(strpos($html, 'Selling Price must be less than MRP.') !== false, 'Edit modal explains the selling-price limit');
+        $this->assert(
+            strpos($html, "document.getElementById('stockEditName').value = d.stockName || '';") !== false
+            && strpos($html, "document.getElementById('stockEditCategory').value = d.categoryName || '';") !== false
+            && strpos($html, "document.getElementById('stockEditSubSubcategory').value = d.subSubcategory || '';") !== false
+            && strpos($html, 'stockEditLocationBadge') === false,
+            'Edit modal fields populate without a missing-element JavaScript error'
+        );
         $this->assert(strpos($html, '/m/stocks/update-details') !== false, 'Form action points to /m/stocks/update-details');
         $this->assert(strpos($html, 'data-bs-target="#bulkUndoComplementaryModal"') !== false, 'Bulk action bar contains Undo Complementary button');
         $this->assert(strpos($html, 'id="bulkUndoComplementaryModal"') !== false, 'HTML contains #bulkUndoComplementaryModal');

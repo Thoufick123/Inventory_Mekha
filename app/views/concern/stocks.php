@@ -415,12 +415,13 @@
                                                             data-variant-id="<?= (int)$s['variant_id'] ?>"
                                                             data-location="<?= htmlspecialchars((string)$s['location'], ENT_QUOTES, 'UTF-8') ?>"
                                                             data-stock-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-product-code="<?= htmlspecialchars((string)$s['product_code'], ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-category-id="<?= (int)($s['category_id'] ?? 0) ?>"
-                                                            data-subcategory-id="<?= (int)($s['subcategory_id'] ?? 0) ?>"
+                                                            data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-subcategory-name="<?= htmlspecialchars((string)($s['subcategory_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-sub-subcategory="<?= htmlspecialchars((string)($s['sub_subcategory_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-size="<?= htmlspecialchars((string)($s['size'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-color="<?= htmlspecialchars((string)$color, ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-hsn="<?= htmlspecialchars((string)($variantAttributes['hsn'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-hsn="<?= htmlspecialchars((string)($s['resolved_hsn'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-gst-rate="<?= htmlspecialchars((string)($s['resolved_gst_rate'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-weight="<?= (float)($s['weight'] ?? 0) ?>"
                                                             data-weight-unit="<?= htmlspecialchars((string)($s['weight_unit'] ?: 'kg'), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-cost-price="<?= (float)($s['cost_price'] ?? 0) ?>"
@@ -780,7 +781,7 @@
                         </div>
                         <div>
                             <h5 class="modal-title fw-bold text-dark mb-0" id="stockEditModalLabel">Edit Product & Stock Details</h5>
-                            <small class="text-muted">Only unit weight, stock quantity, HSN code, and selling price can be changed</small>
+                            <small class="text-muted">Only unit weight, stock quantity, HSN code, selling price, and MRP can be changed</small>
                         </div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -801,39 +802,21 @@
                     <!-- 1. Product Identity -->
                     <h6 class="fw-bold text-dark mb-3 border-bottom pb-1"><i class="bi bi-tag me-1 text-primary"></i> 1. Product Identification</h6>
                     <div class="row g-3 mb-3">
-                        <div class="col-md-7">
+                        <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditName">Variant / Product Name</label>
                             <input type="text" class="form-control" id="stockEditName" readonly>
                         </div>
-                        <div class="col-md-5">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditSku">Product Code</label>
-                            <input type="text" class="form-control font-monospace" id="stockEditSku" readonly>
-                        </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditCategory">Category</label>
-                            <select class="form-select" id="stockEditCategory" disabled>
-                                <option value="">-- Select Category --</option>
-                                <?php if (!empty($categories)): ?>
-                                    <?php foreach ($categories as $cat): ?>
-                                        <option value="<?= (int)$cat['id'] ?>" data-concern-id="<?= (int)$cat['concern_id'] ?>">
-                                            <?= htmlspecialchars($cat['name']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </select>
+                            <input type="text" class="form-control" id="stockEditCategory" readonly>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditSubcategory">Subcategory</label>
-                            <select class="form-select" id="stockEditSubcategory" disabled>
-                                <option value="">-- Select Subcategory --</option>
-                                <?php if (!empty($subcategories)): ?>
-                                    <?php foreach ($subcategories as $sub): ?>
-                                        <option value="<?= (int)$sub['id'] ?>" data-category-id="<?= (int)$sub['category_id'] ?>" data-concern-id="<?= (int)$sub['concern_id'] ?>">
-                                            <?= htmlspecialchars($sub['name']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </select>
+                            <input type="text" class="form-control" id="stockEditSubcategory" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditSubSubcategory">Sub-subcategory</label>
+                            <input type="text" class="form-control" id="stockEditSubSubcategory" readonly>
                         </div>
                     </div>
 
@@ -850,9 +833,14 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditHsn">HSN Code</label>
-                            <input type="text" class="form-control font-monospace" id="stockEditHsn" name="hsn_code" placeholder="e.g. 6109" maxlength="50">
+                            <input type="text" class="form-control font-monospace" id="stockEditHsn" name="hsn_code" placeholder="Search HSN code" maxlength="8" minlength="4" inputmode="numeric" pattern="[0-9]{4}|[0-9]{6}|[0-9]{8}" title="Enter a valid 4-, 6-, or 8-digit HSN code" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#stockEditGstRate" autocomplete="off">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditGstRate">GST Rate (%)</label>
+                            <input type="number" class="form-control" id="stockEditGstRate" step="0.01" min="0" max="100" readonly>
+                            <small class="form-text text-muted">Auto-filled from the selected HSN.</small>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditWeight">Unit Weight</label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="stockEditWeight" name="weight" step="0.001" min="0" max="9999999.999" required placeholder="0.000">
@@ -865,7 +853,7 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditQuantity">Live Stock Quantity (pcs) *</label>
                             <input type="number" class="form-control fw-bold text-primary" id="stockEditQuantity" name="qty" min="0" max="9999999999" step="1" required>
                         </div>
@@ -885,12 +873,12 @@
                             <label class="form-label fw-semibold small text-muted" for="stockEditMrp">Selling MRP (₹)</label>
                             <div class="input-group">
                                 <span class="input-group-text">₹</span>
-                                <input type="number" class="form-control" id="stockEditMrp" readonly>
+                                <input type="number" class="form-control" id="stockEditMrp" name="mrp" step="0.01" min="0" max="9999999999.99" required placeholder="0.00">
                             </div>
                         </div>
                         <div class="col-12">
                             <div id="stockEditPriceValidation" class="small text-danger" aria-live="polite"></div>
-                            <small class="form-text text-muted">Selling Price must be less than the existing MRP.</small>
+                            <small class="form-text text-muted">Selling Price must be less than MRP.</small>
                         </div>
                     </div>
                 </div>
@@ -1272,8 +1260,6 @@ if (detailCopyBtn) {
 }
 
 // Edit Details Modal Handler
-const categorySelect = document.getElementById('stockEditCategory');
-const subcategorySelect = document.getElementById('stockEditSubcategory');
 const stockEditForm = document.querySelector('#stockEditModal form');
 const stockEditSellingPrice = document.getElementById('stockEditPrice');
 const stockEditMrp = document.getElementById('stockEditMrp');
@@ -1282,7 +1268,7 @@ const stockEditPriceValidation = document.getElementById('stockEditPriceValidati
 function validateStockEditPrices() {
     if (!stockEditSellingPrice || !stockEditMrp) return true;
 
-    stockEditSellingPrice.setCustomValidity('');
+    [stockEditSellingPrice, stockEditMrp].forEach(input => input.setCustomValidity(''));
     const sellingPrice = stockEditSellingPrice.valueAsNumber;
     const mrp = stockEditMrp.valueAsNumber;
     if (![sellingPrice, mrp].every(Number.isFinite)) {
@@ -1294,12 +1280,13 @@ function validateStockEditPrices() {
     if (mrp <= 0 || sellingPrice >= mrp) {
         message = 'Selling Price must be less than MRP.';
         stockEditSellingPrice.setCustomValidity(message);
+        stockEditMrp.setCustomValidity('MRP must be greater than Selling Price.');
     }
     if (stockEditPriceValidation) stockEditPriceValidation.textContent = message;
     return message === '';
 }
 
-[stockEditSellingPrice].forEach(input => {
+[stockEditSellingPrice, stockEditMrp].forEach(input => {
     if (input) input.addEventListener('input', validateStockEditPrices);
 });
 if (stockEditForm) {
@@ -1308,28 +1295,6 @@ if (stockEditForm) {
             event.preventDefault();
             stockEditForm.reportValidity();
         }
-    });
-}
-
-function filterSubcategories(catId) {
-    if (!subcategorySelect) return;
-    const catIdStr = String(catId || '');
-    let matchedCount = 0;
-    Array.from(subcategorySelect.options).forEach(opt => {
-        if (!opt.value) {
-            opt.hidden = false;
-            return;
-        }
-        const optCatId = opt.dataset.categoryId || '';
-        const match = !catIdStr || optCatId === catIdStr;
-        opt.hidden = !match;
-        if (match) matchedCount++;
-    });
-}
-
-if (categorySelect) {
-    categorySelect.addEventListener('change', () => {
-        filterSubcategories(categorySelect.value);
     });
 }
 
@@ -1342,16 +1307,14 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             document.getElementById('stockEditVariantId').value = d.variantId || '';
             document.getElementById('stockEditLocation').value = d.location || '';
             document.getElementById('stockEditName').value = d.stockName || '';
-            document.getElementById('stockEditSku').value = d.productCode || '';
-            
-            const catId = d.categoryId || '';
-            document.getElementById('stockEditCategory').value = catId;
-            filterSubcategories(catId);
-            document.getElementById('stockEditSubcategory').value = d.subcategoryId || '';
+            document.getElementById('stockEditCategory').value = d.categoryName || '';
+            document.getElementById('stockEditSubcategory').value = d.subcategoryName || '';
+            document.getElementById('stockEditSubSubcategory').value = d.subSubcategory || '';
 
             document.getElementById('stockEditSize').value = d.size || '';
             document.getElementById('stockEditColor').value = d.color || '';
             document.getElementById('stockEditHsn').value = d.hsn || '';
+            document.getElementById('stockEditGstRate').value = d.gstRate || '';
             document.getElementById('stockEditWeight').value = d.weight || '0';
             document.getElementById('stockEditWeightUnit').value = d.weightUnit || 'kg';
             document.getElementById('stockEditPrice').value = d.price || '0.00';

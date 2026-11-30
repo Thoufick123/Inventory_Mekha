@@ -1677,7 +1677,7 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $allowedModules = ['catalog_program', 'catalog_mapping', 'purchase_billing', 'purchase_stocks'];
+        $allowedModules = ['catalog_program', 'catalog_mapping', 'purchase_billing', 'purchase_stocks', 'stocks'];
         $canSearchHsn = Auth::isSuperAdmin();
         foreach ($allowedModules as $moduleCode) {
             if ($canSearchHsn) {
