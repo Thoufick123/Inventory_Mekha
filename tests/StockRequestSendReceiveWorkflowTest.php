@@ -145,6 +145,13 @@ class StockRequestSendReceiveWorkflowTest {
         $viewFile = dirname(__DIR__) . '/app/views/production/stock_requests/index.php';
         $this->assert(file_exists($viewFile), "View file app/views/production/stock_requests/index.php exists");
         $viewContent = file_get_contents($viewFile);
+        $detailViewContent = file_get_contents(dirname(__DIR__) . '/app/views/production/stock_requests/view.php');
+        $this->assert(
+            str_contains($detailViewContent, 'Source Live Available')
+            && !str_contains($detailViewContent, '<th class="text-center">Requested</th>')
+            && !str_contains($detailViewContent, '$item[\'requested_qty\']'),
+            "Requisition detail table omits the requested quantity column"
+        );
 
         // Verification of methods: Send and Receive
         $this->assert(str_contains($viewContent, 'Receive Section'), "Nav pill for Receive Section exists");
