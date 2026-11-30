@@ -142,7 +142,9 @@ $activeTab = $activeTab ?? 'staff';
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($allRoles as $r): 
+                                <?php foreach ($allRoles as $idx => $r): 
+                                    $displayNo = $idx + 1;
+                                    $r['display_no'] = $displayNo;
                                     $sc = (int)($r['assigned_staff_count'] ?? 0);
                                     $uc = (int)($r['assigned_users_count'] ?? 0);
                                     $isPrimaryAdmin = (int)$r['id'] === 1;
@@ -161,7 +163,7 @@ $activeTab = $activeTab ?? 'staff';
                                                             <span class="badge bg-dark" style="font-size: 0.65rem;">System Master</span>
                                                         <?php endif; ?>
                                                     </div>
-                                                    <small class="text-muted font-monospace" style="font-size: 0.72rem;">Role #<?= (int)$r['id'] ?></small>
+                                                    <small class="text-muted font-monospace" style="font-size: 0.72rem;">Role #<?= $displayNo ?></small>
                                                 </div>
                                             </div>
                                         </td>
@@ -869,7 +871,7 @@ function openViewRoleModal(role) {
 
     document.getElementById('view_role_title_name').textContent = role.name || 'Role Details';
     document.getElementById('view_role_name').textContent = role.name || '-';
-    document.getElementById('view_role_id_badge').textContent = 'Role #' + role.id;
+    document.getElementById('view_role_id_badge').textContent = 'Role #' + (role.display_no || role.id);
     
     // Concern badge
     const cBadge = document.getElementById('view_role_concern_badge');
