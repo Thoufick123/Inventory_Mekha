@@ -356,6 +356,21 @@
     </div>
 </div>
 
+<div class="modal fade" id="bulkPricingUpdatedModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-success-subtle">
+                <h5 class="modal-title fw-bold text-success">Pricing Updated</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="bulkPricingUpdatedMessage"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success px-4" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- JAVASCRIPT LOGIC -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -429,7 +444,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
-        alert(`Updated prices for ${matchedCount} variant row(s).`);
+        document.getElementById('bulkPricingUpdatedMessage').textContent = `Updated prices for ${matchedCount} variant row(s).`;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkPricingUpdatedModal')).show();
     });
 
     function recalculateTotals() {

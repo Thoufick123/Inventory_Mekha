@@ -81,6 +81,13 @@ assertCondition(
     strpos($stitchingEditContent, 'validateTailorPhoneInline') !== false,
     "validateTailorPhoneInline JS function present in stitching_edit.php"
 );
+assertCondition(
+    strpos($stitchingCreateContent, 'id="bulkPricingUpdatedModal"') !== false &&
+    strpos($stitchingCreateContent, 'alert(`Updated prices for') === false &&
+    strpos($stitchingEditContent, 'id="bulkPricingUpdatedModal"') !== false &&
+    strpos($stitchingEditContent, 'alert(`Updated prices for') === false,
+    "Bulk pricing success uses a popup modal on both create and edit forms"
+);
 
 // 2. Stitching View CRUD Operation Test
 echo "\n--- 2. Testing Stitching View CRUD Operation ---\n";

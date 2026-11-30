@@ -99,6 +99,15 @@ $checks = [
         && str_contains($viewSource, 'finished_goods[${cardId}][variants][${rowIndex}]')
         && str_contains($viewSource, 'fg-variant-gst-rate')
         && str_contains($viewSource, 'fg-input-selling'),
+    'Finished-goods weight is editable and quick-fillable per variant' =>
+        str_contains($viewSource, '<th>WEIGHT (kg)</th>')
+        && str_contains($viewSource, 'name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight"')
+        && str_contains($viewSource, 'data-quick-fill-field="weight"')
+        && str_contains($viewSource, 'if (weightValue !== \'\') row.querySelector(\'.fg-variant-weight\').value = weightValue;'),
+    'Finished-goods weight is persisted on the catalog variant' =>
+        str_contains($purchaseControllerSource, "'weight' => (float) (\$f['weight'] ?? 0)")
+        && str_contains($purchaseControllerSource, "'weight' => \$weight")
+        && str_contains($purchaseControllerSource, "'weight_unit' => 'kg'"),
     'Other Garment Supplies table hides Code while preserving saved codes during edits' =>
         $otherEntryTable !== ''
         && !preg_match('/<th[^>]*>\s*Code\s*<\/th>/i', $otherEntryTable)

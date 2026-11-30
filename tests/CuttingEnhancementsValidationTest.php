@@ -74,6 +74,12 @@ assertCondition(strpos($prodControllerContent, "function updateCuttingBatch") !=
 // Check Cutting List Edit Button
 $cuttingListContent = file_get_contents(__DIR__ . '/../app/views/concern/cutting_list.php');
 assertCondition(strpos($cuttingListContent, "production/cutting/edit?id=") !== false, "Edit button present in cutting_list.php");
+assertCondition(
+    strpos($cuttingListContent, "inputSaleRate.value = rate > 0") === false &&
+    strpos($cuttingListContent, "inputSaleTotalPrice.value = ''") !== false &&
+    strpos($cuttingListContent, "inputAmountReceived.value = ''") !== false,
+    "Cutting scrap sale pricing and received amount start blank instead of applying a default rate"
+);
 
 // Check cutting_create wastage input integer attributes
 $cuttingCreateContent = file_get_contents(__DIR__ . '/../app/views/concern/cutting_create.php');

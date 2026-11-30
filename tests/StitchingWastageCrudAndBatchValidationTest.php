@@ -127,6 +127,12 @@ assertCondition(
     strpos($listContent, 'No Available Batches:') !== false,
     "Warning banner displayed when no batches are eligible for scrap liquidation"
 );
+assertCondition(
+    strpos($listContent, 'id="scrapSellingRate" class="form-control font-monospace fw-bold" placeholder="0.00" min="0.01" required>') !== false &&
+    strpos($listContent, 'id="scrapTotalPrice" class="form-control font-monospace fw-bold text-success" placeholder="0.00" min="0.01" required>') !== false &&
+    strpos($listContent, 'let pricingMode = null;') !== false,
+    "Stitching scrap sale rate and total start blank and only calculate after pricing input"
+);
 
 // 6. Test Batch Exclusion Simulation with mock data
 echo "\n--- 6. Testing Batch Exclusion Algorithm ---\n";

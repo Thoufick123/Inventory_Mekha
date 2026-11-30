@@ -1002,7 +1002,7 @@ function openCuttingOutwardModal(id, batchNo, name, pcs) {
                         <label class="form-label small fw-semibold text-dark mb-1">Amount Received (₹) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-light text-muted">₹</span>
-                            <input type="number" step="0.01" min="0.00" name="amount_received" id="inputAmountReceived" class="form-control font-monospace" value="0.00" required>
+                            <input type="number" step="0.01" min="0.00" name="amount_received" id="inputAmountReceived" class="form-control font-monospace" placeholder="0.00" required>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -1045,6 +1045,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const saleCalcFootnote = document.getElementById('saleCalcFootnote');
 
     let maxAvailWeight = 0;
+    let pricingMode = null;
+
+    function clearSalePricing() {
+        inputSaleRate.value = '';
+        inputSaleTotalPrice.value = '';
+        inputAmountReceived.value = '';
+        saleCalcFootnote.textContent = 'Enter a selling rate or total sale price to calculate.';
+    }
 
     // Handle batch selection
     modalSelect.addEventListener('change', function() {
@@ -1053,9 +1061,8 @@ document.addEventListener('DOMContentLoaded', function() {
             modalSelectedChip.classList.add('d-none');
             modalBatchInfoBox.classList.add('d-none');
             inputSaleWeight.value = '';
-            inputSaleRate.value = '';
-            inputSaleTotalPrice.value = '';
-            saleCalcFootnote.textContent = 'Calculated: 0.00 kg × ₹0.00/kg = ₹0.00';
+            pricingMode = null;
+            clearSalePricing();
             maxAvailWeight = 0;
             return;
         }
@@ -1087,9 +1094,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Defaults
         inputSaleWeight.value = avail.toFixed(2);
         inputSaleWeight.max = avail;
-        inputSaleRate.value = rate > 0 ? (rate * 0.1).toFixed(2) : '20.00'; // Default scrap benchmark rate
-
-        recalcSalePricing('rate');
+        pricingMode = null;
+        clearSalePricing();
     });
 
     btnRemoveSelectedChip.addEventListener('click', function() {
@@ -1098,9 +1104,23 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Bidirectional pricing calculations matching Image 3
-    inputSaleWeight.addEventListener('input', () => recalcSalePricing('rate'));
-    inputSaleRate.addEventListener('input', () => recalcSalePricing('rate'));
-    inputSaleTotalPrice.addEventListener('input', () => recalcSalePricing('price'));
+    inputSaleWeight.addEventListener('input', () => {
+        if (pricingMode) recalcSalePricing(pricingMode);
+    });
+    inputSaleRate.addEventListener('input', () => {
+        pricingMode = inputSaleRate.value.trim()
+            ? 'rate'
+            : (inputSaleTotalPrice.value.trim() ? 'price' : null);
+        if (pricingMode) recalcSalePricing(pricingMode);
+        else clearSalePricing();
+    });
+    inputSaleTotalPrice.addEventListener('input', () => {
+        pricingMode = inputSaleTotalPrice.value.trim()
+            ? 'price'
+            : (inputSaleRate.value.trim() ? 'rate' : null);
+        if (pricingMode) recalcSalePricing(pricingMode);
+        else clearSalePricing();
+    });
 
     function recalcSalePricing(trigger = 'rate') {
         const weight = parseFloat(inputSaleWeight.value) || 0;
@@ -1112,7 +1132,7 @@ document.addEventListener('DOMContentLoaded', function() {
             inputSaleTotalPrice.value = price.toFixed(2);
         } else if (trigger === 'price') {
             rate = weight > 0 ? (price / weight) : 0;
-            inputSaleRate.value = rate.toFixed(2);
+            inputSaleRate.value = weight > 0 ? rate.toFixed(2) : '';
         }
 
         inputAmountReceived.value = price.toFixed(2);

@@ -1,6 +1,7 @@
 <?php
 
 $view = file_get_contents(__DIR__ . '/../app/views/concern/purchase_billing_create.php');
+$purchaseController = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
 
 $checks = [
     'Edit hydration restores the stored GST rate when component values are absent' =>
@@ -15,6 +16,14 @@ $checks = [
     'Simple edit hydration applies saved GST components to every item section' =>
         substr_count($view, 'getSavedSimpleTaxComponents(') >= 4
         && strpos($view, '...taxComponents') !== false,
+    'Purchase-bill edit loads the saved invoice number' =>
+        strpos($view, '$invoiceNumber = trim((string) ($bill[\'supplier_invoice_no\'] ??') !== false
+        && strpos($view, 'value="<?= htmlspecialchars($invoiceNumber) ?>"') !== false
+        && strpos($purchaseController, "'bill' => \$bill") !== false,
+    'Purchase-bill edit displays saved attachments and keeps them when no new file is uploaded' =>
+        strpos($view, '$existingAttachments = array_values(array_unique(array_merge($existingAttachments, $savedBillAttachments)))') !== false
+        && strpos($view, 'Existing invoice attachment(s):') !== false
+        && strpos($purchaseController, '$this->uploadBillAttachments($this->getBillAttachmentPaths($bill))') !== false,
 ];
 
 $failed = false;

@@ -89,6 +89,10 @@ class StaffController extends Controller {
             if (!in_array('password_hash', $staffCols, true)) {
                 DB::query('ALTER TABLE `staff` ADD COLUMN `password_hash` VARCHAR(255) NULL AFTER `email`');
             }
+            $roleCols = array_column(DB::fetchAll('DESCRIBE `roles`'), 'Field');
+            if (!in_array('status', $roleCols, true)) {
+                DB::query("ALTER TABLE `roles` ADD COLUMN `status` ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER `description`");
+            }
 
             // Ensure Super Admin modules are strictly super admin only and removed from concern modules
             DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
@@ -480,7 +484,7 @@ class StaffController extends Controller {
                     DB::query("INSERT INTO roles (concern_id, name, description, created_at) VALUES (?, ?, ?, NOW())", [
                         $cid,
                         $roleNameInput,
-                        'Custom role created from staff registration'
+                        'Standard operational permissions.'
                     ]);
                     $selectedRole = (int)DB::lastInsertId();
                     
@@ -1097,7 +1101,7 @@ class StaffController extends Controller {
         $allConcerns = DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' ORDER BY name ASC");
         $concernFilter = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : null;
 
-        $roleSql = "SELECT r.id, r.name, r.description, r.concern_id, r.created_at,
+        $roleSql = "SELECT r.id, r.name, r.description, r.status, r.concern_id, r.created_at,
                            c.name AS concern_name, c.code AS concern_code,
                            COUNT(DISTINCT u.id) AS assigned_users_count,
                            COUNT(DISTINCT s.id) AS assigned_staff_count,
@@ -1762,7 +1766,8 @@ class StaffController extends Controller {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
+        $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
         $concernId = Auth::concernId() ?: (!empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null);
         $perms = (array)($_POST['perms'] ?? []);
 
@@ -1781,8 +1786,8 @@ class StaffController extends Controller {
         DB::beginTransaction();
         try {
             DB::query(
-                "INSERT INTO roles (concern_id, name, description, created_at) VALUES (?, ?, ?, NOW())",
-                [$concernId, $name, $description]
+                "INSERT INTO roles (concern_id, name, description, status, created_at) VALUES (?, ?, ?, ?, NOW())",
+                [$concernId, $name, $description, $status]
             );
             $newRoleId = (int)DB::lastInsertId();
 
@@ -1823,7 +1828,7 @@ class StaffController extends Controller {
                 $newRoleId,
                 'ROLE_CREATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => $status, 'concern_id' => $concernId],
                 "Created role {$name}"
             );
 
@@ -1846,7 +1851,8 @@ class StaffController extends Controller {
 
         $roleId = (int)($_POST['id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
+        $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
         $concernId = isset($_POST['concern_id']) && $_POST['concern_id'] !== '' ? (int)$_POST['concern_id'] : null;
         if ($concernId === 0) {
             $concernId = null;
@@ -1871,8 +1877,8 @@ class StaffController extends Controller {
         DB::beginTransaction();
         try {
             DB::query(
-                "UPDATE roles SET name = ?, description = ?, concern_id = ? WHERE id = ?",
-                [$name, $description, $concernId, $roleId]
+                "UPDATE roles SET name = ?, description = ?, status = ?, concern_id = ? WHERE id = ?",
+                [$name, $description, $status, $concernId, $roleId]
             );
 
             // Update role permissions (scoped to concern's enabled modules)
@@ -1913,7 +1919,7 @@ class StaffController extends Controller {
                 $roleId,
                 'ROLE_UPDATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => $status, 'concern_id' => $concernId],
                 "Updated role {$name} (ID: {$roleId})"
             );
 
@@ -1995,7 +2001,7 @@ class StaffController extends Controller {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
         $concernId = !empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null;
 
         if (!$name) {
@@ -2033,7 +2039,7 @@ class StaffController extends Controller {
                 $newRoleId,
                 'ROLE_CREATE',
                 null,
-                ['name' => $name, 'concern_id' => $concernId],
+                ['name' => $name, 'description' => $description, 'status' => 'active', 'concern_id' => $concernId],
                 "Created role {$name}"
             );
 

@@ -1544,6 +1544,7 @@ CREATE TABLE IF NOT EXISTS `roles` (
   `concern_id` int(11) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
   `description` varchar(255) DEFAULT NULL,
+  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `fk_roles_concern` (`concern_id`),

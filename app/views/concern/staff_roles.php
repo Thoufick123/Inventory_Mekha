@@ -164,6 +164,9 @@ $activeTab = $activeTab ?? 'staff';
                                                         <?php endif; ?>
                                                     </div>
                                                     <small class="text-muted font-monospace" style="font-size: 0.72rem;">Role #<?= $displayNo ?></small>
+                                                    <span class="badge <?= ($r['status'] ?? 'active') === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>" style="font-size: 0.65rem;">
+                                                        <?= htmlspecialchars(ucfirst($r['status'] ?? 'active')) ?>
+                                                    </span>
                                                 </div>
                                             </div>
                                         </td>
@@ -882,6 +885,12 @@ function openViewRoleModal(role) {
     document.getElementById('view_role_title_name').textContent = role.name || 'Role Details';
     document.getElementById('view_role_name').textContent = role.name || '-';
     document.getElementById('view_role_id_badge').textContent = 'Role #' + (role.display_no || role.id);
+    const roleStatus = (role.status || 'active').toLowerCase();
+    const roleStatusBadge = document.getElementById('view_role_status');
+    if (roleStatusBadge) {
+        roleStatusBadge.textContent = roleStatus === 'inactive' ? 'Inactive' : 'Active';
+        roleStatusBadge.className = `badge ${roleStatus === 'inactive' ? 'bg-secondary-subtle text-secondary' : 'bg-success-subtle text-success'}`;
+    }
     
     // Concern badge
     const cBadge = document.getElementById('view_role_concern_badge');
@@ -1080,7 +1089,8 @@ async function openEditRoleModal(role) {
     document.getElementById('edit_role_id').value = role.id;
     document.getElementById('edit_role_title_name').textContent = role.name || '';
     document.getElementById('edit_role_name').value = role.name || '';
-    document.getElementById('edit_role_description').value = role.description || '';
+    document.getElementById('edit_role_description').value = role.description || 'Standard operational permissions.';
+    document.getElementById('edit_role_status').value = (role.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
     
     const concernSelect = document.getElementById('edit_role_concern_id');
     if (concernSelect) {
@@ -1270,6 +1280,7 @@ function filterViewRoleModules(val) {
                             <div class="d-flex align-items-center gap-1.5 mt-0.5">
                                 <span class="fw-bold text-dark fs-6" id="view_role_name">-</span>
                                 <span class="badge bg-white text-secondary border font-monospace" id="view_role_id_badge">Role #</span>
+                                <span class="badge bg-success-subtle text-success" id="view_role_status">Active</span>
                             </div>
                         </div>
                         <div class="col-sm-6 text-sm-end">
@@ -1352,8 +1363,8 @@ function filterViewRoleModules(val) {
 
             <div class="modal-body p-4">
                 <!-- ROW 1: Role Information -->
-                <div class="row g-3 mb-4">
-                    <div class="col-md-5">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary mb-1">
                             Role Name <span class="text-danger">*</span>
                         </label>
@@ -1366,7 +1377,7 @@ function filterViewRoleModules(val) {
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-secondary mb-1">
-                            Scope / Concern <span class="text-danger">*</span>
+                            Target Concern <span class="text-danger">*</span>
                         </label>
                         <select name="concern_id" id="edit_role_concern_id" class="form-select" onchange="filterEditRoleMatrixByConcern(this.value)" style="border-radius: 8px;">
                             <option value="">Global (All Concerns)</option>
@@ -1377,11 +1388,16 @@ function filterViewRoleModules(val) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label small fw-bold text-secondary mb-1">
-                            Description
-                        </label>
-                        <input type="text" name="description" id="edit_role_description" class="form-control" placeholder="e.g. Standard operational permissions" style="border-radius: 8px;">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Status <span class="text-danger">*</span></label>
+                        <select name="status" id="edit_role_status" class="form-select" required style="border-radius: 8px;">
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-secondary mb-1">Description</label>
+                        <input type="text" name="description" id="edit_role_description" class="form-control" maxlength="255" placeholder="e.g. Standard operational permissions" style="border-radius: 8px;">
                     </div>
                 </div>
 

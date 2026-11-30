@@ -47,6 +47,20 @@ $checks = [
         strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
         && strpos($staffCrudModals, 'const allowedMods = (window.concernModules && window.concernModules[staffCid])') !== false
         && strpos($staffCrudModals, 'const inConcern = allowedMods.includes(mid);') !== false,
+    'Role create and edit use the same persisted description and status fields' =>
+        strpos($roleCreateView, 'name="description"') !== false
+        && strpos($roleCreateView, 'name="status"') !== false
+        && strpos($staffRolesView, 'name="description"') !== false
+        && strpos($staffRolesView, 'name="status"') !== false
+        && strpos($staffRolesView, "document.getElementById('edit_role_description').value = role.description || 'Standard operational permissions.';") !== false
+        && strpos($staffRolesView, "document.getElementById('edit_role_status').value") !== false
+        && strpos($staffController, 'INSERT INTO roles (concern_id, name, description, status, created_at)') !== false
+        && strpos($staffController, 'UPDATE roles SET name = ?, description = ?, status = ?, concern_id = ? WHERE id = ?') !== false
+        && strpos($staffController, "'Standard operational permissions.'") !== false
+        && strpos($staffController, "['name' => \$name, 'description' => \$description, 'status' => 'active', 'concern_id' => \$concernId]") !== false,
+    'Role status exists in the schema and upgrades existing databases' =>
+        strpos($schema, "`status` enum('active','inactive') NOT NULL DEFAULT 'active'") !== false
+        && strpos($staffController, "ALTER TABLE `roles` ADD COLUMN `status` ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER `description`") !== false,
     'Role create and update reject duplicate names within the same concern' =>
         substr_count($staffController, '$this->roleNameExists($name, $concernId') >= 3,
     'Role permissions are unique per role and module and saved idempotently' =>
