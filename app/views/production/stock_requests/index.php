@@ -6,6 +6,14 @@ $sentCount = count($sentRequests ?? []);
 $concernStocksJson = json_encode($concernStocksMap ?? []);
 $sourceStocksJson  = json_encode($sourceStocksMap ?? []);
 $sourceCid         = (int)($sourceCid ?? 0);
+$editRequest       = $editRequest ?? null;
+$editRequestItems  = $editRequestItems ?? [];
+$isEditingIndent   = is_array($editRequest);
+$modalDestinationId = $isEditingIndent ? (int)($editRequest['destination_concern_id'] ?? 0) : 5;
+$editRequestItemsJson = json_encode(
+    $editRequestItems,
+    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
+);
 ?>
 <div class="container-fluid px-0">
     <!-- Header -->
@@ -115,7 +123,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
                             <th style="min-width: 220px;">NOTES &amp; REPLIES</th>
                             <th style="min-width: 130px;">REQUESTED BY</th>
                             <th style="min-width: 100px;" class="text-center">STATUS</th>
-                            <th style="min-width: 220px;" class="text-end">ACTION</th>
+                            <th style="min-width: 160px;" class="text-end">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -136,11 +144,6 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                 $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
                                 $hasReplied = !empty($reqReplies) || $requestStatus === 'REPLIED';
                                 $displayStatus = ($hasReplied && $requestStatus === 'PENDING') ? 'REPLIED' : $requestStatus;
-                                $canEditIncoming = \App\Core\Auth::can('request', 'edit')
-                                    && in_array($requestStatus, ['PENDING', 'REPLIED'], true)
-                                    && (float)($req['dispatched_qty'] ?? 0) <= 0
-                                    && (float)($req['in_transit_qty'] ?? 0) <= 0
-                                    && (float)($req['received_qty'] ?? 0) <= 0;
                                 $badgeClass = match ($displayStatus) {
                                     'RECEIVED', 'REPLIED' => 'bg-success',
                                     'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
@@ -215,12 +218,6 @@ $sourceCid         = (int)($sourceCid ?? 0);
                                                class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
                                                 <i class="bi bi-eye me-1"></i> View
                                             </a>
-                                            <?php if ($canEditIncoming): ?>
-                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit-received/' . (int)$req['id']) ?>"
-                                                   class="btn btn-sm btn-outline-primary fw-semibold" title="Edit incoming requisition">
-                                                    <i class="bi bi-pencil me-1"></i> Edit
-                                                </a>
-                                            <?php endif; ?>
                                             <?php if ($hasReplied): ?>
                                                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
                                                     <i class="bi bi-check2-circle me-1"></i> Replied
@@ -397,23 +394,26 @@ $sourceCid         = (int)($sourceCid ?? 0);
     <?php endif; ?>
 </div>
 
-<?php if (\App\Core\Auth::can('request', 'add')): ?>
+<?php if (\App\Core\Auth::can('request', 'add') || ($isEditingIndent && \App\Core\Auth::can('request', 'edit'))): ?>
 <!-- ======================================================= -->
 <!-- INDENT STOCK MODAL (IMAGE 2)                            -->
 <!-- ======================================================= -->
 <div class="modal fade" id="modalIndentStock" tabindex="-1" aria-labelledby="modalIndentStockLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
-            <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/store') ?>" id="formIndentStock">
+            <form method="POST" action="<?= \App\Core\Controller::url($isEditingIndent ? '/production/stock-requests/update' : '/production/stock-requests/store') ?>" id="formIndentStock">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                <?php if ($isEditingIndent): ?>
+                    <input type="hidden" name="request_id" value="<?= (int)$editRequest['id'] ?>">
+                <?php endif; ?>
 
                 <div class="modal-header border-0 pb-0 pt-4 px-4 d-flex justify-content-between align-items-start">
                     <div>
                         <h5 class="modal-title fw-bold text-dark d-flex align-items-center" id="modalIndentStockLabel">
                             <i class="bi bi-box-arrow-in-down-right text-primary me-2 fs-4"></i>
-                            <span>Indent Stock from <span id="indentTargetConcernName" class="text-primary">Central Warehouse</span></span>
+                            <span><?= $isEditingIndent ? 'Edit Requisition for ' : 'Indent Stock from ' ?><span id="indentTargetConcernName" class="text-primary"><?= $isEditingIndent ? htmlspecialchars($editRequest['destination_concern_name'] ?? 'Selected Concern') : 'Central Warehouse' ?></span></span>
                         </h5>
-                        <p class="text-secondary small mb-0 mt-1">Select items and enter the quantity you wish to request from the central warehouse.</p>
+                        <p class="text-secondary small mb-0 mt-1"><?= $isEditingIndent ? 'Update the destination, requested quantities, and notes for this pending requisition.' : 'Select items and enter the quantity you wish to request from the central warehouse.' ?></p>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -426,7 +426,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
                         </label>
                         <select name="destination_concern_id" id="modalDestConcern" class="form-select form-select-md fw-semibold" required onchange="handleDestinationConcernChange(this)">
                             <?php foreach ($concerns as $con): ?>
-                                <option value="<?= $con['id'] ?>" <?= $con['id'] == 5 ? 'selected' : '' ?>>
+                                <option value="<?= $con['id'] ?>" <?= (int)$con['id'] === $modalDestinationId ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -455,8 +455,9 @@ $sourceCid         = (int)($sourceCid ?? 0);
                         <table class="table align-middle mb-0" id="indentItemsTable">
                             <thead class="table-light">
                                 <tr class="text-uppercase small text-secondary">
-                                    <th style="width: 60%;">ITEM</th>
-                                    <th style="width: 30%;" class="text-center">AVAILABLE STOCK (Source)</th>
+                                    <th style="width: 45%;">ITEM</th>
+                                    <th style="width: 20%;" class="text-center">REQUESTED QTY</th>
+                                    <th style="width: 25%;" class="text-center">AVAILABLE STOCK (Source)</th>
                                     <th style="width: 10%;" class="text-end"></th>
                                 </tr>
                             </thead>
@@ -472,14 +473,14 @@ $sourceCid         = (int)($sourceCid ?? 0);
                     <!-- 4. Notes / Purpose -->
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-uppercase text-secondary">Notes / Purpose</label>
-                        <input type="text" name="notes" class="form-control" placeholder="e.g. Weekend retail replenishment">
+                        <input type="text" name="notes" class="form-control" placeholder="e.g. Weekend retail replenishment" value="<?= $isEditingIndent ? htmlspecialchars((string)($editRequest['notes'] ?? '')) : '' ?>">
                     </div>
                 </div>
 
                 <div class="modal-footer border-0 px-4 pb-4 pt-2 d-flex justify-content-end gap-2">
                     <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary px-4 fw-semibold shadow-sm" id="btnSubmitIndent">
-                        <i class="bi bi-send me-1"></i> Submit Request
+                        <i class="bi <?= $isEditingIndent ? 'bi-check2' : 'bi-send' ?> me-1"></i> <?= $isEditingIndent ? 'Save Changes' : 'Submit Request' ?>
                     </button>
                 </div>
             </form>
@@ -576,6 +577,7 @@ $sourceCid         = (int)($sourceCid ?? 0);
 const concernStocksMap = <?= $concernStocksJson ?>;
 // Source (current) concern stock map: { variantId: qty }
 const sourceStocksMap  = <?= $sourceStocksJson ?>;
+const initialIndentItems = <?= $editRequestItemsJson ?: '[]' ?>;
 
 // Get available stock for a given variant from the SOURCE concern
 function getSourceStock(variantId) {
@@ -628,9 +630,10 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     // Check if variant already exists in table
     const existingRow = tbody.querySelector(`tr[data-variant-id="${variantId}"]`);
     if (existingRow) {
-        const qtyInput = existingRow.querySelector('input[type="number"]');
+        const qtyInput = existingRow.querySelector('.indent-item-qty');
         if (qtyInput) {
             qtyInput.value = parseFloat(qtyInput.value || 0) + 1;
+            updateIndentItemQty(qtyInput);
             qtyInput.focus();
         }
         return;
@@ -641,12 +644,17 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
 
     const row = document.createElement('tr');
     row.setAttribute('data-variant-id', variantId);
+    const quantity = Number(defaultQty);
+    const safeQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 10;
     row.innerHTML = `
         <td>
             <div class="fw-bold text-dark text-uppercase">${escapeHtml(name)}</div>
             <small class="text-muted font-monospace">${escapeHtml(sku)}${size ? ' &bull; ' + escapeHtml(size) : ''}</small>
             <input type="hidden" name="items[${variantId}][variant_id]" value="${variantId}">
-            <input type="hidden" name="items[${variantId}][requested_qty]" value="${defaultQty}">
+        </td>
+        <td class="text-center">
+            <input type="number" class="form-control form-control-sm text-center fw-semibold indent-item-qty" value="${safeQuantity}" min="0.01" step="0.01" required oninput="updateIndentItemQty(this)">
+            <input type="hidden" name="items[${variantId}][requested_qty]" value="${safeQuantity}">
         </td>
         <td class="text-center">
             <span class="badge ${stockBadgeClass} px-2 py-1 source-stock-badge" data-variant-id="${variantId}">
@@ -661,6 +669,14 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     `;
     tbody.appendChild(row);
     if (notice) notice.style.display = 'none';
+}
+
+function updateIndentItemQty(input) {
+    const row = input.closest('tr');
+    const hiddenInput = row ? row.querySelector('input[name$="[requested_qty]"]') : null;
+    if (hiddenInput) {
+        hiddenInput.value = input.value;
+    }
 }
 
 // Remove item row
@@ -705,5 +721,22 @@ document.addEventListener('DOMContentLoaded', function() {
     if (destSelect) {
         handleDestinationConcernChange(destSelect);
     }
+
+    initialIndentItems.forEach(function(item) {
+        addIndentItemRow(
+            String(item.variant_id),
+            item.variant_name,
+            item.product_code,
+            item.size || '',
+            item.requested_qty
+        );
+    });
+
+    <?php if ($isEditingIndent): ?>
+    const indentModal = document.getElementById('modalIndentStock');
+    if (indentModal) {
+        new bootstrap.Modal(indentModal).show();
+    }
+    <?php endif; ?>
 });
 </script>
