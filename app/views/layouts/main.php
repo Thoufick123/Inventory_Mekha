@@ -293,7 +293,7 @@
 
             foreach ($grouped as $groupName => $mods):
                 if ($groupName === 'Staff' || $groupName === 'Masters') continue;
-                // If Finance/Modules group, merge 'cash' and 'cash_flow' into a single 'Cash & Cash Flow' module
+                // Merge cash, cash flow, and expense into one Cash & Cash Flow navigation entry.
                 $financeExpenseModule = null;
                 $hasFinanceCashFlow = false;
                 if ($groupName === 'Finance' || $groupName === 'Modules') {
@@ -351,7 +351,9 @@
 
                     if ($m['code'] === 'cash_flow') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['cash_flow', 'cash'])) || 
-                                    (str_contains($activeRoute, 'cash'));
+                                    (isset($currentModule) && $currentModule === 'expense') ||
+                                    str_contains($activeRoute, 'cash') ||
+                                    str_contains($activeRoute, '/m/expense');
                     } elseif ($m['code'] === 'stitching_wastage') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['stitching_wastage', 'stitching'])) || 
                                     (str_contains($activeRoute, 'stitching'));
@@ -376,28 +378,11 @@
                             <i class="bi bi-cloud-download"></i>
                             <span>Data Export Center</span>
                         </a>
-                    <?php elseif ($m['code'] === 'cash_flow' && $hasFinanceCashFlow && $financeExpenseModule !== null):
-                        $isCashFlowGroupActive = (isset($currentModule) && in_array($currentModule, ['cash_flow', 'cash', 'expense'], true))
-                            || str_contains($activeRoute, 'cash')
-                            || str_contains($activeRoute, '/m/expense');
-                        $isCashFlowOverviewActive = (isset($currentModule) && in_array($currentModule, ['cash_flow', 'cash'], true))
-                            || (str_contains($activeRoute, 'cash') && !str_contains($activeRoute, '/m/expense'));
-                        $isExpenseActive = (isset($currentModule) && $currentModule === 'expense')
-                            || str_contains($activeRoute, '/m/expense');
-                    ?>
-                        <button class="nav-link nav-group-toggle <?= $isCashFlowGroupActive ? '' : 'collapsed' ?>" type="button" data-bs-toggle="collapse" data-bs-target="#submenuCashFlow" aria-expanded="<?= $isCashFlowGroupActive ? 'true' : 'false' ?>" aria-controls="submenuCashFlow">
+                    <?php elseif ($m['code'] === 'cash_flow' && $hasFinanceCashFlow): ?>
+                        <a href="<?= \App\Core\Controller::url('/m/cash_flow') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi <?= htmlspecialchars($m['icon']) ?>"></i>
                             <span><?= htmlspecialchars($m['name']) ?></span>
-                            <i class="bi bi-chevron-down arrow-icon"></i>
-                        </button>
-                        <div class="collapse <?= $isCashFlowGroupActive ? 'show' : '' ?>" id="submenuCashFlow">
-                            <a href="<?= \App\Core\Controller::url('/m/cash_flow') ?>" class="nav-sublink <?= $isCashFlowOverviewActive ? 'active' : '' ?>">
-                                <span>Cash Flow Overview</span>
-                            </a>
-                            <a href="<?= \App\Core\Controller::url('/m/expense') ?>" class="nav-sublink <?= $isExpenseActive ? 'active' : '' ?>">
-                                <span>Expenses</span>
-                            </a>
-                        </div>
+                        </a>
                     <?php else: ?>
                         <a href="<?= $href ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi <?= htmlspecialchars($m['icon']) ?>"></i>

@@ -15,8 +15,15 @@ class FinanceController extends Controller {
     public function expense(): void {
         ModuleGuard::enforce('expense', 'view');
         $cid = Auth::concernId();
+        $expenseViewData = $this->expenseViewData($cid);
 
-        // 1. Filter Parameters
+        $this->render('concern/expense', array_merge($expenseViewData, [
+            'pageTitle'     => 'Warehouse Operational Expenses & Petty Cash',
+            'currentModule' => 'expense',
+        ]));
+    }
+
+    private function expenseViewData(?int $cid, bool $syncUnlinked = true): array {
         $filterConcernId = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : ($cid ?: null);
         $fromDate = !empty($_GET['from_date']) ? $_GET['from_date'] : date('Y-m-01');
         $toDate   = !empty($_GET['to_date']) ? $_GET['to_date'] : date('Y-m-d');
@@ -24,9 +31,10 @@ class FinanceController extends Controller {
         $payMode  = trim($_GET['payment_mode'] ?? '');
         $search   = trim($_GET['search'] ?? '');
 
-        self::syncUnlinkedExpenses($filterConcernId);
+        if ($syncUnlinked) {
+            self::syncUnlinkedExpenses($filterConcernId);
+        }
 
-        // 2. Base Query
         $sql = "SELECT e.*, ca.name AS account_name, u.name AS user_name,
                        con.name AS concern_name, con.code AS concern_code
                 FROM expenses e
@@ -73,7 +81,6 @@ class FinanceController extends Controller {
         $sql .= " ORDER BY e.expense_date DESC, e.id DESC";
         $expenses = DB::fetchAll($sql, $params);
 
-        // 3. Compute KPI Aggregates
         $totalOutflow = 0.00;
         $cashDisbursed = 0.00;
         $bankDisbursed = 0.00;
@@ -98,7 +105,6 @@ class FinanceController extends Controller {
             }
         }
 
-        // Available concerns & accounts
         $allConcerns = $cid
             ? DB::fetchAll("SELECT * FROM concerns WHERE id = ? AND status = 'active' ORDER BY id ASC", [$cid])
             : DB::fetchAll("SELECT * FROM concerns WHERE status = 'active' ORDER BY id ASC");
@@ -108,7 +114,6 @@ class FinanceController extends Controller {
             $accounts = DB::fetchAll("SELECT * FROM cash_accounts WHERE status = 'active'");
         }
 
-        // Dynamic Expense Categories from database (no hardcoded defaults)
         $catRows = DB::fetchAll("SELECT name FROM expense_categories WHERE status = 'active' ORDER BY name ASC");
         $categoriesList = array_values(array_unique(array_filter(array_column($catRows, 'name'))));
 
@@ -120,9 +125,7 @@ class FinanceController extends Controller {
             'Pending / Credit'
         ];
 
-        $this->render('concern/expense', [
-            'pageTitle'        => 'Warehouse Operational Expenses & Petty Cash',
-            'currentModule'    => 'expense',
+        return [
             'expenses'         => $expenses,
             'accounts'         => $accounts,
             'allConcerns'      => $allConcerns,
@@ -139,11 +142,26 @@ class FinanceController extends Controller {
             'categoriesList'   => $categoriesList,
             'paymentModes'     => $paymentModes,
             'selectedCid'      => $cid,
-        ]);
+        ];
+    }
+
+    private function expenseReturnUrl(): string {
+        return ($_POST['return_to_cash_flow'] ?? '') === '1'
+            ? '/m/cash_flow'
+            : '/m/expense';
+    }
+
+    private function enforceExpensePermission(string $action): void {
+        if (($_POST['return_to_cash_flow'] ?? '') === '1'
+            && (Auth::can('expense', $action) || Auth::can('cash_flow', $action))) {
+            return;
+        }
+
+        ModuleGuard::enforce('expense', $action);
     }
 
     public function storeExpense(): void {
-        ModuleGuard::enforce('expense', 'add');
+        $this->enforceExpensePermission('add');
         $this->validateCsrf();
         $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
         if (!$cid && Auth::isSuperAdmin()) {
@@ -152,7 +170,7 @@ class FinanceController extends Controller {
 
         if (!$cid) {
             $this->flash('error', 'Please choose a warehouse / concern.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
@@ -168,7 +186,7 @@ class FinanceController extends Controller {
 
         if ($amount <= 0) {
             $this->flash('error', 'Expense amount must be greater than zero.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
@@ -244,7 +262,7 @@ class FinanceController extends Controller {
             $this->flash('error', 'Failed to record expense voucher: ' . $e->getMessage());
         }
 
-        $this->redirect('/m/expense');
+        $this->redirect($this->expenseReturnUrl());
     }
 
     public function updateExpense(): void {
@@ -256,13 +274,13 @@ class FinanceController extends Controller {
         $expense = DB::fetch("SELECT * FROM expenses WHERE id = ?", [$id]);
         if (!$expense) {
             $this->flash('error', 'Expense voucher not found.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
         if ($cid && (int)$expense['concern_id'] !== $cid && !Auth::isSuperAdmin()) {
             $this->flash('error', 'Unauthorized access to this voucher.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
@@ -279,7 +297,7 @@ class FinanceController extends Controller {
 
         if ($amount <= 0) {
             $this->flash('error', 'Expense amount must be greater than zero.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
@@ -372,7 +390,7 @@ class FinanceController extends Controller {
             $this->flash('error', 'Failed to update expense voucher: ' . $e->getMessage());
         }
 
-        $this->redirect('/m/expense');
+        $this->redirect($this->expenseReturnUrl());
     }
 
     public function deleteExpense(): void {
@@ -384,13 +402,13 @@ class FinanceController extends Controller {
         $expense = DB::fetch("SELECT * FROM expenses WHERE id = ?", [$id]);
         if (!$expense) {
             $this->flash('error', 'Expense voucher not found.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
         if ($cid && (int)$expense['concern_id'] !== $cid && !Auth::isSuperAdmin()) {
             $this->flash('error', 'Unauthorized access to delete this voucher.');
-            $this->redirect('/m/expense');
+            $this->redirect($this->expenseReturnUrl());
             return;
         }
 
@@ -418,7 +436,7 @@ class FinanceController extends Controller {
             $this->flash('error', 'Failed to delete expense: ' . $e->getMessage());
         }
 
-        $this->redirect('/m/expense');
+        $this->redirect($this->expenseReturnUrl());
     }
 
     public static function syncUnlinkedExpenses(?int $cid = null): void {
@@ -718,14 +736,20 @@ class FinanceController extends Controller {
         $cid = Auth::concernId();
 
         self::syncUnlinkedExpenses($cid);
+        $canRecordExpenses = Auth::can('expense', 'add') || Auth::can('cash_flow', 'add');
+        $expenseViewData = $canRecordExpenses ? $this->expenseViewData($cid, false) : [];
 
         // A. Cash Flow Metrics
         $sqlIn = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'credit'";
         $sqlOut = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'debit'";
-        $sqlFeed = "SELECT ct.*, ca.name AS account_name, con.name AS concern_name
+        $sqlFeed = "SELECT ct.*,
+                           si.payment_method AS billing_payment_method,
+                           CASE WHEN si.notes LIKE '%[Online Channel]%' THEN 1 ELSE 0 END AS billing_online_channel
                     FROM cash_transactions ct
-                    JOIN cash_accounts ca ON ct.account_id = ca.id
-                    LEFT JOIN concerns con ON ct.concern_id = con.id";
+                    LEFT JOIN sales_invoices si
+                      ON ct.ref_module = 'Billing'
+                     AND ct.ref_id = si.id
+                     AND ct.concern_id = si.concern_id";
         
         $params = [];
         if ($cid) {
@@ -796,7 +820,15 @@ class FinanceController extends Controller {
             );
 
             $shiftsHistory = DB::fetchAll(
-                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name 
+                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name,
+                        (SELECT previous_shift.closing_float
+                         FROM cashier_shifts previous_shift
+                         WHERE previous_shift.concern_id = cs.concern_id
+                           AND previous_shift.status = 'closed'
+                           AND previous_shift.closing_float IS NOT NULL
+                           AND previous_shift.id < cs.id
+                         ORDER BY previous_shift.id DESC
+                         LIMIT 1) AS last_close_amount
                  FROM cashier_shifts cs 
                  LEFT JOIN users u ON cs.user_id = u.id 
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
@@ -820,7 +852,15 @@ class FinanceController extends Controller {
                  ORDER BY id DESC LIMIT 1"
             );
             $shiftsHistory = DB::fetchAll(
-                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name 
+                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name,
+                        (SELECT previous_shift.closing_float
+                         FROM cashier_shifts previous_shift
+                         WHERE previous_shift.concern_id = cs.concern_id
+                           AND previous_shift.status = 'closed'
+                           AND previous_shift.closing_float IS NOT NULL
+                           AND previous_shift.id < cs.id
+                         ORDER BY previous_shift.id DESC
+                         LIMIT 1) AS last_close_amount
                  FROM cashier_shifts cs 
                  LEFT JOIN users u ON cs.user_id = u.id 
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
@@ -831,13 +871,28 @@ class FinanceController extends Controller {
         if ($activeShift) {
             $shiftCid = (int)$activeShift['concern_id'];
             $shiftInflows = (float)DB::fetchValue(
-                "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions 
-                 WHERE concern_id = ? AND type = 'credit' AND ref_module != 'Shift Register' AND created_at >= ?",
+                "SELECT COALESCE(SUM(ct.amount), 0)
+                 FROM cash_transactions ct
+                 JOIN cash_accounts ca ON ca.id = ct.account_id
+                 WHERE ct.concern_id = ? AND ct.type = 'credit'
+                   AND ct.ref_module != 'Shift Register'
+                   AND ca.account_type IN ('cash', 'petty_cash')
+                   AND NOT (
+                       ct.ref_module = 'Billing'
+                       AND (ct.description LIKE '%[upi]%'
+                            OR ct.description LIKE '%[card]%'
+                            OR ct.description LIKE '%[bank_transfer]%')
+                   )
+                   AND ct.created_at >= ?",
                 [$shiftCid, $activeShift['opened_at']]
             );
             $shiftOutflows = (float)DB::fetchValue(
-                "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions 
-                 WHERE concern_id = ? AND type = 'debit' AND created_at >= ?",
+                "SELECT COALESCE(SUM(ct.amount), 0)
+                 FROM cash_transactions ct
+                 JOIN cash_accounts ca ON ca.id = ct.account_id
+                 WHERE ct.concern_id = ? AND ct.type = 'debit'
+                   AND ca.account_type IN ('cash', 'petty_cash')
+                   AND ct.created_at >= ?",
                 [$shiftCid, $activeShift['opened_at']]
             );
             $shiftExpectedFloat = (float)$activeShift['starting_float'] + $shiftInflows - $shiftOutflows;
@@ -866,6 +921,8 @@ class FinanceController extends Controller {
             'shiftsHistory'        => $shiftsHistory,
             'currentCashierName'   => $currentCashierName,
             'selectedCid'          => $cid,
+            'canRecordExpenses'    => $canRecordExpenses,
+            'expenseViewData'      => $expenseViewData,
         ]);
     }
 
@@ -1020,40 +1077,89 @@ class FinanceController extends Controller {
         if (!$activeShift) {
             $this->flash('error', 'No open shift register found to close.');
             $this->redirect('/m/cash_flow');
+            return;
         }
 
         $shiftCid = (int)$activeShift['concern_id'];
         $closingNotes = trim($_POST['closing_notes'] ?? '');
-        $closingFloat = (float)($_POST['closing_float'] ?? 0);
+        $closingFloatInput = trim((string)($_POST['closing_float'] ?? ''));
+        if (preg_match('/^\d+(?:\.\d{1,2})?$/D', $closingFloatInput) !== 1 || (float)$closingFloatInput > 9999999999.99) {
+            $this->flash('error', 'Physical closing cash must be a non-negative amount with no more than two decimal places.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+        $closingFloat = (float)$closingFloatInput;
+        $closingVarianceReason = trim($_POST['closing_variance_reason'] ?? '');
 
-        $closingDenoms = [
-            '500'   => (int)($_POST['close_denom_500'] ?? 0),
-            '200'   => (int)($_POST['close_denom_200'] ?? 0),
-            '100'   => (int)($_POST['close_denom_100'] ?? 0),
-            '50'    => (int)($_POST['close_denom_50'] ?? 0),
-            '20'    => (int)($_POST['close_denom_20'] ?? 0),
-            '10'    => (int)($_POST['close_denom_10'] ?? 0),
-            '5'     => (int)($_POST['close_denom_5'] ?? 0),
-            'coins' => (float)($_POST['close_denom_coins'] ?? 0),
-        ];
+        $closingDenoms = [];
+        $hasClosingDenominations = false;
+        foreach (['500', '200', '100', '50', '20', '10', '5', 'coins'] as $denomination) {
+            $rawCount = trim((string)($_POST['close_denom_' . $denomination] ?? ''));
+            $countPattern = $denomination === 'coins' ? '/^\d+(?:\.\d{1,2})?$/D' : '/^\d+$/D';
+            if ($rawCount !== '' && (preg_match($countPattern, $rawCount) !== 1 || !is_finite((float)$rawCount))) {
+                $this->flash('error', 'Closing denomination counts must be non-negative numbers.');
+                $this->redirect('/m/cash_flow?tab=shift');
+                return;
+            }
+            if ($rawCount !== '') {
+                $hasClosingDenominations = true;
+            }
+            $closingDenoms[$denomination] = $denomination === 'coins'
+                ? (float)($rawCount === '' ? 0 : $rawCount)
+                : (int)($rawCount === '' ? 0 : $rawCount);
+        }
         $denomTotal = ($closingDenoms['500'] * 500) + ($closingDenoms['200'] * 200) + ($closingDenoms['100'] * 100) +
                       ($closingDenoms['50'] * 50) + ($closingDenoms['20'] * 20) + ($closingDenoms['10'] * 10) +
                       ($closingDenoms['5'] * 5) + $closingDenoms['coins'];
-        $closingDenoms['total'] = $denomTotal;
+        if (!is_finite($denomTotal) || $denomTotal > 9999999999.99) {
+            $this->flash('error', 'Closing denomination total is too large.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+        if ($hasClosingDenominations) {
+            $closingFloat = round($denomTotal, 2);
+        }
+        $closingDenoms['total'] = round($denomTotal, 2);
+        $closingDenoms['counted'] = $hasClosingDenominations;
 
         // Calculate expected float (excluding opening shift float itself)
         $inflows = (float)DB::fetchValue(
-            "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions 
-             WHERE concern_id = ? AND type = 'credit' AND ref_module != 'Shift Register' AND created_at >= ?",
+            "SELECT COALESCE(SUM(ct.amount), 0)
+             FROM cash_transactions ct
+             JOIN cash_accounts ca ON ca.id = ct.account_id
+             WHERE ct.concern_id = ? AND ct.type = 'credit'
+               AND ct.ref_module != 'Shift Register'
+               AND ca.account_type IN ('cash', 'petty_cash')
+               AND NOT (
+                   ct.ref_module = 'Billing'
+                   AND (ct.description LIKE '%[upi]%'
+                        OR ct.description LIKE '%[card]%'
+                        OR ct.description LIKE '%[bank_transfer]%')
+               )
+               AND ct.created_at >= ?",
             [$shiftCid, $activeShift['opened_at']]
         );
         $outflows = (float)DB::fetchValue(
-            "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions 
-             WHERE concern_id = ? AND type = 'debit' AND created_at >= ?",
+            "SELECT COALESCE(SUM(ct.amount), 0)
+             FROM cash_transactions ct
+             JOIN cash_accounts ca ON ca.id = ct.account_id
+             WHERE ct.concern_id = ? AND ct.type = 'debit'
+               AND ca.account_type IN ('cash', 'petty_cash')
+               AND ct.created_at >= ?",
             [$shiftCid, $activeShift['opened_at']]
         );
         $expected = (float)$activeShift['starting_float'] + $inflows - $outflows;
-        $variance = $closingFloat - $expected;
+        $variance = round($closingFloat - $expected, 2);
+
+        if (abs($variance) >= 0.01 && $closingVarianceReason === '') {
+            $this->flash('error', 'Please provide a reason for the closing cash variance.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+        if (abs($variance) >= 0.01) {
+            $reasonNote = 'Closing float variance reason: ' . $closingVarianceReason;
+            $closingNotes = $closingNotes === '' ? $reasonNote : $closingNotes . "\n" . $reasonNote;
+        }
 
         DB::query(
             "UPDATE cashier_shifts SET 
@@ -1073,11 +1179,111 @@ class FinanceController extends Controller {
             'closing_float' => $closingFloat,
             'expected'      => $expected,
             'variance'      => $variance,
+            'variance_reason' => $closingVarianceReason,
+            'closing_denominations' => $closingDenoms,
         ]);
 
-        $varMsg = $variance == 0 ? "Perfect Exact Match!" : ("Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2));
+        $varMsg = abs($variance) < 0.01 ? "Perfect Exact Match!" : ("Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2));
         $this->flash('success', "Shift '{$activeShift['shift_no']}' closed successfully. {$varMsg}");
         $this->redirect('/m/cash_flow?tab=shift');
+    }
+
+    public function cashTopUp(): void {
+        ModuleGuard::enforce('cash_flow', 'add');
+        $this->validateCsrf();
+
+        $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
+        $amountInput = trim((string)($_POST['amount'] ?? ''));
+        $source = trim($_POST['source'] ?? '');
+        $reason = trim($_POST['reason'] ?? '');
+        $amount = (float)$amountInput;
+
+        if (!$cid) {
+            $this->flash('error', 'Please choose a concern before adding cash to the drawer.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        if (preg_match('/^\d+(?:\.\d{1,2})?$/D', $amountInput) !== 1 || !is_finite($amount) || $amount <= 0 || $amount > 9999999999.99) {
+            $this->flash('error', 'Top-up amount must be greater than zero and have no more than two decimal places.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        if ($source === '') {
+            $this->flash('error', 'Please enter who provided the cash top-up.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        DB::beginTransaction();
+        try {
+            $activeShift = DB::fetch(
+                "SELECT id, shift_no FROM cashier_shifts WHERE concern_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                [$cid]
+            );
+            if (!$activeShift) {
+                throw new Exception('Cash top-up is only available while a cashier shift is open.');
+            }
+
+            $cashAccount = DB::fetch(
+                "SELECT id FROM cash_accounts
+                 WHERE concern_id = ? AND status = 'active' AND account_type IN ('cash', 'petty_cash')
+                 ORDER BY CASE account_type WHEN 'cash' THEN 0 ELSE 1 END, id ASC
+                 LIMIT 1 FOR UPDATE",
+                [$cid]
+            );
+
+            if (!$cashAccount) {
+                DB::query(
+                    "INSERT INTO cash_accounts (concern_id, name, account_type, account_number, balance, status, created_at)
+                     VALUES (?, 'Cashier Till Drawer', 'cash', 'TILL-MAIN', 0.00, 'active', NOW())",
+                    [$cid]
+                );
+                $cashAccountId = (int)DB::lastInsertId();
+            } else {
+                $cashAccountId = (int)$cashAccount['id'];
+            }
+
+            $description = "Cash top-up from {$source}";
+            if ($reason !== '') {
+                $description .= ": {$reason}";
+            }
+
+            CashService::postTransaction(
+                $cid,
+                $cashAccountId,
+                date('Y-m-d'),
+                'credit',
+                $amount,
+                'Cash Top-Up',
+                (int)$activeShift['id'],
+                $description,
+                Auth::id()
+            );
+
+            \App\Services\AuditLog::log(
+                'CASH_TOP_UP',
+                'cash_transactions',
+                (int)DB::lastInsertId(),
+                null,
+                [
+                    'concern_id' => $cid,
+                    'shift_no' => $activeShift['shift_no'],
+                    'amount' => $amount,
+                    'source' => $source,
+                    'reason' => $reason,
+                ]
+            );
+
+            DB::commit();
+            $this->flash('success', '₹' . number_format($amount, 2) . ' cash top-up added to the till drawer.');
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $this->flash('error', 'Failed to add cash top-up: ' . $e->getMessage());
+        }
+
+        $this->redirect('/m/cash_flow');
     }
 
     // 6. EXPORT CASH & CASH FLOW (Excel, PDF, CSV)

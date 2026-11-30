@@ -483,6 +483,7 @@ $router->post('/m/cash_flow/account/update', [FinanceController::class, 'updateA
 $router->post('/m/cash_flow/account/delete', [FinanceController::class, 'deleteAccount'], 'cash_flow', 'delete');
 $router->post('/m/cash_flow/shift/open', [FinanceController::class, 'openShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/close', [FinanceController::class, 'closeShift'], 'cash_flow', 'add');
+$router->post('/m/cash_flow/shift/top-up', [FinanceController::class, 'cashTopUp'], 'cash_flow', 'add');
 $router->post('/m/cash/shift/open', [FinanceController::class, 'openShift'], 'cash', 'add');
 $router->post('/m/cash/shift/close', [FinanceController::class, 'closeShift'], 'cash', 'add');
 

@@ -616,6 +616,22 @@ DB::query("CREATE TABLE IF NOT EXISTS `batch_items` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 echo "  + `batch_items` table verified\n";
 
+// 17a. POS PAYMENT METHODS
+echo "\n17a. Checking POS payment methods...\n";
+$salesInvoicePaymentMethod = DB::fetch("SHOW COLUMNS FROM `sales_invoices` LIKE 'payment_method'");
+if ($salesInvoicePaymentMethod) {
+    $paymentMethodType = strtolower((string)$salesInvoicePaymentMethod['Type']);
+    if (strpos($paymentMethodType, "'card'") === false || strpos($paymentMethodType, "'split'") === false) {
+        DB::query(
+            "ALTER TABLE `sales_invoices`
+             MODIFY COLUMN `payment_method` ENUM('cash','bank_transfer','upi','credit','card','split') NOT NULL DEFAULT 'cash'"
+        );
+        echo "  + Added Card and Cash + UPI Split payment methods to `sales_invoices`\n";
+    } else {
+        echo "  . Card and Cash + UPI Split payment methods already exist\n";
+    }
+}
+
 // 18. POS PRODUCTION BATCH TRACEABILITY
 echo "\n18. Checking POS production batch traceability...\n";
 $salesItemCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoice_items`"), 'Field');

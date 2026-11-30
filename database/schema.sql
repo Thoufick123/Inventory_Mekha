@@ -1591,7 +1591,7 @@ CREATE TABLE IF NOT EXISTS `sales_invoices` (
   `coupon_mode` varchar(20) DEFAULT NULL,
   `net_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `shipping_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `payment_method` enum('cash','bank_transfer','upi','credit') NOT NULL DEFAULT 'cash',
+  `payment_method` enum('cash','bank_transfer','upi','credit','card','split') NOT NULL DEFAULT 'cash',
   `payment_status` enum('paid','partial','unpaid') NOT NULL DEFAULT 'paid',
   `customer_channel` varchar(100) DEFAULT 'Direct Customer',
   `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
