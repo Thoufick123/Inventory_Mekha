@@ -8,7 +8,7 @@
             <?php if ($activeShift): ?>
                 <?php if (\App\Core\Auth::can('cash_flow', 'edit') || \App\Core\Auth::can('cash_flow', 'add')): ?>
                 <button class="btn btn-warning shadow-sm fw-semibold d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
-                    <i class="bi bi-lock-fill"></i> Close Shift (#<?= htmlspecialchars($activeShift['shift_no']) ?>)
+                    <i class="bi bi-lock-fill"></i> Close Shift
                 </button>
                 <?php endif; ?>
             <?php else: ?>
@@ -55,7 +55,6 @@
                         <div>
                             <div class="d-flex align-items-center gap-2">
                                 <span class="badge bg-success rounded-pill px-3 py-1 text-uppercase fw-bold" style="font-size: 0.72rem;">ACTIVE SHIFT OPEN</span>
-                                <h6 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($activeShift['shift_no']) ?></h6>
                             </div>
                             <div class="small text-muted mt-1">
                                 <strong>Cashier:</strong> <?= htmlspecialchars($activeShift['cashier_name']) ?> &bull; 
@@ -83,11 +82,6 @@
                             <span class="text-secondary small d-block">Expected Till Cash</span>
                             <span class="fw-bold text-primary font-monospace fs-5">₹<?= number_format($shiftExpectedFloat, 2) ?></span>
                         </div>
-                        <?php if (\App\Core\Auth::can('cash_flow', 'edit') || \App\Core\Auth::can('cash_flow', 'add')): ?>
-                        <button class="btn btn-sm btn-outline-danger ms-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
-                            <i class="bi bi-lock me-1"></i> Close Shift
-                        </button>
-                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -383,7 +377,7 @@
                 <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                     <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                         <h6 class="mb-0 fw-bold text-dark">
-                            <i class="bi bi-door-open-fill text-success me-2"></i> Active Shift Summary: <?= htmlspecialchars($activeShift['shift_no']) ?>
+                            <i class="bi bi-door-open-fill text-success me-2"></i> Active Shift Summary
                         </h6>
                         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2">LIVE OPEN SHIFT</span>
                     </div>
@@ -424,7 +418,6 @@
                     <table class="table table-hover align-middle mb-0 table-custom">
                         <thead>
                             <tr>
-                                <th>Shift #</th>
                                 <th>Cashier</th>
                                 <th>Opened At</th>
                                 <th>Closed At</th>
@@ -437,11 +430,10 @@
                         </thead>
                         <tbody>
                             <?php if (empty($shiftsHistory)): ?>
-                                <tr><td colspan="9" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
+                                <tr><td colspan="8" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($shiftsHistory as $sh): ?>
                                     <tr>
-                                        <td class="fw-bold text-dark font-monospace"><?= htmlspecialchars($sh['shift_no']) ?></td>
                                         <td><?= htmlspecialchars($sh['cashier_name']) ?></td>
                                         <td class="small text-muted font-monospace"><?= date('d M Y, h:i A', strtotime($sh['opened_at'])) ?></td>
                                         <td class="small text-muted font-monospace">
