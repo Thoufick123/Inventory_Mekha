@@ -900,11 +900,11 @@ class PurchaseController extends Controller
         fputcsv($out, ['Supplier Name', $bill['supplier_name'], 'Company', $bill['supplier_company'] ?: '-']);
         fputcsv($out, ['Supplier Invoice No', $bill['supplier_invoice_no'] ?: '-', 'Supplier GSTIN', $bill['supplier_gstin'] ?: '-']);
         fputcsv($out, ['Payment Status', ucfirst($bill['payment_status']), 'Payment Method', ucfirst(str_replace('_', ' ', $bill['payment_method'] ?? 'credit'))]);
-        fputcsv($out, ['Inward Status', ucfirst($bill['inward_status']), 'Total Net Value (INR)', number_format($bill['net_amount'], 2, '.', '')]);
+        fputcsv($out, ['Inward Status', ucfirst($bill['inward_status']), 'Total Net Value (INR)', '₹' . \App\Core\MoneyFormatter::format($bill['net_amount'])]);
         fputcsv($out, []);  // Blank separator line
 
         // Items Column Headers
-        fputcsv($out, [
+        $itemCsvHeaders = [
             'S.No',
             'Section / Category',
             'Item Code / Roll No',
@@ -922,7 +922,8 @@ class PurchaseController extends Controller
             'Taxable Base (INR)',
             'Tax Amount (INR)',
             'Total Value (INR)'
-        ]);
+        ];
+        fputcsv($out, $itemCsvHeaders);
 
         $totalBase = 0.0;
         $totalTax = 0.0;
@@ -952,7 +953,7 @@ class PurchaseController extends Controller
             $totalTax += $taxVal;
             $totalNet += $totalVal;
 
-            fputcsv($out, [
+            fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                 $idx + 1,
                 $sectionLabel,
                 $item['item_code'] ?: '-',
@@ -970,12 +971,12 @@ class PurchaseController extends Controller
                 number_format($baseVal, 2, '.', ''),
                 number_format($taxVal, 2, '.', ''),
                 number_format($totalVal, 2, '.', '')
-            ]);
+            ], $itemCsvHeaders));
         }
 
         // Summary row
         fputcsv($out, []);
-        fputcsv($out, [
+        fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
             'TOTAL',
             '',
             '',
@@ -993,7 +994,7 @@ class PurchaseController extends Controller
             number_format($totalBase, 2, '.', ''),
             number_format($totalTax, 2, '.', ''),
             number_format($totalNet, 2, '.', '')
-        ]);
+        ], $itemCsvHeaders));
 
         fclose($out);
         exit;

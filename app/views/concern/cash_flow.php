@@ -192,11 +192,12 @@
                                 <th>Transaction Particulars</th>
                                 <th class="text-end">Inflow (+)</th>
                                 <th class="text-end">Outflow (-)</th>
+                                <th class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($feed)): ?>
-                                <tr><td colspan="7" class="text-center py-4 text-muted">No cash flow movements recorded.</td></tr>
+                                <tr><td colspan="8" class="text-center py-4 text-muted">No cash flow movements recorded.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($feed as $row): ?>
                                     <?php $flowStream = ($row['ref_module'] ?? '') === 'Warehouse Expense' ? 'Expense' : ($row['ref_module'] ?? '-'); ?>
@@ -256,6 +257,78 @@
                                             <?php else: ?>
                                                 <span class="text-muted">-</span>
                                             <?php endif; ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="d-inline-flex gap-1">
+                                                <?php
+                                                $isExpenseLedgerRow = in_array($row['ref_module'] ?? '', ['Warehouse Expense', 'Expense'], true) && !empty($row['expense_id']);
+                                                $ledgerExpense = $isExpenseLedgerRow ? [
+                                                    'id' => (int)$row['expense_id'],
+                                                    'concern_id' => (int)($row['concern_id'] ?? 0),
+                                                    'expense_no' => $row['expense_no'] ?? '',
+                                                    'expense_date' => $row['expense_date'] ?? $row['txn_date'],
+                                                    'category' => $row['category'] ?? '',
+                                                    'item_particulars' => $row['item_particulars'] ?? '',
+                                                    'paid_to' => $row['paid_to'] ?? '',
+                                                    'amount' => $row['amount'],
+                                                    'payment_mode' => $row['payment_mode'] ?? 'Cash',
+                                                    'status' => $row['expense_status'] ?? 'Paid',
+                                                    'account_id' => $row['expense_account_id'] ?? null,
+                                                    'description' => $row['expense_description'] ?? $row['description'],
+                                                ] : null;
+                                                ?>
+                                                <?php if ($isExpenseLedgerRow): ?>
+                                                    <?php if (\App\Core\Auth::can('expense', 'view') || \App\Core\Auth::can('cash_flow', 'view')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                        onclick='showVoucherDetails(<?= json_encode($ledgerExpense, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                    <?php endif; ?>
+                                                    <?php if (\App\Core\Auth::can('expense', 'edit') || \App\Core\Auth::can('cash_flow', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" title="Edit"
+                                                        onclick='openEditExpenseModal(<?= json_encode($ledgerExpense, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                    <?php endif; ?>
+                                                    <?php if (\App\Core\Auth::can('expense', 'delete') || \App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                                    <form action="<?= \App\Core\Controller::url('/m/expense/delete') ?>" method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete this expense record and reverse its ledger entry?');">
+                                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                        <input type="hidden" name="id" value="<?= (int)$row['expense_id'] ?>">
+                                                        <input type="hidden" name="return_to_cash_flow" value="1">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                    <?php endif; ?>
+                                                <?php elseif (in_array($row['ref_module'] ?? '', ['Cash Top-Up', 'Shift Register'], true)): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                        onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                    <?php if (\App\Core\Auth::can('cash_flow', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" title="Edit"
+                                                        onclick='openEditLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                    <?php endif; ?>
+                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                                    <form action="<?= \App\Core\Controller::url('/m/cash_flow/ledger/delete') ?>" method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete this <?= htmlspecialchars($row['ref_module']) ?> record and reverse the account balance?');">
+                                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                    <?php endif; ?>
+                                                <?php else: ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                        onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -477,7 +550,81 @@
     </div>
 </div>
 
-<?php if (!empty($canRecordExpenses)): ?>
+<div class="modal fade" id="modalViewLedgerTransaction" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-eye text-info me-2"></i>Cash Flow Record Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-4">Date</dt><dd class="col-8" id="ledgerViewDate"></dd>
+                    <dt class="col-4">Flow Stream</dt><dd class="col-8" id="ledgerViewModule"></dd>
+                    <dt class="col-4">Account</dt><dd class="col-8" id="ledgerViewAccount"></dd>
+                    <dt class="col-4">Type</dt><dd class="col-8" id="ledgerViewType"></dd>
+                    <dt class="col-4">Amount</dt><dd class="col-8" id="ledgerViewAmount"></dd>
+                    <dt class="col-4">Description</dt><dd class="col-8" id="ledgerViewDescription"></dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalEditLedgerTransaction" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/ledger/update') ?>" method="POST" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="id" id="ledgerEditId">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil text-primary me-2"></i>Edit Cash Flow Record</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Date</label>
+                    <input type="date" class="form-control" name="txn_date" id="ledgerEditDate" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Amount</label>
+                    <input type="number" class="form-control" name="amount" id="ledgerEditAmount" min="0.01" step="0.01" required>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Description</label>
+                    <textarea class="form-control" name="description" id="ledgerEditDescription" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function showLedgerTransaction(row) {
+    if (!row) return;
+    document.getElementById('ledgerViewDate').textContent = row.txn_date ? new Date(row.txn_date + 'T00:00:00').toLocaleDateString() : '-';
+    document.getElementById('ledgerViewModule').textContent = row.ref_module || '-';
+    document.getElementById('ledgerViewAccount').textContent = row.account_name || '-';
+    document.getElementById('ledgerViewType').textContent = (row.type || '').toUpperCase();
+    document.getElementById('ledgerViewAmount').textContent = '₹' + Number(row.amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('ledgerViewDescription').textContent = row.description || '-';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewLedgerTransaction')).show();
+}
+
+function openEditLedgerTransaction(row) {
+    if (!row) return;
+    document.getElementById('ledgerEditId').value = row.id || '';
+    document.getElementById('ledgerEditDate').value = row.txn_date || '';
+    document.getElementById('ledgerEditAmount').value = row.amount || '';
+    document.getElementById('ledgerEditDescription').value = row.description || '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditLedgerTransaction')).show();
+}
+</script>
+
+<?php if (!empty($canRecordExpenses) || !empty($canManageExpenseLedger)): ?>
 <?php
 $expenseModalData = $expenseViewData;
 $expenseModalData['csrfToken'] = $csrfToken;

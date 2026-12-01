@@ -1104,9 +1104,10 @@ class PurchaseStockController extends Controller {
         if ($tab === 'rolls') {
             $isDetailed = (trim($_GET['mode'] ?? '') === 'detailed');
             if ($isDetailed) {
-                fputcsv($out, ['Roll Code', 'Fabric Name', 'Color / Shade', 'Pattern', 'HSN', 'Gross Wt (kg)', 'Net Wt (kg)', 'Qty (Rolls)', 'Unit Price (INR)', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status']);
+                $csvHeaders = ['Roll Code', 'Fabric Name', 'Color / Shade', 'Pattern', 'HSN', 'Gross Wt (kg)', 'Net Wt (kg)', 'Qty (Rolls)', 'Unit Price (INR)', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
+                fputcsv($out, $csvHeaders);
                 foreach ($items as $r) {
-                    fputcsv($out, [
+                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                         $r['item_code'] ?: '-',
                         $r['item_name'] ?: '-',
                         $r['color'] ?: '-',
@@ -1121,15 +1122,16 @@ class PurchaseStockController extends Controller {
                         $r['bill_date'],
                         $r['supplier_name'] ?: '-',
                         strtoupper($r['inward_status'] ?? 'PENDING')
-                    ]);
+                    ], $csvHeaders));
                 }
             } else {
                 // Consolidated Color & Design Stock Report (removes duplicates, accumulates counts)
                 RollRegistryService::syncSpecs($selectedCid);
                 $consRolls = RollRegistryService::getConsolidatedStock($selectedCid);
-                fputcsv($out, ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status']);
+                $csvHeaders = ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status'];
+                fputcsv($out, $csvHeaders);
                 foreach ($consRolls as $cr) {
-                    fputcsv($out, [
+                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                         $cr['design_name'] ?: '-',
                         $cr['color'] ?: '-',
                         $cr['hsn_code'] ?: '-',
@@ -1141,13 +1143,14 @@ class PurchaseStockController extends Controller {
                         $cr['last_bill_no'] ?: '-',
                         $cr['last_supplier_name'] ?: '-',
                         (float)$cr['qty'] > 0 ? 'IN STOCK' : 'OUT OF STOCK'
-                    ]);
+                    ], $csvHeaders));
                 }
             }
         } elseif ($tab === 'garment_other') {
-            fputcsv($out, ['Item Code', 'Item Name', 'Specification', 'Unit', 'Qty Inwarded', 'Qty Available', 'Unit Price (INR)', 'Available Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status']);
+            $csvHeaders = ['Item Code', 'Item Name', 'Specification', 'Unit', 'Qty Inwarded', 'Qty Available', 'Unit Price (INR)', 'Available Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
+            fputcsv($out, $csvHeaders);
             foreach ($items as $g) {
-                fputcsv($out, [
+                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                     $g['item_code'] ?: '-',
                     $g['item_name'] ?: '-',
                     $g['specification'] ?: '-',
@@ -1160,12 +1163,13 @@ class PurchaseStockController extends Controller {
                     $g['bill_date'],
                     $g['supplier_name'] ?: '-',
                     strtoupper($g['inward_status'] ?? 'PENDING')
-                ]);
+                ], $csvHeaders));
             }
         } else {
-            fputcsv($out, ['Product Code', 'Garment Product', 'Category', 'Specification / Size', 'Color', 'MRP (INR)', 'Purchase Price (INR)', 'Available Qty', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status']);
+            $csvHeaders = ['Product Code', 'Garment Product', 'Category', 'Specification / Size', 'Color', 'MRP (INR)', 'Purchase Price (INR)', 'Available Qty', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
+            fputcsv($out, $csvHeaders);
             foreach ($items as $f) {
-                fputcsv($out, [
+                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                     $f['item_code'] ?: '-',
                     $f['item_name'] ?: '-',
                     $f['category_name'] ?: '-',
@@ -1179,7 +1183,7 @@ class PurchaseStockController extends Controller {
                     $f['bill_date'],
                     $f['supplier_name'] ?: '-',
                     strtoupper($f['inward_status'] ?? 'PENDING')
-                ]);
+                ], $csvHeaders));
             }
         }
 

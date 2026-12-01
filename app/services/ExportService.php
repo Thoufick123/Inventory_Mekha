@@ -161,13 +161,11 @@ class ExportService {
         foreach ($rows as $row) {
             $cls = ($i++ % 2 === 0) ? 'even' : 'odd';
             echo '<tr class="' . $cls . '">' . "\n";
-            foreach ($row as $cell) {
+            $formattedRow = \App\Core\MoneyFormatter::formatExportRow($row, $headers);
+            foreach ($formattedRow as $cell) {
                 if (is_numeric($cell) && !is_string($cell)) {
                     $clsAttr = (floor($cell) != $cell) ? 'currency' : 'num';
                     echo '<td class="' . $clsAttr . '">' . htmlspecialchars((string)$cell) . '</td>';
-                } elseif (is_string($cell) && str_starts_with($cell, '₹')) {
-                    $numericVal = (float)str_replace(['₹', ','], '', $cell);
-                    echo '<td class="currency">' . number_format($numericVal, 2, '.', '') . '</td>';
                 } else {
                     echo '<td class="text">' . htmlspecialchars((string)$cell) . '</td>';
                 }
@@ -178,12 +176,10 @@ class ExportService {
         // Totals row if provided
         if (!empty($totals)) {
             echo '<tr class="totals">' . "\n";
-            foreach ($totals as $tot) {
+            $formattedTotals = \App\Core\MoneyFormatter::formatExportRow($totals, $headers);
+            foreach ($formattedTotals as $tot) {
                 if (is_numeric($tot)) {
                     echo '<td class="currency">' . number_format((float)$tot, 2, '.', '') . '</td>';
-                } elseif (is_string($tot) && str_starts_with($tot, '₹')) {
-                    $numericVal = (float)str_replace(['₹', ','], '', $tot);
-                    echo '<td class="currency">' . number_format($numericVal, 2, '.', '') . '</td>';
                 } else {
                     echo '<td>' . htmlspecialchars((string)$tot) . '</td>';
                 }
@@ -221,10 +217,18 @@ class ExportService {
 
         fputcsv($out, $headers);
         foreach ($rows as $r) {
-            fputcsv($out, array_values($r));
+            $formattedRow = [];
+            foreach (array_values($r) as $columnIndex => $value) {
+                $formattedRow[] = \App\Core\MoneyFormatter::formatExportCell($value, (string)($headers[$columnIndex] ?? ''));
+            }
+            fputcsv($out, $formattedRow);
         }
         if (!empty($totals)) {
-            fputcsv($out, array_values($totals));
+            $formattedTotals = [];
+            foreach (array_values($totals) as $columnIndex => $value) {
+                $formattedTotals[] = \App\Core\MoneyFormatter::formatExportCell($value, (string)($headers[$columnIndex] ?? ''));
+            }
+            fputcsv($out, $formattedTotals);
         }
 
         fclose($out);
@@ -369,7 +373,7 @@ class ExportService {
                         <tbody>
                             <?php foreach ($rows as $row): ?>
                                 <tr>
-                                    <?php foreach ($row as $cell): 
+                                            <?php foreach (\App\Core\MoneyFormatter::formatExportRow($row, $headers) as $cell): 
                                         $align = (is_numeric($cell) || (is_string($cell) && str_starts_with($cell, '₹'))) ? 'text-end font-monospace' : 'text-start';
                                     ?>
                                         <td class="<?= $align ?>"><?= htmlspecialchars((string)$cell) ?></td>
@@ -380,7 +384,7 @@ class ExportService {
                         <?php if (!empty($totals)): ?>
                             <tfoot class="table-dark fw-bold">
                                 <tr>
-                                    <?php foreach ($totals as $tot): 
+                                    <?php foreach (\App\Core\MoneyFormatter::formatExportRow($totals, $headers) as $tot): 
                                         $align = (is_numeric($tot) || (is_string($tot) && str_starts_with($tot, '₹'))) ? 'text-end font-monospace' : 'text-start';
                                     ?>
                                         <td class="<?= $align ?>"><?= htmlspecialchars((string)$tot) ?></td>

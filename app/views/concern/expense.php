@@ -5,6 +5,10 @@ $expenseListUrl = $expenseEmbedded ? '/m/cash_flow' : '/m/expense';
 $expenseTabUrl = $expenseEmbedded ? '/m/cash_flow' : '/m/expense';
 $canAddExpense = \App\Core\Auth::can('expense', 'add')
     || ($expenseEmbedded && \App\Core\Auth::can('cash_flow', 'add'));
+$canEditExpense = \App\Core\Auth::can('expense', 'edit')
+    || ($expenseEmbedded && \App\Core\Auth::can('cash_flow', 'edit'));
+$canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
+    || ($expenseEmbedded && \App\Core\Auth::can('cash_flow', 'delete'));
 ?>
 <?php if (!$expenseRecordOnly): ?>
 <div class="container-fluid px-0">
@@ -397,12 +401,12 @@ $canAddExpense = \App\Core\Auth::can('expense', 'add')
                                         <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" onclick='showVoucherDetails(<?= json_encode($e, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="View Voucher Details" style="border-radius: 6px;">
                                             <i class="bi bi-eye"></i>
                                         </button>
-                                        <?php if (\App\Core\Auth::can('expense', 'edit')): ?>
+                                        <?php if ($canEditExpense): ?>
                                         <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" onclick='openEditExpenseModal(<?= json_encode($e, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit Expense Voucher" style="border-radius: 6px;">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <?php endif; ?>
-                                        <?php if (\App\Core\Auth::can('expense', 'delete')): ?>
+                                        <?php if ($canDeleteExpense): ?>
                                         <form action="<?= \App\Core\Controller::url('/m/expense/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete expense voucher #<?= htmlspecialchars($e['expense_no']) ?>? This will reverse any cash register entries.');">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                             <input type="hidden" name="id" value="<?= $e['id'] ?>">
@@ -573,7 +577,6 @@ $canAddExpense = \App\Core\Auth::can('expense', 'add')
 </div>
 <?php endif; ?>
 
-<?php if (!$expenseRecordOnly): ?>
 <!-- VIEW VOUCHER MODAL -->
 <div class="modal fade" id="modalViewVoucher" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -645,7 +648,7 @@ $canAddExpense = \App\Core\Auth::can('expense', 'add')
     </div>
 </div>
 
-<?php if (\App\Core\Auth::can('expense', 'edit')): ?>
+<?php if ($canEditExpense): ?>
 <!-- EDIT EXPENSE MODAL -->
 <div class="modal fade" id="modalEditExpense" tabindex="-1" aria-labelledby="modalEditExpenseLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -654,73 +657,84 @@ $canAddExpense = \App\Core\Auth::can('expense', 'add')
             <input type="hidden" name="id" id="edit_expense_id" value="">
             <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
 
-            <div class="modal-header border-bottom px-4 py-3 bg-light">
+            <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);">
                 <div class="d-flex align-items-center gap-2">
-                    <span style="width: 32px; height: 32px; background: #e0e7ff; color: #4338ca; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+                    <div style="width: 38px; height: 38px; background: #4f46e5; color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-pencil-square"></i>
-                    </span>
+                    </div>
                     <div>
-                        <h6 class="modal-title fw-bold text-dark mb-0">Edit Expense Voucher</h6>
-                        <small class="text-muted" id="edit_expense_voucher_no"></small>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="modalEditExpenseLabel">Edit Expense Voucher</h5>
+                        <small class="text-muted" id="edit_expense_voucher_no">Update voucher details</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <div class="modal-body px-4 py-3">
+            <div class="modal-body p-4">
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Expense Date *</label>
-                        <input type="date" name="expense_date" id="edit_expense_date" class="form-control form-control-sm" required style="border-radius: 8px;">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Amount (INR) *</label>
-                        <input type="number" step="0.01" min="0.01" name="amount" id="edit_expense_amount" class="form-control form-control-sm font-monospace fw-bold" required style="border-radius: 8px;">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Category *</label>
-                        <input type="text" name="category" id="edit_expense_category" class="form-control form-control-sm" required style="border-radius: 8px;">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Status *</label>
-                        <select name="status" id="edit_expense_status" class="form-select form-select-sm" required style="border-radius: 8px;">
-                            <option value="Paid">Paid</option>
-                            <option value="Pending">Pending</option>
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Warehouse / Concern <span class="text-danger">*</span></label>
+                        <select name="concern_id" id="edit_expense_concern_id" class="form-select form-select-sm" required style="border-radius: 8px;">
+                            <?php foreach ($allConcerns as $con): ?>
+                                <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)</option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-md-6">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Expense Date <span class="text-danger">*</span></label>
+                        <input type="date" name="expense_date" id="edit_expense_date" class="form-control form-control-sm" required style="border-radius: 8px;">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Category <span class="text-danger">*</span></label>
+                        <input type="text" name="category" id="edit_expense_category" list="edit_expense_category_list" class="form-control form-control-sm" placeholder="Type category..." required style="border-radius: 8px;" autocomplete="off">
+                        <datalist id="edit_expense_category_list">
+                            <?php foreach ($categoriesList as $categoryOption): ?>
+                                <option value="<?= htmlspecialchars($categoryOption) ?>"></option>
+                            <?php endforeach; ?>
+                        </datalist>
+                    </div>
+                    <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Paid To / Payee</label>
-                        <input type="text" name="paid_to" id="edit_expense_paid_to" class="form-control form-control-sm" placeholder="e.g. Counter Payee" style="border-radius: 8px;">
+                        <input type="text" name="paid_to" id="edit_expense_paid_to" class="form-control form-control-sm" placeholder="e.g. Sri Balaji Packaging Corp" style="border-radius: 8px;">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Particulars / Items</label>
-                        <input type="text" name="item_particulars" id="edit_expense_particulars" class="form-control form-control-sm" style="border-radius: 8px;">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Amount (₹) <span class="text-danger">*</span></label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light fw-bold">₹</span>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="edit_expense_amount" class="form-control form-control-sm" required style="border-radius: 0 8px 8px 0; font-weight: 600;">
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Payment Mode *</label>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Payment Mode <span class="text-danger">*</span></label>
                         <select name="payment_mode" id="edit_expense_payment_mode" class="form-select form-select-sm" required style="border-radius: 8px;">
                             <?php foreach ($paymentModes as $pm): ?>
                                 <option value="<?= htmlspecialchars($pm) ?>"><?= htmlspecialchars($pm) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Status <span class="text-danger">*</span></label>
+                        <select name="status" id="edit_expense_status" class="form-select form-select-sm" required style="border-radius: 8px;">
+                            <option value="Paid">Paid</option>
+                            <option value="Pending">Pending</option>
+                        </select>
+                    </div>
                     <div class="col-12">
-                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Description / Bill Notes</label>
-                        <textarea name="description" id="edit_expense_description" class="form-control form-control-sm" rows="2" style="border-radius: 8px;"></textarea>
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">Description / Bill Reference Notes</label>
+                        <textarea name="description" id="edit_expense_description" class="form-control form-control-sm" rows="2" placeholder="e.g. Bill #PKG-4029 approved by warehouse manager" style="border-radius: 8px;"></textarea>
                     </div>
                 </div>
             </div>
 
             <div class="modal-footer border-top px-4 py-3 bg-light">
                 <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal" style="border-radius: 8px;">Cancel</button>
-                <button type="submit" class="btn btn-sm btn-primary px-4 fw-bold shadow-sm" style="border-radius: 8px;">
-                    <i class="bi bi-save me-1"></i> Update Voucher
+                <button type="submit" class="btn btn-sm text-white px-4 fw-bold shadow-sm" style="background: #4f46e5; border-radius: 8px;">
+                    <i class="bi bi-check2-circle me-1"></i> Update Expense Voucher
                 </button>
             </div>
         </form>
     </div>
 </div>
-<?php endif; ?>
 <?php endif; ?>
 
 <script>
@@ -981,6 +995,7 @@ function openEditExpenseModal(exp) {
 
     setVal('edit_expense_id', exp.id || '');
     setTxt('edit_expense_voucher_no', exp.expense_no || '');
+    setVal('edit_expense_concern_id', exp.concern_id || exp.concernId || <?= (int)($selectedCid ?? 0) ?>);
     setVal('edit_expense_date', exp.expense_date || '');
     setVal('edit_expense_amount', parseFloat(exp.amount || 0).toFixed(2));
     setVal('edit_expense_category', exp.category || '');

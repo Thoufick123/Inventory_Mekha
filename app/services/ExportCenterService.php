@@ -648,7 +648,7 @@ class ExportCenterService {
                     foreach ($ds['rows'] as $idx => $row) {
                         $cls = ($idx % 2 === 1) ? ' class="alt"' : '';
                         echo '<tr' . $cls . '>';
-                        foreach ($row as $cell) {
+                        foreach (\App\Core\MoneyFormatter::formatExportRow($row, $ds['headers']) as $cell) {
                             echo '<td>' . htmlspecialchars((string)($cell ?? '')) . '</td>';
                         }
                         echo '</tr>';
@@ -681,7 +681,12 @@ class ExportCenterService {
                 fputcsv($out, ['No records found for selected filters.']);
             } else {
                 foreach ($ds['rows'] as $row) {
-                    fputcsv($out, array_values($row));
+                    $formattedRow = [];
+                    foreach (array_values($row) as $columnIndex => $cell) {
+                        $header = (string)($ds['headers'][$columnIndex] ?? '');
+                        $formattedRow[] = \App\Core\MoneyFormatter::formatExportCell($cell, $header);
+                    }
+                    fputcsv($out, $formattedRow);
                 }
             }
             fputcsv($out, []);

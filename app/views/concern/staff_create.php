@@ -53,14 +53,14 @@ foreach (array_keys($groupedModules) as $grpKey) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
-                                Assign System Role <span class="text-danger">*</span>
+                                Assign System Role <span class="text-muted">(Optional)</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-shield-check text-primary"></i>
                                 </span>
-                                <select name="role_id" id="staff_create_role_id" class="form-select border-start-0" required style="border-radius: 0 8px 8px 0;" onchange="onRoleDropdownChange(this)">
-                                    <option value="">-- Select System Role (<?= count($roles) ?> Available) --</option>
+                                <select name="role_id" id="staff_create_role_id" class="form-select border-start-0" style="border-radius: 0 8px 8px 0;" onchange="onRoleDropdownChange(this)">
+                                    <option value="">-- Select System Role (<?= count($roles) ?> Available) -- Optional</option>
                                     <?php foreach ($roles as $r): ?>
                                         <?php 
                                             $scopeText = !empty($r['concern_code']) ? ($r['concern_code'] . ' - ' . $r['concern_name']) : 'Global (All Concerns)';
@@ -928,6 +928,12 @@ function onRoleDropdownChange(selectEl) {
     if (!roleId || !selectedOption) {
         if (hiddenName) hiddenName.value = '';
         if (syncBanner) syncBanner.classList.add('d-none');
+        getSelectedConcernIds().forEach(cid => {
+            window.concernPerms[cid] = {};
+        });
+        if (window.activeConcernId) {
+            applyConcernView(window.activeConcernId);
+        }
         return;
     }
 

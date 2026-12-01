@@ -67,6 +67,9 @@ class Router {
         if ($method === 'POST' && !str_starts_with($uri, '/api/')) {
             Csrf::validateRequest();
         }
+        if ($method === 'POST') {
+            MoneyFormatter::normalizePostData($_POST);
+        }
 
         foreach ($this->routes as $route) {
             if ($route['method'] !== $method) {
