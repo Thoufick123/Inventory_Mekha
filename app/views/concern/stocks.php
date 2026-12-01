@@ -300,7 +300,7 @@
                                                    data-concern-id="<?= (int)$s['concern_id'] ?>"
                                                    data-variant-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
                                                    data-price="<?= number_format((float)$s['price'], 2) ?>"
-                                                   data-mrp="<?= number_format((float)$s['mrp'], 2) ?>">
+                                                   data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>">
                                         </td>
                                         <?php if ($showConcernColumn): ?>
                                             <td>
@@ -341,10 +341,10 @@
                                                 <?= number_format((float)$s['qty'], 0) ?> <?= htmlspecialchars($stockUnit) ?>
                                             </span>
                                         </td>
-                                        <td class="text-end" title="<?= (float)$s['mrp'] > 0 ? 'MRP ₹' . number_format((float)$s['mrp'], 2) : '' ?>">
+                                        <td class="text-end" title="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) > 0 ? 'MRP ₹' . number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) : '' ?>">
                                             <span class="fw-bold text-success font-monospace">₹<?= number_format((float)$s['price'], 2) ?></span>
-                                            <?php if ((float)$s['mrp'] > 0): ?>
-                                                <span class="text-muted small ms-1">(MRP ₹<?= number_format((float)$s['mrp'], 0) ?>)</span>
+                                            <?php if ((float)($s['resolved_mrp'] ?? $s['mrp']) > 0): ?>
+                                                <span class="text-muted small ms-1">(MRP ₹<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 0) ?>)</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end fw-bold text-dark font-monospace">₹<?= number_format($s['qty'] * $s['price'], 2) ?></td>
@@ -376,7 +376,7 @@
                                                         data-unit="<?= htmlspecialchars($stockUnit, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-cost-price="<?= number_format((float)$s['cost_price'], 2) ?>"
                                                         data-price="<?= number_format((float)$s['price'], 2) ?>"
-                                                        data-mrp="<?= number_format((float)$s['mrp'], 2) ?>"
+                                                        data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>"
                                                         data-source="<?= htmlspecialchars((string)($s['stock_source'] ?? 'other'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'Concern #' . $s['concern_id']), ENT_QUOTES, 'UTF-8') ?>"
                                                         title="View Product Specs & Manufacturing/Purchase Audit Details">
@@ -421,7 +421,7 @@
                                                             data-weight-unit="<?= htmlspecialchars((string)($s['weight_unit'] ?: 'kg'), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-cost-price="<?= (float)($s['cost_price'] ?? 0) ?>"
                                                             data-price="<?= (float)($s['price'] ?? 0) ?>"
-                                                            data-mrp="<?= (float)(($s['mrp'] ?? 0) > 0 ? $s['mrp'] : ($s['label_mrp_snapshot'] ?? 0)) ?>"
+                                                            data-mrp="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) ?>"
                                                             data-quantity="<?= (int)round((float)$s['qty']) ?>"
                                                             aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
                                                         <i class="bi bi-pencil-square"></i> Edit

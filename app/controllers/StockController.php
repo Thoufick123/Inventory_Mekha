@@ -146,30 +146,14 @@ class StockController extends Controller {
                        cat.gst_rate AS catalog_gst_rate, c.default_hsn AS category_default_hsn,
                        c.default_gst_rate AS category_gst_rate,
                        con.name AS concern_name, con.code AS concern_code,
-                       (SELECT pbi.id
-                        FROM purchase_bill_items pbi
-                        WHERE pbi.section_type = 'finished_goods'
-                          AND COALESCE(pbi.inward_status, 'pending') = 'completed'
-                          AND (
-                              (pbi.concern_id = s.concern_id AND pbi.variant_id = v.id)
-                              OR (pbi.concern_id = s.concern_id
-                                  AND v.catalog_id IS NOT NULL
-                                  AND pbi.catalog_id = v.catalog_id
-                                  AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))))
-                              OR (pbi.concern_id = s.concern_id AND pbi.item_code = v.product_code)
-                          )
-                          AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward Item' OR pbi.id = latest_purchase.ref_id)
-                          AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward' OR pbi.purchase_bill_id = latest_purchase.ref_id)
-                        ORDER BY CASE
-                                   WHEN latest_purchase.ref_module = 'Purchase Inward Item' AND pbi.id = latest_purchase.ref_id THEN 0
-                                   WHEN pbi.variant_id = v.id THEN 1
-                                   WHEN pbi.item_code = v.product_code THEN 2
-                                   WHEN pbi.catalog_id = v.catalog_id
-                                     AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))) THEN 3
-                                   ELSE 4
-                                 END,
-                                 pbi.id DESC
-                        LIMIT 1) AS purchase_item_id,
+                       pbi_selected.id AS purchase_item_id,
+                       pbi_selected.mrp AS purchase_item_mrp,
+                       COALESCE(
+                           NULLIF(v.mrp, 0),
+                           NULLIF(pbi_selected.mrp, 0),
+                           NULLIF(v.label_mrp_snapshot, 0),
+                           0
+                       ) AS resolved_mrp,
                        COALESCE(
                            NULLIF((SELECT MIN(v_src.id) FROM variants v_src WHERE v_src.product_code = v.product_code AND v.product_code IS NOT NULL AND v.product_code != ''), 0),
                            v.id
@@ -279,7 +263,34 @@ class StockController extends Controller {
                 ) latest_purchase
                   ON latest_purchase.concern_id = s.concern_id
                  AND latest_purchase.variant_id = s.variant_id
-                 AND latest_purchase.location = s.location";
+                 AND latest_purchase.location = s.location
+                LEFT JOIN purchase_bill_items pbi_selected
+                  ON pbi_selected.id = (
+                      SELECT pbi.id
+                      FROM purchase_bill_items pbi
+                      WHERE pbi.section_type = 'finished_goods'
+                        AND COALESCE(pbi.inward_status, 'pending') = 'completed'
+                        AND (
+                            (pbi.concern_id = s.concern_id AND pbi.variant_id = v.id)
+                            OR (pbi.concern_id = s.concern_id
+                                AND v.catalog_id IS NOT NULL
+                                AND pbi.catalog_id = v.catalog_id
+                                AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))))
+                            OR (pbi.concern_id = s.concern_id AND pbi.item_code = v.product_code)
+                        )
+                        AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward Item' OR pbi.id = latest_purchase.ref_id)
+                        AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward' OR pbi.purchase_bill_id = latest_purchase.ref_id)
+                      ORDER BY CASE
+                                 WHEN latest_purchase.ref_module = 'Purchase Inward Item' AND pbi.id = latest_purchase.ref_id THEN 0
+                                 WHEN pbi.variant_id = v.id THEN 1
+                                 WHEN pbi.item_code = v.product_code THEN 2
+                                 WHEN pbi.catalog_id = v.catalog_id
+                                   AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))) THEN 3
+                                 ELSE 4
+                               END,
+                               pbi.id DESC
+                      LIMIT 1
+                  )";
         
         $sql .= " WHERE s.qty > 0 
                    AND s.location NOT LIKE '%:DAMAGED%' 

@@ -11,6 +11,11 @@ $checks['StockController exposes saved label prices and preserves them on bulk p
     && strpos($controllerSource, 'COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot') !== false
     && strpos($controllerSource, 'VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, (int)$variantId)') !== false;
 
+$checks['StockController resolves MRP from the matching finished-goods purchase item'] =
+    strpos($controllerSource, 'pbi_selected.mrp AS purchase_item_mrp') !== false
+    && strpos($controllerSource, 'NULLIF(pbi_selected.mrp, 0)') !== false
+    && strpos($controllerSource, 'LEFT JOIN purchase_bill_items pbi_selected') !== false;
+
 $checks['StockController generates QR payload in details()'] =
     strpos($controllerSource, "generateFinishedGoodsCode") !== false
     && strpos($controllerSource, "'qr'                 => \$qrData") !== false;
@@ -49,8 +54,9 @@ $checks['StockController resolves unit weight from the matching finished-goods p
 // 2. View Template Inspection
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/stocks.php');
 
-$checks['Stock edit modal falls back to the saved label MRP when live MRP is unset'] =
-    strpos($viewSource, 'data-mrp="<?= (float)(($s[\'mrp\'] ?? 0) > 0 ? $s[\'mrp\'] : ($s[\'label_mrp_snapshot\'] ?? 0)) ?>"') !== false;
+$checks['Stock rows and edit modal use the resolved MRP'] =
+    strpos($viewSource, 'data-mrp="<?= (float)($s[\'resolved_mrp\'] ?? $s[\'mrp\']) ?>"') !== false
+    && strpos($viewSource, '($s[\'resolved_mrp\'] ?? $s[\'mrp\'])') !== false;
 
 $checks['View renders Product QR Code Card in details modal'] =
     strpos($viewSource, 'id="productQrCard"') !== false
@@ -114,9 +120,11 @@ $stocks = [
         'qty' => 70,
         'cost_price' => 150.00,
         'price' => 250.00,
-        'mrp' => 500.00,
+        'mrp' => 0.00,
         'label_price_snapshot' => 200.00,
         'label_mrp_snapshot' => 400.00,
+        'purchase_item_mrp' => 650.00,
+        'resolved_mrp' => 650.00,
         'resolved_gst_rate' => 18.00,
         'resolved_weight' => 0.4,
         'resolved_weight_unit' => 'kg',
@@ -157,6 +165,10 @@ $checks['Stock QR preview uses the saved printed-label prices instead of live ed
 
 $checks['Rendered modal contains Product QR Code section'] =
     strpos($html, 'Product QR Code & Identification') !== false;
+
+$checks['Stock view and edit modal display MRP from the matched purchase item'] =
+    strpos($html, '(MRP ₹650)') !== false
+    && preg_match('/<button[^>]*data-stock-edit[^>]*data-mrp="650"/', $html) === 1;
 
 $checks['Rendered modal contains Production & Manufacturing Audit Trail'] =
     strpos($html, 'Production & Manufacturing Audit Trail') !== false
