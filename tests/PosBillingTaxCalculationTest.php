@@ -87,12 +87,17 @@ $checks = [
         && strpos($billingView, "shippingAmountInput.addEventListener('input'") !== false,
     'Cash reconciliation accepts an entered amount and calculates due and change' =>
         strpos($billingView, 'id="cash_customer_gave"') !== false
+        && strpos($billingView, 'aria-required="true" required') !== false
+        && strpos($billingView, 'placeholder="0.00"') !== false
+        && strpos($billingView, 'cashCustomerGave.required = requireCashGiven') !== false
+        && strpos($billingView, "currentPaymentMethod === 'cash' && status === 'paid'") !== false
         && strpos($billingView, 'id="display_amount_due"') !== false
         && strpos($billingView, 'id="display_change_return"') !== false
         && strpos($billingView, 'denom-cash-input') === false
         && strpos($billingView, 'display_change_hint') === false
         && strpos($billingView, 'const amountDue = Math.max(0, netPayable)') !== false
-        && strpos($billingView, 'Math.max(0, cashGiven - netPayable)') !== false,
+        && strpos($billingView, 'Math.max(0, cashGiven - netPayable)') !== false
+        && strpos($billingView, 'Enter the amount the customer gave.') !== false,
 ];
 
 $failed = false;

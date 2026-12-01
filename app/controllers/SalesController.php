@@ -942,8 +942,11 @@ class SalesController extends Controller {
                                     ELSE 0
                                 END
                             ) AS line_gst_amount,
-                            COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price,
                             COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
+                            v.mrp AS current_variant_mrp, v.price AS current_variant_price,
+                            v.id AS current_variant_id, v.concern_id AS current_variant_concern_id,
+                            v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
+                            v.size AS current_variant_size, sii.mrp_price AS saved_mrp_price,
                             COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                             v.name AS variant_name, v.size, b.batch_no
                      FROM sales_invoice_items sii
@@ -955,6 +958,18 @@ class SalesController extends Controller {
                     [$printId]
                 );
                 foreach ($printItems as &$printItem) {
+                    $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
+                    $printItem['mrp_price'] = $savedMrp > 0
+                        ? $savedMrp
+                        : $this->resolvePosVariantMrp([
+                            'id' => $printItem['current_variant_id'],
+                            'concern_id' => $printItem['current_variant_concern_id'],
+                            'catalog_id' => $printItem['current_variant_catalog_id'],
+                            'product_code' => $printItem['current_variant_product_code'],
+                            'size' => $printItem['current_variant_size'],
+                            'mrp' => $printItem['current_variant_mrp'],
+                            'price' => $printItem['current_variant_price'],
+                        ]);
                     $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
                     $scannedCodeLabels = [];
                     if (is_array($scannedCodes)) {
@@ -1526,13 +1541,63 @@ class SalesController extends Controller {
                 'name'          => $variant['name'],
                 'size'          => $variant['size'] ?: '-',
                 'price'         => (float)$variant['price'],
-                'mrp'           => (float)($variant['mrp'] > 0 ? $variant['mrp'] : $variant['price']),
+                'mrp'           => $this->resolvePosVariantMrp($variant),
                 'is_complementary' => (int)$variant['is_complementary'] === 1,
                 'available_qty' => (float)$variant['available_qty'],
                 'hsn_code'      => $hsnCode,
                 'gst_pct'       => $gstRate,
             ]
         ]);
+    }
+
+    private function resolvePosVariantMrp(array $variant): float {
+        $mrp = (float)($variant['mrp'] ?? 0);
+        if ($mrp > 0) {
+            return $mrp;
+        }
+
+        $purchaseMrp = DB::fetchValue(
+            "SELECT pbi.mrp
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id AND pb.concern_id = pbi.concern_id
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'finished_goods'
+               AND COALESCE(pbi.inward_status, 'pending') = 'completed'
+               AND pbi.mrp > 0
+               AND (
+                   pbi.variant_id = ?
+                   OR (pbi.item_code = ? AND ? <> '')
+                   OR (
+                       pbi.catalog_id = ?
+                       AND ? > 0
+                       AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(?))
+                   )
+               )
+             ORDER BY CASE
+                          WHEN pbi.variant_id = ? THEN 0
+                          WHEN pbi.item_code = ? AND ? <> '' THEN 1
+                          ELSE 2
+                      END,
+                      pb.bill_date DESC, pbi.id DESC
+             LIMIT 1",
+            [
+                (int)($variant['concern_id'] ?? 0),
+                (int)($variant['id'] ?? 0),
+                (string)($variant['product_code'] ?? ''),
+                (string)($variant['product_code'] ?? ''),
+                (int)($variant['catalog_id'] ?? 0),
+                (int)($variant['catalog_id'] ?? 0),
+                (string)($variant['size'] ?? ''),
+                (int)($variant['id'] ?? 0),
+                (string)($variant['product_code'] ?? ''),
+                (string)($variant['product_code'] ?? ''),
+            ]
+        );
+        if ($purchaseMrp !== null && (float)$purchaseMrp > 0) {
+            return (float)$purchaseMrp;
+        }
+
+        return max(0, (float)($variant['price'] ?? 0));
     }
 
     public function customerLookup(): void {
@@ -1980,7 +2045,7 @@ class SalesController extends Controller {
                 $qty = (float)$qtyInput;
                 $itemDiscount = (float)$discountInput;
                 $variant = DB::fetch(
-                    "SELECT v.price,
+                    "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.size, v.price, v.mrp,
                             (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                                   OR COALESCE(cat.is_complementary, 0) = 1
                                   OR COALESCE(sub.is_complementary, 0) = 1
@@ -2008,6 +2073,7 @@ class SalesController extends Controller {
                     throw new \RuntimeException('A selected product is no longer available in this concern.');
                 }
                 $isComplementary = (int)$variant['is_complementary'] === 1;
+                $mrpPrice = $this->resolvePosVariantMrp($variant);
                 $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
                     ? (float)$item['custom_unit_price']
                     : (float)$variant['price'];
@@ -2051,6 +2117,7 @@ class SalesController extends Controller {
                     'production_batch_id' => $productionBatchId ?: null,
                     'qty' => $qty,
                     'unit_price' => $line['base_unit_price'],
+                    'mrp_price' => $mrpPrice,
                     'total_price' => $line['taxable_amount'],
                     'gst_rate' => $gstPct,
                     'gst_amount' => $line['gst_amount'],
@@ -2215,9 +2282,9 @@ class SalesController extends Controller {
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_rate, gst_amount, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, mrp_price, total_price, gst_rate, gst_amount, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['mrp_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
                 );
             }
 

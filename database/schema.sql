@@ -1580,6 +1580,7 @@ CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
   `scanned_codes` text DEFAULT NULL,
   `qty` decimal(12,2) NOT NULL,
   `unit_price` decimal(12,2) NOT NULL,
+  `mrp_price` decimal(12,2) DEFAULT NULL,
   `total_price` decimal(12,2) NOT NULL,
   `gst_rate` decimal(7,4) DEFAULT NULL,
   `gst_amount` decimal(12,2) DEFAULT NULL,

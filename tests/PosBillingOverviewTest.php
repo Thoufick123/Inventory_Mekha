@@ -125,7 +125,14 @@ $checks = [
         && strpos($thermalReceiptView, "\$it['mrp_price']") !== false
         && strpos($thermalReceiptView, "\$it['selling_price']") !== false
         && strpos($thermalReceiptView, "\$it['total_price'] + (float)\$it['line_gst_amount']") !== false
-        && strpos($salesController, "COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price") !== false
+        && strpos($salesController, "'mrp_price' => \$mrpPrice") !== false
+        && strpos($salesController, 'sii.mrp_price AS saved_mrp_price') !== false
+        && strpos($salesController, 'private function resolvePosVariantMrp(array $variant): float') !== false
+        && strpos($salesController, "pbi.section_type = 'finished_goods'") !== false
+        && strpos($salesController, 'COALESCE(pbi.inward_status, \'pending\') = \'completed\'') !== false
+        && strpos($salesInvoiceSchema, 'ADD COLUMN `mrp_price` DECIMAL(12,2) NULL AFTER `unit_price`') !== false
+        && strpos($invoiceMigration, 'ADD COLUMN `mrp_price` DECIMAL(12,2) NULL AFTER `unit_price`') !== false
+        && strpos($invoiceSchema, '`mrp_price` decimal(12,2) DEFAULT NULL') !== false
         && strpos($salesController, "COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price") !== false,
     'A4 invoice places Bill To before invoice details in one row' =>
         strpos($terminalView, 'class="a4-invoice-parties"') !== false

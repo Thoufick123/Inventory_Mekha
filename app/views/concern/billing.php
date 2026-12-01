@@ -626,10 +626,10 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                 <div id="cash_received_section" class="card border-0 shadow-sm rounded-4 p-3 mb-3" style="background: #f0fdf4; border: 1.5px solid #bbf7d0 !important;">
                     <div class="row text-center g-2 align-items-end">
                         <div class="col-4">
-                            <label for="cash_customer_gave" class="text-muted small d-block" style="font-size: 0.74rem;">Customer Gave</label>
+                            <label for="cash_customer_gave" class="text-muted small d-block" style="font-size: 0.74rem;">Customer Gave <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
-                                <input type="number" min="0" step="0.01" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" value="0.00" aria-label="Customer gave">
+                                <input type="number" min="0" max="9999999999.99" step="0.01" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" placeholder="0.00" aria-label="Customer gave" aria-required="true" required>
                             </div>
                         </div>
                         <div class="col-4">
@@ -2160,7 +2160,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const paidAmount = getPaidAmount(netPayable);
         if (pendingCodAmount) pendingCodAmount.value = Math.max(0, netPayable - paidAmount).toFixed(2);
         if (cashSection) {
-            cashSection.style.display = currentPaymentMethod === 'cash' && status === 'paid' ? 'block' : 'none';
+            const requireCashGiven = currentPaymentMethod === 'cash' && status === 'paid';
+            cashSection.style.display = requireCashGiven ? 'block' : 'none';
+            if (cashCustomerGave) {
+                cashCustomerGave.required = requireCashGiven;
+                cashCustomerGave.setAttribute('aria-required', requireCashGiven ? 'true' : 'false');
+            }
         }
         updateSplitBreakdown(paidAmount);
     }
@@ -2472,8 +2477,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (currentPaymentMethod === 'cash' && paymentStatus === 'paid') {
+            const cashGivenRaw = cashCustomerGave ? cashCustomerGave.value.trim() : '';
+            if (!cashGivenRaw || !/^\d+(?:\.\d{1,2})?$/.test(cashGivenRaw)) {
+                showPosInlineError('Enter the amount the customer gave.', cashCustomerGave);
+                return false;
+            }
             const cashGiven = calculateCashGiven();
-            if (cashGiven > 0 && cashGiven < currentNet) {
+            if (cashGiven < currentNet) {
                 showPosInlineError('Customer gave less than the invoice total. Choose Partially Paid / COD and enter the advance amount.', paymentStatusSelect);
                 return false;
             }
