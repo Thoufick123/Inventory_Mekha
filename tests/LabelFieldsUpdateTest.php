@@ -48,6 +48,17 @@ assertCheck("Print sheet renders each dynamic variant attribute", strpos($printC
 assertCheck("Print sheet contains 'Price:' label", strpos($printContent, '<span class="detail-label">Price:</span>') !== false);
 assertCheck("Print labels name the base price as MRP", strpos($printContent, '<span class="detail-label">Base Price:</span>') === false);
 assertCheck(
+    "Product Adding ignores zero label snapshots when resolving prices",
+    strpos($labelControllerContent, 'COALESCE(NULLIF(v.label_price_snapshot, 0), v.price) AS variant_price') !== false
+    && strpos($labelControllerContent, 'COALESCE(NULLIF(v.label_mrp_snapshot, 0), v.mrp) AS variant_mrp') !== false
+);
+$priceResolver = new ReflectionMethod(LabelController::class, 'firstPositiveLabelPrice');
+$priceResolver->setAccessible(true);
+assertCheck(
+    "Product Adding price resolution falls through string zero values",
+    $priceResolver->invoke(null, ['0.00', '0.00', '100.00']) === 100.0
+);
+assertCheck(
     "Stocks finished-goods labels keep selling price separate from MRP",
     strpos($labelControllerContent, '$sellingPrice = (float)($item[\'selling_price\']') !== false
     && strpos($labelControllerContent, "'price'          => \$sellingPrice") !== false
