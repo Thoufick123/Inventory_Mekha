@@ -2330,6 +2330,8 @@ const productAddingAttributes = <?= json_encode($productAttributes ?? [], JSON_H
 const quickCategorySaveUrl = <?= json_encode($quickCategorySaveUrl) ?>;
 const quickAttributeSaveUrl = <?= json_encode($quickAttributeSaveUrl) ?>;
 const invoiceCheckUrl = <?= json_encode($invoiceCheckUrl) ?>;
+const rollPhotoLookupUrl = <?= json_encode($rollPhotoLookupUrl ?? \App\Core\Controller::url($isProductAddingForm ? '/m/product_adding/roll_photo_lookup' : '/m/purchase_billing/roll_photo_lookup')) ?>;
+const rollPhotoLookupTimers = {};
 
 let rollCounter = 0;
 let otherCounter = 0;
@@ -2670,6 +2672,8 @@ function previewRollPhoto(input, rollId) {
         const reader = new FileReader();
         reader.onload = function(e) {
             const dataUrl = e.target.result;
+            card.dataset.manualPhoto = '1';
+            delete card.dataset.autoPhotoFetched;
             card.dataset.photoUrl = dataUrl;
             card.dataset.photoName = file.name;
             renderRollPhotoPreviewChip(rollId, dataUrl, file.name);
@@ -2687,6 +2691,8 @@ function previewRollPhoto(input, rollId) {
 function clearRollPhoto(rollId) {
     const card = document.getElementById(`rollCard_${rollId}`);
     if (!card) return;
+    card.dataset.manualPhoto = '1';
+    delete card.dataset.autoPhotoFetched;
     const fileInput = card.querySelector('.roll-input-photo');
     if (fileInput) fileInput.value = '';
     const existingPhotoInput = card.querySelector('input[name$="[existing_photo]"]');
@@ -4559,6 +4565,7 @@ function getSavedRollSpecsOptionsHtml(selectedVal = '') {
 }
 
 function onRollColorOrPatternChange(idx) {
+    scheduleRollPhotoAutoFetch(idx);
     const card = document.getElementById('rollCard_' + idx);
     if (!card) return;
     const colorInp = card.querySelector('.roll-input-color');
@@ -4600,6 +4607,83 @@ function onRollColorOrPatternChange(idx) {
     }
     noticeDiv.style.display = 'none';
     noticeDiv.innerHTML = '';
+}
+
+function applyAutoFetchedRollPhoto(rollId, photoPath, photoUrl, photoName) {
+    const card = document.getElementById('rollCard_' + rollId);
+    if (!card) return;
+    const existingInput = card.querySelector('input[name$="[existing_photo]"]');
+    if (existingInput) existingInput.value = photoPath || '';
+    card.dataset.photoUrl = photoUrl || '';
+    card.dataset.photoName = photoName || 'Previous Roll Photo';
+    card.dataset.autoPhotoFetched = '1';
+    renderRollPhotoPreviewChip(rollId, photoUrl, photoName || 'Previous Roll Photo');
+    syncRollsTable();
+}
+
+function scheduleRollPhotoAutoFetch(idx) {
+    if (rollPhotoLookupTimers[idx]) {
+        clearTimeout(rollPhotoLookupTimers[idx]);
+    }
+    rollPhotoLookupTimers[idx] = setTimeout(() => {
+        const card = document.getElementById('rollCard_' + idx);
+        if (!card || card.dataset.manualPhoto === '1') return;
+
+        const fileInput = card.querySelector('.roll-input-photo');
+        if (fileInput && fileInput.files && fileInput.files.length > 0) return;
+
+        const existingInput = card.querySelector('input[name$="[existing_photo]"]');
+        const hasSavedPhoto = existingInput && existingInput.value.trim() !== '' && card.dataset.autoPhotoFetched !== '1';
+        if (hasSavedPhoto) return;
+
+        const color = (card.querySelector('.roll-input-color')?.value || '').trim().toUpperCase();
+        const pattern = (card.querySelector('.roll-input-pattern')?.value || '').trim().toUpperCase();
+        const qty = parseFloat(card.querySelector('.roll-input-rq')?.value || '0') || 0;
+        const weight = parseFloat(card.querySelector('.roll-input-weight')?.value || '0') || 0;
+
+        if (!color || !pattern || qty <= 0 || weight <= 0) return;
+
+        // 1. Check previous rows in the same form first
+        const allCards = Array.from(document.querySelectorAll('#rollsContainer .roll-card'));
+        for (const other of allCards) {
+            if (other === card) continue;
+            const oColor = (other.querySelector('.roll-input-color')?.value || '').trim().toUpperCase();
+            const oPattern = (other.querySelector('.roll-input-pattern')?.value || '').trim().toUpperCase();
+            const oQty = parseFloat(other.querySelector('.roll-input-rq')?.value || '0') || 0;
+            const oWeight = parseFloat(other.querySelector('.roll-input-weight')?.value || '0') || 0;
+            if (oColor === color && oPattern === pattern && Math.abs(oQty - qty) < 0.01 && Math.abs(oWeight - weight) < 0.01) {
+                const oExisting = other.querySelector('input[name$="[existing_photo]"]')?.value?.trim() || '';
+                const oUrl = other.dataset.photoUrl || '';
+                if (oExisting || oUrl) {
+                    applyAutoFetchedRollPhoto(idx, oExisting, oUrl || oExisting, other.dataset.photoName || 'Previous Roll Photo');
+                    return;
+                }
+            }
+        }
+
+        // 2. Dynamically fetch from previous saved roll purchases (photo only; never price/HSN)
+        if (!rollPhotoLookupUrl) return;
+        const concernSelect = document.querySelector('select[name="concern_id"], input[name="concern_id"]');
+        const cid = concernSelect ? (concernSelect.value || '') : '';
+        const params = new URLSearchParams({
+            color,
+            pattern,
+            qty: String(qty),
+            weight: String(weight),
+        });
+        if (cid) params.set('concern_id', cid);
+
+        fetch(rollPhotoLookupUrl + '?' + params.toString(), { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(data => {
+                const currentCard = document.getElementById('rollCard_' + idx);
+                if (!currentCard || currentCard.dataset.manualPhoto === '1') return;
+                if (data && data.found && data.photo_path) {
+                    applyAutoFetchedRollPhoto(idx, data.photo_path, data.photo_url || data.photo_path, data.photo_name || 'Previous Roll Photo');
+                }
+            })
+            .catch(() => {});
+    }, 200);
 }
 
 function applySavedRollSpec(selectEl, idx) {
@@ -5061,7 +5145,7 @@ function addRollRow() {
             <input type="number" min="1" step="1" name="rolls[${rollCounter}][rq]" class="form-control form-control-sm px-1 text-end roll-input-rq" placeholder="1" value="1" required oninput="onRollColorOrPatternChange(${rollCounter}); syncRollsTable()">
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][weight]" class="form-control form-control-sm px-1 text-end roll-input-weight" placeholder="0.00" value="" required oninput="syncRollsTable()">
+            <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][weight]" class="form-control form-control-sm px-1 text-end roll-input-weight" placeholder="0.00" value="" required oninput="onRollColorOrPatternChange(${rollCounter}); syncRollsTable()">
         </td>
         <td class="px-1">
             <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][price]" class="form-control form-control-sm px-1 text-end roll-input-price" placeholder="0.00" value="" required oninput="syncRollsTable()">

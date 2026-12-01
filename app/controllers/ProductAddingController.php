@@ -283,6 +283,7 @@ class ProductAddingController extends Controller
             'formAction' => \App\Core\Controller::url('/m/product_adding/store'),
             'hsnSaveUrl' => \App\Core\Controller::url('/m/product_adding/save_hsn'),
             'rollSpecSaveUrl' => \App\Core\Controller::url('/m/product_adding/save_roll_spec'),
+            'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/product_adding/roll_photo_lookup'),
             'quickSupplierSaveUrl' => \App\Core\Controller::url('/m/product_adding/suppliers/store'),
             'quickSupplierUpdateUrl' => \App\Core\Controller::url('/m/product_adding/suppliers/update'),
             'quickSupplierDeleteUrl' => \App\Core\Controller::url('/m/product_adding/suppliers/delete'),

@@ -488,6 +488,7 @@ class PurchaseController extends Controller
             'quickSupplierDeleteUrl' => \App\Core\Controller::url('/m/purchase_billing/suppliers/delete'),
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
+            'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
         ]);
     }
 
@@ -616,6 +617,7 @@ class PurchaseController extends Controller
             'formAction' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/update_purchase_bill' : '/m/purchase_billing/update'),
             'hsnSaveUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/save_hsn' : '/m/purchase_billing/save_hsn'),
             'rollSpecSaveUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/save_roll_spec' : '/m/purchase_billing/save_roll_spec'),
+            'rollPhotoLookupUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/roll_photo_lookup' : '/m/purchase_billing/roll_photo_lookup'),
             'quickCategorySaveUrl' => $isProductAddingEdit ? \App\Core\Controller::url('/m/product_adding/categories/store') : '',
             'quickAttributeSaveUrl' => $isProductAddingEdit ? \App\Core\Controller::url('/m/product_adding/attributes/store') : '',
             'backUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding' : '/m/purchase_billing'),
@@ -695,6 +697,92 @@ class PurchaseController extends Controller
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
         }
         exit;
+    }
+
+    public function lookupRollPhotoAjax(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $cid = Auth::concernId() ?: (int)($_GET['concern_id'] ?? 0);
+        $color = trim((string)($_GET['color'] ?? ''));
+        $pattern = trim((string)($_GET['pattern'] ?? ''));
+        $qty = round((float)($_GET['qty'] ?? 0), 2);
+        $weight = round((float)($_GET['weight'] ?? 0), 2);
+
+        if ($color === '' || $pattern === '' || $qty <= 0 || $weight <= 0) {
+            echo json_encode(['success' => true, 'found' => false]);
+            exit;
+        }
+
+        $sql = "SELECT pbi.photo_path
+                FROM purchase_bill_items pbi
+                WHERE pbi.section_type = 'rolls'
+                  AND pbi.photo_path IS NOT NULL
+                  AND TRIM(pbi.photo_path) != ''
+                  AND UPPER(TRIM(COALESCE(pbi.color, ''))) = UPPER(TRIM(?))
+                  AND UPPER(TRIM(COALESCE(pbi.pattern, ''))) = UPPER(TRIM(?))
+                  AND ABS(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0) - ?) < 0.01
+                  AND ABS(COALESCE(pbi.net_weight, pbi.gross_weight, 0) - ?) < 0.01";
+        $params = [$color, $pattern, $qty, $weight];
+        if ($cid > 0) {
+            $sql .= ' AND pbi.concern_id = ?';
+            $params[] = $cid;
+        }
+        $sql .= ' ORDER BY pbi.id DESC LIMIT 1';
+
+        $photoPath = DB::fetchValue($sql, $params);
+        if (!$photoPath) {
+            echo json_encode(['success' => true, 'found' => false]);
+            exit;
+        }
+
+        $photoPathStr = trim((string)$photoPath);
+        $photoUrl = (str_starts_with($photoPathStr, 'http://') || str_starts_with($photoPathStr, 'https://'))
+            ? $photoPathStr
+            : \App\Core\Controller::url('/' . ltrim($photoPathStr, '/'));
+        $parts = explode('/', $photoPathStr);
+        $photoName = end($parts) ?: 'Previous Roll Photo';
+
+        echo json_encode([
+            'success' => true,
+            'found' => true,
+            'photo_path' => $photoPathStr,
+            'photo_url' => $photoUrl,
+            'photo_name' => $photoName,
+        ]);
+        exit;
+    }
+
+    private function resolveRollPhotoWithPreviousFallback(int $cid, string $color, string $pattern, int $qty, float $weight, ?string $currentPhoto, array &$billPhotos): ?string
+    {
+        $specKey = strtoupper(trim($color)) . '|' . strtoupper(trim($pattern)) . '|' . $qty . '|' . number_format($weight, 2, '.', '');
+        if (!empty($currentPhoto)) {
+            $billPhotos[$specKey] = $currentPhoto;
+            return $currentPhoto;
+        }
+        if (!empty($billPhotos[$specKey])) {
+            return $billPhotos[$specKey];
+        }
+        if ($color === '' || $pattern === '' || $qty <= 0 || $weight <= 0) {
+            return null;
+        }
+        $prev = DB::fetchValue(
+            "SELECT pbi.photo_path
+             FROM purchase_bill_items pbi
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'rolls'
+               AND pbi.photo_path IS NOT NULL AND TRIM(pbi.photo_path) != ''
+               AND UPPER(TRIM(COALESCE(pbi.color, ''))) = UPPER(TRIM(?))
+               AND UPPER(TRIM(COALESCE(pbi.pattern, ''))) = UPPER(TRIM(?))
+               AND ABS(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0) - ?) < 0.01
+               AND ABS(COALESCE(pbi.net_weight, pbi.gross_weight, 0) - ?) < 0.01
+             ORDER BY pbi.id DESC LIMIT 1",
+            [$cid, $color, $pattern, $qty, $weight]
+        );
+        if ($prev) {
+            $billPhotos[$specKey] = trim((string)$prev);
+            return $billPhotos[$specKey];
+        }
+        return null;
     }
 
     public function saveRollSpecAjax(): void
@@ -1326,6 +1414,8 @@ class PurchaseController extends Controller
                     $rawRollCode = trim($r['roll_code'] ?? '');
                     $rollPattern = trim($r['pattern'] ?? ($r['design_name'] ?? ''));
                     $rollColor = trim($r['color'] ?? ($r['shade'] ?? ''));
+                    $sameBillRollPhotos = $sameBillRollPhotos ?? [];
+                    $rollPhotoPath = $this->resolveRollPhotoWithPreviousFallback($cid, $rollColor, $rollPattern, $rq, $netWt, $rollPhotoPath, $sameBillRollPhotos);
                     $rollShade = trim($r['shade'] ?? '');
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
@@ -2350,6 +2440,8 @@ class PurchaseController extends Controller
                     $rawRollCode = trim($r['roll_code'] ?? '');
                     $rollPattern = trim($r['pattern'] ?? ($r['design_name'] ?? ''));
                     $rollColor = trim($r['color'] ?? ($r['shade'] ?? ''));
+                    $sameBillRollPhotos = $sameBillRollPhotos ?? [];
+                    $rollPhotoPath = $this->resolveRollPhotoWithPreviousFallback($cid, $rollColor, $rollPattern, $rq, $netWt, $rollPhotoPath, $sameBillRollPhotos);
                     $rollShade = trim($r['shade'] ?? '');
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
