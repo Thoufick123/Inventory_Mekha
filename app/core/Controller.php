@@ -385,6 +385,8 @@ abstract class Controller {
             die("View not found: " . htmlspecialchars($viewPath));
         }
 
+        ob_start();
+
         // Layout wrapping
         $layout = __DIR__ . "/../views/layouts/main.php";
         if (isset($noLayout) && $noLayout) {
@@ -392,6 +394,9 @@ abstract class Controller {
         } else {
             require $layout;
         }
+
+        $renderedHtml = ob_get_clean();
+        echo MoneyFormatter::formatRenderedHtml($renderedHtml);
     }
 
     protected function renderJson(array $data, int $statusCode = 200): void {

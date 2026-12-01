@@ -266,7 +266,7 @@ class FinanceController extends Controller {
     }
 
     public function updateExpense(): void {
-        ModuleGuard::enforce('expense', 'edit');
+        $this->enforceExpensePermission('edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $cid = Auth::concernId();
@@ -284,7 +284,7 @@ class FinanceController extends Controller {
             return;
         }
 
-        $concernId   = (int)$expense['concern_id'];
+        $concernId   = !empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : (int)$expense['concern_id'];
         $expDate     = $_POST['expense_date'] ?: $expense['expense_date'];
         $category    = trim($_POST['category'] ?? $expense['category']);
         $paidTo      = trim($_POST['paid_to'] ?? '');
@@ -339,8 +339,8 @@ class FinanceController extends Controller {
             }
 
             DB::query(
-                "UPDATE expenses SET expense_date = ?, category = ?, item_particulars = ?, paid_to = ?, amount = ?, payment_mode = ?, status = ?, account_id = ?, description = ? WHERE id = ?",
-                [$expDate, $category, $particulars, $paidTo, $amount, $payMode, $status, $accountId ?: null, $desc, $id]
+                "UPDATE expenses SET concern_id = ?, expense_date = ?, category = ?, item_particulars = ?, paid_to = ?, amount = ?, payment_mode = ?, status = ?, account_id = ?, description = ? WHERE id = ?",
+                [$concernId, $expDate, $category, $particulars, $paidTo, $amount, $payMode, $status, $accountId ?: null, $desc, $id]
             );
 
             // Reconcile linked cash transaction in Cash Flow
@@ -365,8 +365,8 @@ class FinanceController extends Controller {
                     }
                     DB::query("UPDATE cash_accounts SET balance = balance - ? WHERE id = ?", [$amount, $accountId]);
                     DB::query(
-                        "UPDATE cash_transactions SET account_id = ?, txn_date = ?, amount = ?, description = ? WHERE id = ?",
-                        [$accountId, $expDate, $amount, $descText, (int)$existingTx['id']]
+                        "UPDATE cash_transactions SET concern_id = ?, account_id = ?, txn_date = ?, amount = ?, description = ? WHERE id = ?",
+                        [$concernId, $accountId, $expDate, $amount, $descText, (int)$existingTx['id']]
                     );
                 } else {
                     CashService::postTransaction(
@@ -394,7 +394,7 @@ class FinanceController extends Controller {
     }
 
     public function deleteExpense(): void {
-        ModuleGuard::enforce('expense', 'delete');
+        $this->enforceExpensePermission('delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $cid = Auth::concernId();
@@ -737,15 +737,43 @@ class FinanceController extends Controller {
 
         self::syncUnlinkedExpenses($cid);
         $canRecordExpenses = Auth::can('expense', 'add') || Auth::can('cash_flow', 'add');
-        $expenseViewData = $canRecordExpenses ? $this->expenseViewData($cid, false) : [];
+        $canManageExpenseLedger = Auth::can('expense', 'view')
+            || Auth::can('expense', 'edit')
+            || Auth::can('expense', 'delete')
+            || Auth::can('cash_flow', 'view')
+            || Auth::can('cash_flow', 'edit')
+            || Auth::can('cash_flow', 'delete');
+        $expenseViewData = ($canRecordExpenses || $canManageExpenseLedger) ? $this->expenseViewData($cid, false) : [];
 
         // A. Cash Flow Metrics
         $sqlIn = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'credit'";
         $sqlOut = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'debit'";
         $sqlFeed = "SELECT ct.*,
+                           ca.name AS account_name,
+                           cs.shift_no,
+                           cs.starting_float,
+                           cs.opening_notes,
+                           cs.status AS shift_status,
+                           e.id AS expense_id,
+                           e.expense_no,
+                           e.expense_date,
+                           e.category,
+                           e.item_particulars,
+                           e.paid_to,
+                           e.payment_mode,
+                           e.status AS expense_status,
+                           e.account_id AS expense_account_id,
+                           e.description AS expense_description,
                            si.payment_method AS billing_payment_method,
                            CASE WHEN si.notes LIKE '%[Online Channel]%' THEN 1 ELSE 0 END AS billing_online_channel
                     FROM cash_transactions ct
+                    LEFT JOIN cash_accounts ca ON ca.id = ct.account_id
+                    LEFT JOIN cashier_shifts cs
+                      ON ct.ref_id = cs.id
+                     AND ct.ref_module = 'Shift Register'
+                    LEFT JOIN expenses e
+                      ON ct.ref_id = e.id
+                     AND ct.ref_module IN ('Warehouse Expense', 'Expense')
                     LEFT JOIN sales_invoices si
                       ON ct.ref_module = 'Billing'
                      AND ct.ref_id = si.id
@@ -922,6 +950,7 @@ class FinanceController extends Controller {
             'currentCashierName'   => $currentCashierName,
             'selectedCid'          => $cid,
             'canRecordExpenses'    => $canRecordExpenses,
+            'canManageExpenseLedger' => $canManageExpenseLedger,
             'expenseViewData'      => $expenseViewData,
         ]);
     }
@@ -1186,6 +1215,132 @@ class FinanceController extends Controller {
         $varMsg = abs($variance) < 0.01 ? "Perfect Exact Match!" : ("Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2));
         $this->flash('success', "Shift '{$activeShift['shift_no']}' closed successfully. {$varMsg}");
         $this->redirect('/m/cash_flow?tab=shift');
+    }
+
+    public function updateLedgerTransaction(): void {
+        ModuleGuard::enforce('cash_flow', 'edit');
+        $this->validateCsrf();
+
+        $id = (int)($_POST['id'] ?? 0);
+        $cid = Auth::concernId();
+        $transaction = DB::fetch("SELECT * FROM cash_transactions WHERE id = ?", [$id]);
+        if (!$transaction) {
+            $this->flash('error', 'Cash flow record not found.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+        if ($cid && (int)$transaction['concern_id'] !== $cid && !Auth::isSuperAdmin()) {
+            $this->flash('error', 'Unauthorized access to this cash flow record.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+        $editableLedgerModules = ['Cash Top-Up', 'Shift Register'];
+        if (!in_array($transaction['ref_module'] ?? '', $editableLedgerModules, true)) {
+            $this->flash('error', 'This cash flow record is managed by its source module.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        $txnDate = trim($_POST['txn_date'] ?? '');
+        $amountInput = trim((string)($_POST['amount'] ?? ''));
+        $description = trim($_POST['description'] ?? '');
+        $amount = (float)$amountInput;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $txnDate)
+            || preg_match('/^\d+(?:\.\d{1,2})?$/D', $amountInput) !== 1
+            || $amount <= 0
+            || $amount > 9999999999.99) {
+            $this->flash('error', 'Please provide a valid date and positive amount.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        DB::beginTransaction();
+        try {
+            $oldAccountId = (int)$transaction['account_id'];
+            $oldAmount = (float)$transaction['amount'];
+            $oldType = $transaction['type'];
+
+            if ($oldType === 'credit') {
+                DB::query("UPDATE cash_accounts SET balance = balance - ? WHERE id = ?", [$oldAmount, $oldAccountId]);
+            } else {
+                DB::query("UPDATE cash_accounts SET balance = balance + ? WHERE id = ?", [$oldAmount, $oldAccountId]);
+            }
+
+            DB::query(
+                "UPDATE cash_transactions SET txn_date = ?, amount = ?, description = ? WHERE id = ?",
+                [$txnDate, $amount, $description, $id]
+            );
+            if ($oldType === 'credit') {
+                DB::query("UPDATE cash_accounts SET balance = balance + ? WHERE id = ?", [$amount, $oldAccountId]);
+            } else {
+                DB::query("UPDATE cash_accounts SET balance = balance - ? WHERE id = ?", [$amount, $oldAccountId]);
+            }
+
+            if (($transaction['ref_module'] ?? '') === 'Shift Register' && (int)$transaction['ref_id'] > 0) {
+                DB::query(
+                    "UPDATE cashier_shifts SET starting_float = ?, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', ?) WHERE id = ?",
+                    [$amount, $amount, (int)$transaction['ref_id']]
+                );
+            }
+
+            DB::commit();
+            $this->flash('success', 'Cash flow record updated successfully.');
+        } catch (Exception $e) {
+            DB::rollBack();
+            $this->flash('error', 'Failed to update cash flow record: ' . $e->getMessage());
+        }
+
+        $this->redirect('/m/cash_flow');
+    }
+
+    public function deleteLedgerTransaction(): void {
+        ModuleGuard::enforce('cash_flow', 'delete');
+        $this->validateCsrf();
+
+        $id = (int)($_POST['id'] ?? 0);
+        $cid = Auth::concernId();
+        $transaction = DB::fetch("SELECT * FROM cash_transactions WHERE id = ?", [$id]);
+        if (!$transaction) {
+            $this->flash('error', 'Cash flow record not found.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+        if ($cid && (int)$transaction['concern_id'] !== $cid && !Auth::isSuperAdmin()) {
+            $this->flash('error', 'Unauthorized access to this cash flow record.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+        $editableLedgerModules = ['Cash Top-Up', 'Shift Register'];
+        if (!in_array($transaction['ref_module'] ?? '', $editableLedgerModules, true)) {
+            $this->flash('error', 'This cash flow record must be deleted from its source module.');
+            $this->redirect('/m/cash_flow');
+            return;
+        }
+
+        DB::beginTransaction();
+        try {
+            $amount = (float)$transaction['amount'];
+            $accountId = (int)$transaction['account_id'];
+            if ($transaction['type'] === 'credit') {
+                DB::query("UPDATE cash_accounts SET balance = balance - ? WHERE id = ?", [$amount, $accountId]);
+            } else {
+                DB::query("UPDATE cash_accounts SET balance = balance + ? WHERE id = ?", [$amount, $accountId]);
+            }
+            if (($transaction['ref_module'] ?? '') === 'Shift Register' && (int)$transaction['ref_id'] > 0) {
+                DB::query(
+                    "UPDATE cashier_shifts SET starting_float = 0.00, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', 0) WHERE id = ?",
+                    [(int)$transaction['ref_id']]
+                );
+            }
+            DB::query("DELETE FROM cash_transactions WHERE id = ?", [$id]);
+            DB::commit();
+            $this->flash('success', 'Cash flow record deleted and account balance reversed.');
+        } catch (Exception $e) {
+            DB::rollBack();
+            $this->flash('error', 'Failed to delete cash flow record: ' . $e->getMessage());
+        }
+
+        $this->redirect('/m/cash_flow');
     }
 
     public function cashTopUp(): void {

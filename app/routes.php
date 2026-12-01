@@ -483,8 +483,8 @@ $router->post('/m/qc_stocks/reinspect', [ProductionController::class, 'reinspect
 $router->get('/m/expense', [FinanceController::class, 'expense'], 'expense', 'view');
 $router->get('/m/expense/export', [FinanceController::class, 'exportExpenses'], 'expense', 'export');
 $router->post('/m/expense/store', [FinanceController::class, 'storeExpense'], 'expense', 'add');
-$router->post('/m/expense/update', [FinanceController::class, 'updateExpense'], 'expense', 'edit');
-$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense'], 'expense', 'delete');
+$router->post('/m/expense/update', [FinanceController::class, 'updateExpense']);
+$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense']);
 $router->post('/m/expense/category/store', [FinanceController::class, 'storeCategory'], 'expense', 'add');
 $router->get('/m/cash', [FinanceController::class, 'cash'], 'cash', 'view');
 $router->post('/m/cash/store', [FinanceController::class, 'storeAccount'], 'cash', 'add');
@@ -497,6 +497,8 @@ $router->post('/m/cash_flow/account/delete', [FinanceController::class, 'deleteA
 $router->post('/m/cash_flow/shift/open', [FinanceController::class, 'openShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/close', [FinanceController::class, 'closeShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/top-up', [FinanceController::class, 'cashTopUp'], 'cash_flow', 'add');
+$router->post('/m/cash_flow/ledger/update', [FinanceController::class, 'updateLedgerTransaction'], 'cash_flow', 'edit');
+$router->post('/m/cash_flow/ledger/delete', [FinanceController::class, 'deleteLedgerTransaction'], 'cash_flow', 'delete');
 $router->post('/m/cash/shift/open', [FinanceController::class, 'openShift'], 'cash', 'add');
 $router->post('/m/cash/shift/close', [FinanceController::class, 'closeShift'], 'cash', 'add');
 
