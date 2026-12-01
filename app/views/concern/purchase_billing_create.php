@@ -403,6 +403,11 @@ if ($isEdit && !empty($existingItems)) {
         <section class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
                 <h5 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Purchase &amp; Supplier Details</h5>
+                <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                    <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary" title="Edit Product Adding Bill">
+                        <i class="bi bi-pencil-square me-1"></i>Edit bill
+                    </a>
+                <?php endif; ?>
             </div>
             <div class="card-body">
                 <div class="row g-3">
@@ -635,11 +640,6 @@ if ($isEdit && !empty($existingItems)) {
                                                     data-stock-form-id="productAddingStockForm<?= $savedItemId ?>"
                                                     disabled
                                                     title="Generate enough labels first">Add stock</button>
-                                            <?php endif; ?>
-                                            <?php if ($canEditSavedBill): ?>
-                                                <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
-                                                    <i class="bi bi-pencil-square me-1"></i>Edit
-                                                </a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -3457,7 +3457,13 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
     const prefix = `finished_goods[${cardId}][variants][${rowIndex}]`;
     return `
         <tr id="fgVariantRow_${cardId}_${rowIndex}" class="fg-variant-row">
-            <td data-label="Product / Variant name"><input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()"></td>
+            <td data-label="Product / Variant name">
+                <input type="hidden" name="${prefix}[bill_item_id]" class="fg-variant-bill-item-id">
+                <input type="hidden" name="${prefix}[tax_mode]" class="fg-variant-tax-mode" value="Exclude GST">
+                <input type="hidden" name="${prefix}[gst_type]" class="fg-variant-gst-type" value="Exempted">
+                <input type="hidden" name="${prefix}[gst_rate]" class="fg-variant-gst-rate-saved">
+                <input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()">
+            </td>
             <td data-label="Category"><select name="${prefix}[category_id]" class="form-select form-select-sm fg-variant-category" required onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})">${buildProductAddingCategoryOptions()}</select></td>
             <td data-label="Subcategory"><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
             <td data-label="Sub-subcategory"><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
@@ -3783,7 +3789,7 @@ function buildProductAddingFields(id) {
                 </div>
             </div>
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
-                <button type="button" class="btn btn-primary btn-sm px-3" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
+                <button type="button" class="btn btn-primary btn-sm px-3 ${isEditMode ? 'd-none' : ''}" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
             </div>
             <div class="fg-variant-matrix-scroll">
                 <table class="table table-sm table-bordered table-hover align-middle mb-0 fg-variant-matrix">
@@ -6211,29 +6217,136 @@ function loadInitialData() {
     }
 
     if (Array.isArray(existingFinished) && existingFinished.length > 0) {
-        existingFinished.forEach(function(f) {
-            addFinishedRow();
-            const card = document.getElementById('finishedCard_' + finishedCounter);
-            if (card) {
-                if (card.querySelector('.fg-input-product')) card.querySelector('.fg-input-product').value = f.item_name || '';
-                const hsnInput = card.querySelector('.fg-input-hsn');
-                if (hsnInput) {
-                    hsnInput.value = f.hsn_code || '';
-                    setHsnInputMetadata(hsnInput, hsnInput.value);
+        if (isProductAddingForm) {
+            const groups = new Map();
+            existingFinished.forEach(function(item) {
+                const catalogId = parseInt(item.resolved_catalog_id || item.catalog_id || 0, 10) || 0;
+                const fallbackKey = item.catalog_style_code || item.item_code || item.item_name || `item-${item.id}`;
+                const key = catalogId > 0 ? `catalog:${catalogId}` : `style:${String(fallbackKey).toLowerCase()}`;
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            });
+
+            const setSelectValue = function(select, value, label) {
+                const selectedValue = String(value || '');
+                if (!select || !selectedValue) return;
+                if (![...select.options].some(option => option.value === selectedValue)) {
+                    select.add(new Option(label || selectedValue, selectedValue));
                 }
-                if (card.querySelector('.fg-input-qty')) card.querySelector('.fg-input-qty').value = parseInt(f.qty) || 1;
-                if (card.querySelector('.fg-input-cost')) card.querySelector('.fg-input-cost').value = parseFloat(f.unit_price) || 0;
-                if (card.querySelector('.fg-input-mrp')) card.querySelector('.fg-input-mrp').value = parseFloat(f.mrp) || '';
-                if (card.querySelector('.fg-input-selling')) card.querySelector('.fg-input-selling').value = parseFloat(f.selling_price) || '';
-                if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = f.tax_mode || 'Exclude GST';
-                if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = f.gst_type || 'Exempted';
-                if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = f.tax_input_type || 'Percentage';
-                if (card.querySelector('.fg-input-sgst')) card.querySelector('.fg-input-sgst').value = parseFloat(f.sgst) || 0;
-                if (card.querySelector('.fg-input-cgst')) card.querySelector('.fg-input-cgst').value = parseFloat(f.cgst) || 0;
-                if (card.querySelector('.fg-input-igst')) card.querySelector('.fg-input-igst').value = parseFloat(f.igst) || 0;
-                onFinishedHsnChange(finishedCounter);
-            }
-        });
+                select.value = selectedValue;
+            };
+
+            groups.forEach(function(items) {
+                addFinishedRow();
+                const cardId = finishedCounter;
+                const card = document.getElementById('finishedCard_' + cardId);
+                if (!card) return;
+
+                const styleName = items[0].catalog_name || items[0].catalog_style_name || items[0].item_name || '';
+                const productInput = card.querySelector('.fg-input-product');
+                if (productInput) productInput.value = styleName;
+
+                const tbody = card.querySelector(`#fgVariantTableBody_${cardId}`);
+                if (!tbody) return;
+                tbody.innerHTML = '';
+                card.dataset.nextVariantRow = '0';
+
+                items.forEach(function(item) {
+                    let attributes = {};
+                    const rawAttributes = item.variant_attributes;
+                    if (typeof rawAttributes === 'string' && rawAttributes !== '') {
+                        try {
+                            attributes = JSON.parse(rawAttributes) || {};
+                        } catch (error) {
+                            attributes = {};
+                        }
+                    } else if (rawAttributes && typeof rawAttributes === 'object') {
+                        attributes = rawAttributes;
+                    }
+                    const normalizedAttributes = {};
+                    Object.entries(attributes).forEach(([type, value]) => {
+                        normalizedAttributes[String(type).toLowerCase()] = Array.isArray(value)
+                            ? value.join(', ')
+                            : String(value ?? '');
+                    });
+                    if (!normalizedAttributes.size) normalizedAttributes.size = item.variant_size || item.specification || '';
+                    if (!normalizedAttributes.color) normalizedAttributes.color = item.color || '';
+
+                    const rowIndex = addFinishedVariantRow(cardId, normalizedAttributes);
+                    const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
+                    if (!row) return;
+
+                    const variantName = row.querySelector('.fg-variant-name');
+                    if (variantName) {
+                        variantName.value = item.variant_name || item.item_name || styleName;
+                        variantName.dataset.userEdited = '1';
+                    }
+
+                    const categoryId = item.resolved_category_id || '';
+                    const subcategoryId = item.resolved_subcategory_id || '';
+                    const subSubcategoryId = item.resolved_sub_subcategory_id || '';
+                    const categorySelect = row.querySelector('.fg-variant-category');
+                    setSelectValue(categorySelect, categoryId, item.catalog_category_name);
+                    fillFinishedVariantSubcategories(row, categoryId);
+                    setSelectValue(row.querySelector('.fg-variant-subcategory'), subcategoryId, item.catalog_subcategory_name);
+                    fillFinishedVariantSubSubcategories(row, subcategoryId);
+                    setSelectValue(row.querySelector('.fg-variant-sub-subcategory'), subSubcategoryId, item.catalog_sub_subcategory_name);
+
+                    row.querySelectorAll('.fg-variant-attribute').forEach(control => {
+                        const type = String(control.dataset.attributeType || '').toLowerCase();
+                        const value = normalizedAttributes[type] || '';
+                        if (!value) return;
+                        if (control.tagName === 'SELECT' && ![...control.options].some(option => option.value === value)) {
+                            control.add(new Option(value, value));
+                        }
+                        control.value = value;
+                        if (control.tagName === 'SELECT') control.dataset.previousValue = value;
+                    });
+
+                    const setValue = (selector, value) => {
+                        const input = row.querySelector(selector);
+                        if (input) input.value = value ?? '';
+                    };
+                    setValue('.fg-variant-weight', item.net_weight || item.variant_weight || '');
+                    setValue('.fg-variant-qty', item.qty);
+                    setValue('.fg-variant-hsn', item.hsn_code || '');
+                    const hsnInput = row.querySelector('.fg-variant-hsn');
+                    if (hsnInput) setHsnInputMetadata(hsnInput, hsnInput.value);
+                    setValue('.fg-variant-gst-rate', item.gst_rate || '');
+                    setValue('.fg-variant-mrp', item.mrp || item.variant_mrp || '');
+                    setValue('.fg-variant-selling', item.selling_price || item.variant_selling_price || item.unit_price || '');
+                    setValue('.fg-variant-bill-item-id', item.id);
+                    setValue('.fg-variant-tax-mode', item.tax_mode || 'Exclude GST');
+                    setValue('.fg-variant-gst-type', item.gst_type || 'Exempted');
+                    setValue('.fg-variant-gst-rate-saved', item.gst_rate || '');
+                    updateProductAddingVariantRow(cardId, rowIndex);
+                });
+            });
+        } else {
+            existingFinished.forEach(function(f) {
+                addFinishedRow();
+                const card = document.getElementById('finishedCard_' + finishedCounter);
+                if (card) {
+                    if (card.querySelector('.fg-input-product')) card.querySelector('.fg-input-product').value = f.item_name || '';
+                    const hsnInput = card.querySelector('.fg-input-hsn');
+                    if (hsnInput) {
+                        hsnInput.value = f.hsn_code || '';
+                        setHsnInputMetadata(hsnInput, hsnInput.value);
+                    }
+                    if (card.querySelector('.fg-input-qty')) card.querySelector('.fg-input-qty').value = parseInt(f.qty) || 1;
+                    if (card.querySelector('.fg-input-cost')) card.querySelector('.fg-input-cost').value = parseFloat(f.unit_price) || 0;
+                    if (card.querySelector('.fg-input-mrp')) card.querySelector('.fg-input-mrp').value = parseFloat(f.mrp) || '';
+                    if (card.querySelector('.fg-input-selling')) card.querySelector('.fg-input-selling').value = parseFloat(f.selling_price) || '';
+                    if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = f.tax_mode || 'Exclude GST';
+                    if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = f.gst_type || 'Exempted';
+                    if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = f.tax_input_type || 'Percentage';
+                    if (card.querySelector('.fg-input-sgst')) card.querySelector('.fg-input-sgst').value = parseFloat(f.sgst) || 0;
+                    if (card.querySelector('.fg-input-cgst')) card.querySelector('.fg-input-cgst').value = parseFloat(f.cgst) || 0;
+                    if (card.querySelector('.fg-input-igst')) card.querySelector('.fg-input-igst').value = parseFloat(f.igst) || 0;
+                    onFinishedHsnChange(finishedCounter);
+                }
+            });
+        }
     }
 }
 

@@ -46,6 +46,14 @@ $checks = [
         && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
         && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
         && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
+    'Product Adding edit is bill-level and restores saved variants with their bill item links' =>
+        str_contains($viewSource, 'title="Edit Product Adding Bill"')
+        && !str_contains($viewSource, 'title="Edit bill">')
+        && str_contains($viewSource, 'groups.forEach(function(items)')
+        && str_contains($viewSource, 'fg-variant-bill-item-id')
+        && str_contains($purchaseControllerSource, 'COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id')
+        && str_contains($purchaseControllerSource, '$existingFinishedItemsById')
+        && str_contains($purchaseControllerSource, 'purchase_bill_id, catalog_id, variant_id, section_type'),
     'Successful Product Adding edits return to the saved bill page' =>
         str_contains($purchaseControllerSource, '$this->redirect($isProductAddingEdit ? \'/m/product_adding?bill_id=\' . $billId : \'/m/purchase_billing\');')
         && str_contains($controllerSource, '$billId = (int) ($_GET[\'bill_id\'] ?? 0);')

@@ -530,18 +530,29 @@ class PurchaseController extends Controller
 
         $items = DB::fetchAll(
             'SELECT pbi.*,
+                    COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id,
+                    v.name AS variant_name,
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    COALESCE(v.category_id, c.category_id) AS resolved_category_id,
+                    COALESCE(v.subcategory_id, c.subcategory_id) AS resolved_subcategory_id,
+                    COALESCE(v.sub_sub_category_id, c.sub_sub_category_id) AS resolved_sub_sub_category_id,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
-                    c.name AS catalog_name
+                    c.name AS catalog_name,
+                    cat.name AS catalog_category_name,
+                    sub.name AS catalog_subcategory_name,
+                    ssub.name AS catalog_sub_subcategory_name
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
              LEFT JOIN catalogs c ON COALESCE(pbi.catalog_id, v.catalog_id) = c.id
+             LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+             LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
+             LEFT JOIN sub_subcategories ssub ON ssub.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
              WHERE pbi.purchase_bill_id = ?
              ORDER BY pbi.id ASC',
             [$id]
@@ -2531,6 +2542,72 @@ class PurchaseController extends Controller
             }
         }
 
+        if ($isProductAddingEdit && is_array($finishedRaw)) {
+            $existingFinishedItems = DB::fetchAll(
+                'SELECT pbi.id, pbi.item_code, pbi.variant_id, pbi.specification, pbi.color,
+                        COALESCE(pbi.catalog_id, v.catalog_id) AS catalog_id
+                 FROM purchase_bill_items pbi
+                 LEFT JOIN variants v ON v.id = pbi.variant_id
+                 WHERE pbi.purchase_bill_id = ? AND pbi.concern_id = ?
+                   AND pbi.section_type = \'finished_goods\'',
+                [$billId, $cid]
+            );
+            $existingFinishedItemsById = [];
+            foreach ($existingFinishedItems as $existingFinishedItem) {
+                $existingFinishedItemsById[(int) $existingFinishedItem['id']] = $existingFinishedItem;
+            }
+
+            $expandedFinishedItems = [];
+            $submittedFinishedItemIds = [];
+            foreach ($finishedRaw as $finishedItem) {
+                $variantRows = is_array($finishedItem) ? ($finishedItem['variants'] ?? []) : [];
+                if (!is_array($variantRows) || empty($variantRows)) {
+                    $this->flash('error', 'Each finished-goods style must contain at least one saved variant row.');
+                    $this->redirect($editBillUrl);
+                    return;
+                }
+
+                foreach ($variantRows as $variantRow) {
+                    if (!is_array($variantRow)) {
+                        continue;
+                    }
+                    $purchaseItemId = (int) ($variantRow['bill_item_id'] ?? 0);
+                    if (
+                        $purchaseItemId <= 0 ||
+                        !isset($existingFinishedItemsById[$purchaseItemId]) ||
+                        isset($submittedFinishedItemIds[$purchaseItemId])
+                    ) {
+                        $this->flash('error', 'A finished-goods row no longer matches an item on this bill. Reload the edit page and try again.');
+                        $this->redirect($editBillUrl);
+                        return;
+                    }
+
+                    $submittedFinishedItemIds[$purchaseItemId] = true;
+                    $existingFinishedItem = $existingFinishedItemsById[$purchaseItemId];
+                    $variantName = trim((string) ($variantRow['variant_name'] ?? ''));
+                    $expandedItem = array_merge($finishedItem, $variantRow);
+                    $expandedItem['product'] = $variantName;
+                    $expandedItem['item_name'] = $variantName;
+                    $expandedItem['sku'] = (string) ($existingFinishedItem['item_code'] ?? '');
+                    $expandedItem['quantity'] = $variantRow['quantity'] ?? 0;
+                    if (trim((string) ($expandedItem['size'] ?? '')) === '') {
+                        $expandedItem['size'] = (string) ($existingFinishedItem['specification'] ?? '');
+                    }
+                    if (trim((string) ($expandedItem['color'] ?? '')) === '') {
+                        $expandedItem['color'] = (string) ($existingFinishedItem['color'] ?? '');
+                    }
+                    $expandedItem['variant_id'] = !empty($existingFinishedItem['variant_id'])
+                        ? (int) $existingFinishedItem['variant_id']
+                        : null;
+                    $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
+                        ? (int) $existingFinishedItem['catalog_id']
+                        : null;
+                    $expandedFinishedItems[] = $expandedItem;
+                }
+            }
+            $finishedRaw = $expandedFinishedItems;
+        }
+
         // 3. Finished Goods (Exact same GST and HSN fields)
         if (is_array($finishedRaw)) {
             foreach ($finishedRaw as $idx => $f) {
@@ -2557,11 +2634,12 @@ class PurchaseController extends Controller
                     $itemsToInsert[] = [
                         'section_type' => 'finished_goods',
                         'variant_id' => !empty($f['variant_id']) ? (int) $f['variant_id'] : null,
+                        'catalog_id' => !empty($f['catalog_id']) ? (int) $f['catalog_id'] : null,
                         'item_name' => trim($f['product'] ?? ($f['item_name'] ?? 'Finished Garment')),
                         'item_code' => trim($f['sku'] ?? ($f['item_code'] ?? '')),
                         'hsn_code' => trim($f['hsn'] ?? ''),
                         'specification' => trim($f['variant'] ?? ($f['size'] ?? '')),
-                        'color' => null,
+                        'color' => trim((string) ($f['color'] ?? '')) ?: null,
                         'pattern' => null,
                         'designs_count' => 1,
                         'rq_qty' => 1,
@@ -2666,14 +2744,15 @@ class PurchaseController extends Controller
             foreach ($itemsToInsert as $item) {
                 DB::query(
                     'INSERT INTO purchase_bill_items (
-                        concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
+                        concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
                         photo_path, category_name, product_type, mrp, selling_price
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
+                        $item['catalog_id'] ?? null,
                         $item['variant_id'],
                         $item['section_type'],
                         $item['item_name'],
