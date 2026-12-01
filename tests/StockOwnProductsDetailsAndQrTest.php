@@ -96,6 +96,17 @@ $checks['View includes Quick QR modal and triggers'] =
     && strpos($viewSource, 'id="quickQrBox"') !== false
     && strpos($viewSource, 'class="btn btn-sm btn-outline-dark stock-qr-trigger"') !== false;
 
+$checks['Stock QR preview matches finished-goods label prices and layout'] =
+    strpos($viewSource, 'data-price="<?= number_format($stockLabelPrice, 2) ?>"') !== false
+    && strpos($viewSource, '$stockLabelPrice = (float)($s[\'label_price_snapshot\'] ?? 0)') !== false
+    && strpos($viewSource, 'if ($stockLabelPrice <= 0)') !== false
+    && strpos($viewSource, 'data-mrp="<?= number_format((float)($s[\'resolved_mrp\'] ?? $s[\'mrp\']), 2) ?>"') !== false
+    && strpos($viewSource, 'id="quickQrBrand"') !== false
+    && strpos($viewSource, 'id="quickQrProduct"') !== false
+    && strpos($viewSource, 'id="quickQrAttributes"') !== false
+    && strpos($viewSource, '.stock-quick-label-mrp.is-discounted') !== false
+    && strpos($viewSource, 'Discount Price: ₹${formatPrice(rawPrice)}') !== false;
+
 // 3. Render HTML Mock Test
 $isSuperAdmin = false;
 $selectedCid = 1;
@@ -160,8 +171,8 @@ $checks['Rendered row has data-qr-payload and data-style-code'] =
 $checks['Rendered table contains interactive QR button in row'] =
     preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-product-code="COT-B-MI-Free Size"/', $html) === 1;
 
-$checks['Stock QR preview uses the saved printed-label prices instead of live edited prices'] =
-    preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-price="200\.00"[^>]*data-mrp="400\.00"/', $html) === 1;
+$checks['Stock QR preview uses saved selling price and resolved MRP'] =
+    preg_match('/<button[^>]*class="[^"]*stock-qr-trigger[^"]*"[^>]*data-price="200\.00"[^>]*data-mrp="650\.00"/', $html) === 1;
 
 $checks['Rendered modal contains Product QR Code section'] =
     strpos($html, 'Product QR Code & Identification') !== false;

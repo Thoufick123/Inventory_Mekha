@@ -665,8 +665,8 @@ class LabelController extends Controller {
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
                     fg_concern.name AS item_concern_name,
                     v.product_code, v.name AS variant_name, v.size AS variant_size,
-                    COALESCE(v.label_price_snapshot, v.price) AS variant_price,
-                    COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
+                    COALESCE(NULLIF(v.label_price_snapshot, 0), v.price) AS variant_price,
+                    COALESCE(NULLIF(v.label_mrp_snapshot, 0), v.mrp) AS variant_mrp,
                     v.attributes AS variant_attributes,
                     ssc.name AS sub_subcategory_name
              FROM purchase_bill_items pbi
@@ -718,8 +718,8 @@ class LabelController extends Controller {
                     if ($variantId > 0) {
                         $refreshedVar = DB::fetch(
                             "SELECT id, product_code, name, size,
-                                    COALESCE(label_price_snapshot, price) AS price,
-                                    COALESCE(label_mrp_snapshot, mrp) AS mrp,
+                                    COALESCE(NULLIF(label_price_snapshot, 0), price) AS price,
+                                    COALESCE(NULLIF(label_mrp_snapshot, 0), mrp) AS mrp,
                                     attributes
                              FROM variants WHERE id = ?",
                             [$variantId]
@@ -752,7 +752,18 @@ class LabelController extends Controller {
                     ?: trim((string)($item['pattern'] ?? ''))
                     ?: trim((string)($item['specification'] ?? ''))
                     ?: 'STANDARD';
-                $price = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']))));
+                $price = self::firstPositiveLabelPrice([
+                    $item['selling_price'] ?? null,
+                    $item['variant_price'] ?? null,
+                    $item['variant_mrp'] ?? null,
+                    $item['mrp'] ?? null,
+                    $item['unit_price'] ?? null,
+                ]);
+                $mrp = self::firstPositiveLabelPrice([
+                    $item['variant_mrp'] ?? null,
+                    $item['mrp'] ?? null,
+                    $price,
+                ]);
                 $productCodeBadge = trim((string)($item['product_code'] ?? '')) ?: (string)$variantId;
                 $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                 $lineLabel = [
@@ -771,7 +782,7 @@ class LabelController extends Controller {
                     'label_4_name' => 'Price',
                     'label_4_val' => '₹' . number_format($price, 2),
                     'price' => $price,
-                    'price_mrp' => (float)($item['variant_mrp'] ?: ($item['mrp'] ?: $price)),
+                    'price_mrp' => $mrp,
                     'tag_code' => $tagCode,
                     'qr_payload' => $tagCode,
                     'section_title' => 'PURCHASE FINISHED GOODS',
@@ -2038,6 +2049,17 @@ class LabelController extends Controller {
             $labelAttributes[ucwords(str_replace(['_', '-'], ' ', $type))] = $value;
         }
         return $labelAttributes;
+    }
+
+    private static function firstPositiveLabelPrice(array $candidates): float
+    {
+        foreach ($candidates as $candidate) {
+            if (is_numeric($candidate) && (float)$candidate > 0) {
+                return (float)$candidate;
+            }
+        }
+
+        return 0.0;
     }
 
     public function scanPage(): void {
