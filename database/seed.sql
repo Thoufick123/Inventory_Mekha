@@ -89,9 +89,20 @@ CREATE TABLE IF NOT EXISTS `hsn_masters` (
     INDEX `idx_hsn_lookup` (`concern_id`, `code_type`, `hsn_code`, `is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-DELETE FROM `hsn_masters` WHERE `concern_id` IS NULL;
+DROP TEMPORARY TABLE IF EXISTS `_seed_hsn_masters`;
+CREATE TEMPORARY TABLE `_seed_hsn_masters` (
+    `seed_id` INT NOT NULL PRIMARY KEY,
+    `concern_id` INT NULL,
+    `code_type` ENUM('HSN', 'SAC') NOT NULL DEFAULT 'HSN',
+    `hsn_code` VARCHAR(50) NOT NULL,
+    `description` VARCHAR(255) NULL,
+    `category` VARCHAR(100) NULL,
+    `gst_rate` DECIMAL(5,2) NULL DEFAULT NULL,
+    `rate_note` VARCHAR(500) NULL,
+    `is_active` TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO `hsn_masters` (`id`, `concern_id`, `code_type`, `hsn_code`, `description`, `category`, `gst_rate`, `rate_note`, `is_active`) VALUES
+INSERT INTO `_seed_hsn_masters` (`seed_id`, `concern_id`, `code_type`, `hsn_code`, `description`, `category`, `gst_rate`, `rate_note`, `is_active`) VALUES
 (1, NULL, 'HSN', '5201', 'Raw cotton, not carded or combed', 'Raw materials and fabrics', 5.00, 'Standard rate shown; confirm the exact fiber composition and current GST notification before billing.', 1),
 (2, NULL, 'HSN', '5202', 'Cotton waste, including yarn waste and garnetted stock', 'Raw materials and fabrics', 5.00, 'Standard rate shown; confirm the exact fiber composition and current GST notification before billing.', 1),
 (3, NULL, 'HSN', '5203', 'Cotton, carded or combed', 'Raw materials and fabrics', 5.00, 'Standard rate shown; confirm the exact fiber composition and current GST notification before billing.', 1),
@@ -186,14 +197,46 @@ INSERT INTO `hsn_masters` (`id`, `concern_id`, `code_type`, `hsn_code`, `descrip
 (92, NULL, 'SAC', '998713', 'Maintenance and repair services of commercial and industrial machinery', 'Maintenance and repair services', 18.00, 'Standard rate shown; verify the precise service, recipient and any applicable exemption.', 1),
 (93, NULL, 'SAC', '998719', 'Maintenance and repair services of other machinery and equipment', 'Maintenance and repair services', 18.00, 'Standard rate shown; verify the precise service, recipient and any applicable exemption.', 1),
 (94, NULL, 'SAC', '9988', 'Manufacturing services on physical inputs (goods) owned by others', 'Job work and manufacturing services', NULL, 'Job-work rate depends on the goods and applicable service-rate conditions; verify before billing.', 1),
-(95, NULL, 'SAC', '998821', 'Textile and apparel job work, including cutting, stitching, embroidery and finishing', 'Job work and manufacturing services', NULL, 'Rate depends on the goods and applicable job-work conditions; verify before billing.', 1)
-ON DUPLICATE KEY UPDATE
-    `code_type` = VALUES(`code_type`),
-    `hsn_code` = VALUES(`hsn_code`),
-    `description` = VALUES(`description`),
-    `category` = VALUES(`category`),
-    `gst_rate` = VALUES(`gst_rate`),
-    `rate_note` = VALUES(`rate_note`),
-    `is_active` = VALUES(`is_active`);
+(95, NULL, 'SAC', '998821', 'Textile and apparel job work, including cutting, stitching, embroidery and finishing', 'Job work and manufacturing services', NULL, 'Rate depends on the goods and applicable job-work conditions; verify before billing.', 1);
+
+UPDATE `hsn_masters`
+SET `is_active` = 0, `gst_rate` = NULL,
+    `rate_note` = 'Legacy placeholder, not a valid textile HSN. Select the applicable HSN instead.'
+WHERE `concern_id` IS NULL
+  AND `hsn_code` = '107'
+  AND `description` = 'Kids & Baby Garments and Dresses';
+
+UPDATE `hsn_masters` AS `existing`
+JOIN `_seed_hsn_masters` AS `seed`
+  ON `existing`.`concern_id` IS NULL
+ AND `existing`.`code_type` COLLATE utf8mb4_unicode_ci = `seed`.`code_type` COLLATE utf8mb4_unicode_ci
+ AND `existing`.`hsn_code` COLLATE utf8mb4_unicode_ci = `seed`.`hsn_code` COLLATE utf8mb4_unicode_ci
+SET `existing`.`description` = `seed`.`description`,
+    `existing`.`category` = `seed`.`category`,
+    `existing`.`gst_rate` = `seed`.`gst_rate`,
+    `existing`.`rate_note` = `seed`.`rate_note`,
+    `existing`.`is_active` = 1;
+
+INSERT INTO `hsn_masters`
+    (`concern_id`, `code_type`, `hsn_code`, `description`, `category`, `gst_rate`, `rate_note`, `is_active`)
+SELECT `seed`.`concern_id`, `seed`.`code_type`, `seed`.`hsn_code`, `seed`.`description`,
+       `seed`.`category`, `seed`.`gst_rate`, `seed`.`rate_note`, `seed`.`is_active`
+FROM `_seed_hsn_masters` AS `seed`
+LEFT JOIN `hsn_masters` AS `existing`
+  ON `existing`.`concern_id` IS NULL
+ AND `existing`.`code_type` COLLATE utf8mb4_unicode_ci = `seed`.`code_type` COLLATE utf8mb4_unicode_ci
+ AND `existing`.`hsn_code` COLLATE utf8mb4_unicode_ci = `seed`.`hsn_code` COLLATE utf8mb4_unicode_ci
+WHERE `existing`.`id` IS NULL;
+
+UPDATE `hsn_masters` AS `existing`
+LEFT JOIN `_seed_hsn_masters` AS `seed`
+  ON `existing`.`code_type` COLLATE utf8mb4_unicode_ci = `seed`.`code_type` COLLATE utf8mb4_unicode_ci
+ AND `existing`.`hsn_code` COLLATE utf8mb4_unicode_ci = `seed`.`hsn_code` COLLATE utf8mb4_unicode_ci
+SET `existing`.`is_active` = 0
+WHERE `existing`.`concern_id` IS NULL
+  AND `existing`.`is_active` = 1
+  AND `seed`.`seed_id` IS NULL;
+
+DROP TEMPORARY TABLE `_seed_hsn_masters`;
 
 SET FOREIGN_KEY_CHECKS = 1;

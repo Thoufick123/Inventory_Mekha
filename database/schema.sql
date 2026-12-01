@@ -1109,7 +1109,7 @@ CREATE TABLE IF NOT EXISTS `production_stock_requests` (
   `to_location_id` int(11) DEFAULT NULL,
   `to_module` varchar(50) DEFAULT NULL,
   `to_unit_id` int(11) DEFAULT NULL,
-  `status` enum('PENDING','APPROVED','DISPATCHED','IN_TRANSIT','RECEIVED','REJECTED','CANCELLED','SHORTAGE') NOT NULL DEFAULT 'PENDING',
+  `status` varchar(30) NOT NULL DEFAULT 'PENDING',
   `priority` varchar(20) NOT NULL DEFAULT 'NORMAL',
   `requested_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `dispatched_qty` decimal(12,2) NOT NULL DEFAULT 0.00,

@@ -226,6 +226,11 @@ class InwardController extends Controller {
                               JOIN inward_items ii ON inw.id = ii.inward_id
                               WHERE inw.outward_id = o.id
                                 AND inw.concern_id = o.destination_concern_id), oat.asset_received_count, 0) AS received_qty,
+                   (SELECT inw.id
+                    FROM inwards inw
+                    WHERE inw.outward_id = o.id
+                    ORDER BY inw.id DESC
+                    LIMIT 1) AS received_inward_id,
                    coalesce(oat.asset_count, 0) AS asset_count,
                    oat.asset_codes AS asset_codes,
                    coalesce(oat.asset_received_count, 0) AS asset_received_count
@@ -1371,7 +1376,7 @@ class InwardController extends Controller {
         AssetTransferSchema::ensure();
         $cid = Auth::concernId();
         $id = (int)($_POST['id'] ?? 0);
-        $inward = DB::fetch("SELECT * FROM inwards WHERE id = ?", [$id]);
+        $inward = $id > 0 ? DB::fetch("SELECT * FROM inwards WHERE id = ?", [$id]) : null;
         if (!$inward) {
             $this->flash('error', 'Inward record not found.');
             $this->redirect('/m/inward');
@@ -1383,17 +1388,53 @@ class InwardController extends Controller {
             $this->redirect('/m/inward');
             return;
         }
-        if (DB::fetchValue("SELECT id FROM inward_asset_items WHERE inward_id = ? LIMIT 1", [$id])) {
-            $this->flash('error', 'Asset inward records cannot be deleted because they control fixed-asset concern assignment.');
-            $this->redirect('/m/inward');
-            return;
-        }
-
-        $items = DB::fetchAll("SELECT * FROM inward_items WHERE inward_id = ?", [$id]);
 
         DB::beginTransaction();
         try {
-            // Deduct added quantities from stock
+            $inward = DB::fetch("SELECT * FROM inwards WHERE id = ? FOR UPDATE", [$id]);
+            if (!$inward) {
+                throw new Exception('Inward record not found.');
+            }
+            if ($cid && (int)$inward['concern_id'] !== (int)$cid) {
+                throw new Exception('Access Denied: You cannot delete inward consignments of another concern.');
+            }
+
+            $assetItems = DB::fetchAll(
+                "SELECT iai.outward_asset_item_id, iai.asset_id, iai.concern_id AS received_concern_id,
+                        a.asset_code, a.concern_id AS current_concern_id,
+                        COALESCE(oai.asset_source_concern_id, inw.from_concern_id) AS source_concern_id
+                 FROM inward_asset_items iai
+                 JOIN assets a ON a.id = iai.asset_id
+                 JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
+                 JOIN inwards inw ON inw.id = iai.inward_id
+                 WHERE iai.inward_id = ?
+                 FOR UPDATE",
+                [$id]
+            );
+            foreach ($assetItems as $assetItem) {
+                if ((int)$assetItem['current_concern_id'] !== (int)$assetItem['received_concern_id']) {
+                    throw new Exception("Asset {$assetItem['asset_code']} has changed concern since receipt; its inward record cannot be deleted.");
+                }
+                if ($assetItem['source_concern_id'] === null) {
+                    throw new Exception("Asset {$assetItem['asset_code']} has no recorded source concern and cannot be safely returned.");
+                }
+                $laterTransfer = DB::fetchValue(
+                    "SELECT id FROM outward_asset_items WHERE asset_id = ? AND id > ? LIMIT 1",
+                    [(int)$assetItem['asset_id'], (int)$assetItem['outward_asset_item_id']]
+                );
+                if ($laterTransfer) {
+                    throw new Exception("Asset {$assetItem['asset_code']} has a later transfer; its earlier inward record cannot be deleted.");
+                }
+            }
+
+            foreach ($assetItems as $assetItem) {
+                DB::query(
+                    "UPDATE assets SET concern_id = ? WHERE id = ?",
+                    [(int)$assetItem['source_concern_id'], (int)$assetItem['asset_id']]
+                );
+            }
+
+            $items = DB::fetchAll("SELECT * FROM inward_items WHERE inward_id = ? FOR UPDATE", [$id]);
             foreach ($items as $item) {
                 StockService::move(
                     $inward['concern_id'],
@@ -1408,18 +1449,41 @@ class InwardController extends Controller {
                 );
             }
 
-            // Revert outward status to 'dispatched' if linked
-            if (!empty($inward['outward_id'])) {
-                DB::query("UPDATE outwards SET status = 'dispatched' WHERE id = ?", [$inward['outward_id']]);
-            }
-
             DB::query("DELETE FROM inward_items WHERE inward_id = ?", [$id]);
             DB::query("DELETE FROM inwards WHERE id = ?", [$id]);
+
+            if (!empty($inward['outward_id'])) {
+                $outwardId = (int)$inward['outward_id'];
+                if ($assetItems) {
+                    $totalAssets = (int)DB::fetchValue(
+                        "SELECT COUNT(*) FROM outward_asset_items WHERE outward_id = ?",
+                        [$outwardId]
+                    );
+                    $receivedAssets = (int)DB::fetchValue(
+                        "SELECT COUNT(*)
+                         FROM inward_asset_items iai
+                         JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
+                         WHERE oai.outward_id = ?",
+                        [$outwardId]
+                    );
+                    $outwardStatus = $totalAssets > 0 && $receivedAssets >= $totalAssets ? 'received' : 'dispatched';
+                    DB::query(
+                        "UPDATE outwards
+                         SET status = ?, received_at = CASE WHEN ? = 'received' THEN received_at ELSE NULL END
+                         WHERE id = ?",
+                        [$outwardStatus, $outwardStatus, $outwardId]
+                    );
+                } elseif (!(int)DB::fetchValue("SELECT COUNT(*) FROM inwards WHERE outward_id = ?", [$outwardId])) {
+                    DB::query("UPDATE outwards SET status = 'dispatched' WHERE id = ?", [$outwardId]);
+                }
+            }
 
             DB::commit();
             $this->flash('success', "Inward consignment '{$inward['inward_no']}' deleted and stock reversed.");
         } catch (Exception $e) {
-            DB::rollBack();
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
             $this->flash('error', 'Failed to delete inward: ' . $e->getMessage());
         }
 

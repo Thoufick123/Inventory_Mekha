@@ -7,6 +7,9 @@ $inwardController = file_get_contents(__DIR__ . '/../app/controllers/InwardContr
 $inwardView = file_get_contents(__DIR__ . '/../app/views/concern/inward.php');
 $assetTransferSchema = file_get_contents(__DIR__ . '/../app/services/AssetTransferSchema.php');
 $databaseSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
+$deleteAssetStart = strpos($adminController, 'public function deleteAsset(): void {');
+$deleteAssetEnd = strpos($adminController, 'private function parseRequestedConcernIds(): array {', $deleteAssetStart);
+$deleteAssetMethod = substr($adminController, $deleteAssetStart, $deleteAssetEnd - $deleteAssetStart);
 
 $checks = [
     'Asset categories include saved values and allow adding a custom category' =>
@@ -25,6 +28,9 @@ $checks = [
         && strpos($assetView, 'Not a Particular Concern') === false
         && strpos($adminController, 'Select an active concern for this asset.') !== false
         && strpos($adminController, 'UPDATE assets SET concern_id = ?, asset_code = ?') !== false
+        && strpos($assetView, 'if (\\App\\Core\\Auth::isSuperAdmin()):') !== false
+        && strpos($assetView, 'Login Concern') !== false
+        && strpos($assetView, "htmlspecialchars(\$concerns[0]['name'] ?? '')") !== false
         && strpos($adminController, 'WHERE a.concern_id = ?') !== false
         && strpos($adminController, '$assetScopeSql') !== false
         && strpos($adminController, 'AND 1 = 0') !== false
@@ -76,6 +82,21 @@ $checks = [
         && strpos($inwardController, 'UPDATE assets SET concern_id = ? WHERE id = ?') !== false
         && strpos($inwardView, '/m/inward/receive-assets') !== false
         && strpos($inwardView, 'FIXED ASSET OUTWARD') !== false,
+    'Production Inward delete submits the linked receipt and safely reverses asset assignment' =>
+        strpos($inwardController, 'AS received_inward_id') !== false
+        && strpos($inwardView, 'action="<?= \\App\\Core\\Controller::url(\'/m/inward/delete\') ?>"') !== false
+        && strpos($inwardView, 'name="id" value="<?= (int)$ib[\'received_inward_id\'] ?>"') !== false
+        && strpos($inwardController, 'COALESCE(oai.asset_source_concern_id, inw.from_concern_id) AS source_concern_id') !== false
+        && strpos($inwardController, 'later transfer; its earlier inward record cannot be deleted.') !== false
+        && strpos($inwardController, 'UPDATE assets SET concern_id = ? WHERE id = ?') !== false
+        && strpos($inwardController, 'DELETE FROM inwards WHERE id = ?') !== false,
+    'Asset deletion preserves completed transfer history and blocks pending transfers' =>
+        strpos($deleteAssetMethod, 'FOR UPDATE') !== false
+        && strpos($deleteAssetMethod, 'awaiting inward receipt') !== false
+        && strpos($deleteAssetMethod, "UPDATE assets SET status = 'disposed'") !== false
+        && strpos($deleteAssetMethod, 'DELETE FROM assets WHERE id = ?') !== false
+        && strpos($deleteAssetMethod, 'inward_asset_items') !== false
+        && strpos($assetView, 'transfer history will be marked as disposed') !== false,
     'Asset transfer schema is created for both outward and inward tracking' =>
         strpos($assetTransferSchema, 'CREATE TABLE IF NOT EXISTS `outward_asset_items`') !== false
         && strpos($assetTransferSchema, 'CREATE TABLE IF NOT EXISTS `inward_asset_items`') !== false

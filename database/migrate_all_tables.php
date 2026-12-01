@@ -242,13 +242,46 @@ echo "\n10. Checking `user_permissions`...\n";
 $upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions`"), 'Field');
 if (!in_array('concern_id', $upCols)) {
     DB::query("ALTER TABLE `user_permissions` ADD COLUMN `concern_id` INT NULL AFTER `user_id`");
-    try { DB::query("ALTER TABLE `user_permissions` DROP INDEX `uk_user_module`"); } catch (\Throwable $e) {}
-
-    try { DB::query("ALTER TABLE `user_permissions` ADD UNIQUE KEY `uk_user_concern_module` (`user_id`, `concern_id`, `module_id`)"); } catch (\Throwable $e) {}
-    try { DB::query("ALTER TABLE `user_permissions` ADD INDEX `idx_up_concern` (`concern_id`)"); } catch (\Throwable $e) {}
-    echo "  + Added `concern_id` and updated unique constraint on `user_permissions`\n";
 } else {
     echo "  . `concern_id` already exists on `user_permissions`\n";
+}
+
+$upIndexRows = DB::fetchAll("SHOW INDEX FROM `user_permissions`");
+$upIndexColumns = [];
+$upUniqueIndexes = [];
+foreach ($upIndexRows as $indexRow) {
+    $keyName = (string)$indexRow['Key_name'];
+    $upIndexColumns[$keyName][(int)$indexRow['Seq_in_index']] = (string)$indexRow['Column_name'];
+    if ((int)$indexRow['Non_unique'] === 0) {
+        $upUniqueIndexes[$keyName] = true;
+    }
+}
+foreach ($upIndexColumns as &$columns) {
+    ksort($columns);
+    $columns = array_values($columns);
+}
+unset($columns);
+
+$expectedUpColumns = ['user_id', 'concern_id', 'module_id'];
+$hasExpectedUpUnique = false;
+foreach ($upUniqueIndexes as $keyName => $_) {
+    $columns = $upIndexColumns[$keyName] ?? [];
+    if ($columns === $expectedUpColumns) {
+        $hasExpectedUpUnique = true;
+        continue;
+    }
+    if (array_slice($columns, 0, 2) === ['user_id', 'module_id'] || $keyName === 'uk_user_concern_module') {
+        DB::query("ALTER TABLE `user_permissions` DROP INDEX `" . str_replace('`', '``', $keyName) . "`");
+    }
+}
+if (!$hasExpectedUpUnique) {
+    DB::query("ALTER TABLE `user_permissions` ADD UNIQUE KEY `uk_user_concern_module` (`user_id`, `concern_id`, `module_id`)");
+}
+if (!isset($upIndexColumns['idx_up_concern'])) {
+    DB::query("ALTER TABLE `user_permissions` ADD INDEX `idx_up_concern` (`concern_id`)");
+}
+if (!$hasExpectedUpUnique || !in_array('concern_id', $upCols, true)) {
+    echo "  + Updated concern-scoped unique index on `user_permissions`\n";
 }
 
 echo "\n10a. Ensuring fixed-asset outward/inward transfer tables...\n";

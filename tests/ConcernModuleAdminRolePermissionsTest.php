@@ -42,15 +42,31 @@ $checks = [
         && strpos($staffCreateMethod, 'GROUP BY role_id, module_id') !== false
         && strpos($staffCreateView, 'function isPermissionEnabled(permissions, action)') !== false
         && strpos($staffCreateView, 'Number(value || 0) === 1') !== false
-        && strpos($staffCreateView, 'cb.checked = roleAllows && isPermissionEnabled(p, act)') !== false,
+        && strpos($staffCreateView, 'cb.checked = isPermissionEnabled(p, act)') !== false,
+    'Staff CRUD overrides are not clipped to role defaults' =>
+        strpos($staffCreateView, 'if (isPermissionEnabled(p, act))') !== false
+        && strpos($staffCrudModals, 'checkbox.disabled = false;') !== false
+        && strpos($staffCrudModals, 'const allowed = allowedConcern;') !== false
+        && strpos($staffController, '$rolePermMap') === false,
+    'Legacy user permission indexes are upgraded for concern-scoped rows' =>
+        strpos($staffController, 'SHOW INDEX FROM `user_permissions`') !== false
+        && strpos($staffController, "['user_id', 'concern_id', 'module_id']") !== false
+        && strpos($staffController, "['user_id', 'module_id']") !== false
+        && strpos(file_get_contents(__DIR__ . '/../database/migrate_all_tables.php'), 'SHOW INDEX FROM `user_permissions`') !== false,
+    'Concern-scoped permission reads merge duplicate rows deterministically' =>
+        strpos($staffController, 'MAX(can_view) AS can_view') !== false
+        && strpos($staffController, 'GROUP BY module_id') !== false
+        && strpos(file_get_contents(__DIR__ . '/../app/core/Auth.php'), 'MAX(up.can_add) AS can_add') !== false
+        && strpos(file_get_contents(__DIR__ . '/../app/core/Auth.php'), 'up.concern_id = ?') !== false
+        && strpos($staffController, 'SELECT scoped.user_id, NULL') === false,
     'Role view and edit only show modules enabled for their concern scope' =>
         strpos($staffRolesView, 'const availableModuleIds = getConcernAvailableModuleIds(role.concern_id)') !== false
         && strpos($staffRolesView, 'if (!availableModuleIds.has(Number(m.id))) return false;') !== false
         && strpos($staffRolesView, 'const isAllowed = allowed.has(mid);') !== false,
     'Role creation and staff editing scope module rows to enabled concerns' =>
         strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
-        && strpos($staffCrudModals, 'const allowedMods = (window.concernModules && window.concernModules[staffCid])') !== false
-        && strpos($staffCrudModals, 'const inConcern = allowedMods.includes(mid);') !== false,
+        && strpos($staffCrudModals, 'const allowedConcern = (window.concernModules[cid] || []).map(Number);') !== false
+        && strpos($staffCrudModals, 'const allowed = allowedConcern;') !== false,
     'Role create and edit use the same persisted description and status fields' =>
         strpos($roleCreateView, 'name="description"') !== false
         && strpos($roleCreateView, 'name="status"') !== false

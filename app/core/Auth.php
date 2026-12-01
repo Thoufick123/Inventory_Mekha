@@ -419,45 +419,48 @@ class Auth {
             $userPerms = [];
 
             if ($hasConcernCol && $cid > 0) {
-                $userPerms = DB::fetchAll(
-                    "SELECT m.code, up.can_view, up.can_add, up.can_edit, up.can_delete 
+                $globalPerms = DB::fetchAll(
+                    "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
-                     WHERE up.user_id = ? AND (up.concern_id = ? OR up.concern_id IS NULL)
-                     ORDER BY (up.concern_id IS NOT NULL) ASC",
+                     WHERE up.user_id = ? AND up.concern_id IS NULL
+                     GROUP BY m.code",
+                    [$userId]
+                );
+                $concernPerms = DB::fetchAll(
+                    "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                     FROM user_permissions up
+                     JOIN modules m ON up.module_id = m.id
+                     WHERE up.user_id = ? AND up.concern_id = ?
+                     GROUP BY m.code",
                     [$userId, $cid]
                 );
+                $userPerms = array_merge($globalPerms, $concernPerms);
             } elseif ($hasConcernCol) {
                 $userPerms = DB::fetchAll(
-                    "SELECT m.code, up.can_view, up.can_add, up.can_edit, up.can_delete 
+                    "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
-                     WHERE up.user_id = ? AND up.concern_id IS NULL",
+                     WHERE up.user_id = ? AND up.concern_id IS NULL
+                     GROUP BY m.code",
                     [$userId]
                 );
             } else {
                 $userPerms = DB::fetchAll(
-                    "SELECT m.code, up.can_view, up.can_add, up.can_edit, up.can_delete 
-                     FROM user_permissions up
-                     JOIN modules m ON up.module_id = m.id
-                     WHERE up.user_id = ?",
-                    [$userId]
-                );
-            }
-
-            // Fallback 1: If no permissions found for this specific concern or null, check if this user has ANY configured permissions
-            if (empty($userPerms)) {
-                $userPerms = DB::fetchAll(
-                    "SELECT m.code, up.can_view, up.can_add, up.can_edit, up.can_delete 
+                    "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ?
-                     ORDER BY (up.concern_id IS NOT NULL) ASC",
+                     GROUP BY m.code",
                     [$userId]
                 );
             }
 
-            // Fallback 2: Check matching phone or linked staff record for configured permissions
+            // Legacy fallback: look up a matching staff account only if this account has no scoped/global overrides.
             if (empty($userPerms)) {
                 $userPhone = DB::fetchValue("SELECT phone FROM users WHERE id = ?", [$userId]);
                 if (empty($userPhone)) {
@@ -465,12 +468,13 @@ class Auth {
                 }
                 if (!empty($userPhone)) {
                     $userPerms = DB::fetchAll(
-                        "SELECT m.code, up.can_view, up.can_add, up.can_edit, up.can_delete 
+                        "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
+                                MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
                          FROM user_permissions up
                          JOIN users u ON up.user_id = u.id
                          JOIN modules m ON up.module_id = m.id
                          WHERE u.phone = ? AND u.id != ?
-                         ORDER BY (up.concern_id IS NOT NULL) ASC",
+                         GROUP BY m.code",
                         [$userPhone, $userId]
                     );
 
@@ -479,10 +483,12 @@ class Auth {
                         try {
                             $stmtSync = DB::pdo()->prepare(
                                 "INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                                 SELECT ?, up.concern_id, up.module_id, up.can_view, up.can_add, up.can_edit, up.can_delete
+                                 SELECT ?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add),
+                                        MAX(up.can_edit), MAX(up.can_delete)
                                  FROM user_permissions up
                                  JOIN users u ON up.user_id = u.id
                                  WHERE u.phone = ? AND u.id != ?"
+                                 . " GROUP BY up.concern_id, up.module_id"
                             );
                             $stmtSync->execute([$userId, $userPhone, $userId]);
                         } catch (\Throwable $e) {}

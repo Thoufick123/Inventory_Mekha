@@ -1105,21 +1105,57 @@ class AdminController extends Controller {
 
     public function deleteAsset(): void {
         $this->validateCsrf();
+        \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
-        $asset = Auth::isSuperAdmin()
-            ? DB::fetch("SELECT * FROM assets WHERE id = ?", [$id])
-            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, Auth::concernId()]);
-        if (!$asset) {
-            $this->flash('error', 'Asset not found.');
-            $this->redirect('/admin/assets');
-            return;
-        }
+        $isSuperAdmin = Auth::isSuperAdmin();
 
         try {
-            DB::query("DELETE FROM assets WHERE id = ?", [$id]);
-            $this->flash('success', "Asset '{$asset['name']}' ({$asset['asset_code']}) deleted successfully.");
-        } catch (Exception $e) {
-            $this->flash('error', 'Failed to delete asset: ' . $e->getMessage());
+            DB::beginTransaction();
+            $asset = $isSuperAdmin
+                ? DB::fetch("SELECT * FROM assets WHERE id = ? FOR UPDATE", [$id])
+                : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ? FOR UPDATE", [$id, Auth::concernId()]);
+            if (!$asset) {
+                throw new \RuntimeException('Asset not found.');
+            }
+
+            $pendingTransfer = DB::fetchValue(
+                "SELECT oai.id
+                 FROM outward_asset_items oai
+                 LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                 WHERE oai.asset_id = ? AND iai.id IS NULL
+                 LIMIT 1",
+                [$id]
+            );
+            if ($pendingTransfer) {
+                throw new \RuntimeException('This asset has an outward transfer awaiting inward receipt. Receive the transfer before deleting or disposing of the asset.');
+            }
+
+            $hasTransferHistory = DB::fetchValue(
+                "SELECT EXISTS (
+                    SELECT 1 FROM outward_asset_items WHERE asset_id = ?
+                    UNION ALL
+                    SELECT 1 FROM inward_asset_items WHERE asset_id = ?
+                )",
+                [$id, $id]
+            );
+            if ($hasTransferHistory) {
+                DB::query("UPDATE assets SET status = 'disposed' WHERE id = ?", [$id]);
+                DB::commit();
+                $this->flash('success', "Asset '{$asset['name']}' ({$asset['asset_code']}) has transfer history and was marked as disposed. Its transfer records were preserved.");
+            } else {
+                DB::query("DELETE FROM assets WHERE id = ?", [$id]);
+                DB::commit();
+                $this->flash('success', "Asset '{$asset['name']}' ({$asset['asset_code']}) deleted successfully.");
+            }
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            if ($e instanceof \RuntimeException && $e->getMessage() === 'Asset not found.') {
+                $this->flash('error', $e->getMessage());
+            } else {
+                $this->flash('error', 'Failed to delete asset: ' . $e->getMessage());
+            }
         }
 
         $this->redirect('/admin/assets');

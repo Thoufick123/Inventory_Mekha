@@ -51,15 +51,47 @@ class StaffController extends Controller {
                 INDEX `idx_up_module` (`module_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-            try {
-                $upCols = array_column(DB::fetchAll("DESCRIBE `user_permissions`"), 'Field');
-                if (!in_array('concern_id', $upCols)) {
-                    DB::query("ALTER TABLE `user_permissions` ADD COLUMN `concern_id` INT NULL AFTER `user_id`");
-                    try { DB::query("ALTER TABLE `user_permissions` DROP INDEX `uk_user_module`"); } catch (\Throwable $e) {}
-                    try { DB::query("ALTER TABLE `user_permissions` ADD UNIQUE KEY `uk_user_concern_module` (`user_id`, `concern_id`, `module_id`)"); } catch (\Throwable $e) {}
-                    try { DB::query("ALTER TABLE `user_permissions` ADD INDEX `idx_up_concern` (`concern_id`)"); } catch (\Throwable $e) {}
+            $upCols = array_column(DB::fetchAll("DESCRIBE `user_permissions`"), 'Field');
+            if (!in_array('concern_id', $upCols)) {
+                DB::query("ALTER TABLE `user_permissions` ADD COLUMN `concern_id` INT NULL AFTER `user_id`");
+            }
+
+            $indexRows = DB::fetchAll("SHOW INDEX FROM `user_permissions`");
+            $indexColumns = [];
+            $uniqueIndexes = [];
+            foreach ($indexRows as $indexRow) {
+                $keyName = (string)$indexRow['Key_name'];
+                $sequence = (int)$indexRow['Seq_in_index'];
+                $indexColumns[$keyName][$sequence] = (string)$indexRow['Column_name'];
+                if ((int)$indexRow['Non_unique'] === 0) {
+                    $uniqueIndexes[$keyName] = true;
                 }
-            } catch (\Throwable $e) {}
+            }
+            foreach ($indexColumns as &$columns) {
+                ksort($columns);
+                $columns = array_values($columns);
+            }
+            unset($columns);
+
+            $expectedColumns = ['user_id', 'concern_id', 'module_id'];
+            $hasExpectedUnique = false;
+            foreach ($uniqueIndexes as $keyName => $_) {
+                $columns = $indexColumns[$keyName] ?? [];
+                if ($columns === $expectedColumns) {
+                    $hasExpectedUnique = true;
+                    continue;
+                }
+                if (array_slice($columns, 0, 2) === ['user_id', 'module_id'] || $keyName === 'uk_user_concern_module') {
+                    DB::query("ALTER TABLE `user_permissions` DROP INDEX `" . str_replace('`', '``', $keyName) . "`");
+                }
+            }
+            if (!$hasExpectedUnique) {
+                DB::query("ALTER TABLE `user_permissions` ADD UNIQUE KEY `uk_user_concern_module` (`user_id`, `concern_id`, `module_id`)");
+            }
+
+            if (!isset($indexColumns['idx_up_concern'])) {
+                DB::query("ALTER TABLE `user_permissions` ADD INDEX `idx_up_concern` (`concern_id`)");
+            }
 
             DB::query("CREATE TABLE IF NOT EXISTS `staff` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -118,15 +150,6 @@ class StaffController extends Controller {
                 DB::query("UPDATE staff s JOIN users u ON (s.email = u.email AND s.email != '') OR (s.phone = u.phone AND s.phone != '') SET s.user_id = u.id WHERE s.user_id IS NULL");
             } catch (\Throwable $e) {}
 
-            // Self-heal: ensure all configured user permissions have a universal fallback (concern_id IS NULL)
-            try {
-                DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                           SELECT user_id, NULL, module_id, can_view, can_add, can_edit, can_delete
-                           FROM user_permissions
-                           WHERE concern_id IS NOT NULL
-                           GROUP BY user_id, module_id");
-            } catch (\Throwable $e) {}
-
             // Self-heal: ensure user permissions are mirrored to all authorized user concerns
             try {
                 DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
@@ -150,6 +173,7 @@ class StaffController extends Controller {
             self::$schemaEnsured = true;
         } catch (\Throwable $e) {
             error_log('StaffController ensureSchema error: ' . $e->getMessage());
+            throw $e;
         }
     }
 
@@ -213,6 +237,29 @@ class StaffController extends Controller {
                  GROUP BY LOWER(TRIM(r.name))
                  ORDER BY MIN(r.id) ASC"
             );
+        }
+        $staffRoles = DB::fetchAll(
+            "SELECT r.id, r.name, r.description, r.concern_id,
+                    c.name AS concern_name, c.code AS concern_code
+             FROM roles r
+             LEFT JOIN concerns c ON r.concern_id = c.id
+             WHERE r.name NOT IN ('Super Admin', 'Concern Administrator')
+             ORDER BY r.name ASC, r.id ASC"
+        );
+        $allRolePerms = [];
+        $rolePermissionRows = DB::fetchAll(
+            "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+             FROM role_permissions
+             GROUP BY role_id, module_id"
+        );
+        foreach ($rolePermissionRows as $rp) {
+            $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
+                'view' => (int)$rp['can_view'],
+                'add' => (int)$rp['can_add'],
+                'edit' => (int)$rp['can_edit'],
+                'delete' => (int)$rp['can_delete'],
+            ];
         }
         $allDepartments = DB::fetchAll("SELECT DISTINCT department FROM staff WHERE department IS NOT NULL AND department != '' ORDER BY department ASC");
 
@@ -280,6 +327,8 @@ class StaffController extends Controller {
             'currentSubModule' => 'all',
             'allConcerns'      => $allConcerns,
             'allRoles'         => $allRoles,
+            'staffRoles'       => $staffRoles,
+            'allRolePerms'     => $allRolePerms,
             'allDepartments'   => $allDepartments,
             'selectedCid'      => $selectedCid,
             'staffConcernOptions' => $staffConcernOptions,
@@ -1360,6 +1409,7 @@ class StaffController extends Controller {
             $this->ensureSchema();
             $staffId = (int)($_GET['staff_id'] ?? 0);
             $userId = (int)($_GET['user_id'] ?? 0);
+            $requestedConcernId = (int)($_GET['concern_id'] ?? 0);
 
             $staff = null;
             if ($staffId) {
@@ -1392,12 +1442,28 @@ class StaffController extends Controller {
                     'success' => true,
                     'has_user_account' => false,
                     'staff' => $staff,
+                    'concern_ids' => !empty($staff['concern_id']) ? [(int)$staff['concern_id']] : [],
                     'message' => 'This staff member does not have an active system login account yet. Please assign a role first.'
                 ], JSON_INVALID_UTF8_SUBSTITUTE);
                 exit;
             }
 
             $roleId = (int)$user['role_id'];
+            $authorizedConcernIds = array_map(
+                'intval',
+                array_column(
+                    DB::fetchAll("SELECT concern_id FROM user_concerns WHERE user_id = ?", [$userId]),
+                    'concern_id'
+                )
+            );
+            $staffConcernId = (int)($staff['concern_id'] ?? 0);
+            if ($staffConcernId > 0 && !in_array($staffConcernId, $authorizedConcernIds, true)) {
+                $authorizedConcernIds[] = $staffConcernId;
+            }
+            $authorizedConcernIds = array_values(array_unique(array_filter($authorizedConcernIds)));
+            $staffCid = in_array($requestedConcernId, $authorizedConcernIds, true)
+                ? $requestedConcernId
+                : $staffConcernId;
 
             // 1. Role permissions
             $rolePerms = [];
@@ -1422,33 +1488,37 @@ class StaffController extends Controller {
             $userOverrides = [];
             $upCols = array_column(DB::fetchAll("DESCRIBE user_permissions"), 'Field');
             $hasConcernCol = in_array('concern_id', $upCols, true);
-            $staffCid = (int)($staff['concern_id'] ?? 0);
-            if ($hasConcernCol && $staffCid > 0) {
-                $upRows = DB::fetchAll(
-                    "SELECT module_id, can_view, can_add, can_edit, can_delete
+            $overrideQuery = static function (string $scopeClause, array $params): array {
+                return DB::fetchAll(
+                    "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
+                            MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
                      FROM user_permissions
-                     WHERE user_id = ? AND (concern_id = ? OR concern_id IS NULL)
-                     ORDER BY (concern_id IS NOT NULL) ASC",
-                    [$userId, $staffCid]
+                     WHERE user_id = ? {$scopeClause}
+                     GROUP BY module_id",
+                    $params
                 );
-            } elseif ($hasConcernCol) {
-                $upRows = DB::fetchAll(
-                    "SELECT module_id, can_view, can_add, can_edit, can_delete
-                     FROM user_permissions
-                     WHERE user_id = ?
-                     ORDER BY (concern_id IS NOT NULL) ASC",
-                    [$userId]
-                );
-            } else {
-                $upRows = DB::fetchAll("SELECT module_id, can_view, can_add, can_edit, can_delete FROM user_permissions WHERE user_id = ?", [$userId]);
-            }
-            foreach ($upRows as $up) {
+            };
+            $globalRows = $hasConcernCol
+                ? $overrideQuery("AND concern_id IS NULL", [$userId])
+                : $overrideQuery('', [$userId]);
+            foreach ($globalRows as $up) {
                 $userOverrides[(int)$up['module_id']] = [
                     'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
                     'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
                     'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
                     'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
                 ];
+            }
+            if ($hasConcernCol && $staffCid > 0) {
+                $concernRows = $overrideQuery("AND concern_id = ?", [$userId, $staffCid]);
+                foreach ($concernRows as $up) {
+                    $userOverrides[(int)$up['module_id']] = [
+                        'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
+                        'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
+                        'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
+                        'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    ];
+                }
             }
 
             // 3. Compute effective permissions
@@ -1490,6 +1560,7 @@ class StaffController extends Controller {
                 'has_user_account' => true,
                 'csrf_token'       => Auth::csrfToken(),
                 'staff'            => $staff,
+                'concern_ids'      => $authorizedConcernIds,
                 'user'             => [
                     'id'        => (int)$user['id'],
                     'name'      => $user['name'],
@@ -2097,29 +2168,6 @@ class StaffController extends Controller {
             $normalizedPerms[$cashModId] = $normalizedPerms[$cashFlowModId];
         }
 
-        // Fetch user's assigned role_id and its role_permissions to enforce role-to-staff ceiling
-        $userRoleId = (int)DB::fetchValue("SELECT role_id FROM users WHERE id = ?", [$userId]);
-        $rolePermMap = null;
-        if ($userRoleId > 1) {
-            $rolePermMap = [];
-            $rpRows = DB::fetchAll(
-                "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
-                 FROM role_permissions
-                 WHERE role_id = ?
-                 GROUP BY module_id",
-                [$userRoleId]
-            );
-            foreach ($rpRows as $rp) {
-                $rolePermMap[(int)$rp['module_id']] = [
-                    'view'   => (int)$rp['can_view'],
-                    'add'    => (int)$rp['can_add'],
-                    'edit'   => (int)$rp['can_edit'],
-                    'delete' => (int)$rp['can_delete'],
-                ];
-            }
-        }
-
         // Resolve all authorized concern IDs for this user
         $ucRows = DB::fetchAll("SELECT concern_id FROM user_concerns WHERE user_id = ?", [$userId]);
         $existingCids = array_filter(array_map('intval', array_column($ucRows, 'concern_id')));
@@ -2141,7 +2189,7 @@ class StaffController extends Controller {
             }
         }
 
-        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet, ?array $rolePerms) use ($dashModId): array {
+        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId): array {
             if ($dashModId && $mid === $dashModId) {
                 return [1, 0, 0, 0];
             }
@@ -2155,13 +2203,6 @@ class StaffController extends Controller {
             if (!$v) {
                 $a = $e = $d = 0;
             }
-            if ($rolePerms !== null) {
-                $rp = $rolePerms[$mid] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0];
-                $v = ($v && !empty($rp['view'])) ? 1 : 0;
-                $a = ($v && $a && !empty($rp['add'])) ? 1 : 0;
-                $e = ($v && $e && !empty($rp['edit'])) ? 1 : 0;
-                $d = ($v && $d && !empty($rp['delete'])) ? 1 : 0;
-            }
             return [$v, $a, $e, $d];
         };
 
@@ -2172,7 +2213,7 @@ class StaffController extends Controller {
         foreach ($allMods as $m) {
             $mid = (int)$m['id'];
             if ($dashModId && $mid === $dashModId) continue;
-            [, $a, $e, ] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet, $rolePermMap);
+            [, $a, $e, ] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
             if ($a) $hasAnyAdd = true;
             if ($e) $hasAnyEdit = true;
         }
@@ -2186,7 +2227,7 @@ class StaffController extends Controller {
                 $e = $hasAnyEdit ? 1 : 0;
                 $d = 0;
             } else {
-                [$v, $a, $e, $d] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet, $rolePermMap);
+                [$v, $a, $e, $d] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
             }
             $stmtUp->execute([$userId, null, $mid, $v, $a, $e, $d]);
         }
@@ -2208,7 +2249,7 @@ class StaffController extends Controller {
                     $e = $hasAnyEdit ? 1 : 0;
                     $d = 0;
                 } else {
-                    [$v, $a, $e, $d] = $clampPerm($mid, $concernPerms[$mid] ?? [], $allowedSet, $rolePermMap);
+                    [$v, $a, $e, $d] = $clampPerm($mid, $concernPerms[$mid] ?? [], $allowedSet);
                 }
                 $stmtUp->execute([$userId, $authCid, $mid, $v, $a, $e, $d]);
             }

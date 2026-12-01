@@ -121,7 +121,7 @@
                                         </button>
                                         <?php endif; ?>
                                         <?php if (\App\Core\Auth::can('admin_assets', 'delete')): ?>
-                                        <form action="<?= \App\Core\Controller::url('/admin/assets/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete asset <?= htmlspecialchars(addslashes($a['name'])) ?>?');">
+                                        <form action="<?= \App\Core\Controller::url('/admin/assets/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete asset <?= htmlspecialchars(addslashes($a['name'])) ?>? Assets with transfer history will be marked as disposed instead.');">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                             <input type="hidden" name="id" value="<?= $a['id'] ?>">
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Asset">
@@ -264,14 +264,20 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Assign Concern *</label>
-                        <select name="concern_id" class="form-select" required>
-                            <option value="">Select concern</option>
-                            <?php foreach ($concerns as $con): ?>
-                                <option value="<?= $con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <small class="text-muted">Every asset must be assigned to an active concern.</small>
+                        <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                            <label class="form-label small fw-semibold">Assign Concern *</label>
+                            <select name="concern_id" class="form-select" required>
+                                <option value="">Select concern</option>
+                                <?php foreach ($concerns as $con): ?>
+                                    <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <small class="text-muted">Every asset must be assigned to an active concern.</small>
+                        <?php else: ?>
+                            <label class="form-label small fw-semibold">Login Concern</label>
+                            <input type="text" class="form-control" value="<?= htmlspecialchars($concerns[0]['name'] ?? '') ?>" readonly>
+                            <small class="text-muted">Automatically assigned from your login concern.</small>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="row g-2 mb-3">

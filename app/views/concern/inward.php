@@ -241,8 +241,14 @@
                                         <i class="bi bi-pencil-square"></i>
                                     </button>
                                     <?php endif; ?>
-                                    <?php if (\App\Core\Auth::can('inward', 'delete')): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" title="Delete Consignment"><i class="bi bi-trash"></i></button>
+                                    <?php if (\App\Core\Auth::can('inward', 'delete') && !empty($ib['received_inward_id'])): ?>
+                                    <form action="<?= \App\Core\Controller::url('/m/inward/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete this inward receipt? Any received stock or asset assignment will be reversed.');">
+                                        <?= \App\Core\Csrf::field() ?>
+                                        <input type="hidden" name="id" value="<?= (int)$ib['received_inward_id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Inward Receipt" aria-label="Delete inward receipt">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
                                     <?php endif; ?>
                                     <?php if (!empty($ib['asset_transfer'])): ?>
                                         <?php if ($ib['status_badge'] !== 'completed' && (\App\Core\Auth::can('inward', 'edit') || \App\Core\Auth::can('inward', 'add'))): ?>
