@@ -107,20 +107,19 @@
                         <div class="mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-label fw-semibold text-dark mb-0">
-                                    Tailor / Stitching Master <span class="text-danger">*</span>
+                                    Tailor / Stitching Master <span class="text-muted small">(Optional)</span>
                                 </label>
                                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" 
                                         data-bs-toggle="modal" data-bs-target="#modalAddTailor">
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
                             </div>
-                            <select name="tailor_id" id="selectTailor" class="form-select" required>
-                                <option value="">Select Tailor / Stitching Master</option>
+                            <select name="tailor_id" id="selectTailor" class="form-select">
+                                <option value="">-- Optional --</option>
                                 <?php foreach ($tailors as $t): ?>
                                     <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <div class="invalid-feedback">Please select a Tailor / Stitching Master.</div>
                         </div>
 
                         <!-- Notes & Remarks -->
@@ -781,11 +780,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const selectCuttingBatch = document.getElementById('selectCuttingBatch');
         if (!selectCuttingBatch || !selectCuttingBatch.value) {
             markInvalid(selectCuttingBatch, 'Source Cutting Batch');
-        }
-
-        const selectTailor = document.getElementById('selectTailor');
-        if (!selectTailor || !selectTailor.value) {
-            markInvalid(selectTailor, 'Tailor / Stitching Master');
         }
 
         const rows = tbody.querySelectorAll('tr');

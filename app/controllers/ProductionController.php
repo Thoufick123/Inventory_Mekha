@@ -6251,11 +6251,6 @@ class ProductionController extends Controller {
             $this->redirect('/production/stitching/create');
         }
 
-        if (empty($tailorId)) {
-            $this->flash('error', 'Tailor / Stitching Master is required. Please select a Tailor.');
-            $this->redirect('/production/stitching/create');
-        }
-
         $cutting = DB::fetch(
             "SELECT cl.*, pp.id AS program_id FROM cutting_logs cl 
              LEFT JOIN production_programs pp ON cl.program_id = pp.id
@@ -6589,11 +6584,6 @@ class ProductionController extends Controller {
 
         if (empty($stitchingName)) {
             $this->flash('error', 'Stitching Name is required. Please fill the empty input field.');
-            $this->redirect('/production/stitching/edit?id=' . $id);
-        }
-
-        if (empty($tailorId)) {
-            $this->flash('error', 'Tailor / Stitching Master is required. Please select a Tailor.');
             $this->redirect('/production/stitching/edit?id=' . $id);
         }
 

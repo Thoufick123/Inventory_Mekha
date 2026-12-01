@@ -265,12 +265,6 @@ function createRollCardHtml(index, rollData = null) {
         catOptionsHtml += `<option value="${c.id}" ${sel}>${c.name}</option>`;
     });
 
-    let catalogOptionsHtml = '<option value="">-- Select Product Style (Optional) --</option>';
-    CATALOGS.forEach(cat => {
-        const sel = (selectedCatalogId && String(cat.id) === String(selectedCatalogId)) ? 'selected' : '';
-        catalogOptionsHtml += `<option value="${cat.id}" ${sel}>${cat.style_code ? `[${cat.style_code}] ` : ''}${cat.name}</option>`;
-    });
-
     let initialStock = '0 pcs';
     if (selectedRollObject) {
         const stockInfo = getEffectiveRollStock(selectedRollObject.id, index);
@@ -397,12 +391,7 @@ function createRollCardHtml(index, rollData = null) {
                 </div>
             </div>
 
-            <div>
-                <label class="form-label small text-muted mb-1">Product Style / Catalog Style</label>
-                <select name="rolls[${index}][catalog_id]" id="catalogSelect_${index}" class="form-select form-select-sm select-catalog" onchange="handleCatalogSelectChange(${index})">
-                    ${catalogOptionsHtml}
-                </select>
-            </div>
+            <input type="hidden" name="rolls[${index}][catalog_id]" id="catalogSelect_${index}" class="select-catalog" value="${selectedCatalogId}">
 
             ${window.ProgramCatalogAttributes.buildSectionHtml(index)}
         </div>
@@ -453,9 +442,9 @@ function addRollCard(rollData = null) {
             catBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle roll-catalog-badge';
         }
     } else if (rollData && rollData.catalog_id) {
-        const catSelect = document.getElementById(`catalogSelect_${index}`);
-        if (catBadge && catSelect && catSelect.selectedIndex > 0) {
-            catBadge.textContent = catSelect.options[catSelect.selectedIndex].text;
+        const selectedCatalog = CATALOGS.find(cat => String(cat.id) === String(rollData.catalog_id));
+        if (catBadge && selectedCatalog) {
+            catBadge.textContent = `${selectedCatalog.style_code ? '[' + selectedCatalog.style_code + '] ' : ''}${selectedCatalog.name}`;
             catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
         }
     }
@@ -868,29 +857,6 @@ function loadSubSubcategoriesForRoll(index, preselectedSubSubId = null) {
             }
             updateHierarchyBadgeFromCats(index);
         });
-}
-
-function handleCatalogSelectChange(index) {
-    const cardEl = document.getElementById(`rollCard_${index}`);
-    const catalogSelect = document.getElementById(`catalogSelect_${index}`);
-    const catBadge = document.getElementById(`catalogBadge_${index}`);
-    const catSelect = document.getElementById(`catSelect_${index}`);
-    const subSelect = document.getElementById(`subcatSelect_${index}`);
-    const subSubSelect = document.getElementById(`subsubSelect_${index}`);
-    const catalogId = catalogSelect ? catalogSelect.value : '';
-
-    if (catalogId && catalogSelect) {
-        const selOpt = catalogSelect.options[catalogSelect.selectedIndex];
-        if (catBadge && selOpt) {
-            catBadge.textContent = selOpt.text.trim();
-            catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
-        }
-        if (window.ProgramCatalogAttributes) {
-            window.ProgramCatalogAttributes.syncForCard(cardEl, catalogId, null, true);
-        }
-    } else {
-        updateHierarchyBadgeFromCats(index);
-    }
 }
 
 function updateHierarchyBadgeFromCats(index) {
