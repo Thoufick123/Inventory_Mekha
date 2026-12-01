@@ -10,6 +10,7 @@ $controllerSource = file_get_contents(__DIR__ . '/../app/controllers/ProductAddi
 $labelControllerSource = file_get_contents(__DIR__ . '/../app/controllers/LabelController.php');
 $purchaseControllerSource = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_billing_create.php');
+$layoutSource = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
 $listViewSource = file_get_contents(__DIR__ . '/../app/views/concern/product_adding_list.php');
 $liveSql = file_get_contents(__DIR__ . '/../database/live_db_update.sql');
 $otherEntryTable = '';
@@ -107,6 +108,13 @@ $checks = [
         && str_contains($viewSource, 'finished_goods[${cardId}][variants][${rowIndex}]')
         && str_contains($viewSource, 'fg-variant-gst-rate')
         && str_contains($viewSource, 'fg-input-selling'),
+    'Whole-rupee normalization does not invalidate fractional minimums on money inputs' =>
+        str_contains($viewSource, 'step="0.01" min="0.01" name="rolls[${rollCounter}][price]"')
+        && str_contains($layoutSource, "if (input.type === 'number') input.step = 'any';")
+        && str_contains($layoutSource, "input.addEventListener('blur', roundValue);")
+        && str_contains($layoutSource, "input.addEventListener('change', roundValue);")
+        && str_contains($layoutSource, "document.addEventListener('submit', function (event)")
+        && str_contains($layoutSource, 'input.value = String(roundRupee(numericValue));'),
     'Finished-goods weight is editable and quick-fillable per variant' =>
         str_contains($viewSource, '<th>WEIGHT (kg)</th>')
         && str_contains($viewSource, 'name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight"')

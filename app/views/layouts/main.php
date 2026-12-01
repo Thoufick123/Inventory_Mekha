@@ -747,7 +747,7 @@
             const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
             if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier)) return;
             normalizedPriceInputs.add(input);
-            if (input.type === 'number') input.step = isPercentageDiscount(input) ? 'any' : '1';
+            if (input.type === 'number') input.step = 'any';
             else input.inputMode = 'numeric';
             function roundValue() {
                 if (isPercentageDiscount(input)) return;
