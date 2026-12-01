@@ -1771,10 +1771,9 @@ class StaffController extends Controller {
         $concernId = Auth::concernId() ?: (!empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null);
         $perms = (array)($_POST['perms'] ?? []);
 
-        if (!$name) {
-            $_SESSION['_old_input'] = $_POST;
-            $this->flash('error', 'Role name is required.');
-            $this->redirect('/m/staff/roles/create');
+        if ($name === '') {
+            $nextRoleNum = (int)DB::fetchValue("SELECT COUNT(*) FROM roles WHERE name NOT IN ('Super Admin', 'Concern Administrator')") + 1;
+            $name = 'Role #' . $nextRoleNum;
         }
 
         if ($this->roleNameExists($name, $concernId)) {

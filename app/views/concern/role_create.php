@@ -22,13 +22,13 @@
                 <div class="row g-3 mb-0">
                     <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary mb-1">
-                            Role Name <span class="text-danger">*</span>
+                            Role Name <span class="text-muted fw-normal">(Optional)</span>
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                 <i class="bi bi-tag"></i>
                             </span>
-                            <input type="text" name="name" id="role_input_name" class="form-control border-start-0" placeholder="e.g. Warehouse Manager or Cutting Master" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required style="border-radius: 0 8px 8px 0;">
+                            <input type="text" name="name" id="role_input_name" class="form-control border-start-0" placeholder="e.g. Warehouse Manager or Cutting Master" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" style="border-radius: 0 8px 8px 0;">
                         </div>
                     </div>
                     <div class="col-md-4">
