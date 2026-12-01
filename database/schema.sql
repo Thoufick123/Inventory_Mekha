@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Complete Application Schema (2026-11-30)
+-- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-01)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -71,7 +71,9 @@ CREATE TABLE IF NOT EXISTS `batch_items` (
   `size` varchar(50) DEFAULT NULL,
   `color` varchar(50) DEFAULT NULL,
   `product_code` varchar(100) DEFAULT NULL,
+  `variant_name` varchar(255) DEFAULT NULL,
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `quantity` int(11) NOT NULL DEFAULT 0,
   `unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `taxable_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `gst_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
