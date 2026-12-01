@@ -661,23 +661,30 @@ class PurchaseStockController extends Controller {
         if ($sectionType === 'rolls') {
             $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
             $sourceDesign = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+            $hasSpecDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
+            $sourceSpecQty = $hasSpecDims ? round((float)$_POST['source_spec_qty'], 2) : null;
+            $sourceSpecWeight = $hasSpecDims ? round((float)$_POST['source_spec_weight'], 2) : null;
             if ($sourceColor === '' || $sourceDesign === '') {
                 $this->flash('error', 'Invalid fabric roll specification selected for deletion.');
                 $this->redirect($returnUrl);
                 return;
             }
 
-            $matchingItems = DB::fetchAll(
-                "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
-                 WHERE pbi.concern_id = ?
-                   AND pbi.section_type = 'rolls'
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                   AND UPPER(TRIM(pbi.color)) = ?
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?",
-                [$concernId, $sourceColor, $sourceDesign]
-            );
+            $specSql = "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
+                        FROM purchase_bill_items pbi
+                        JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                        WHERE pbi.concern_id = ?
+                          AND pbi.section_type = 'rolls'
+                          AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = ?
+                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?";
+            $specParams = [$concernId, $sourceColor, $sourceDesign];
+            if ($hasSpecDims) {
+                $specSql .= " AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) = ? AND ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) = ?";
+                $specParams[] = $sourceSpecQty;
+                $specParams[] = $sourceSpecWeight;
+            }
+            $matchingItems = DB::fetchAll($specSql, $specParams);
 
             $itemIds = array_map(static fn($r) => (int)$r['id'], $matchingItems);
             if (!empty($itemIds)) {
@@ -708,10 +715,17 @@ class PurchaseStockController extends Controller {
             DB::beginTransaction();
             try {
                 RollRegistryService::initTable();
-                DB::query(
-                    "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
-                    [$concernId, $sourceColor, $sourceDesign]
-                );
+                if ($hasSpecDims) {
+                    DB::query(
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_spec_qty = ? AND source_spec_weight = ?",
+                        [$concernId, $sourceColor, $sourceDesign, $sourceSpecQty, $sourceSpecWeight]
+                    );
+                } else {
+                    DB::query(
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
+                        [$concernId, $sourceColor, $sourceDesign]
+                    );
+                }
 
                 foreach ($matchingItems as $mi) {
                     $iid = (int)$mi['id'];
@@ -838,6 +852,9 @@ class PurchaseStockController extends Controller {
 
         $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
         $sourceDesignName = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+        $hasSourceDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
+        $sourceSpecQty = $hasSourceDims ? round((float)$_POST['source_spec_qty'], 2) : null;
+        $sourceSpecWeight = $hasSourceDims ? round((float)$_POST['source_spec_weight'], 2) : null;
         $color = strtoupper(trim((string)($_POST['color'] ?? '')));
         $designName = strtoupper(trim((string)($_POST['design_name'] ?? '')));
         $hsnCode = trim((string)($_POST['hsn_code'] ?? ''));
@@ -893,7 +910,9 @@ class PurchaseStockController extends Controller {
                 'unit' => $unit,
                 'last_unit_price' => $numbers['last_unit_price'],
                 'total_value' => $numbers['total_value'],
-            ]
+            ],
+            $sourceSpecQty,
+            $sourceSpecWeight
         );
 
         if (!$result) {

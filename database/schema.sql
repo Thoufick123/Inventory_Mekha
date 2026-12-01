@@ -624,6 +624,8 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `concern_id` int(11) NOT NULL,
   `source_color` varchar(100) NOT NULL,
   `source_design_name` varchar(150) NOT NULL,
+  `source_spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `source_spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `color` varchar(100) NOT NULL,
   `design_name` varchar(150) NOT NULL,
   `hsn_code` varchar(50) NOT NULL DEFAULT '',
@@ -636,7 +638,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`),
+  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`,`source_spec_qty`,`source_spec_weight`),
   KEY `idx_frso_concern` (`concern_id`),
   CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -650,6 +652,8 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `concern_id` int(11) NOT NULL,
   `color` varchar(100) NOT NULL,
   `design_name` varchar(150) NOT NULL,
+  `spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `net_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
@@ -662,7 +666,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_concern_color_design` (`concern_id`,`color`,`design_name`),
+  UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`,`color`,`design_name`,`spec_qty`,`spec_weight`),
   KEY `idx_frs_concern` (`concern_id`),
   CONSTRAINT `fk_frs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

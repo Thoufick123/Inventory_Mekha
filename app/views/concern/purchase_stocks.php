@@ -279,6 +279,11 @@
                                             <div class="fw-bold text-dark font-monospace">
                                                 <i class="bi bi-palette text-primary me-1"></i><?= htmlspecialchars($cr['design_name']) ?>
                                             </div>
+                                            <?php if ((float)($cr['spec_qty'] ?? 0) > 0 || (float)($cr['spec_weight'] ?? 0) > 0): ?>
+                                                <div class="text-muted" style="font-size: 0.70rem;">
+                                                    Spec: <?= (float)($cr['spec_qty'] ?? 0) ?> × <?= number_format((float)($cr['spec_weight'] ?? 0), 2) ?> kg
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="py-1 px-2">
                                             <span class="badge bg-light text-dark border px-1 py-1 text-uppercase fw-semibold">
@@ -333,6 +338,8 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-color="<?= htmlspecialchars($cr['color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-design="<?= htmlspecialchars($cr['design_name'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-hsn="<?= htmlspecialchars($cr['hsn_code'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
@@ -352,6 +359,8 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label="<?= htmlspecialchars($cr['design_name'] . ' (' . $cr['color'] . ')', ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="confirmDeletePurchaseStock(this)"
                                                     title="Delete fabric roll stock">
@@ -490,6 +499,8 @@
                                 <input type="hidden" name="concern_id" id="edit_roll_concern_id">
                                 <input type="hidden" name="source_color" id="edit_roll_source_color">
                                 <input type="hidden" name="source_design_name" id="edit_roll_source_design">
+                                <input type="hidden" name="source_spec_qty" id="edit_roll_source_spec_qty">
+                                <input type="hidden" name="source_spec_weight" id="edit_roll_source_spec_weight">
                                 <div class="modal-header py-2">
                                     <h5 class="modal-title fs-6 fw-bold" id="editConsolidatedRollModalLabel">Edit Consolidated Fabric Stock</h5>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1052,6 +1063,8 @@ function editConsolidatedRoll(button) {
     document.getElementById('edit_roll_concern_id').value = button.dataset.concernId || '';
     document.getElementById('edit_roll_source_color').value = button.dataset.sourceColor || '';
     document.getElementById('edit_roll_source_design').value = button.dataset.sourceDesign || '';
+    document.getElementById('edit_roll_source_spec_qty').value = button.dataset.sourceSpecQty || '';
+    document.getElementById('edit_roll_source_spec_weight').value = button.dataset.sourceSpecWeight || '';
     document.getElementById('edit_roll_color').value = button.dataset.color || '';
     document.getElementById('edit_roll_design').value = button.dataset.design || '';
     document.getElementById('edit_roll_hsn').value = button.dataset.hsn || '';
@@ -1398,6 +1411,8 @@ function confirmDeletePurchaseStock(button) {
     document.getElementById('del_stock_item_id').value = button.dataset.itemId || '';
     document.getElementById('del_stock_source_color').value = button.dataset.sourceColor || '';
     document.getElementById('del_stock_source_design').value = button.dataset.sourceDesign || '';
+    document.getElementById('del_stock_source_spec_qty').value = button.dataset.sourceSpecQty || '';
+    document.getElementById('del_stock_source_spec_weight').value = button.dataset.sourceSpecWeight || '';
     document.getElementById('del_stock_label').textContent = button.dataset.label || 'this stock item';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
@@ -1539,6 +1554,8 @@ function confirmDeletePurchaseStock(button) {
                 <input type="hidden" name="item_id" id="del_stock_item_id">
                 <input type="hidden" name="source_color" id="del_stock_source_color">
                 <input type="hidden" name="source_design_name" id="del_stock_source_design">
+                <input type="hidden" name="source_spec_qty" id="del_stock_source_spec_qty">
+                <input type="hidden" name="source_spec_weight" id="del_stock_source_spec_weight">
                 <div class="modal-header py-2 bg-danger-subtle">
                     <h5 class="modal-title fs-6 fw-bold text-danger"><i class="bi bi-trash3 me-1"></i> Remove Stock Entry</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

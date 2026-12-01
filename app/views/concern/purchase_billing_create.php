@@ -4577,10 +4577,15 @@ function onRollColorOrPatternChange(idx) {
     const colorVal = colorInp.value.trim().toUpperCase();
     const patVal = patInp.value.trim().toUpperCase();
     const qtyVal = parseFloat(qtyInp ? qtyInp.value : 0) || 1;
+    const wtInp = card.querySelector('.roll-input-weight');
+    const wtVal = parseFloat(wtInp ? wtInp.value : 0) || 0;
 
-    if (colorVal && patVal && Array.isArray(savedRollSpecsRegistry) && savedRollSpecsRegistry.length > 0) {
+    if (colorVal && patVal && qtyVal > 0 && wtVal > 0 && Array.isArray(savedRollSpecsRegistry) && savedRollSpecsRegistry.length > 0) {
         const match = savedRollSpecsRegistry.find(s => 
-            s.color.toUpperCase() === colorVal && s.design_name.toUpperCase() === patVal
+            s.color.toUpperCase() === colorVal
+            && s.design_name.toUpperCase() === patVal
+            && Math.abs((parseFloat(s.spec_qty) || 0) - qtyVal) < 0.01
+            && Math.abs((parseFloat(s.spec_weight) || 0) - wtVal) < 0.01
         );
         if (match) {
             const prevQty = parseFloat(match.qty) || 0;
