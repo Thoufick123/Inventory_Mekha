@@ -224,6 +224,11 @@
                                                 </form>
                                             <?php endif; ?>
                                         <?php else: ?>
+                                            <?php if ($inwardStatus !== 'completed' && (int) ($bill['stocked_count'] ?? 0) === 0 && (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'edit'))): ?>
+                                                <a href="<?= \App\Core\Controller::url('/m/product_adding/edit_purchase_bill?id=' . (int)$bill['id']) ?>" class="btn btn-outline-primary pa-action-btn" title="Edit Product Adding Bill">
+                                                    <i class="bi bi-pencil-square"></i>
+                                                </a>
+                                            <?php endif; ?>
                                             <a href="<?= \App\Core\Controller::url('/m/product_adding?bill_id=' . (int)$bill['id']) ?>" class="btn btn-outline-primary pa-action-pill text-nowrap" title="Labels & Stock">
                                                 <i class="bi bi-upc-scan me-1"></i>Labels &amp; Stock
                                             </a>
