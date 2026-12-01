@@ -308,18 +308,6 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                         <span class="text-dark" id="view_staff_email">-</span>
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
-                        <span class="text-muted"><i class="bi bi-diagram-3 text-primary me-2"></i>Department:</span>
-                        <span class="text-dark" id="view_staff_department">-</span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between">
-                        <span class="text-muted"><i class="bi bi-cash-coin text-primary me-2"></i>Salary:</span>
-                        <span class="text-dark" id="view_staff_salary">-</span>
-                    </li>
-                    <li class="list-group-item px-0">
-                        <span class="text-muted d-block mb-1"><i class="bi bi-geo-alt text-primary me-2"></i>Address:</span>
-                        <span class="text-dark" id="view_staff_address">-</span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-key text-primary me-2"></i>Password:</span>
                         <span class="text-secondary font-monospace">•••••••• (Encrypted in DB)</span>
                     </li>
@@ -374,9 +362,6 @@ function openViewStaffModal(stf) {
     setTxt('view_staff_role', stf.role_name || 'None (Staff Only)');
     setTxt('view_staff_phone', stf.phone || '-');
     setTxt('view_staff_email', stf.email || stf.user_email || 'None');
-    setTxt('view_staff_department', stf.department || '-');
-    setTxt('view_staff_salary', stf.base_salary ? '₹' + Number(stf.base_salary).toLocaleString('en-IN', { maximumFractionDigits: 0 }) + ' / ' + (stf.salary_type || 'monthly') : '-');
-    setTxt('view_staff_address', stf.address || '-');
     const permissionsEl = document.getElementById('view_staff_module_permissions');
     const loginStatus = document.getElementById('view_staff_login_status');
     if (permissionsEl) permissionsEl.innerHTML = '<span class="text-muted">Loading module permissions...</span>';

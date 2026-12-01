@@ -80,6 +80,13 @@ $checks = [
         strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
         && strpos($staffCrudModals, 'const allowedConcern = (window.concernModules[cid] || []).map(Number);') !== false
         && strpos($staffCrudModals, 'const allowed = allowedConcern;') !== false,
+    'Staff detail view hides department, salary, and address' =>
+        strpos($staffCrudModals, 'id="view_staff_department"') === false
+        && strpos($staffCrudModals, 'id="view_staff_salary"') === false
+        && strpos($staffCrudModals, 'id="view_staff_address"') === false
+        && strpos($staffCrudModals, "setTxt('view_staff_department'") === false
+        && strpos($staffCrudModals, "setTxt('view_staff_salary'") === false
+        && strpos($staffCrudModals, "setTxt('view_staff_address'") === false,
     'Role creation hides description and persists the default description' =>
         strpos($roleCreateView, 'name="description"') === false
         && strpos($roleCreateView, 'name="status"') !== false
