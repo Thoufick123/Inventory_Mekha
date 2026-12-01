@@ -95,87 +95,95 @@ if ($isEdit && !empty($existingItems)) {
     border-color: #0d6efd;
 }
 .fg-variant-matrix-scroll {
+    width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-gutter: stable;
+    overflow: visible;
 }
 .fg-variant-matrix {
-    min-width: 1750px;
-    table-layout: auto;
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
     border-color: #cbd5e1;
 }
 .fg-variant-matrix thead th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    min-width: 105px;
-    padding: .65rem .55rem;
+    min-width: 0;
+    padding: .45rem .3rem;
     background: #eaf0f8;
     color: #334155;
-    font-size: .68rem;
+    font-size: .62rem;
     font-weight: 800;
     letter-spacing: .035em;
     line-height: 1.25;
     white-space: normal;
+    overflow-wrap: anywhere;
     vertical-align: middle;
 }
 .fg-variant-matrix tbody td {
-    min-width: 105px;
-    padding: .55rem;
+    min-width: 0;
+    padding: .35rem .25rem;
     background: #fff;
+    overflow-wrap: anywhere;
     vertical-align: middle;
 }
 .fg-variant-matrix tbody tr:hover td {
     background: #f8fbff;
 }
 .fg-variant-matrix .fg-variant-name {
-    min-width: 165px;
+    min-width: 0;
 }
 .fg-variant-matrix .fg-variant-category,
 .fg-variant-matrix .fg-variant-subcategory,
 .fg-variant-matrix .fg-variant-sub-subcategory {
-    min-width: 125px;
+    min-width: 0;
 }
 .fg-variant-hierarchy-control {
     display: flex;
     align-items: center;
-    gap: .3rem;
-    min-width: 160px;
+    gap: .2rem;
+    min-width: 0;
+    width: 100%;
 }
 .fg-variant-hierarchy-control select {
     min-width: 0;
+    width: 100%;
     flex: 1 1 auto;
 }
 .fg-variant-hierarchy-control .btn {
-    flex: 0 0 30px;
-    width: 30px;
-    padding: .2rem;
+    flex: 0 0 25px;
+    width: 25px;
+    padding: .15rem;
 }
 .fg-variant-attribute-control {
     display: flex;
     align-items: center;
-    gap: .3rem;
-    min-width: 130px;
+    gap: .2rem;
+    min-width: 0;
+    width: 100%;
 }
 .fg-variant-attribute-control input,
 .fg-variant-attribute-control select {
     min-width: 0;
+    width: 100%;
     flex: 1 1 auto;
 }
 .fg-variant-attribute-control .btn {
-    flex: 0 0 30px;
-    width: 30px;
-    padding: .2rem;
+    flex: 0 0 25px;
+    width: 25px;
+    padding: .15rem;
 }
 .fg-variant-matrix .fg-variant-hsn {
-    min-width: 105px;
+    min-width: 0;
 }
 .fg-variant-matrix .fg-variant-gst-rate {
-    min-width: 80px;
+    min-width: 0;
     background: #f1f5f9;
     font-weight: 700;
     text-align: right;
+}
+.fg-variant-matrix .form-control,
+.fg-variant-matrix .form-select {
+    min-width: 0;
+    width: 100%;
 }
 .fg-attribute-option-list {
     display: flex;
@@ -237,9 +245,38 @@ if ($isEdit && !empty($existingItems)) {
     white-space: nowrap;
 }
 @media (max-width: 767.98px) {
-    .fg-variant-matrix-scroll {
-        max-height: 70vh;
-        overflow: auto;
+    .fg-variant-matrix,
+    .fg-variant-matrix tbody {
+        display: block;
+        width: 100%;
+    }
+    .fg-variant-matrix thead {
+        display: none;
+    }
+    .fg-variant-matrix tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .45rem;
+        padding: .6rem;
+        border-bottom: 1px solid #dee2e6;
+    }
+    .fg-variant-matrix tbody td {
+        display: flex;
+        flex-direction: column;
+        gap: .2rem;
+        border: 0;
+        padding: .1rem;
+    }
+    .fg-variant-matrix tbody td::before {
+        content: attr(data-label);
+        color: #475569;
+        font-size: .62rem;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+    .fg-variant-matrix tbody td:last-child {
+        grid-column: 1 / -1;
+        align-items: flex-start;
     }
 }
 #rollsEntryTable td.roll-photo-td {
@@ -3152,7 +3189,7 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     const required = false;
     const label = type.charAt(0).toUpperCase() + type.slice(1);
     if (values.length === 0) {
-        return `<td><div class="fg-variant-attribute-control">
+        return `<td data-label="${escapeHtml(label)}"><div class="fg-variant-attribute-control">
             <input type="text" name="${escapeHtml(name)}" class="form-control form-control-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})">
             <button type="button" class="btn btn-outline-primary btn-sm" data-attribute-type="${escapeHtml(type)}" title="Save this ${escapeHtml(label.toLowerCase())} as an option" aria-label="Save ${escapeHtml(label.toLowerCase())} as an option" onclick="saveProductAddingAttributeValue(this.dataset.attributeType, this.parentElement.querySelector('[data-attribute-type]')?.value, ${cardId}, ${rowIndex})"><i class="bi bi-plus-lg"></i></button>
         </div></td>`;
@@ -3162,7 +3199,7 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
         options += `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`;
     });
     options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
-    return `<td><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
+    return `<td data-label="${escapeHtml(label)}"><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
 }
 
 let addAttrTargetCardId = null;
@@ -3414,25 +3451,25 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
     const prefix = `finished_goods[${cardId}][variants][${rowIndex}]`;
     return `
         <tr id="fgVariantRow_${cardId}_${rowIndex}" class="fg-variant-row">
-            <td><input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()"></td>
-            <td><select name="${prefix}[category_id]" class="form-select form-select-sm fg-variant-category" required onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})">${buildProductAddingCategoryOptions()}</select></td>
-            <td><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
-            <td><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
+            <td data-label="Product / Variant name"><input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()"></td>
+            <td data-label="Category"><select name="${prefix}[category_id]" class="form-select form-select-sm fg-variant-category" required onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})">${buildProductAddingCategoryOptions()}</select></td>
+            <td data-label="Subcategory"><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
+            <td data-label="Sub-subcategory"><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
             ${dynamicAttributeCells}
-            <td><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
-            <td>
+            <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
+            <td data-label="Quantity">
                 <input type="number" step="1" min="1" name="${prefix}[quantity]" class="form-control form-control-sm text-center fg-variant-qty" required oninput="syncFinishedTable()">
             </td>
-            <td>
+            <td data-label="HSN Code">
                 <input type="text" name="${prefix}[hsn]" class="form-control form-control-sm font-monospace fg-variant-hsn" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} required autocomplete="off" oninput="onFinishedVariantHsnChange(${cardId}, ${rowIndex})" onchange="onFinishedVariantHsnChange(${cardId}, ${rowIndex})">
             </td>
-            <td><div class="input-group input-group-sm">
+            <td data-label="GST %"><div class="input-group input-group-sm">
                 <input type="number" step="0.01" min="0" max="100" name="${prefix}[catalog_gst_rate]" class="form-control fg-variant-gst-rate" value="" placeholder="—" readonly aria-label="GST rate from HSN code">
                 <span class="input-group-text">%</span>
             </div></td>
-            <td><input type="number" step="0.01" min="0.01" name="${prefix}[mrp]" class="form-control form-control-sm fg-variant-mrp" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})"></td>
-            <td><input type="number" step="0.01" min="0.01" name="${prefix}[selling_price]" class="form-control form-control-sm fg-variant-selling" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
-            <td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove variant" onclick="removeFinishedVariantRow(${cardId}, ${rowIndex})"><i class="bi bi-trash3"></i></button></td>
+            <td data-label="MRP (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[mrp]" class="form-control form-control-sm fg-variant-mrp" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})"></td>
+            <td data-label="Selling price (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[selling_price]" class="form-control form-control-sm fg-variant-selling" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
+            <td data-label="Actions" class="text-center"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove variant" onclick="removeFinishedVariantRow(${cardId}, ${rowIndex})"><i class="bi bi-trash3"></i></button></td>
         </tr>`;
 }
 
@@ -3742,8 +3779,8 @@ function buildProductAddingFields(id) {
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
                 <button type="button" class="btn btn-primary btn-sm px-3" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
             </div>
-            <div class="table-responsive fg-variant-matrix-scroll">
-                <table class="table table-sm table-bordered table-hover align-middle mb-0 text-nowrap fg-variant-matrix">
+            <div class="fg-variant-matrix-scroll">
+                <table class="table table-sm table-bordered table-hover align-middle mb-0 fg-variant-matrix">
                     <thead class="table-light">
                         <tr>
                             <th>PRODUCT VARIANT NAME *</th>

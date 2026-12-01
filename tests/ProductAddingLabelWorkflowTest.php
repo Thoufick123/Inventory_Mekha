@@ -114,10 +114,19 @@ $checks = [
         && str_contains($formSource, 'Quick Fill (All Columns)')
         && str_contains($formSource, 'data-quick-fill-auto-balance'),
     'Quick Fill precedes the matrix and untouched auto-named rows are replaced' =>
-        strpos($formSource, '<div class="fg-quick-fill-panel') < strpos($formSource, '<div class="table-responsive fg-variant-matrix-scroll">')
+        strpos($formSource, '<div class="fg-quick-fill-panel') < strpos($formSource, '<div class="fg-variant-matrix-scroll">')
         && str_contains($formSource, 'const starterRows = rows.filter(row => {')
         && str_contains($formSource, "nameInput?.dataset.userEdited !== '1' && !hasVariantData")
         && str_contains($formSource, 'starterRows.forEach(row => row.remove())'),
+    'Finished-goods variant matrix fits without horizontal scrolling' =>
+        str_contains($formSource, 'width: 100%;')
+        && str_contains($formSource, 'table-layout: fixed;')
+        && !str_contains($formSource, 'min-width: 1750px')
+        && !str_contains($formSource, 'class="table-responsive fg-variant-matrix-scroll"')
+        && !str_contains($formSource, 'overflow-x: auto;')
+        && str_contains($formSource, 'grid-template-columns: repeat(2, minmax(0, 1fr));')
+        && str_contains($formSource, 'data-label="Quantity"')
+        && str_contains($formSource, 'data-label="HSN Code"'),
     'Quick Fill supports category hierarchy and uses HSN-derived GST' =>
         str_contains($formSource, 'data-quick-fill-hierarchy="category"')
         && str_contains($formSource, 'data-quick-fill-hierarchy="subcategory"')
