@@ -46,6 +46,15 @@ $snapshotServiceContent = file_get_contents(dirname(__DIR__) . '/app/services/Va
 assertCheck("Print sheet contains 'Design:' label", strpos($printContent, '<span class="detail-label">Design:</span>') !== false);
 assertCheck("Print sheet renders each dynamic variant attribute", strpos($printContent, '$variantAttributes as $attributeName => $attributeValue') !== false);
 assertCheck("Print sheet contains 'Price:' label", strpos($printContent, '<span class="detail-label">Price:</span>') !== false);
+assertCheck("Print labels name the base price as MRP", strpos($printContent, '<span class="detail-label">Base Price:</span>') === false);
+assertCheck(
+    "Stocks finished-goods labels keep selling price separate from MRP",
+    strpos($labelControllerContent, '$sellingPrice = (float)($item[\'selling_price\']') !== false
+    && strpos($labelControllerContent, "'price'          => \$sellingPrice") !== false
+    && strpos($labelControllerContent, "'price_mrp'      => \$mrp") !== false
+    && strpos($labelControllerContent, 'pbi_label.selling_price') !== false
+    && strpos($labelControllerContent, "\$variantLabel['price'] = \$variantPrice") !== false
+);
 assertCheck(
     "Stock edits preserve label price snapshots once a variant has printed labels",
     strpos($stockControllerContent, 'VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId)') !== false
@@ -74,6 +83,7 @@ $labelData = [
     'label_2_val' => 'RED',
     'design' => 'STANDARD',
     'price' => 100,
+    'price_mrp' => 150,
     'tag_code' => 'FG-TEST',
     'variant_attributes' => ['Size' => 'S', 'Memory' => '4GB'],
 ];
@@ -86,6 +96,28 @@ include $printSheetFile;
 $dynamicLabelHtml = ob_get_clean();
 assertCheck("Finished Goods label prints Size independently", strpos($dynamicLabelHtml, '>Size:</span>') !== false && strpos($dynamicLabelHtml, '>S</span>') !== false);
 assertCheck("Finished Goods label prints custom attributes independently", strpos($dynamicLabelHtml, '>Memory:</span>') !== false && strpos($dynamicLabelHtml, '>4GB</span>') !== false);
+assertCheck(
+    "Finished Goods label shows struck-through MRP and separate discounted price",
+    strpos($dynamicLabelHtml, 'MRP:</span>') !== false
+    && strpos($dynamicLabelHtml, 'text-decoration-line-through">₹150.00') !== false
+    && strpos($dynamicLabelHtml, 'Discount Price:</span>') !== false
+    && strpos($dynamicLabelHtml, '₹100.00') !== false
+);
+$labelType = 'product_adding';
+$productAddingLabel = array_merge($labelData, ['stock_tab' => 'finished_goods']);
+$multiLabels = [$productAddingLabel];
+$qty = 1;
+ob_start();
+include $printSheetFile;
+$productAddingLabelHtml = ob_get_clean();
+assertCheck(
+    "Product Adding label shows struck-through MRP and its selling price",
+    strpos($productAddingLabelHtml, 'MRP: ₹150') !== false
+    && strpos($productAddingLabelHtml, 'Discount Price: ₹100') !== false
+    && strpos($printContent, '.pa-label-mrp') !== false
+    && strpos($printContent, 'text-decoration: line-through;') !== false
+);
+$labelType = 'purchase_fg';
 $multiLabels = [];
 foreach ([['S', 'RED', 2], ['M', 'RED', 2], ['L', 'BLUE', 6]] as [$size, $color, $copies]) {
     for ($copy = 0; $copy < $copies; $copy++) {
