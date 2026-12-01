@@ -177,11 +177,6 @@
                     </a>
                 </li>
             </ul>
-            <?php if ($canAddPurchaseStock && $activeTab !== 'damage'): ?>
-            <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2 rounded-2" style="background: #4f46e5; border-color: #4f46e5;" onclick="openCreatePurchaseStockModal('<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>')">
-                <i class="bi bi-plus-lg"></i> Add Stock
-            </button>
-            <?php endif; ?>
         </div>
 
         <?php if ($activeTab !== 'damage'): ?>
