@@ -56,12 +56,6 @@
                         </select>
                     </div>
                 </div>
-                <div class="row g-3 mt-2">
-                    <div class="col-12">
-                        <label class="form-label small fw-bold text-secondary mb-1">Description</label>
-                        <input type="text" name="description" id="role_input_description" class="form-control" maxlength="255" placeholder="e.g. Standard operational permissions" value="<?= htmlspecialchars($oldInput['description'] ?? 'Standard operational permissions.') ?>" style="border-radius: 8px;">
-                    </div>
-                </div>
             </div>
         </div>
 

@@ -226,6 +226,25 @@
                                 <div class="d-flex align-items-center justify-content-end gap-1">
                                     <?php if (empty($ib['asset_transfer'])): ?>
                                         <a href="<?= $scanUrl ?>" class="btn btn-sm btn-outline-primary" title="View Details"><i class="bi bi-eye"></i></a>
+                                    <?php else: ?>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary"
+                                                title="View Asset Inward Details"
+                                                aria-label="View asset inward details"
+                                                data-outward-no="<?= htmlspecialchars((string)$ib['outward_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-source="<?= htmlspecialchars((string)$sourceConcernName, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-destination="<?= htmlspecialchars((string)($ib['dest_warehouse_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-asset-names="<?= htmlspecialchars((string)$productTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-asset-codes="<?= htmlspecialchars((string)($ib['asset_codes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-assets="<?= htmlspecialchars(json_encode($ib['asset_items'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-quantity="<?= (int)$ib['total_qty'] ?>"
+                                                data-date="<?= htmlspecialchars((string)($ib['outward_date'] ?? $ib['created_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-vehicle="<?= htmlspecialchars((string)($ib['vehicle_number'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-status="<?= htmlspecialchars((string)$ib['status_label'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-notes="<?= htmlspecialchars((string)($ib['notes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                onclick="openAssetInwardView(this)">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
                                     <?php endif; ?>
                                     <?php if (\App\Core\Auth::can('inward', 'edit')): ?>
                                     <button type="button"
@@ -235,7 +254,7 @@
                                             data-outward-no="<?= htmlspecialchars((string)$ib['outward_no'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-vehicle="<?= htmlspecialchars((string)($ib['vehicle_number'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                             data-date="<?= htmlspecialchars((string)($ib['outward_date'] ?? date('Y-m-d')), ENT_QUOTES, 'UTF-8') ?>"
-                                            data-location="<?= htmlspecialchars((string)($ib['location'] ?? $ib['warehouse_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-source-concern="<?= htmlspecialchars((string)$sourceConcernName, ENT_QUOTES, 'UTF-8') ?>"
                                             data-notes="<?= htmlspecialchars((string)($ib['notes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                             onclick="openEditInwardModal(this)">
                                         <i class="bi bi-pencil-square"></i>
@@ -311,8 +330,8 @@
                     <input type="text" name="vehicle_number" id="editInwardVehicle" class="form-control" placeholder="e.g. TN-39-AB-1234">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Warehouse / Location</label>
-                    <input type="text" name="location" id="editInwardLocation" class="form-control" placeholder="Warehouse / Rack location">
+                    <label class="form-label small fw-semibold">Source</label>
+                    <input type="text" id="editInwardSource" class="form-control" readonly>
                 </div>
                 <div class="mb-0">
                     <label class="form-label small fw-semibold">Consignment Notes / Remarks</label>
@@ -327,14 +346,119 @@
     </div>
 </div>
 
+<!-- View Fixed Asset Inward Details Modal -->
+<div class="modal fade" id="modalViewAssetInward" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-box-seam text-primary me-1"></i> Asset Inward <span id="viewAssetInwardOutwardNo" class="text-primary font-monospace"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Source</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardSource">—</dd>
+                    <dt class="col-sm-4">Destination</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardDestination">—</dd>
+                    <dt class="col-sm-4">Asset(s)</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardNames">—</dd>
+                    <dt class="col-sm-4">Asset Code(s)</dt>
+                    <dd class="col-sm-8 text-break" id="viewAssetInwardCodes">—</dd>
+                    <dt class="col-sm-4">Quantity</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardQuantity">—</dd>
+                    <dt class="col-sm-4">Dispatch Date</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardDate">—</dd>
+                    <dt class="col-sm-4">Vehicle</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardVehicle">—</dd>
+                    <dt class="col-sm-4">Status</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardStatus">—</dd>
+                    <dt class="col-sm-4">Notes</dt>
+                    <dd class="col-sm-8" id="viewAssetInwardNotes">—</dd>
+                </dl>
+                <div class="border-top mt-3 pt-3">
+                    <div class="fw-semibold small mb-2">Asset Label(s)</div>
+                    <div id="viewAssetInwardQrList" class="d-flex flex-wrap gap-2"></div>
+                    <div id="viewAssetInwardQrError" class="small text-danger mt-2 d-none" role="status"></div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Dynamic Filter Scripts -->
 <script>
+function openAssetInwardView(btn) {
+    const value = (name, fallback = '—') => btn.getAttribute(name) || fallback;
+    document.getElementById('viewAssetInwardOutwardNo').textContent = '#' + value('data-outward-no', '');
+    document.getElementById('viewAssetInwardSource').textContent = value('data-source');
+    document.getElementById('viewAssetInwardDestination').textContent = value('data-destination');
+    document.getElementById('viewAssetInwardNames').textContent = value('data-asset-names');
+    document.getElementById('viewAssetInwardCodes').textContent = value('data-asset-codes');
+    document.getElementById('viewAssetInwardQuantity').textContent = value('data-quantity');
+    document.getElementById('viewAssetInwardDate').textContent = value('data-date');
+    document.getElementById('viewAssetInwardVehicle').textContent = value('data-vehicle');
+    document.getElementById('viewAssetInwardStatus').textContent = value('data-status');
+    document.getElementById('viewAssetInwardNotes').textContent = value('data-notes');
+
+    const qrList = document.getElementById('viewAssetInwardQrList');
+    const qrError = document.getElementById('viewAssetInwardQrError');
+    qrList.replaceChildren();
+    qrError.classList.add('d-none');
+    const assetItems = JSON.parse(btn.getAttribute('data-assets') || '[]');
+    if (typeof QRCode !== 'function') {
+        qrError.textContent = 'The QR code generator could not be loaded.';
+        qrError.classList.remove('d-none');
+    } else if (assetItems.length === 0) {
+        qrError.textContent = 'No asset labels are available for this inward record.';
+        qrError.classList.remove('d-none');
+    } else {
+        assetItems.forEach(asset => {
+            const card = document.createElement('div');
+            card.className = 'border rounded p-2 d-flex align-items-center gap-3';
+
+            const qr = document.createElement('div');
+            qr.className = 'd-flex justify-content-center flex-shrink-0';
+            qr.setAttribute('aria-label', 'QR code for ' + (asset.asset_code || 'asset'));
+            new QRCode(qr, {
+                text: String(asset.id),
+                width: 96,
+                height: 96,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+
+            const details = document.createElement('div');
+            const addLine = (className, text) => {
+                const line = document.createElement('div');
+                line.className = className;
+                line.textContent = text;
+                details.appendChild(line);
+            };
+            addLine('font-monospace fw-bold', asset.asset_code || '');
+            addLine('fw-semibold', asset.name || 'Asset');
+            addLine('small text-muted', asset.category || 'General');
+            addLine('small text-muted', [
+                asset.concern_name || 'Concern assignment required',
+                asset.location || ''
+            ].filter(Boolean).join(' | '));
+            card.append(qr, details);
+            qrList.appendChild(card);
+        });
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewAssetInward')).show();
+}
+
 function openEditInwardModal(btn) {
     document.getElementById('editInwardOutwardId').value = btn.getAttribute('data-outward-id') || '';
     document.getElementById('editInwardOutwardNo').textContent = btn.getAttribute('data-outward-no') ? ('#' + btn.getAttribute('data-outward-no')) : '';
     document.getElementById('editInwardDate').value = (btn.getAttribute('data-date') || '').substring(0, 10);
     document.getElementById('editInwardVehicle').value = btn.getAttribute('data-vehicle') || '';
-    document.getElementById('editInwardLocation').value = btn.getAttribute('data-location') || '';
+    document.getElementById('editInwardSource').value = btn.getAttribute('data-source-concern') || '';
     document.getElementById('editInwardNotes').value = btn.getAttribute('data-notes') || '';
     const modal = new bootstrap.Modal(document.getElementById('modalEditInward'));
     modal.show();

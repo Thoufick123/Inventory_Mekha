@@ -15,6 +15,7 @@ use Exception;
 
 class AdminController extends Controller {
     private static bool $schemaEnsured = false;
+    private static bool $assetCategorySchemaEnsured = false;
 
     private function syncMasterModules(): array
     {
@@ -894,6 +895,7 @@ class AdminController extends Controller {
 
     public function assets(): void {
         \App\Services\AssetTransferSchema::ensure();
+        $this->ensureAssetCategorySchema();
         $isSuperAdmin = Auth::isSuperAdmin();
         $cid = Auth::concernId();
         if (!$isSuperAdmin && $cid) {
@@ -908,6 +910,12 @@ class AdminController extends Controller {
                  FROM assets a
                  LEFT JOIN concerns c ON a.concern_id = c.id
                  WHERE a.concern_id = ?
+                   AND NOT EXISTS (
+                       SELECT 1
+                       FROM outward_asset_items pending_oai
+                       LEFT JOIN inward_asset_items pending_iai ON pending_iai.outward_asset_item_id = pending_oai.id
+                       WHERE pending_oai.asset_id = a.id AND pending_iai.id IS NULL
+                   )
                  ORDER BY a.id DESC",
                 [$cid]
             );
@@ -933,19 +941,10 @@ class AdminController extends Controller {
         $assetTransferConcerns = DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC");
         $assetTransferSourceConcerns = $isSuperAdmin ? $assetTransferConcerns : $concerns;
 
-        $assetCategories = ['Machinery', 'IT Equipment', 'Vehicles', 'Furniture', 'Building'];
-        foreach (DB::fetchAll(
-            "SELECT DISTINCT category FROM assets
-             WHERE category IS NOT NULL AND TRIM(category) <> ''
-             ORDER BY category ASC"
-        ) as $categoryRow) {
-            $category = trim((string)$categoryRow['category']);
-            if ($category !== '' && !in_array($category, $assetCategories, true)) {
-                $assetCategories[] = $category;
-            }
-        }
-        natcasesort($assetCategories);
-        $assetCategories = array_values($assetCategories);
+        $assetCategories = array_column(
+            DB::fetchAll("SELECT name FROM asset_categories WHERE is_active = 1 ORDER BY name ASC"),
+            'name'
+        );
         $nextAssetId = max(1, (int)DB::fetchValue("SELECT COALESCE(MAX(id), 0) + 1 FROM assets"));
 
         $this->render('admin/assets', [
@@ -958,6 +957,46 @@ class AdminController extends Controller {
             'assetTransferSourceConcerns' => $assetTransferSourceConcerns,
             'nextAssetId'   => $nextAssetId,
         ]);
+    }
+
+    private function ensureAssetCategorySchema(): void {
+        if (self::$assetCategorySchemaEnsured) {
+            return;
+        }
+
+        DB::query("
+            CREATE TABLE IF NOT EXISTS `asset_categories` (
+                `id` INT NOT NULL AUTO_INCREMENT,
+                `name` VARCHAR(100) NOT NULL,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uq_asset_categories_name` (`name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+        DB::query("
+            INSERT IGNORE INTO `asset_categories` (`name`)
+            VALUES ('Building'), ('Furniture'), ('IT Equipment'), ('Machinery'), ('Vehicles')
+        ");
+        DB::query("
+            INSERT IGNORE INTO `asset_categories` (`name`)
+            SELECT DISTINCT TRIM(`category`)
+            FROM `assets`
+            WHERE `category` IS NOT NULL AND TRIM(`category`) <> ''
+        ");
+
+        self::$assetCategorySchemaEnsured = true;
+    }
+
+    private function saveAssetCategoryOption(string $category): void {
+        if ($category === '') {
+            return;
+        }
+        DB::query(
+            "INSERT INTO asset_categories (name, is_active) VALUES (?, 1)
+             ON DUPLICATE KEY UPDATE is_active = 1",
+            [$category]
+        );
     }
 
     private function assetCodePrefix(string $category): string {
@@ -992,6 +1031,7 @@ class AdminController extends Controller {
 
     public function storeAsset(): void {
         $this->validateCsrf();
+        $this->ensureAssetCategorySchema();
 
         $name      = trim($_POST['name'] ?? '');
         $category  = trim($_POST['category'] ?? '');
@@ -1006,6 +1046,11 @@ class AdminController extends Controller {
 
         if ($name === '') {
             $this->flash('error', 'Asset Name is required.');
+            $this->redirect('/admin/assets');
+            return;
+        }
+        if ($category === '__add_new__') {
+            $this->flash('error', 'Enter a category name for a new asset category.');
             $this->redirect('/admin/assets');
             return;
         }
@@ -1025,6 +1070,7 @@ class AdminController extends Controller {
 
         try {
             DB::beginTransaction();
+            $this->saveAssetCategoryOption($category);
             DB::query(
                 "INSERT INTO assets (concern_id, asset_code, name, category, purchase_date, purchase_cost, current_value, location, status, notes)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
@@ -1048,6 +1094,7 @@ class AdminController extends Controller {
 
     public function updateAsset(): void {
         $this->validateCsrf();
+        $this->ensureAssetCategorySchema();
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
@@ -1073,6 +1120,12 @@ class AdminController extends Controller {
         $notes     = trim($_POST['notes'] ?? $asset['notes']);
 
         try {
+            if ($category === '__add_new__') {
+                throw new \RuntimeException('Enter a category name for a new asset category.');
+            }
+            if (strlen($category) > 100) {
+                throw new \RuntimeException('Asset category must be 100 characters or fewer.');
+            }
             if ($concernId <= 0 || !DB::fetchValue(
                 "SELECT id FROM concerns WHERE id = ? AND status = 'active' LIMIT 1",
                 [$concernId]
@@ -1091,13 +1144,95 @@ class AdminController extends Controller {
             if ($hasPendingTransfer && $concernId !== $originalConcernId) {
                 throw new \RuntimeException('The assigned concern cannot be changed while this asset is awaiting inward receipt.');
             }
+            DB::beginTransaction();
+            $this->saveAssetCategoryOption($category);
             DB::query(
                 "UPDATE assets SET concern_id = ?, asset_code = ?, name = ?, category = ?, purchase_cost = ?, current_value = ?, purchase_date = ?, location = ?, status = ?, notes = ? WHERE id = ?",
                 [$concernId, $code, $name, $category, $cost, $value, $date, $location, $status, $notes, $id]
             );
+            DB::commit();
             $this->flash('success', "Asset '{$name}' updated successfully.");
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
             $this->flash('error', 'Failed to update asset: ' . $e->getMessage());
+        }
+
+        $this->redirect('/admin/assets');
+    }
+
+    public function updateAssetCategory(): void {
+        $this->validateCsrf();
+        $this->ensureAssetCategorySchema();
+        $category = trim((string)($_POST['category'] ?? ''));
+        $newCategory = trim((string)($_POST['new_category'] ?? ''));
+
+        if ($category === '' || $newCategory === '' || strlen($newCategory) > 100) {
+            $this->flash('error', 'Enter a category name of 1 to 100 characters.');
+            $this->redirect('/admin/assets');
+            return;
+        }
+
+        try {
+            DB::beginTransaction();
+            $existing = DB::fetch(
+                "SELECT id FROM asset_categories WHERE name = ? AND is_active = 1 FOR UPDATE",
+                [$category]
+            );
+            if (!$existing) {
+                throw new \RuntimeException('The selected asset category no longer exists.');
+            }
+            if (DB::fetchValue(
+                "SELECT id FROM asset_categories WHERE name = ? AND id <> ? LIMIT 1",
+                [$newCategory, (int)$existing['id']]
+            )) {
+                throw new \RuntimeException('An asset category with that name already exists.');
+            }
+
+            DB::query("UPDATE asset_categories SET name = ? WHERE id = ?", [$newCategory, (int)$existing['id']]);
+            DB::query("UPDATE assets SET category = ? WHERE TRIM(category) = ?", [$newCategory, $category]);
+            DB::commit();
+            $this->flash('success', "Asset category '{$category}' renamed to '{$newCategory}'.");
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to rename asset category: ' . $e->getMessage());
+        }
+
+        $this->redirect('/admin/assets');
+    }
+
+    public function deleteAssetCategory(): void {
+        $this->validateCsrf();
+        $this->ensureAssetCategorySchema();
+        $category = trim((string)($_POST['category'] ?? ''));
+        if ($category === '') {
+            $this->flash('error', 'Select a valid asset category to delete.');
+            $this->redirect('/admin/assets');
+            return;
+        }
+
+        try {
+            DB::beginTransaction();
+            $existing = DB::fetch(
+                "SELECT id FROM asset_categories WHERE name = ? AND is_active = 1 FOR UPDATE",
+                [$category]
+            );
+            if (!$existing) {
+                throw new \RuntimeException('The selected asset category no longer exists.');
+            }
+
+            DB::query("UPDATE assets SET category = NULL WHERE TRIM(category) = ?", [$category]);
+            DB::query("UPDATE asset_categories SET is_active = 0 WHERE id = ?", [(int)$existing['id']]);
+            DB::commit();
+            $this->flash('success', "Asset category '{$category}' deleted. Assets were kept and their category cleared.");
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to delete asset category: ' . $e->getMessage());
         }
 
         $this->redirect('/admin/assets');

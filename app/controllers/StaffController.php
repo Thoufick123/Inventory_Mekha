@@ -1837,7 +1837,7 @@ class StaffController extends Controller {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
         $name = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '') ?: 'Standard operational permissions.';
+        $description = 'Standard operational permissions.';
         $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
         $concernId = Auth::concernId() ?: (!empty($_POST['concern_id']) ? (int)$_POST['concern_id'] : null);
         $perms = (array)($_POST['perms'] ?? []);

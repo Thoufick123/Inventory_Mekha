@@ -58,6 +58,8 @@ $router->get('/admin/assets/export', [AdminController::class, 'exportAssets'], '
 $router->post('/admin/assets/store', [AdminController::class, 'storeAsset'], 'admin_assets', 'add');
 $router->post('/admin/assets/update', [AdminController::class, 'updateAsset'], 'admin_assets', 'edit');
 $router->post('/admin/assets/delete', [AdminController::class, 'deleteAsset'], 'admin_assets', 'delete');
+$router->post('/admin/assets/category/update', [AdminController::class, 'updateAssetCategory'], 'admin_assets', 'edit');
+$router->post('/admin/assets/category/delete', [AdminController::class, 'deleteAssetCategory'], 'admin_assets', 'delete');
 $router->post('/admin/assets/outward', [OutwardController::class, 'storeAssetTransfer'], 'outward', 'add');
 $router->get('/admin/export-center', [AdminController::class, 'exportCenter'], 'super_admin');
 $router->get('/admin/export-center/counts', [AdminController::class, 'exportCenterCounts'], 'super_admin');

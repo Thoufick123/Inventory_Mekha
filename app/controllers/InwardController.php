@@ -265,6 +265,30 @@ class InwardController extends Controller {
         ";
         $inwardBatches = DB::fetchAll($batchSql, $batchParams);
 
+        $assetOutwardIds = [];
+        foreach ($inwardBatches as $batch) {
+            if ((int)$batch['asset_count'] > 0) {
+                $assetOutwardIds[] = (int)$batch['outward_id'];
+            }
+        }
+        $assetItemsByOutward = [];
+        if ($assetOutwardIds) {
+            $assetPlaceholders = implode(', ', array_fill(0, count($assetOutwardIds), '?'));
+            $assetItems = DB::fetchAll(
+                "SELECT oai.outward_id, a.id, a.name, a.asset_code, a.category, a.location,
+                        c.name AS concern_name
+                 FROM outward_asset_items oai
+                 JOIN assets a ON a.id = oai.asset_id
+                 LEFT JOIN concerns c ON c.id = a.concern_id
+                 WHERE oai.outward_id IN ({$assetPlaceholders})
+                 ORDER BY oai.outward_id, a.id",
+                $assetOutwardIds
+            );
+            foreach ($assetItems as $assetItem) {
+                $assetItemsByOutward[(int)$assetItem['outward_id']][] = $assetItem;
+            }
+        }
+
         // Compute row-level status and stats
         $awaitingBatchesCount = 0;
         $pendingPcsSum = 0;
@@ -274,6 +298,7 @@ class InwardController extends Controller {
         $totalDispatchedPcsSum = 0;
 
         foreach ($inwardBatches as &$batch) {
+            $batch['asset_items'] = $assetItemsByOutward[(int)$batch['outward_id']] ?? [];
             $dispQty = (float)$batch['total_qty'];
             $credQty = (float)$batch['credited_qty'];
             $receivedQty = (float)$batch['received_qty'];
@@ -1340,6 +1365,7 @@ class InwardController extends Controller {
 
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ($outward['vehicle_number'] ?? '')));
         $location      = trim((string)($_POST['location'] ?? ($inward['location'] ?? $outward['location'] ?? '')));
+        $locationSubmitted = array_key_exists('location', $_POST);
         $remarks       = trim((string)($_POST['remarks'] ?? $_POST['notes'] ?? ($inward['remarks'] ?? $outward['notes'] ?? '')));
         $inwardDate    = trim((string)($_POST['inward_date'] ?? $_POST['outward_date'] ?? ''));
 
@@ -1347,17 +1373,23 @@ class InwardController extends Controller {
         try {
             if ($outward) {
                 $updDate = $inwardDate !== '' ? $inwardDate : $outward['outward_date'];
+                $outwardLocation = $locationSubmitted
+                    ? ($location !== '' ? $location : $outward['location'])
+                    : $outward['location'];
                 DB::query(
                     "UPDATE outwards SET vehicle_number = ?, location = ?, notes = ?, outward_date = ? WHERE id = ?",
-                    [$vehicleNumber !== '' ? $vehicleNumber : null, $location !== '' ? $location : $outward['location'], $remarks !== '' ? $remarks : null, $updDate, (int)$outward['id']]
+                    [$vehicleNumber !== '' ? $vehicleNumber : null, $outwardLocation, $remarks !== '' ? $remarks : null, $updDate, (int)$outward['id']]
                 );
             }
             if ($inward) {
                 $supplierId = !empty($_POST['supplier_id']) ? (int)$_POST['supplier_id'] : $inward['supplier_id'];
                 $updInwDate = $inwardDate !== '' ? $inwardDate : $inward['inward_date'];
+                $inwardLocation = $locationSubmitted
+                    ? ($location !== '' ? $location : $inward['location'])
+                    : $inward['location'];
                 DB::query(
                     "UPDATE inwards SET supplier_id = ?, location = ?, remarks = ?, inward_date = ? WHERE id = ?",
-                    [$supplierId, $location !== '' ? $location : $inward['location'], $remarks !== '' ? $remarks : null, $updInwDate, (int)$inward['id']]
+                    [$supplierId, $inwardLocation, $remarks !== '' ? $remarks : null, $updInwDate, (int)$inward['id']]
                 );
             }
             DB::commit();

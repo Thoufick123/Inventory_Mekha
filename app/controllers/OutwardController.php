@@ -1254,7 +1254,9 @@ class OutwardController extends Controller {
         $assetId = (int)($_POST['asset_id'] ?? 0);
         $postedSourceId = (int)($_POST['source_concern_id'] ?? 0);
         $authConcernId = Auth::concernId();
-        $sourceConcernId = $postedSourceId ?: (int)($authConcernId ?? 0);
+        $sourceConcernId = Auth::isSuperAdmin()
+            ? $postedSourceId
+            : (int)($authConcernId ?? 0);
         $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $driverContact = trim((string)($_POST['driver_contact'] ?? ''));

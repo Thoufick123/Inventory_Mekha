@@ -2,21 +2,39 @@
 
 $assetView = file_get_contents(__DIR__ . '/../app/views/admin/assets.php');
 $adminController = file_get_contents(__DIR__ . '/../app/controllers/AdminController.php');
+$routes = file_get_contents(__DIR__ . '/../app/routes.php');
 $outwardController = file_get_contents(__DIR__ . '/../app/controllers/OutwardController.php');
 $inwardController = file_get_contents(__DIR__ . '/../app/controllers/InwardController.php');
 $inwardView = file_get_contents(__DIR__ . '/../app/views/concern/inward.php');
 $assetTransferSchema = file_get_contents(__DIR__ . '/../app/services/AssetTransferSchema.php');
 $databaseSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
+$seedSql = file_get_contents(__DIR__ . '/../database/seed.sql');
 $deleteAssetStart = strpos($adminController, 'public function deleteAsset(): void {');
 $deleteAssetEnd = strpos($adminController, 'private function parseRequestedConcernIds(): array {', $deleteAssetStart);
 $deleteAssetMethod = substr($adminController, $deleteAssetStart, $deleteAssetEnd - $deleteAssetStart);
 
 $checks = [
     'Asset categories include saved values and allow adding a custom category' =>
-        strpos($adminController, 'SELECT DISTINCT category FROM assets') !== false
+        strpos($adminController, 'SELECT DISTINCT TRIM(`category`)') !== false
+        && strpos($adminController, 'SELECT name FROM asset_categories WHERE is_active = 1') !== false
         && strpos($assetView, 'value="__add_new__">+ Add New Category</option>') !== false
         && strpos($assetView, 'name="category" id="add_asset_category"') !== false
         && strpos($assetView, 'name="category" id="edit_asset_category"') !== false,
+    'Asset categories can be edited and deleted while preserving assets' =>
+        strpos($assetView, "openAssetCategoryManager('add_asset_category_select', 'edit', this.dataset.category)") !== false
+        && strpos($assetView, "openAssetCategoryManager('add_asset_category_select', 'delete', this.dataset.category)") !== false
+        && strpos($assetView, 'class="dropdown-menu w-100 shadow-sm"') !== false
+        && strpos($assetView, '/admin/assets/category/update') !== false
+        && strpos($assetView, '/admin/assets/category/delete') !== false
+        && strpos($routes, "AdminController::class, 'updateAssetCategory'") !== false
+        && strpos($routes, "AdminController::class, 'deleteAssetCategory'") !== false
+        && strpos($adminController, 'public function updateAssetCategory(): void') !== false
+        && strpos($adminController, 'public function deleteAssetCategory(): void') !== false
+        && strpos($adminController, 'UPDATE assets SET category = NULL WHERE TRIM(category) = ?') !== false
+        && strpos($adminController, '$this->saveAssetCategoryOption($category)') !== false
+        && strpos($adminController, 'UPDATE asset_categories SET is_active = 0') !== false
+        && strpos($databaseSchema, 'CREATE TABLE IF NOT EXISTS `asset_categories`') !== false
+        && strpos($seedSql, 'CREATE TABLE IF NOT EXISTS `asset_categories`') !== false,
     'Asset code is previewed from category and generated from the saved asset ID' =>
         strpos($assetView, 'id="add_asset_code"') !== false
         && strpos($assetView, 'updateAssetCodePreview') !== false
@@ -52,10 +70,17 @@ $checks = [
         && strpos($assetView, 'name="asset_id" id="asset_transfer_id"') !== false
         && strpos($assetView, 'title="Outward Asset"') === false
         && strpos($assetView, 'name="source_concern_id"') !== false
+        && strpos($assetView, 'data-fixed-concern-id=') !== false
+        && strpos($assetView, "source.value = source.dataset.fixedConcernId || '';") !== false
+        && strpos($outwardController, '$sourceConcernId = Auth::isSuperAdmin()') !== false
         && strpos($outwardController, 'public function storeAssetTransfer(): void') !== false
         && strpos($outwardController, 'already has an outward transfer awaiting inward receipt') !== false
         && strpos($outwardController, 'must be assigned to the selected source concern before dispatch') !== false
         && strpos($outwardController, "SELECT id FROM concerns WHERE id = ? AND status = 'active'") !== false,
+    'Awaiting asset transfers disappear from source inventory and are assigned to destination on receipt' =>
+        strpos($adminController, 'WHERE pending_oai.asset_id = a.id AND pending_iai.id IS NULL') !== false
+        && strpos($inwardController, 'UPDATE assets SET concern_id = ? WHERE id = ?') !== false
+        && strpos($inwardController, 'public function receiveAssetTransfer(): void') !== false,
     'Asset management removes the marked subtitle' =>
         strpos($assetView, 'Track fixed equipment, machinery, factory fixtures, and company assets across all concerns.') === false,
     'Asset outward scanning is limited to eligible assets for the selected concern' =>
@@ -82,6 +107,23 @@ $checks = [
         && strpos($inwardController, 'UPDATE assets SET concern_id = ? WHERE id = ?') !== false
         && strpos($inwardView, '/m/inward/receive-assets') !== false
         && strpos($inwardView, 'FIXED ASSET OUTWARD') !== false,
+    'Inward consignment edit shows source instead of warehouse location' =>
+        strpos($inwardView, 'id="editInwardSource" class="form-control" readonly') !== false
+        && strpos($inwardView, 'Warehouse / Location') === false
+        && strpos($inwardView, 'data-source-concern=') !== false
+        && strpos($inwardController, '$locationSubmitted = array_key_exists(\'location\', $_POST)') !== false,
+    'Fixed asset inward ledger provides a detail view action' =>
+        strpos($inwardView, 'title="View Asset Inward Details"') !== false
+        && strpos($inwardView, 'onclick="openAssetInwardView(this)"') !== false
+        && strpos($inwardView, 'id="modalViewAssetInward"') !== false
+        && strpos($inwardView, 'id="viewAssetInwardCodes"') !== false
+        && strpos($inwardView, 'data-asset-codes=') !== false
+        && strpos($inwardView, 'data-assets=') !== false
+        && strpos($inwardController, 'SELECT oai.outward_id, a.id, a.name, a.asset_code, a.category, a.location') !== false
+        && strpos($inwardView, "addLine('small text-muted', asset.category || 'General')") !== false
+        && strpos($inwardView, 'text: String(asset.id)') !== false
+        && strpos($inwardView, 'new QRCode(qr, {') !== false
+        && strpos($inwardView, 'qrError.textContent = \'The QR code generator could not be loaded.\'') !== false,
     'Production Inward delete submits the linked receipt and safely reverses asset assignment' =>
         strpos($inwardController, 'AS received_inward_id') !== false
         && strpos($inwardView, 'action="<?= \\App\\Core\\Controller::url(\'/m/inward/delete\') ?>"') !== false

@@ -1,7 +1,7 @@
 -- ========================================================
 -- INVENTO: Live-safe baseline seed
 -- Preserves all concern, inventory, sales and operational data.
--- Includes master modules, Super Admin role/user, and 95 HSN/SAC GST rows.
+-- Includes master modules, Super Admin role/user, managed asset categories, and 95 HSN/SAC GST rows.
 -- ========================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -69,7 +69,25 @@ ON DUPLICATE KEY UPDATE
     `phone` = VALUES(`phone`),
     `status` = VALUES(`status`);
 
--- 4. HSN & SAC MASTER REGISTRY
+-- 4. ASSET CATEGORY REGISTRY
+CREATE TABLE IF NOT EXISTS `asset_categories` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(100) NOT NULL,
+    `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_asset_categories_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `asset_categories` (`name`)
+VALUES ('Building'), ('Furniture'), ('IT Equipment'), ('Machinery'), ('Vehicles');
+
+INSERT IGNORE INTO `asset_categories` (`name`)
+SELECT DISTINCT TRIM(`category`)
+FROM `assets`
+WHERE `category` IS NOT NULL AND TRIM(`category`) <> '';
+
+-- 5. HSN & SAC MASTER REGISTRY
 -- Comprehensive Indian GST Textile, Garment, Fabric, Packaging,
 -- Machinery, Maintenance & Job Work Classifications (95 rows)
 CREATE TABLE IF NOT EXISTS `hsn_masters` (

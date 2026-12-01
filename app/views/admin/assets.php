@@ -152,13 +152,20 @@
             <div class="modal-body">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Dispatching Concern *</label>
-                    <select class="form-select" name="source_concern_id" id="asset_transfer_source" required>
-                        <option value="">Select source concern</option>
-                        <?php foreach ($assetTransferSourceConcerns as $con): ?>
-                            <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code'] ?? '') ?>)</option>
-                        <?php endforeach; ?>
-                    </select>
-                    <small class="text-muted">Only assets assigned to the selected source concern can be dispatched.</small>
+                    <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                        <select class="form-select" name="source_concern_id" id="asset_transfer_source" required>
+                            <option value="">Select source concern</option>
+                            <?php foreach ($assetTransferSourceConcerns as $con): ?>
+                                <option value="<?= (int)$con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code'] ?? '') ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Only assets assigned to the selected source concern can be dispatched.</small>
+                    <?php else: ?>
+                        <?php $loginSourceConcern = $assetTransferSourceConcerns[0] ?? []; ?>
+                        <input type="text" class="form-control" value="<?= htmlspecialchars($loginSourceConcern['name'] ?? 'No assigned concern') ?>" readonly>
+                        <input type="hidden" name="source_concern_id" id="asset_transfer_source" value="<?= (int)(\App\Core\Auth::concernId() ?? 0) ?>" data-fixed-concern-id="<?= (int)(\App\Core\Auth::concernId() ?? 0) ?>">
+                        <small class="text-muted">Automatically assigned from your login concern. Only its assets can be dispatched.</small>
+                    <?php endif; ?>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Asset *</label>
@@ -251,13 +258,31 @@
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold">Category</label>
-                        <select id="add_asset_category_select" class="form-select">
-                            <?php foreach ($assetCategories as $category): ?>
-                                <?php $categoryLabel = $category === 'Building' ? 'Building & Fixtures' : $category; ?>
-                                <option value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= $category === 'Machinery' ? 'selected' : '' ?>><?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?></option>
-                            <?php endforeach; ?>
-                            <option value="__add_new__">+ Add New Category</option>
-                        </select>
+                        <div class="dropdown">
+                            <button type="button" id="add_asset_category_select_button" class="form-select text-start" data-bs-toggle="dropdown" aria-expanded="false">Machinery</button>
+                            <ul class="dropdown-menu w-100 shadow-sm" style="max-height: 240px; overflow-y: auto;">
+                                <?php foreach ($assetCategories as $category): ?>
+                                    <?php $categoryLabel = $category === 'Building' ? 'Building & Fixtures' : $category; ?>
+                                    <li class="d-flex align-items-center">
+                                        <button type="button" class="dropdown-item flex-grow-1" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" onclick="selectAssetCategory('add_asset_category_select', this.dataset.category)"><?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?></button>
+                                        <?php if (\App\Core\Auth::can('admin_assets', 'edit')): ?>
+                                            <button type="button" class="btn btn-link btn-sm text-primary px-2" title="Edit <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" aria-label="Edit <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" onclick="openAssetCategoryManager('add_asset_category_select', 'edit', this.dataset.category)" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><i class="bi bi-pencil"></i></button>
+                                        <?php endif; ?>
+                                        <?php if (\App\Core\Auth::can('admin_assets', 'delete')): ?>
+                                            <button type="button" class="btn btn-link btn-sm text-danger px-2" title="Delete <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" aria-label="Delete <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" onclick="openAssetCategoryManager('add_asset_category_select', 'delete', this.dataset.category)" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><i class="bi bi-trash"></i></button>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button type="button" class="dropdown-item" onclick="selectAssetCategory('add_asset_category_select', '__add_new__')">+ Add New Category</button></li>
+                            </ul>
+                            <select id="add_asset_category_select" class="d-none" aria-hidden="true" tabindex="-1">
+                                <?php foreach ($assetCategories as $category): ?>
+                                    <option value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= $category === 'Machinery' ? 'selected' : '' ?>><?= htmlspecialchars($category === 'Building' ? 'Building & Fixtures' : $category, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                                <option value="__add_new__">+ Add New Category</option>
+                            </select>
+                        </div>
                         <input type="hidden" name="category" id="add_asset_category" value="Machinery">
                         <div id="add_asset_new_category_wrap" class="mt-2 d-none">
                             <input type="text" id="add_asset_new_category" class="form-control" maxlength="100" placeholder="Enter new category">
@@ -336,13 +361,31 @@
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold">Category</label>
-                        <select id="edit_asset_category_select" class="form-select">
-                            <?php foreach ($assetCategories as $category): ?>
-                                <?php $categoryLabel = $category === 'Building' ? 'Building & Fixtures' : $category; ?>
-                                <option value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?></option>
-                            <?php endforeach; ?>
-                            <option value="__add_new__">+ Add New Category</option>
-                        </select>
+                        <div class="dropdown">
+                            <button type="button" id="edit_asset_category_select_button" class="form-select text-start" data-bs-toggle="dropdown" aria-expanded="false">Select category</button>
+                            <ul class="dropdown-menu w-100 shadow-sm" style="max-height: 240px; overflow-y: auto;">
+                                <?php foreach ($assetCategories as $category): ?>
+                                    <?php $categoryLabel = $category === 'Building' ? 'Building & Fixtures' : $category; ?>
+                                    <li class="d-flex align-items-center">
+                                        <button type="button" class="dropdown-item flex-grow-1" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" onclick="selectAssetCategory('edit_asset_category_select', this.dataset.category)"><?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?></button>
+                                        <?php if (\App\Core\Auth::can('admin_assets', 'edit')): ?>
+                                            <button type="button" class="btn btn-link btn-sm text-primary px-2" title="Edit <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" aria-label="Edit <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" onclick="openAssetCategoryManager('edit_asset_category_select', 'edit', this.dataset.category)" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><i class="bi bi-pencil"></i></button>
+                                        <?php endif; ?>
+                                        <?php if (\App\Core\Auth::can('admin_assets', 'delete')): ?>
+                                            <button type="button" class="btn btn-link btn-sm text-danger px-2" title="Delete <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" aria-label="Delete <?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?>" onclick="openAssetCategoryManager('edit_asset_category_select', 'delete', this.dataset.category)" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><i class="bi bi-trash"></i></button>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button type="button" class="dropdown-item" onclick="selectAssetCategory('edit_asset_category_select', '__add_new__')">+ Add New Category</button></li>
+                            </ul>
+                            <select id="edit_asset_category_select" class="d-none" aria-hidden="true" tabindex="-1">
+                                <?php foreach ($assetCategories as $category): ?>
+                                    <option value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($category === 'Building' ? 'Building & Fixtures' : $category, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                                <option value="__add_new__">+ Add New Category</option>
+                            </select>
+                        </div>
                         <input type="hidden" name="category" id="edit_asset_category">
                         <div id="edit_asset_new_category_wrap" class="mt-2 d-none">
                             <input type="text" id="edit_asset_new_category" class="form-control" maxlength="100" placeholder="Enter new category">
@@ -398,6 +441,48 @@
                 <button type="submit" class="btn btn-primary">Update Asset</button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Modal Manage Asset Category -->
+<div class="modal fade" id="modalManageAssetCategory" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="manageAssetCategoryTitle">Manage Asset Category</h5>
+                <button type="button" class="btn-close" aria-label="Close" onclick="closeAssetCategoryManager()"></button>
+            </div>
+            <div class="modal-body">
+                <?php if (\App\Core\Auth::can('admin_assets', 'edit')): ?>
+                    <form id="assetCategoryRenameForm" action="<?= \App\Core\Controller::url('/admin/assets/category/update') ?>" method="POST">
+                        <?= \App\Core\Csrf::field() ?>
+                        <input type="hidden" name="category" id="manage_asset_category_edit">
+                        <div id="assetCategoryEditSection">
+                            <label for="manage_asset_category_new" class="form-label small fw-semibold">New category name</label>
+                            <input type="text" name="new_category" id="manage_asset_category_new" class="form-control" maxlength="100" required>
+                        </div>
+                    </form>
+                <?php endif; ?>
+                <?php if (\App\Core\Auth::can('admin_assets', 'delete')): ?>
+                    <form id="assetCategoryDeleteForm" action="<?= \App\Core\Controller::url('/admin/assets/category/delete') ?>" method="POST" onsubmit="return confirm('Delete this category? It will be cleared from all matching assets, but the assets will remain.');">
+                        <?= \App\Core\Csrf::field() ?>
+                        <input type="hidden" name="category" id="manage_asset_category_delete">
+                    </form>
+                    <div id="assetCategoryDeleteSection" class="d-none">
+                        <p class="mb-0">Deleting <strong id="manage_asset_category_label"></strong> clears its category from all matching assets. The asset records are kept.</p>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeAssetCategoryManager()">Cancel</button>
+                <?php if (\App\Core\Auth::can('admin_assets', 'delete')): ?>
+                    <button type="submit" form="assetCategoryDeleteForm" id="assetCategoryDeleteSubmit" class="btn btn-danger d-none"><i class="bi bi-trash me-1"></i>Delete Category</button>
+                <?php endif; ?>
+                <?php if (\App\Core\Auth::can('admin_assets', 'edit')): ?>
+                    <button type="submit" form="assetCategoryRenameForm" id="assetCategoryRenameSubmit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save Name</button>
+                <?php endif; ?>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -474,11 +559,14 @@ function openAssetTransferModal() {
     stopAssetTransferCamera();
     document.getElementById('asset_transfer_scan').value = '';
     assetSelect.value = '';
-    source.value = '';
+    source.value = source.dataset.fixedConcernId || '';
     destination.value = '';
     document.getElementById('asset_transfer_name').textContent = '';
     document.getElementById('asset_transfer_code').textContent = '';
-    setAssetTransferScanFeedback('Choose a dispatching concern before scanning.', 'muted');
+    setAssetTransferScanFeedback(
+        source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+        'muted'
+    );
     filterAssetTransferOptions();
     Array.from(destination.options).forEach(option => {
         option.disabled = false;
@@ -686,11 +774,79 @@ function assetCategoryPrefix(category) {
     return normalized.replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'GEN';
 }
 
+let assetCategoryReturnModal = null;
+
+function selectAssetCategory(selectId, category) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+    if (![...select.options].some(option => option.value === category)) {
+        select.add(new Option(category, category));
+    }
+    select.value = category;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function openAssetCategoryManager(selectId, action, requestedCategory = null) {
+    const select = document.getElementById(selectId);
+    const category = requestedCategory || (select ? select.value : '');
+    if (!category || category === '__add_new__') return;
+
+    const editCategory = document.getElementById('manage_asset_category_edit');
+    const deleteCategory = document.getElementById('manage_asset_category_delete');
+    const newCategory = document.getElementById('manage_asset_category_new');
+    const categoryLabel = document.getElementById('manage_asset_category_label');
+    const editSection = document.getElementById('assetCategoryEditSection');
+    const deleteSection = document.getElementById('assetCategoryDeleteSection');
+    const editSubmit = document.getElementById('assetCategoryRenameSubmit');
+    const deleteSubmit = document.getElementById('assetCategoryDeleteSubmit');
+    const title = document.getElementById('manageAssetCategoryTitle');
+
+    if (editCategory) editCategory.value = category;
+    if (deleteCategory) deleteCategory.value = category;
+    if (newCategory) newCategory.value = category;
+    if (categoryLabel) categoryLabel.textContent = category;
+    if (editSection) editSection.classList.toggle('d-none', action !== 'edit');
+    if (deleteSection) deleteSection.classList.toggle('d-none', action !== 'delete');
+    if (editSubmit) editSubmit.classList.toggle('d-none', action !== 'edit');
+    if (deleteSubmit) deleteSubmit.classList.toggle('d-none', action !== 'delete');
+    if (title) title.textContent = action === 'edit' ? 'Edit Asset Category' : 'Delete Asset Category';
+
+    const managerModal = document.getElementById('modalManageAssetCategory');
+    assetCategoryReturnModal = select.closest('.modal');
+    if (assetCategoryReturnModal && assetCategoryReturnModal.classList.contains('show')) {
+        assetCategoryReturnModal.addEventListener('hidden.bs.modal', function showCategoryManager() {
+            bootstrap.Modal.getOrCreateInstance(managerModal).show();
+        }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(assetCategoryReturnModal).hide();
+    } else {
+        assetCategoryReturnModal = null;
+        bootstrap.Modal.getOrCreateInstance(managerModal).show();
+    }
+}
+
+function closeAssetCategoryManager() {
+    const modal = document.getElementById('modalManageAssetCategory');
+    const instance = bootstrap.Modal.getInstance(modal);
+    if (instance) instance.hide();
+}
+
+document.getElementById('modalManageAssetCategory').addEventListener('hidden.bs.modal', function () {
+    const returnModal = assetCategoryReturnModal;
+    assetCategoryReturnModal = null;
+    if (returnModal) bootstrap.Modal.getOrCreateInstance(returnModal).show();
+});
+
 function bindAssetCategorySelect(selectId, hiddenId, wrapId, inputId, onCategoryChange) {
     const select = document.getElementById(selectId);
     const hidden = document.getElementById(hiddenId);
     const wrap = document.getElementById(wrapId);
     const input = document.getElementById(inputId);
+    const dropdownButton = document.getElementById(selectId + '_button');
+    const updateDropdownLabel = () => {
+        if (!dropdownButton) return;
+        const selectedOption = select.options[select.selectedIndex];
+        dropdownButton.textContent = selectedOption ? selectedOption.textContent.trim() : 'Select category';
+    };
     const sync = () => {
         const addingCategory = select.value === '__add_new__';
         wrap.classList.toggle('d-none', !addingCategory);
@@ -698,9 +854,13 @@ function bindAssetCategorySelect(selectId, hiddenId, wrapId, inputId, onCategory
         hidden.value = addingCategory ? input.value.trim() : select.value;
         if (typeof onCategoryChange === 'function') onCategoryChange(hidden.value);
     };
-    select.addEventListener('change', sync);
+    select.addEventListener('change', () => {
+        sync();
+        updateDropdownLabel();
+    });
     input.addEventListener('input', sync);
     sync();
+    updateDropdownLabel();
     return sync;
 }
 

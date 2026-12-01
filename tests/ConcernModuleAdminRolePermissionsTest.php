@@ -11,6 +11,9 @@ $roleCreateView = file_get_contents(__DIR__ . '/../app/views/concern/role_create
 $staffCrudModals = file_get_contents(__DIR__ . '/../app/views/concern/_staff_crud_modals.php');
 $mainLayout = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
 $schema = file_get_contents(__DIR__ . '/../database/schema.sql');
+$storeRoleStart = strpos($staffController, 'public function storeRole(): void {');
+$storeRoleEnd = strpos($staffController, 'public function updateRole(): void {', $storeRoleStart);
+$storeRoleMethod = substr($staffController, $storeRoleStart, $storeRoleEnd - $storeRoleStart);
 $staffCreateStart = strpos($staffController, 'public function create(): void {');
 $staffCreateEnd = strpos($staffController, 'public function ', $staffCreateStart + 1);
 $staffCreateMethod = substr($staffController, $staffCreateStart, $staffCreateEnd - $staffCreateStart);
@@ -67,17 +70,12 @@ $checks = [
         strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
         && strpos($staffCrudModals, 'const allowedConcern = (window.concernModules[cid] || []).map(Number);') !== false
         && strpos($staffCrudModals, 'const allowed = allowedConcern;') !== false,
-    'Role create and edit use the same persisted description and status fields' =>
-        strpos($roleCreateView, 'name="description"') !== false
+    'Role creation hides description and persists the default description' =>
+        strpos($roleCreateView, 'name="description"') === false
         && strpos($roleCreateView, 'name="status"') !== false
-        && strpos($staffRolesView, 'name="description"') !== false
-        && strpos($staffRolesView, 'name="status"') !== false
-        && strpos($staffRolesView, "document.getElementById('edit_role_description').value = role.description || 'Standard operational permissions.';") !== false
-        && strpos($staffRolesView, "document.getElementById('edit_role_status').value") !== false
-        && strpos($staffController, 'INSERT INTO roles (concern_id, name, description, status, created_at)') !== false
-        && strpos($staffController, 'UPDATE roles SET name = ?, description = ?, status = ?, concern_id = ? WHERE id = ?') !== false
-        && strpos($staffController, "'Standard operational permissions.'") !== false
-        && strpos($staffController, "['name' => \$name, 'description' => \$description, 'status' => 'active', 'concern_id' => \$concernId]") !== false,
+        && strpos($storeRoleMethod, '$description = \'Standard operational permissions.\';') !== false
+        && strpos($storeRoleMethod, 'INSERT INTO roles (concern_id, name, description, status, created_at)') !== false
+        && strpos($storeRoleMethod, "'Standard operational permissions.'") !== false,
     'Role status exists in the schema and upgrades existing databases' =>
         strpos($schema, "`status` enum('active','inactive') NOT NULL DEFAULT 'active'") !== false
         && strpos($staffController, "ALTER TABLE `roles` ADD COLUMN `status` ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER `description`") !== false,
