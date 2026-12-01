@@ -329,6 +329,11 @@ function showProgramDetails(id) {
             const p = res.program;
             const rolls = res.rolls || [];
             const cutting = res.cutting || {};
+            const totalAllocatedWeight = rolls.reduce((total, roll) => {
+                const weight = parseFloat(roll.roll_weight || 0);
+                return total + (Number.isFinite(weight) ? weight : 0);
+            }, 0);
+            const assignedRollCount = rolls.length;
 
             let statusBadge = '';
             if (p.status === 'completed') {
@@ -396,13 +401,13 @@ function showProgramDetails(id) {
                     <div class="col-md-4">
                         <div class="p-3 rounded-3 bg-light border text-center">
                             <div class="text-secondary small fw-semibold">Allocated Fabric Weight</div>
-                            <div class="fs-4 fw-bold text-primary font-monospace">${parseFloat(p.planned_qty || 0)} qty</div>
+                            <div class="fs-4 fw-bold text-primary font-monospace">${totalAllocatedWeight.toFixed(2)} kg</div>
                         </div>
                     </div>
                     <div class="col-md-4">
                         <div class="p-3 rounded-3 bg-light border text-center">
                             <div class="text-secondary small fw-semibold">Assigned Fabric Rolls</div>
-                            <div class="fs-4 fw-bold text-dark font-monospace">${rolls.length} Roll</div>
+                            <div class="fs-4 fw-bold text-dark font-monospace">${assignedRollCount} ${assignedRollCount === 1 ? 'Roll' : 'Rolls'}</div>
                         </div>
                     </div>
                     <div class="col-md-4">
