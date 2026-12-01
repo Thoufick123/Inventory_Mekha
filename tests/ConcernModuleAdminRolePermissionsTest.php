@@ -16,6 +16,10 @@ $staffCreateEnd = strpos($staffController, 'public function ', $staffCreateStart
 $staffCreateMethod = substr($staffController, $staffCreateStart, $staffCreateEnd - $staffCreateStart);
 
 $checks = [
+    'Staff creation allows an unassigned system role' =>
+        strpos($staffCreateView, 'Assign System Role <span class="text-muted">(Optional)</span>') !== false
+        && strpos($staffCreateView, 'name="role_id" id="staff_create_role_id"') !== false
+        && strpos($staffCreateView, 'name="role_id" id="staff_create_role_id" class="form-select border-start-0" required') === false,
     'Concern module updates grant selected modules to all concern administrator roles' =>
         strpos($updateConcernMethod, "WHERE concern_id = ? AND (name LIKE '%Administrator%' OR name LIKE '%Admin%')") !== false
         && strpos($updateConcernMethod, 'foreach ($adminRoles as $adminRole)') !== false
