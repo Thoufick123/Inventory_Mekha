@@ -636,7 +636,7 @@ if ($isEdit && !empty($existingItems)) {
                                                     disabled
                                                     title="Generate enough labels first">Add stock</button>
                                             <?php endif; ?>
-                                            <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                                            <?php if ($canEditSavedBill): ?>
                                                 <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-secondary ms-1" title="Edit bill">
                                                     <i class="bi bi-pencil-square me-1"></i>Edit
                                                 </a>

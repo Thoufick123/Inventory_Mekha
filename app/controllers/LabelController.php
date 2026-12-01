@@ -2717,6 +2717,123 @@ class LabelController extends Controller {
         $this->addToStock();
     }
 
+    public function updateProductAddingLabelStock(): void
+    {
+        $this->validateCsrf();
+        PurchaseBillSourceService::ensureSchema();
+        PurchaseStockItemOverrideService::initTable();
+        StockService::ensureLedgerValuationSchema();
+
+        $billId = (int)($_POST['bill_id'] ?? 0);
+        $itemId = (int)($_POST['item_id'] ?? 0);
+        $concernId = Auth::concernId();
+        $redirectUrl = $billId > 0 ? '/m/product_adding?bill_id=' . $billId : '/m/product_adding';
+
+        try {
+            if ($billId <= 0 || $itemId <= 0) {
+                throw new Exception('A valid Product Adding line is required.');
+            }
+
+            $itemName = trim((string)($_POST['item_name'] ?? ''));
+            $mrp = max(0, round((float)($_POST['mrp'] ?? 0), 2));
+            $sellingPrice = max(0, round((float)($_POST['selling_price'] ?? 0), 2));
+            $newStockQty = max(0, round((float)($_POST['stock_qty'] ?? 0), 2));
+
+            DB::beginTransaction();
+            $itemSql = "SELECT pbi.*, pb.bill_no, pb.source_module
+                        FROM purchase_bill_items pbi
+                        JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                        WHERE pb.id = ? AND pbi.id = ?";
+            $itemParams = [$billId, $itemId];
+            if ($concernId) {
+                $itemSql .= ' AND pbi.concern_id = ?';
+                $itemParams[] = $concernId;
+            }
+            $itemSql .= ' FOR UPDATE';
+            $item = DB::fetch($itemSql, $itemParams);
+            if (!$item) {
+                throw new Exception('Product Adding line not found or access denied.');
+            }
+
+            $itemConcernId = (int)$item['concern_id'];
+            $finalName = $itemName !== '' ? $itemName : (string)$item['item_name'];
+
+            DB::query(
+                "UPDATE purchase_bill_items SET item_name = ?, mrp = ?, selling_price = ? WHERE id = ?",
+                [$finalName, $mrp, $sellingPrice, $itemId]
+            );
+
+            $overrideBefore = DB::fetch(
+                'SELECT * FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? FOR UPDATE',
+                [$itemConcernId, $itemId]
+            );
+            $oldStockQty = round((float)($overrideBefore['qty'] ?? $item['qty'] ?? 0), 2);
+            $delta = round($newStockQty - $oldStockQty, 2);
+
+            $variantId = (int)($item['variant_id'] ?? 0);
+            if ($variantId > 0) {
+                DB::query(
+                    "UPDATE variants SET name = ?, mrp = ?, price = ? WHERE id = ? AND concern_id = ?",
+                    [$finalName, $mrp, $sellingPrice > 0 ? $sellingPrice : $mrp, $variantId, $itemConcernId]
+                );
+                if ($delta != 0.0 && ($item['inward_status'] ?? 'pending') === 'completed') {
+                    StockService::move(
+                        $itemConcernId,
+                        $variantId,
+                        'Main Store',
+                        $delta > 0 ? $delta : 0.0,
+                        $delta < 0 ? abs($delta) : 0.0,
+                        'Product Adding Label & Stock Edit',
+                        $itemId,
+                        "Adjusted stocked qty from {$oldStockQty} to {$newStockQty}"
+                    );
+                }
+            }
+
+            $unitPrice = round((float)($item['unit_price'] ?? 0), 2);
+            $totalValue = round($newStockQty * $unitPrice, 2);
+            if ($overrideBefore) {
+                DB::query(
+                    "UPDATE purchase_stock_item_overrides
+                     SET item_name = ?, qty = ?, mrp = ?, total_value = ?, updated_by = ?
+                     WHERE id = ?",
+                    [$finalName, $newStockQty, $mrp, $totalValue, Auth::id(), (int)$overrideBefore['id']]
+                );
+            } else {
+                DB::query(
+                    "INSERT INTO purchase_stock_item_overrides
+                     (concern_id, purchase_bill_item_id, section_type, item_name, item_code, specification, color, unit, qty, unit_price, mrp, total_value, updated_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        $itemConcernId,
+                        $itemId,
+                        (string)$item['section_type'],
+                        $finalName,
+                        (string)($item['item_code'] ?? ''),
+                        (string)($item['specification'] ?? ''),
+                        (string)($item['color'] ?? ''),
+                        (string)($item['unit'] ?? 'Pieces'),
+                        $newStockQty,
+                        $unitPrice,
+                        $mrp,
+                        $totalValue,
+                        Auth::id(),
+                    ]
+                );
+            }
+
+            DB::commit();
+            $this->flash('success', "Updated label & stock for '{$finalName}' (Stock: {$newStockQty}, MRP: ₹{$mrp}, Price: ₹{$sellingPrice}).");
+        } catch (Exception $e) {
+            if (DB::inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to update label & stock: ' . $e->getMessage());
+        }
+
+        $this->redirect($redirectUrl);
+    }
+
     public function correctProductAddingStockQuantity(): void
     {
         $this->validateCsrf();

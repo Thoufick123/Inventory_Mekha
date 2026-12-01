@@ -96,6 +96,7 @@ $router->post('/m/product_adding/check_invoice', [PurchaseController::class, 'ch
 $router->post('/m/product_adding/generate_labels', [LabelController::class, 'generateProductAddingLabels'], 'product_adding', 'add');
 $router->post('/m/product_adding/add_to_stock', [LabelController::class, 'addProductAddingToStock'], 'product_adding', 'add');
 $router->post('/m/product_adding/correct_stock_quantity', [LabelController::class, 'correctProductAddingStockQuantity'], 'product_adding', 'add');
+$router->post('/m/product_adding/update_label_stock', [LabelController::class, 'updateProductAddingLabelStock'], 'product_adding', 'edit');
 $router->post('/m/product_adding/add_purchase_bill_to_stock', [LabelController::class, 'addPurchaseBillingToStock'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_hsn', [PurchaseController::class, 'saveHsnAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_roll_spec', [PurchaseController::class, 'saveRollSpecAjax'], 'product_adding', 'add');

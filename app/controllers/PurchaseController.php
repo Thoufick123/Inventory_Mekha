@@ -527,22 +527,6 @@ class PurchaseController extends Controller
             return;
         }
 
-        if ($isProductAddingEdit) {
-            $stockedCount = (int) DB::fetchValue(
-                "SELECT COUNT(*)
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                 WHERE pbi.purchase_bill_id = ?
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                [$id]
-            );
-            if (($bill['inward_status'] ?? 'pending') === 'completed' || $stockedCount > 0) {
-                $this->flash('error', 'This invoice has already had stock added and can no longer be edited.');
-                $this->redirect('/m/product_adding');
-                return;
-            }
-        }
-
         $items = DB::fetchAll(
             'SELECT pbi.*,
                     v.product_code AS variant_product_code,
@@ -2280,22 +2264,6 @@ class PurchaseController extends Controller
             return;
         }
 
-        if ($isProductAddingEdit) {
-            $inwardedItemCount = (int) DB::fetchValue(
-                "SELECT COUNT(*)
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                 WHERE pbi.purchase_bill_id = ?
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                [$billId]
-            );
-            if (($bill['inward_status'] ?? 'pending') === 'completed' || $inwardedItemCount > 0) {
-                $this->flash('error', 'This bill has items already added to stock and can no longer be edited.');
-                $this->redirect($billListUrl);
-                return;
-            }
-        }
-
         $supplierId = (int) ($_POST['supplier_id'] ?? $bill['supplier_id']);
         if (!$supplierId) {
             $this->flash('error', 'Please select a registered supplier.');
@@ -2579,20 +2547,6 @@ class PurchaseController extends Controller
             ) {
                 throw new \RuntimeException('Purchase Bill not found or access denied.');
             }
-            if ($isProductAddingEdit) {
-                $lockedStockedCount = (int) DB::fetchValue(
-                    "SELECT COUNT(*)
-                     FROM purchase_bill_items pbi
-                     JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                     WHERE pbi.purchase_bill_id = ?
-                       AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                    [$billId]
-                );
-                if (($lockedBill['inward_status'] ?? 'pending') === 'completed' || $lockedStockedCount > 0) {
-                    throw new \RuntimeException('This invoice has already had stock added and can no longer be edited.');
-                }
-            }
-
             PurchaseBillSourceService::ensureSchema();
             DB::query(
                 "UPDATE purchase_bills
