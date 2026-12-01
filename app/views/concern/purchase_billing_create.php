@@ -37,7 +37,11 @@ $paymentMethods = [
 ];
 $existingAttachments = [];
 $savedBillAttachments = [];
+$isDirectStockBill = $isEdit && (str_starts_with((string) ($bill['bill_no'] ?? ''), 'STK-') || stripos((string) ($bill['notes'] ?? ''), 'Direct Purchase Stock Entry') !== false);
 $invoiceNumber = trim((string) ($bill['supplier_invoice_no'] ?? ($savedBill['supplier_invoice_no'] ?? '')));
+if ($isEdit && $invoiceNumber === '' && !empty($bill['bill_no'])) {
+    $invoiceNumber = trim((string) $bill['bill_no']);
+}
 if (!empty($savedBill)) {
     $decodedBillAttachments = json_decode((string) ($savedBill['attachment_paths'] ?? ''), true);
     if (is_array($decodedBillAttachments)) {
@@ -811,9 +815,10 @@ if ($isEdit && !empty($existingItems)) {
                         <div class="invalid-feedback">Valid purchase date is required.</div>
                     </div>
 
+                    <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
-                        <label class="form-label small fw-semibold mb-1">Invoice Attachment <span class="text-danger">*</span></label>
-                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= ($isEdit && !empty($existingAttachments)) ? '' : 'required' ?>>
+                        <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
+                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
                         <div class="invalid-feedback">Please choose at least one tax invoice / bill attachment file.</div>
                         <?php if (!empty($existingAttachments)): ?>
                             <div class="mt-1 small">
