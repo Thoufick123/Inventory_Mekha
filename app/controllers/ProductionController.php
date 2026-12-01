@@ -7515,9 +7515,18 @@ class ProductionController extends Controller {
         $rows = [];
         $totInput = 0; $totCut = 0; $totWaste = 0;
         foreach ($logs as $l) {
-            $inp = (float)($l['input_fabric_qty'] ?? 0);
+            $inp = (float)($l['total_roll_weight'] ?? 0);
+            if ($inp <= 0) {
+                $inp = (float)($l['input_fabric_qty'] ?? 0);
+            }
+            if ($inp <= 0) {
+                $inp = (float)($l['consumed_qty'] ?? 0);
+            }
             $cut = (int)(!empty($l['items_cut_pieces']) && (int)$l['items_cut_pieces'] > 0 ? $l['items_cut_pieces'] : ($l['cut_pieces'] ?? 0));
-            $wst = (float)($l['wastage_fabric_qty'] ?? 0);
+            $wst = (float)($l['wastage_qty'] ?? 0);
+            if ($wst <= 0) {
+                $wst = (float)($l['wastage_fabric_qty'] ?? 0);
+            }
             $pct = $inp > 0 ? round(($wst / $inp) * 100, 1) . '%' : '0%';
 
             $totInput += $inp; $totCut += $cut; $totWaste += $wst;
@@ -7540,14 +7549,21 @@ class ProductionController extends Controller {
             ];
         }
 
-        $totals = ['Total Logs: ' . count($logs), '', '', '', '', $totInput, $totCut, $totWaste, '', '', ''];
+        $totals = [
+            'Total Logs: ' . count($logs),
+            '', '', '', '',
+            number_format($totInput, 2) . ' Mtr/Kg',
+            number_format($totCut) . ' pcs',
+            number_format($totWaste, 2) . ' kg',
+            '', '', ''
+        ];
         $metadata = [
             'Report Title' => 'Fabric Cutting Operations & Material Wastage Audit',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
-            'Total Cutting Logs' => count($logs),
-            'Total Cut Pieces' => number_format($totCut),
-            'Total Fabric Input' => number_format($totInput, 2)
+            'Total Cutting Logs' => number_format(count($logs)) . ' logs',
+            'Total Cut Pieces' => number_format($totCut) . ' pcs',
+            'Total Fabric Input' => number_format($totInput, 2) . ' Mtr/Kg'
         ];
 
         $filename = 'cutting_wastage_' . date('Ymd_His');
