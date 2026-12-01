@@ -2676,7 +2676,7 @@ class PurchaseController extends Controller
             RollRegistryService::syncSpecs($cid);
 
             $this->flash('success', "Purchase Bill '#{$bill['bill_no']}' updated successfully for ₹" . number_format($netAmount, 2) . ' (' . count($itemsToInsert) . ' items)!');
-            $this->redirect($isProductAddingEdit ? '/m/product_adding/create?bill_id=' . $billId : '/m/purchase_billing');
+            $this->redirect($isProductAddingEdit ? '/m/product_adding?bill_id=' . $billId : '/m/purchase_billing');
         } catch (\Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Error updating purchase bill: ' . $e->getMessage());

@@ -46,6 +46,10 @@ $checks = [
         && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
         && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
         && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
+    'Successful Product Adding edits return to the saved bill page' =>
+        str_contains($purchaseControllerSource, '$this->redirect($isProductAddingEdit ? \'/m/product_adding?bill_id=\' . $billId : \'/m/purchase_billing\');')
+        && str_contains($controllerSource, '$billId = (int) ($_GET[\'bill_id\'] ?? 0);')
+        && str_contains($controllerSource, '$this->renderPurchaseForm($billId);'),
     'Product Adding bill list exposes a permission-scoped delete action' =>
         str_contains($routeSource, "'/m/product_adding/delete_purchase_bill'")
         && str_contains($purchaseControllerSource, 'function deleteBillFromProductAdding')
