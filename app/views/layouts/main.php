@@ -386,7 +386,7 @@
                             <i class="bi <?= htmlspecialchars($m['icon']) ?>"></i>
                             <span><?= htmlspecialchars($m['name']) ?></span>
                         </a>
-                        <?php if ($isSuperAdmin && $m['code'] === 'admin_dashboard'): ?>
+                        <?php if ($isSuperAdmin && $selectedConcernId === null && $m['code'] === 'admin_dashboard'): ?>
                         <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') ? 'active' : '' ?>">
                             <i class="bi bi-gear"></i>
                             <span>Backup</span>
@@ -396,7 +396,13 @@
                 <?php endforeach; ?>
             <?php endforeach; ?>
 
-            <?php if ($isSuperAdmin || \App\Core\Auth::can('staff', 'view')): 
+            <?php
+                $hasEnabledStaffModule = in_array('staff', array_column($sidebarModules, 'code'), true);
+                $showStaffModule = $isSuperAdmin
+                    ? ($selectedConcernId === null || $hasEnabledStaffModule)
+                    : \App\Core\Auth::can('staff', 'view');
+            ?>
+            <?php if ($showStaffModule):
                 $isConcernsActive = (str_contains($activeRoute, 'admin/concerns') || (isset($currentModule) && $currentModule === 'admin_concerns'));
                 $isStaffActive = (isset($currentModule) && $currentModule === 'staff') || str_contains($activeRoute, '/m/staff') || $isConcernsActive;
                 $isAddStaffActive = (isset($currentModule) && $currentModule === 'staff' && isset($currentSubModule) && $currentSubModule === 'create') || str_contains($activeRoute, '/m/staff/create');
@@ -410,7 +416,7 @@
                 <i class="bi bi-chevron-down arrow-icon"></i>
             </button>
             <div class="collapse <?= $isStaffActive ? 'show' : '' ?>" id="submenuStaff">
-                <?php if ($isSuperAdmin): ?>
+                <?php if ($isSuperAdmin && $selectedConcernId === null): ?>
                 <a href="<?= \App\Core\Controller::url('/admin/concerns') ?>" class="nav-sublink <?= $isConcernsActive ? 'active' : '' ?>">
                     <span>Concern Management</span>
                 </a>

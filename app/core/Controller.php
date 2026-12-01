@@ -351,6 +351,26 @@ abstract class Controller {
                     "SELECT * FROM modules ORDER BY is_super_admin_only DESC, sort_order ASC"
                 );
                 $sidebarModules = ModuleRegistry::merge($databaseModules, true);
+                if ($selectedConcernId !== null) {
+                    $enabledConcernModules = DB::fetchAll(
+                        "SELECT m.code
+                         FROM concern_modules cm
+                         JOIN modules m ON m.id = cm.module_id
+                         WHERE cm.concern_id = ? AND cm.enabled = 1 AND m.is_super_admin_only = 0",
+                        [$selectedConcernId]
+                    );
+                    $enabledConcernModuleCodes = array_fill_keys(
+                        array_column($enabledConcernModules, 'code'),
+                        true
+                    );
+                    $superAdminModuleCodes = ['admin_dashboard', 'admin_assets'];
+                    $sidebarModules = array_values(array_filter(
+                        $sidebarModules,
+                        static fn(array $module): bool =>
+                            isset($enabledConcernModuleCodes[$module['code']])
+                            || in_array($module['code'], $superAdminModuleCodes, true)
+                    ));
+                }
             } else {
                 $cid = Auth::concernId();
                 $databaseModules = DB::fetchAll(
