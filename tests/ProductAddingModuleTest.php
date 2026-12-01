@@ -46,6 +46,23 @@ $checks = [
         && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
         && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
         && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
+    'Product Adding edit restores saved finished-goods variants and their values' =>
+        str_contains($purchaseControllerSource, 'COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id')
+        && str_contains($purchaseControllerSource, 'v.attributes AS variant_attributes')
+        && str_contains($viewSource, 'populateSavedProductAddingFinishedGoods')
+        && str_contains($viewSource, "populateSavedProductAddingVariant")
+        && str_contains($viewSource, "item.gst_rate ?? ''")
+        && str_contains($viewSource, 'Number(item.mrp) > 0 ? item.mrp')
+        && str_contains($viewSource, 'Number(item.selling_price) > 0')
+        && str_contains($viewSource, 'card.dataset.styleName || firstVariantName'),
+    'Product Adding bill edits preserve existing variant and catalog links' =>
+        str_contains($viewSource, '${prefix}[purchase_item_id]')
+        && str_contains($purchaseControllerSource, 'if ($isProductAddingEdit && is_array($finishedRaw))')
+        && str_contains($purchaseControllerSource, 'pbi.section_type = \'finished_goods\'')
+        && str_contains($purchaseControllerSource, 'Finished-goods rows must belong to this invoice.')
+        && str_contains($purchaseControllerSource, '$finishedLine[\'catalog_id\']')
+        && str_contains($purchaseControllerSource, 'variant_id, catalog_id, section_type, item_name')
+        && str_contains($purchaseControllerSource, '$item[\'catalog_id\'] ?? null'),
     'Successful Product Adding edits return to the saved bill page' =>
         str_contains($purchaseControllerSource, '$this->redirect($isProductAddingEdit ? \'/m/product_adding?bill_id=\' . $billId : \'/m/purchase_billing\');')
         && str_contains($controllerSource, '$billId = (int) ($_GET[\'bill_id\'] ?? 0);')

@@ -545,9 +545,14 @@ class PurchaseController extends Controller
 
         $items = DB::fetchAll(
             'SELECT pbi.*,
+                    COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id,
+                    v.name AS variant_name,
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    COALESCE(v.category_id, c.category_id) AS variant_category_id,
+                    COALESCE(v.subcategory_id, c.subcategory_id) AS variant_subcategory_id,
+                    COALESCE(v.sub_sub_category_id, c.sub_sub_category_id) AS variant_sub_sub_category_id,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -588,13 +593,13 @@ class PurchaseController extends Controller
         $productAttributes = [];
         if ($isProductAddingEdit) {
             $categoryScope = $cid
-                ? " WHERE cat.concern_id = ? AND cat.status = 'active'"
+                ? " WHERE (cat.concern_id = ? OR cat.concern_id = 1 OR cat.concern_id IS NULL) AND cat.status = 'active'"
                 : " WHERE cat.status = 'active'";
             $subScope = $cid
-                ? " WHERE sub.concern_id = ? AND sub.status = 'active'"
+                ? " WHERE (sub.concern_id = ? OR sub.concern_id = 1 OR sub.concern_id IS NULL) AND sub.status = 'active'"
                 : " WHERE sub.status = 'active'";
             $subSubScope = $cid
-                ? " WHERE ssub.concern_id = ? AND ssub.status = 'active'"
+                ? " WHERE (ssub.concern_id = ? OR ssub.concern_id = 1 OR ssub.concern_id IS NULL) AND ssub.status = 'active'"
                 : " WHERE ssub.status = 'active'";
             $categoryParams = $cid ? [$cid] : [];
             $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id{$categoryScope} ORDER BY cat.name ASC", $categoryParams);
@@ -1296,7 +1301,6 @@ class PurchaseController extends Controller
         $rollsRaw = $_POST['rolls'] ?? [];
         $garmentOtherRaw = $_POST['garment_other'] ?? [];
         $finishedRaw = $_POST['finished_goods'] ?? [];
-
         $itemsToInsert = [];
         $totalAmount = 0.0;
         $totalTax = 0.0;
@@ -2336,6 +2340,59 @@ class PurchaseController extends Controller
         $rollsRaw = $_POST['rolls'] ?? [];
         $garmentOtherRaw = $_POST['garment_other'] ?? [];
         $finishedRaw = $_POST['finished_goods'] ?? [];
+        $existingFinishedItems = [];
+        if ($isProductAddingEdit) {
+            $existingFinishedRows = DB::fetchAll(
+                "SELECT pbi.id, pbi.variant_id, COALESCE(pbi.catalog_id, v.catalog_id) AS catalog_id, pbi.item_code
+                 FROM purchase_bill_items pbi
+                 LEFT JOIN variants v ON v.id = pbi.variant_id
+                 WHERE pbi.purchase_bill_id = ? AND pbi.concern_id = ? AND pbi.section_type = 'finished_goods'",
+                [$billId, $cid]
+            );
+            foreach ($existingFinishedRows as $existingFinishedRow) {
+                $existingFinishedItems[(int) $existingFinishedRow['id']] = $existingFinishedRow;
+            }
+        }
+        if ($isProductAddingEdit && is_array($finishedRaw)) {
+            $expandedFinishedGoods = [];
+            $submittedFinishedItemIds = [];
+            foreach ($finishedRaw as $finishedItem) {
+                if (!is_array($finishedItem)) {
+                    continue;
+                }
+                $variantRows = $finishedItem['variants'] ?? [];
+                if (!is_array($variantRows) || $variantRows === []) {
+                    continue;
+                }
+                foreach ($variantRows as $variantRow) {
+                    if (!is_array($variantRow)) {
+                        continue;
+                    }
+                    $purchaseItemId = (int) ($variantRow['purchase_item_id'] ?? 0);
+                    $existingFinishedItem = $existingFinishedItems[$purchaseItemId] ?? null;
+                    if (!$existingFinishedItem) {
+                        $this->flash('error', 'Finished-goods rows must belong to this invoice. Add new variants in a separate bill.');
+                        $this->redirect($editBillUrl);
+                        return;
+                    }
+                    if (isset($submittedFinishedItemIds[$purchaseItemId])) {
+                        $this->flash('error', 'Each saved finished-goods line can only appear once in an invoice.');
+                        $this->redirect($editBillUrl);
+                        return;
+                    }
+                    $submittedFinishedItemIds[$purchaseItemId] = true;
+                    $finishedLine = array_merge($finishedItem, $variantRow);
+                    $finishedLine['product'] = trim((string) ($variantRow['variant_name'] ?? $finishedItem['product'] ?? ''));
+                    $finishedLine['sku'] = (string) ($existingFinishedItem['item_code'] ?? '');
+                    $finishedLine['size'] = trim((string) ($variantRow['variant'] ?? $variantRow['size'] ?? ''));
+                    $finishedLine['variant_id'] = $existingFinishedItem['variant_id'];
+                    $finishedLine['catalog_id'] = $existingFinishedItem['catalog_id'];
+                    $finishedLine['gst_rate'] = $variantRow['catalog_gst_rate'] ?? $variantRow['gst_rate'] ?? 0;
+                    $expandedFinishedGoods[] = $finishedLine;
+                }
+            }
+            $finishedRaw = $expandedFinishedGoods;
+        }
 
         $itemsToInsert = [];
         $totalAmount = 0.0;
@@ -2497,11 +2554,12 @@ class PurchaseController extends Controller
                     $itemsToInsert[] = [
                         'section_type' => 'finished_goods',
                         'variant_id' => !empty($f['variant_id']) ? (int) $f['variant_id'] : null,
+                        'catalog_id' => !empty($f['catalog_id']) ? (int) $f['catalog_id'] : null,
                         'item_name' => trim($f['product'] ?? ($f['item_name'] ?? 'Finished Garment')),
                         'item_code' => trim($f['sku'] ?? ($f['item_code'] ?? '')),
                         'hsn_code' => trim($f['hsn'] ?? ''),
                         'specification' => trim($f['variant'] ?? ($f['size'] ?? '')),
-                        'color' => null,
+                        'color' => trim((string) ($f['color'] ?? $f['saved_color'] ?? '')) ?: null,
                         'pattern' => null,
                         'designs_count' => 1,
                         'rq_qty' => 1,
@@ -2539,7 +2597,7 @@ class PurchaseController extends Controller
             return;
         }
         if (empty($attachmentPaths)) {
-            $otherModule = $isProductAddingInvoice ? 'purchase_billing' : 'product_adding';
+            $otherModule = $isProductAddingEdit ? 'purchase_billing' : 'product_adding';
             $matchedAttachmentBill = DB::fetch(
                 "SELECT attachment_path, attachment_paths
                  FROM purchase_bills
@@ -2620,15 +2678,16 @@ class PurchaseController extends Controller
             foreach ($itemsToInsert as $item) {
                 DB::query(
                     'INSERT INTO purchase_bill_items (
-                        concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
+                        concern_id, purchase_bill_id, variant_id, catalog_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
                         photo_path, category_name, product_type, mrp, selling_price
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
                         $item['variant_id'],
+                        $item['catalog_id'] ?? null,
                         $item['section_type'],
                         $item['item_name'],
                         $item['item_code'],

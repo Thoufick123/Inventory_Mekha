@@ -1174,7 +1174,7 @@ if ($isEdit && !empty($existingItems)) {
                                 <h6 class="fw-bold mb-0 text-dark" style="color: #6d28d9;"><i class="bi bi-tag text-purple me-1"></i> Finished Goods / Apparel Items</h6>
                                 <small class="text-muted">Record complete garments, t-shirts, shirts or series packs received into inventory.</small>
                             </div>
-                            <button type="button" class="btn btn-sm text-white px-3 fw-semibold shadow-sm" style="background: #8b5cf6;" onclick="addFinishedRow()">
+                            <button type="button" class="btn btn-sm text-white px-3 fw-semibold shadow-sm" style="background: #8b5cf6;" onclick="addFinishedRow()" <?= !empty($productAddingEdit) ? 'disabled title="Add new variants in a new bill instead."' : '' ?>>
                                 <i class="bi bi-plus-circle me-1"></i> Add Finished Good
                             </button>
                         </div>
@@ -2316,13 +2316,14 @@ sort($fgHsnCats);
 
 <script>
 const isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
-const existingRolls = <?= json_encode($existingRolls) ?>;
-const existingOther = <?= json_encode($existingOther) ?>;
-const existingFinished = <?= json_encode($existingFinished) ?>;
+const existingRolls = <?= json_encode($existingRolls, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const existingOther = <?= json_encode($existingOther, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const existingFinished = <?= json_encode($existingFinished, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 let savedRollSpecsRegistry = <?= json_encode($savedRollSpecs ?? []) ?>;
 const savedColorsRegistry = <?= json_encode($savedColors ?? []) ?>;
 const savedDesignsRegistry = <?= json_encode($savedDesigns ?? []) ?>;
 const isProductAddingForm = <?= $isProductAddingForm ? 'true' : 'false' ?>;
+const isProductAddingEditForm = <?= !empty($productAddingEdit) ? 'true' : 'false' ?>;
 const productAddingCategories = <?= json_encode($categories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const productAddingSubcategories = <?= json_encode($subcategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const productAddingSubSubcategories = <?= json_encode($subSubcategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
@@ -3451,7 +3452,12 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
     const prefix = `finished_goods[${cardId}][variants][${rowIndex}]`;
     return `
         <tr id="fgVariantRow_${cardId}_${rowIndex}" class="fg-variant-row">
-            <td data-label="Product / Variant name"><input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()"></td>
+            <td data-label="Product / Variant name">
+                <input type="hidden" name="${prefix}[purchase_item_id]" class="fg-variant-purchase-item-id">
+                <input type="hidden" name="${prefix}[variant]" class="fg-variant-size">
+                <input type="hidden" name="${prefix}[saved_color]" class="fg-variant-saved-color">
+                <input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()">
+            </td>
             <td data-label="Category"><select name="${prefix}[category_id]" class="form-select form-select-sm fg-variant-category" required onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})">${buildProductAddingCategoryOptions()}</select></td>
             <td data-label="Subcategory"><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
             <td data-label="Sub-subcategory"><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
@@ -3777,7 +3783,7 @@ function buildProductAddingFields(id) {
                 </div>
             </div>
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
-                <button type="button" class="btn btn-primary btn-sm px-3" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
+                <button type="button" class="btn btn-primary btn-sm px-3" onclick="addFinishedVariantRow(${id})" ${isProductAddingEditForm ? 'disabled title="Add new variants in a new bill instead."' : ''}><i class="bi bi-plus-circle me-1"></i>Add Row</button>
             </div>
             <div class="fg-variant-matrix-scroll">
                 <table class="table table-sm table-bordered table-hover align-middle mb-0 fg-variant-matrix">
@@ -5636,7 +5642,7 @@ function syncFinishedTable() {
             const firstVariantName = rows[0]?.querySelector('.fg-variant-name')?.value?.trim() || '';
             const productHidden = card.querySelector('.fg-input-product');
             if (productHidden) {
-                productHidden.value = firstVariantName;
+                productHidden.value = card.dataset.styleName || firstVariantName;
             }
             const totalQuantity = rows.reduce((sum, row) => sum + (parseInt(row.querySelector('.fg-variant-qty')?.value, 10) || 0), 0);
             lineCount += rows.length;
@@ -5995,6 +6001,134 @@ function getSavedSimpleTaxComponents(item) {
     return { sgst, cgst, igst };
 }
 
+function getSavedProductAddingAttributes(item) {
+    let attributes = {};
+    if (item.variant_attributes) {
+        try {
+            const decoded = typeof item.variant_attributes === 'string'
+                ? JSON.parse(item.variant_attributes)
+                : item.variant_attributes;
+            if (decoded && typeof decoded === 'object' && !Array.isArray(decoded)) {
+                if (decoded.custom_attributes && typeof decoded.custom_attributes === 'object') {
+                    attributes = { ...decoded.custom_attributes };
+                }
+                Object.entries(decoded).forEach(([type, value]) => {
+                    if (type !== 'custom_attributes' && (typeof value === 'string' || typeof value === 'number')) {
+                        attributes[type] = value;
+                    }
+                });
+            }
+        } catch (error) {
+            console.error('Unable to restore saved variant attributes.', error);
+        }
+    }
+    if (!attributes.size) attributes.size = item.variant_size || item.specification || '';
+    if (!attributes.color) attributes.color = item.color || '';
+    return attributes;
+}
+
+function populateSavedProductAddingVariant(cardId, rowIndex, item) {
+    const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
+    if (!row) return;
+
+    const attributes = getSavedProductAddingAttributes(item);
+    const categoryId = String(item.variant_category_id || item.category_id || '');
+    const subcategoryId = String(item.variant_subcategory_id || item.subcategory_id || '');
+    const subSubcategoryId = String(item.variant_sub_sub_category_id || item.sub_sub_category_id || '');
+    const categorySelect = row.querySelector('.fg-variant-category');
+    if (categorySelect && categoryId) {
+        categorySelect.value = categoryId;
+        onFinishedVariantCategoryChange(cardId, rowIndex);
+        fillFinishedVariantSubcategories(row, categoryId, subcategoryId);
+        fillFinishedVariantSubSubcategories(row, subcategoryId, subSubcategoryId);
+    }
+
+    const nameInput = row.querySelector('.fg-variant-name');
+    if (nameInput) nameInput.value = item.variant_name || item.item_name || '';
+    const purchaseItemIdInput = row.querySelector('.fg-variant-purchase-item-id');
+    if (purchaseItemIdInput) purchaseItemIdInput.value = item.id || '';
+    const sizeInput = row.querySelector('.fg-variant-size');
+    if (sizeInput) sizeInput.value = attributes.size || item.variant_size || item.specification || '';
+    const colorInput = row.querySelector('.fg-variant-saved-color');
+    if (colorInput) colorInput.value = attributes.color || item.color || '';
+
+    row.querySelectorAll('.fg-variant-attribute').forEach(control => {
+        const value = attributes[control.dataset.attributeType] ?? '';
+        if (value === '') return;
+        const savedValue = String(value);
+        if (control.tagName === 'SELECT' && ![...control.options].some(option => option.value === savedValue)) {
+            control.add(new Option(savedValue, savedValue));
+        }
+        control.value = savedValue;
+        if (control.tagName === 'SELECT') control.dataset.previousValue = savedValue;
+    });
+
+    const weightInput = row.querySelector('.fg-variant-weight');
+    if (weightInput) weightInput.value = Number(item.net_weight) > 0 ? item.net_weight : (item.variant_weight || '');
+    const quantityInput = row.querySelector('.fg-variant-qty');
+    if (quantityInput) quantityInput.value = item.qty || '';
+    const hsnInput = row.querySelector('.fg-variant-hsn');
+    if (hsnInput) {
+        hsnInput.value = item.hsn_code || '';
+        setHsnInputMetadata(hsnInput, hsnInput.value);
+    }
+    const gstRateInput = row.querySelector('.fg-variant-gst-rate');
+    if (gstRateInput) gstRateInput.value = item.gst_rate ?? '';
+    const mrpInput = row.querySelector('.fg-variant-mrp');
+    if (mrpInput) mrpInput.value = Number(item.mrp) > 0 ? item.mrp : (item.variant_mrp || '');
+    const sellingInput = row.querySelector('.fg-variant-selling');
+    if (sellingInput) {
+        sellingInput.value = Number(item.selling_price) > 0
+            ? item.selling_price
+            : (Number(item.unit_price) > 0 ? item.unit_price : (item.variant_selling_price || ''));
+    }
+    updateProductAddingVariantRow(cardId, rowIndex);
+}
+
+function populateSavedProductAddingFinishedGoods() {
+    const groups = new Map();
+    existingFinished.forEach((item, index) => {
+        const catalogId = parseInt(item.resolved_catalog_id || item.catalog_id || '0', 10);
+        const styleCode = String(item.catalog_style_code || '').trim().toLowerCase();
+        const groupKey = catalogId > 0
+            ? `catalog:${catalogId}`
+            : (styleCode ? `style:${styleCode}` : `item:${item.id || index}`);
+        if (!groups.has(groupKey)) {
+            groups.set(groupKey, { catalogId, styleName: item.catalog_name || '', items: [] });
+        }
+        const group = groups.get(groupKey);
+        if (!group.styleName) group.styleName = item.catalog_name || item.item_name || '';
+        group.items.push(item);
+    });
+
+    groups.forEach(group => {
+        addFinishedRow();
+        const cardId = finishedCounter;
+        const card = document.getElementById(`finishedCard_${cardId}`);
+        if (!card) return;
+        const styleName = group.styleName || group.items[0]?.item_name || '';
+        card.dataset.styleName = styleName;
+        const productInput = card.querySelector('.fg-input-product');
+        if (productInput) productInput.value = styleName;
+        const firstItem = group.items[0];
+        ['.fg-input-tax-mode', '.fg-input-gst', '.fg-input-tax-type'].forEach((selector, index) => {
+            const input = card.querySelector(selector);
+            if (!input) return;
+            const value = index === 0
+                ? firstItem.tax_mode
+                : (index === 1 ? firstItem.gst_type : firstItem.tax_input_type);
+            if (value) input.value = value;
+        });
+
+        group.items.forEach((item, index) => {
+            const rowIndex = index === 0
+                ? parseInt(card.querySelector('.fg-variant-row')?.dataset.rowIndex || '0', 10)
+                : addFinishedVariantRow(cardId);
+            populateSavedProductAddingVariant(cardId, rowIndex, item);
+        });
+    });
+}
+
 function loadInitialData() {
     if (!isEditMode) return;
 
@@ -6127,29 +6261,7 @@ function loadInitialData() {
     }
 
     if (Array.isArray(existingFinished) && existingFinished.length > 0) {
-        existingFinished.forEach(function(f) {
-            addFinishedRow();
-            const card = document.getElementById('finishedCard_' + finishedCounter);
-            if (card) {
-                if (card.querySelector('.fg-input-product')) card.querySelector('.fg-input-product').value = f.item_name || '';
-                const hsnInput = card.querySelector('.fg-input-hsn');
-                if (hsnInput) {
-                    hsnInput.value = f.hsn_code || '';
-                    setHsnInputMetadata(hsnInput, hsnInput.value);
-                }
-                if (card.querySelector('.fg-input-qty')) card.querySelector('.fg-input-qty').value = parseInt(f.qty) || 1;
-                if (card.querySelector('.fg-input-cost')) card.querySelector('.fg-input-cost').value = parseFloat(f.unit_price) || 0;
-                if (card.querySelector('.fg-input-mrp')) card.querySelector('.fg-input-mrp').value = parseFloat(f.mrp) || '';
-                if (card.querySelector('.fg-input-selling')) card.querySelector('.fg-input-selling').value = parseFloat(f.selling_price) || '';
-                if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = f.tax_mode || 'Exclude GST';
-                if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = f.gst_type || 'Exempted';
-                if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = f.tax_input_type || 'Percentage';
-                if (card.querySelector('.fg-input-sgst')) card.querySelector('.fg-input-sgst').value = parseFloat(f.sgst) || 0;
-                if (card.querySelector('.fg-input-cgst')) card.querySelector('.fg-input-cgst').value = parseFloat(f.cgst) || 0;
-                if (card.querySelector('.fg-input-igst')) card.querySelector('.fg-input-igst').value = parseFloat(f.igst) || 0;
-                onFinishedHsnChange(finishedCounter);
-            }
-        });
+        populateSavedProductAddingFinishedGoods();
     }
 }
 
@@ -6174,7 +6286,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (tabFinishedBtn && isProductAddingForm) {
         tabFinishedBtn.addEventListener('shown.bs.tab', function () {
             const container = document.getElementById('finishedGoodsContainer');
-            if (container && container.querySelectorAll('.finished-card').length === 0) {
+            if (!isProductAddingEditForm && container && container.querySelectorAll('.finished-card').length === 0) {
                 addFinishedRow();
             }
         });
@@ -6633,7 +6745,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (tabFinishedBtn && isProductAddingForm) {
         tabFinishedBtn.addEventListener('shown.bs.tab', function () {
             const container = document.getElementById('finishedGoodsContainer');
-            if (container && container.querySelectorAll('.finished-card').length === 0) {
+            if (!isProductAddingEditForm && container && container.querySelectorAll('.finished-card').length === 0) {
                 addFinishedRow();
             }
         });
