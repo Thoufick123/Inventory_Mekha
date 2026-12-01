@@ -35,7 +35,7 @@ foreach (array_keys($groupedModules) as $grpKey) {
                     </h6>
                 </div>
 
-                <form action="<?= \App\Core\Controller::url('/m/staff/store') ?>" method="POST" class="card-body p-4" autocomplete="off">
+                <form action="<?= \App\Core\Controller::url('/m/staff/store') ?>" method="POST" class="card-body p-4" autocomplete="off" novalidate>
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
 
                     <!-- ROW 1: Full Name & Assign System Role -->
@@ -48,8 +48,9 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-person"></i>
                                 </span>
-                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0" placeholder="" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0 <?= !empty($fieldErrors['name']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_name_error" placeholder="" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
                             </div>
+                            <div id="staff_create_name_error" class="invalid-feedback <?= !empty($fieldErrors['name']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['name'] ?? '') ?></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
@@ -102,8 +103,9 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-envelope"></i>
                                 </span>
-                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0" placeholder="" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
                             </div>
+                            <div id="staff_create_email_error" class="invalid-feedback <?= !empty($fieldErrors['email']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['email'] ?? '') ?></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
@@ -113,11 +115,12 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-key"></i>
                                 </span>
-                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0" placeholder="" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
+                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0 <?= !empty($fieldErrors['password']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_password_error" placeholder="" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
                                 <button class="btn btn-outline-secondary border-start-0" type="button" onclick="toggleCreatePassword(this)" style="border-radius: 0 8px 8px 0;">
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
+                            <div id="staff_create_password_error" class="invalid-feedback <?= !empty($fieldErrors['password']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['password'] ?? '') ?></div>
                         </div>
                     </div>
 
@@ -132,9 +135,10 @@ foreach (array_keys($groupedModules) as $grpKey) {
                             </div>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-end-0 text-muted font-semibold" style="border-radius: 8px 0 0 8px;">+91</span>
-                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace" placeholder="" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
+                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace <?= !empty($fieldErrors['phone']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_phone_error" placeholder="" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
                                 <span class="input-group-text bg-white border-start-0 text-muted" style="border-radius: 0 8px 8px 0;">#</span>
                             </div>
+                            <div id="staff_create_phone_error" class="invalid-feedback <?= !empty($fieldErrors['phone']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['phone'] ?? '') ?></div>
                             <div class="form-text text-muted small mt-1" style="font-size: 0.73rem;">
                                 Only 10-digit numeric mobile numbers (starting with 6-9). Letters and duplicate numbers are rejected.
                             </div>
@@ -197,6 +201,7 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 </div>
                             <?php endforeach; ?>
                         </div>
+                        <div id="staff_concern_error" class="text-danger small mt-2 <?= !empty($fieldErrors['concern_ids']) ? '' : 'd-none' ?>" role="alert"><?= htmlspecialchars($fieldErrors['concern_ids'] ?? '') ?></div>
                         <div id="no_concerns_match_msg" class="text-muted small text-center py-2" style="display: none;">
                             <i class="bi bi-search me-1"></i> No matching concerns found.
                         </div>
@@ -635,6 +640,9 @@ function populateConcernPermsFromRole(cid, roleId) {
 
 function onConcernSelectionChanged() {
     saveActiveTabPerms();
+    if (getSelectedConcernIds().length > 0) {
+        clearConcernSelectionError();
+    }
     const roleSelect = document.getElementById('staff_create_role_id');
     const roleId = roleSelect ? parseInt(roleSelect.value || 0) : 0;
     if (roleId) {
@@ -645,6 +653,20 @@ function onConcernSelectionChanged() {
         });
     }
     renderConcernTabs();
+}
+
+function showConcernSelectionError(message) {
+    const error = document.getElementById('staff_concern_error');
+    if (!error) return;
+    error.textContent = message;
+    error.classList.remove('d-none');
+}
+
+function clearConcernSelectionError() {
+    const error = document.getElementById('staff_concern_error');
+    if (!error) return;
+    error.textContent = '';
+    error.classList.add('d-none');
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -664,7 +686,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function toggleHeaderColumn(action, checked) {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
@@ -772,7 +794,7 @@ function onRoleChangedInCreate(roleId) {
 
 function setAllMatrixPerms(checked) {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
@@ -797,7 +819,7 @@ function setAllMatrixPerms(checked) {
 
 function setAllMatrixReadOnly() {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
@@ -1018,13 +1040,71 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const staffForm = document.querySelector('form[action*="/m/staff/store"]');
     if (staffForm) {
-        staffForm.addEventListener('submit', (e) => {
-            const selectedCids = getSelectedConcernIds();
-            if (selectedCids.length === 0) {
-                e.preventDefault();
-                alert('Please select at least one business concern for this staff member.');
-                return false;
+        const fieldMap = [
+            ['staff_create_name', 'staff_create_name_error'],
+            ['staff_create_email', 'staff_create_email_error'],
+            ['staff_create_password', 'staff_create_password_error'],
+            ['staff_create_phone', 'staff_create_phone_error'],
+        ];
+        const setFieldError = (inputId, errorId, message) => {
+            const input = document.getElementById(inputId);
+            const error = document.getElementById(errorId);
+            if (!input || !error) return;
+            input.classList.toggle('is-invalid', Boolean(message));
+            error.textContent = message;
+            error.classList.toggle('d-block', Boolean(message));
+        };
+
+        fieldMap.forEach(([inputId, errorId]) => {
+            const input = document.getElementById(inputId);
+            if (input) {
+                input.addEventListener('input', () => setFieldError(inputId, errorId, ''));
             }
+        });
+
+        staffForm.addEventListener('submit', (e) => {
+            let firstInvalidInput = null;
+            const nameInput = document.getElementById('staff_create_name');
+            const emailInput = document.getElementById('staff_create_email');
+            const passwordInput = document.getElementById('staff_create_password');
+            const selectedCids = getSelectedConcernIds();
+
+            const name = nameInput ? nameInput.value.trim() : '';
+            setFieldError('staff_create_name', 'staff_create_name_error',
+                name.length < 2 ? 'Full name must be at least 2 characters.' : '');
+            if (name.length < 2) firstInvalidInput = nameInput;
+
+            const email = emailInput ? emailInput.value.trim() : '';
+            const emailError = !email
+                ? 'Email address is required.'
+                : (emailInput && !emailInput.checkValidity() ? 'Enter a valid email address.' : '');
+            setFieldError('staff_create_email', 'staff_create_email_error', emailError);
+            if (!firstInvalidInput && emailError) firstInvalidInput = emailInput;
+
+            const password = passwordInput ? passwordInput.value.trim() : '';
+            const passwordError = !password
+                ? 'Password is required.'
+                : (password.length < 6 ? 'Password must be at least 6 characters long.' : '');
+            setFieldError('staff_create_password', 'staff_create_password_error', passwordError);
+            if (!firstInvalidInput && passwordError) firstInvalidInput = passwordInput;
+
+            if (selectedCids.length === 0) {
+                showConcernSelectionError('Please select at least one business concern for this staff member.');
+            } else {
+                clearConcernSelectionError();
+            }
+
+            if (firstInvalidInput || selectedCids.length === 0) {
+                e.preventDefault();
+                if (firstInvalidInput) {
+                    firstInvalidInput.focus();
+                    firstInvalidInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    document.getElementById('staff_concern_error').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+
             preparePermsOnSubmit();
             staffForm.querySelectorAll('[readonly]').forEach(el => el.removeAttribute('readonly'));
         });

@@ -561,7 +561,6 @@
         </header>
 
         <!-- FLASH NOTIFICATIONS -->
-        <?php if (($currentModule ?? '') !== 'staff'): ?>
         <div class="px-4 pt-3">
             <?php if (!empty($flashSuccess)): ?>
                 <div class="alert alert-success alert-dismissible fade show d-flex align-items-center shadow-sm" role="alert">
@@ -587,6 +586,34 @@
                 </div>
             <?php endif; ?>
         </div>
+
+        <?php if (($currentModule ?? '') === 'staff'): ?>
+            <div id="staffInlineFeedback" class="px-4" aria-live="polite"></div>
+            <script>
+                window.showStaffInlineNotification = function(message, type) {
+                    var region = document.getElementById('staffInlineFeedback');
+                    if (!region) return;
+
+                    var notification = document.createElement('div');
+                    notification.className = 'alert alert-' + (type || 'danger') + ' alert-dismissible fade show d-flex align-items-center shadow-sm';
+                    notification.setAttribute('role', 'alert');
+
+                    var text = document.createElement('div');
+                    text.textContent = message;
+                    notification.appendChild(text);
+
+                    var close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'btn-close';
+                    close.setAttribute('data-bs-dismiss', 'alert');
+                    close.setAttribute('aria-label', 'Close');
+                    notification.appendChild(close);
+
+                    region.textContent = '';
+                    region.appendChild(notification);
+                    notification.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                };
+            </script>
         <?php endif; ?>
 
         <!-- CONTENT BODY -->
@@ -602,7 +629,7 @@
     <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
     <script src="<?= \App\Core\Controller::url('/assets/js/html5-qrcode.min.js') ?>"></script>
 
-    <?php if (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess)): ?>
+    <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
         <!-- FLASH ALERT POPUP MODAL -->
         <div class="modal fade" id="modalFlashAlertPopup" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
             <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">

@@ -462,7 +462,9 @@ class StaffController extends Controller {
         }
 
         $oldInput = $_SESSION['_old_input'] ?? [];
+        $fieldErrors = $_SESSION['_staff_create_field_errors'] ?? [];
         unset($_SESSION['_old_input']);
+        unset($_SESSION['_staff_create_field_errors']);
 
         $this->render('concern/staff_create', [
             'pageTitle'        => 'Add New Staff Member',
@@ -476,6 +478,7 @@ class StaffController extends Controller {
             'concernModules'   => $concernModules,
             'allRolePerms'     => $allRolePerms,
             'oldInput'         => $oldInput,
+            'fieldErrors'      => $fieldErrors,
         ]);
     }
 
@@ -493,7 +496,9 @@ class StaffController extends Controller {
 
         if (empty($concernIds) && !$cid) {
             $_SESSION['_old_input'] = $_POST;
-            $this->flash('error', 'Please select at least one business concern for this staff member.');
+            $_SESSION['_staff_create_field_errors'] = [
+                'concern_ids' => 'Please select at least one business concern for this staff member.',
+            ];
             $this->redirect('/m/staff/create');
         }
 
@@ -568,7 +573,9 @@ class StaffController extends Controller {
         // Server-side validation
         if (mb_strlen($name) < 2) {
             $_SESSION['_old_input'] = $_POST;
-            $this->flash('error', 'Staff member full name is required (minimum 2 characters).');
+            $_SESSION['_staff_create_field_errors'] = [
+                'name' => 'Staff member full name is required (minimum 2 characters).',
+            ];
             $this->redirect('/m/staff/create?concern_id=' . $cid);
         }
 
@@ -589,7 +596,9 @@ class StaffController extends Controller {
         if ($email !== '') {
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $_SESSION['_old_input'] = $_POST;
-                $this->flash('error', 'Please provide a valid email address.');
+                $_SESSION['_staff_create_field_errors'] = [
+                    'email' => 'Please provide a valid email address.',
+                ];
                 $this->redirect('/m/staff/create?concern_id=' . $cid);
             }
             $dupStaff = DB::fetch("SELECT id, concern_id, user_id FROM staff WHERE email = ?", [$email]);
@@ -602,7 +611,9 @@ class StaffController extends Controller {
                     }
                 } else {
                     $_SESSION['_old_input'] = $_POST;
-                    $this->flash('error', "The email '{$email}' is already registered with another account.");
+                    $_SESSION['_staff_create_field_errors'] = [
+                        'email' => "The email '{$email}' is already registered with another account.",
+                    ];
                     $this->redirect('/m/staff/create?concern_id=' . $cid);
                 }
             }
@@ -612,7 +623,9 @@ class StaffController extends Controller {
                     $existingUserId = (int)$dupUser['id'];
                 } else {
                     $_SESSION['_old_input'] = $_POST;
-                    $this->flash('error', "The email '{$email}' is already registered with another account.");
+                    $_SESSION['_staff_create_field_errors'] = [
+                        'email' => "The email '{$email}' is already registered with another account.",
+                    ];
                     $this->redirect('/m/staff/create?concern_id=' . $cid);
                 }
             }
@@ -622,20 +635,26 @@ class StaffController extends Controller {
             $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
             if (strlen($cleanPhone) < 10 || strlen($cleanPhone) > 15) {
                 $_SESSION['_old_input'] = $_POST;
-                $this->flash('error', 'Phone / mobile number must be 10 digits.');
+                $_SESSION['_staff_create_field_errors'] = [
+                    'phone' => 'Phone / mobile number must be 10 digits.',
+                ];
                 $this->redirect('/m/staff/create?concern_id=' . $cid);
             }
             $dupPhone = DB::fetch("SELECT id FROM staff WHERE phone = ? AND concern_id = ?", [$phone, $cid]);
             if ($dupPhone && (!$existingStaffId || (int)$dupPhone['id'] !== $existingStaffId)) {
                 $_SESSION['_old_input'] = $_POST;
-                $this->flash('error', "A staff member with phone number '{$phone}' already exists in this concern.");
+                $_SESSION['_staff_create_field_errors'] = [
+                    'phone' => "A staff member with phone number '{$phone}' already exists in this concern.",
+                ];
                 $this->redirect('/m/staff/create?concern_id=' . $cid);
             }
         }
 
         if ($password !== '' && strlen($password) < 6) {
             $_SESSION['_old_input'] = $_POST;
-            $this->flash('error', 'Password must be at least 6 characters long.');
+            $_SESSION['_staff_create_field_errors'] = [
+                'password' => 'Password must be at least 6 characters long.',
+            ];
             $this->redirect('/m/staff/create?concern_id=' . $cid);
         }
 

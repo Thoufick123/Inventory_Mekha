@@ -721,13 +721,13 @@ function openCustomUserPermissionsModal(staffId, userId, staffName) {
         .then(data => {
             document.getElementById('ucp_loading').style.display = 'none';
             if (!data.success) {
-                alert(data.error || 'Failed to fetch user permissions.');
+                window.showStaffInlineNotification(data.error || 'Failed to fetch user permissions.');
                 modal.hide();
                 return;
             }
 
             if (!data.has_user_account) {
-                alert(data.message || 'Staff member does not have an active login account.');
+                window.showStaffInlineNotification(data.message || 'Staff member does not have an active login account.');
                 modal.hide();
                 return;
             }
@@ -742,7 +742,7 @@ function openCustomUserPermissionsModal(staffId, userId, staffName) {
         })
         .catch(err => {
             document.getElementById('ucp_loading').style.display = 'none';
-            alert('Network error loading permissions: ' + err.message);
+            window.showStaffInlineNotification('Network error loading permissions: ' + err.message);
         });
 }
 
@@ -1082,7 +1082,7 @@ async function openEditRoleModal(role) {
     if (!role) return;
     const roleId = parseInt(role.id);
     if (roleId === 1) {
-        alert('System Master role cannot be modified.');
+        window.showStaffInlineNotification('System Master role cannot be modified.');
         return;
     }
 
@@ -1115,7 +1115,7 @@ async function openEditRoleModal(role) {
         window.allRolePerms[roleId] = perms;
     } catch (error) {
         if (loadToken !== window.editRoleLoadToken) return;
-        alert('Could not reload saved role permissions: ' + error.message);
+        window.showStaffInlineNotification('Could not reload saved role permissions: ' + error.message);
     }
 
     if (loadToken !== window.editRoleLoadToken) return;
