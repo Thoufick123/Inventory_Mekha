@@ -2303,7 +2303,12 @@ class PurchaseController extends Controller
         }
 
         $billDate = !empty($_POST['bill_date']) ? $_POST['bill_date'] : $bill['bill_date'];
+        $isDirectStockBill = str_starts_with((string) ($bill['bill_no'] ?? ''), 'STK-')
+            || stripos((string) ($bill['notes'] ?? ''), 'Direct Purchase Stock Entry') !== false;
         $supplierInvoiceNo = trim($_POST['supplier_invoice_no'] ?? '');
+        if ($supplierInvoiceNo === '' && $isDirectStockBill && !empty($bill['bill_no'])) {
+            $supplierInvoiceNo = trim((string) $bill['bill_no']);
+        }
         if (empty($supplierInvoiceNo)) {
             $this->flash('error', 'Invoice / Bill Number is required.');
             $this->redirect($editBillUrl);
@@ -2547,7 +2552,7 @@ class PurchaseController extends Controller
                 $attachmentPaths = $this->getBillAttachmentPaths($matchedAttachmentBill);
             }
         }
-        if (empty($attachmentPaths)) {
+        if (empty($attachmentPaths) && !$isDirectStockBill) {
             $this->flash('error', 'Tax Invoice / Bill Attachment is required. Please upload at least one invoice file.');
             $this->redirect($editBillUrl);
             return;
