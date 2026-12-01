@@ -194,6 +194,7 @@
     </form>
 </div>
 
+<?php $programHierarchyEndpoint = '/api/programs/hierarchy/create-edit'; include __DIR__ . '/partials/program_hierarchy_quick_create.php'; ?>
 <?php include __DIR__ . '/partials/program_roll_picker_assets.php'; ?>
 <?php include __DIR__ . '/partials/program_catalog_attributes_assets.php'; ?>
 <script>
@@ -204,7 +205,7 @@ const SUBCATEGORIES = <?= json_encode($subcategories ?? []) ?>;
 const SUBSUBCATEGORIES = <?= json_encode($subSubcategories ?? []) ?>;
 const CATALOGS = <?= json_encode($catalogs) ?>;
 const EXISTING_ROLLS = <?= json_encode($existingRolls) ?>;
-window.ProgramCatalogAttributes.init(<?= json_encode($attributeSizes ?? [], JSON_UNESCAPED_UNICODE) ?>, CATALOGS);
+window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE) ?>);
 
 let rollCardCounter = 0;
 
@@ -373,21 +374,30 @@ function createRollCardHtml(index, rollData = null) {
             <div class="row g-2 mb-2">
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Main Category</label>
-                    <select name="rolls[${index}][category_id]" id="catSelect_${index}" class="form-select form-select-sm select-category" onchange="loadSubcategoriesForRoll(${index})">
-                        ${catOptionsHtml}
-                    </select>
+                    <div class="input-group input-group-sm">
+                        <select name="rolls[${index}][category_id]" id="catSelect_${index}" class="form-select select-category" onchange="loadSubcategoriesForRoll(${index})">
+                            ${catOptionsHtml}
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="category" aria-label="Create main category" title="Create main category"><i class="bi bi-plus-lg"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Sub Category</label>
-                    <select name="rolls[${index}][subcategory_id]" id="subcatSelect_${index}" class="form-select form-select-sm select-subcategory" onchange="loadSubSubcategoriesForRoll(${index})">
-                        <option value="">-- Select Category First --</option>
-                    </select>
+                    <div class="input-group input-group-sm">
+                        <select name="rolls[${index}][subcategory_id]" id="subcatSelect_${index}" class="form-select select-subcategory" onchange="loadSubSubcategoriesForRoll(${index})">
+                            <option value="">-- Select Category First --</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="subcategory" aria-label="Create subcategory" title="Create subcategory" disabled><i class="bi bi-plus-lg"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Sub Sub Category</label>
-                    <select name="rolls[${index}][sub_sub_category_id]" id="subsubSelect_${index}" class="form-select form-select-sm select-subsubcategory" onchange="updateHierarchyBadgeFromCats(${index})">
-                        <option value="">-- Select Sub Category First --</option>
-                    </select>
+                    <div class="input-group input-group-sm">
+                        <select name="rolls[${index}][sub_sub_category_id]" id="subsubSelect_${index}" class="form-select select-subsubcategory" onchange="updateHierarchyBadgeFromCats(${index})">
+                            <option value="">-- Select Sub Category First --</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="subsubcategory" aria-label="Create sub-subcategory" title="Create sub-subcategory" disabled><i class="bi bi-plus-lg"></i></button>
+                    </div>
                 </div>
             </div>
 
@@ -407,9 +417,9 @@ function addRollCard(rollData = null) {
     if (cardEl && window.ProgramRollPicker) {
         window.ProgramRollPicker.attach(cardEl, AVAILABLE_ROLLS, id => getEffectiveRollStock(id, index));
     }
+    let savedSizes = null;
     if (cardEl && window.ProgramCatalogAttributes) {
         window.ProgramCatalogAttributes.bindCardEvents(cardEl);
-        let savedSizes = null;
         if (rollData && rollData.selected_sizes) {
             try {
                 const parsed = typeof rollData.selected_sizes === 'string'
@@ -418,14 +428,19 @@ function addRollCard(rollData = null) {
                 if (Array.isArray(parsed) && parsed.length > 0) savedSizes = parsed;
             } catch (e) {}
         }
-        const initCatId = rollData ? (rollData.catalog_id || '') : '';
-        const hasInitHier = Boolean(initCatId || (rollData && (rollData.category_id || rollData.subcategory_id || rollData.sub_sub_category_id)));
-        window.ProgramCatalogAttributes.syncForCard(cardEl, initCatId, savedSizes, hasInitHier);
+    }
+    if (cardEl && window.ProgramHierarchyQuickCreate) {
+        window.ProgramHierarchyQuickCreate.syncCard(cardEl);
     }
     
     // If existing subcategory/sub-sub were selected, populate them
     if (rollData && rollData.category_id) {
-        loadSubcategoriesForRoll(index, rollData.subcategory_id, rollData.sub_sub_category_id);
+        const hierarchyLoad = loadSubcategoriesForRoll(index, rollData.subcategory_id, rollData.sub_sub_category_id);
+        if (cardEl && window.ProgramCatalogAttributes && hierarchyLoad && typeof hierarchyLoad.then === 'function') {
+            hierarchyLoad.then(() => window.ProgramCatalogAttributes.syncForCard(cardEl, savedSizes));
+        }
+    } else if (cardEl && window.ProgramCatalogAttributes) {
+        window.ProgramCatalogAttributes.syncForCard(cardEl, savedSizes);
     }
     
     // Auto-update catalog badge if roll had catalog or category hierarchy
@@ -811,26 +826,33 @@ function loadSubcategoriesForRoll(index, preselectedSubId = null, preselectedSub
 
     if (!catId) {
         updateHierarchyBadgeFromCats(index);
-        return;
+        return Promise.resolve();
     }
 
-    fetch(`<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>${catId}`)
+    return fetch(`<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>${catId}`)
         .then(r => r.json())
         .then(data => {
             const items = Array.isArray(data) ? data : (data.data || []);
+            let subcategoryLoad = Promise.resolve();
             if (items.length > 0) {
                 items.forEach(item => {
                     const sel = (preselectedSubId && String(item.id) === String(preselectedSubId)) ? 'selected' : '';
                     subSelect.innerHTML += `<option value="${item.id}" ${sel}>${item.name}</option>`;
                 });
                 if (preselectedSubId) {
-                    loadSubSubcategoriesForRoll(index, preselectedSubSubId);
+                    subcategoryLoad = Promise.resolve(loadSubSubcategoriesForRoll(index, preselectedSubSubId));
                 } else {
                     updateHierarchyBadgeFromCats(index);
                 }
             } else {
                 updateHierarchyBadgeFromCats(index);
             }
+            return subcategoryLoad.then(() => {
+                const card = document.getElementById(`rollCard_${index}`);
+                if (card && window.ProgramHierarchyQuickCreate) {
+                    window.ProgramHierarchyQuickCreate.syncCard(card);
+                }
+            });
         });
 }
 
@@ -845,7 +867,7 @@ function loadSubSubcategoriesForRoll(index, preselectedSubSubId = null) {
         return;
     }
 
-    fetch(`<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>${subId}`)
+    return fetch(`<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>${subId}`)
         .then(r => r.json())
         .then(data => {
             const items = Array.isArray(data) ? data : (data.data || []);
@@ -870,7 +892,6 @@ function updateHierarchyBadgeFromCats(index) {
     const catId = catSelect ? catSelect.value : '';
     const subcatId = subSelect ? subSelect.value : '';
     const subsubId = subSubSelect ? subSubSelect.value : '';
-    const hasHierarchy = Boolean(catId || subcatId || subsubId);
 
     let matched = null;
     if (typeof CATALOGS !== 'undefined' && CATALOGS.length > 0) {
@@ -892,7 +913,7 @@ function updateHierarchyBadgeFromCats(index) {
             catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
         }
         if (window.ProgramCatalogAttributes) {
-            window.ProgramCatalogAttributes.syncForCard(cardEl, matched.id, null, hasHierarchy);
+            window.ProgramCatalogAttributes.syncForCard(cardEl);
         }
         return;
     }
@@ -913,9 +934,47 @@ function updateHierarchyBadgeFromCats(index) {
         }
     }
     if (window.ProgramCatalogAttributes) {
-        window.ProgramCatalogAttributes.syncForCard(cardEl, catalogSelect ? catalogSelect.value : '', null, hasHierarchy);
+        window.ProgramCatalogAttributes.syncForCard(cardEl);
     }
 }
+
+window.programHierarchyCreated = async function(item, card, tier) {
+    const index = Number(card.dataset.index);
+    const categorySelect = document.getElementById(`catSelect_${index}`);
+    const subcategorySelect = document.getElementById(`subcatSelect_${index}`);
+    const subsubcategorySelect = document.getElementById(`subsubSelect_${index}`);
+    const catalogSelect = document.getElementById(`catalogSelect_${index}`);
+    const addOption = (select, value, label) => {
+        if (!select.querySelector(`option[value="${value}"]`)) {
+            const option = new Option(label, value);
+            option.dataset.name = label;
+            select.add(option);
+        }
+    };
+
+    if (catalogSelect) catalogSelect.value = '';
+    if (tier === 'category') {
+        if (!CATEGORIES.some(category => String(category.id) === String(item.id))) {
+            CATEGORIES.push(item);
+        }
+        document.querySelectorAll('.select-category').forEach(select => addOption(select, item.id, item.name));
+        categorySelect.value = item.id;
+        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (tier === 'subcategory') {
+        await loadSubcategoriesForRoll(index, item.id);
+        addOption(subcategorySelect, item.id, item.name);
+        subcategorySelect.value = item.id;
+        subcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+        await loadSubSubcategoriesForRoll(index, item.id);
+        addOption(subsubcategorySelect, item.id, item.name);
+        subsubcategorySelect.value = item.id;
+        subsubcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    updateHierarchyBadgeFromCats(index);
+    window.ProgramHierarchyQuickCreate.syncCard(card);
+};
 
 // Scanner handling
 document.getElementById('btnTriggerScan').addEventListener('click', () => {

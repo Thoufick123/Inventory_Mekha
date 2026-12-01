@@ -110,6 +110,17 @@ class ProductionController extends Controller {
                 DB::query('ALTER TABLE `subcategories` ADD COLUMN code VARCHAR(20) NULL AFTER name');
             }
 
+            $attributeCols = array_column(DB::fetchAll('DESCRIBE `product_attributes`'), 'Field');
+            if (!in_array('category_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN category_id INT NULL AFTER concern_id');
+            }
+            if (!in_array('subcategory_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN subcategory_id INT NULL AFTER category_id');
+            }
+            if (!in_array('sub_sub_category_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN sub_sub_category_id INT NULL AFTER subcategory_id');
+            }
+
             // 5. Ensure variants table columns
             $varCols = array_column(DB::fetchAll('DESCRIBE `variants`'), 'Field');
             if (!in_array('catalog_id', $varCols)) {
@@ -614,6 +625,24 @@ class ProductionController extends Controller {
         $this->redirect('/production/catalog?tab=programs');
     }
 
+    private function getProgramHierarchySizeAttributes(?int $concernId): array {
+        $where = "attribute_type = 'size'";
+        $params = [];
+
+        if ($concernId) {
+            $where .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
+            $params[] = $concernId;
+        }
+
+        return DB::fetchAll(
+            "SELECT category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value
+             FROM product_attributes
+             WHERE {$where}
+             ORDER BY sort_order ASC, id ASC",
+            $params
+        );
+    }
+
     /**
      * Create Production Program Form matching Image 2 (Excluding Section 4)
      */
@@ -744,7 +773,7 @@ class ProductionController extends Controller {
             $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
             $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND status != 'inactive' ORDER BY id DESC");
         }
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS id FROM product_attributes WHERE attribute_type = 'size' GROUP BY attribute_value ORDER BY sort_order ASC, id ASC");
+        $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
 
         $this->render('concern/program_create', [
             'pageTitle'      => 'Create Production Program',
@@ -754,8 +783,10 @@ class ProductionController extends Controller {
             'availableRolls' => $availableRolls,
             'categories'     => $categories,
             'catalogs'       => $catalogs,
-            'attributeSizes' => $attributeSizes,
+            'hierarchyAttributes' => $hierarchyAttributes,
             'selectedCid'    => $cid,
+            'allConcerns'    => (!$cid && Auth::isSuperAdmin()) ? Auth::allConcerns() : [],
+            'programHierarchyEndpoint' => '/api/programs/hierarchy/create',
         ]);
     }
 
@@ -1660,7 +1691,7 @@ class ProductionController extends Controller {
         $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
         $subSubcategories = DB::fetchAll("SELECT * FROM sub_subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
         $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND {$catWhere} AND status != 'inactive' ORDER BY id DESC", $catParams);
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS id FROM product_attributes WHERE attribute_type = 'size' GROUP BY attribute_value ORDER BY sort_order ASC, id ASC");
+        $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
 
         $this->render('concern/program_edit', [
             'pageTitle'        => 'Edit Production Program: ' . $program['program_no'],
@@ -1672,8 +1703,9 @@ class ProductionController extends Controller {
             'subcategories'    => $subcategories,
             'subSubcategories' => $subSubcategories,
             'catalogs'         => $catalogs,
-            'attributeSizes'   => $attributeSizes,
+            'hierarchyAttributes' => $hierarchyAttributes,
             'selectedCid'      => $cid,
+            'programHierarchyEndpoint' => '/api/programs/hierarchy/create-edit',
         ]);
     }
 

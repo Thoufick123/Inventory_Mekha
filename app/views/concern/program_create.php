@@ -194,6 +194,7 @@
     </form>
 </div>
 
+<?php $programHierarchyEndpoint = '/api/programs/hierarchy/create'; include __DIR__ . '/partials/program_hierarchy_quick_create.php'; ?>
 <?php include __DIR__ . '/partials/program_roll_picker_assets.php'; ?>
 <?php include __DIR__ . '/partials/program_catalog_attributes_assets.php'; ?>
 <script>
@@ -202,7 +203,7 @@ const availableRollsData = <?= json_encode($availableRolls, JSON_UNESCAPED_UNICO
 const categoriesData = <?= json_encode($categories, JSON_UNESCAPED_UNICODE) ?>;
 const catalogsData = <?= json_encode($catalogs, JSON_UNESCAPED_UNICODE) ?>;
 const CATALOGS = catalogsData;
-window.ProgramCatalogAttributes.init(<?= json_encode($attributeSizes ?? [], JSON_UNESCAPED_UNICODE) ?>, CATALOGS);
+window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE) ?>);
 
 let rollCardCounter = 0;
 
@@ -341,21 +342,30 @@ function createRollCardHtml(index, preselectedRollId = null) {
                 <div class="row g-2 mb-2">
                     <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Main Category</label>
-                        <select name="rolls[${index}][category_id]" class="form-select form-select-sm select-roll-cat">
-                            ${catOptionsHtml}
-                        </select>
+                        <div class="input-group input-group-sm">
+                            <select name="rolls[${index}][category_id]" class="form-select select-roll-cat">
+                                ${catOptionsHtml}
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="category" aria-label="Create main category" title="Create main category"><i class="bi bi-plus-lg"></i></button>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Sub Category</label>
-                        <select name="rolls[${index}][subcategory_id]" class="form-select form-select-sm select-roll-subcat">
-                            <option value="">-- Select Category First --</option>
-                        </select>
+                        <div class="input-group input-group-sm">
+                            <select name="rolls[${index}][subcategory_id]" class="form-select select-roll-subcat">
+                                <option value="">-- Select Category First --</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="subcategory" aria-label="Create subcategory" title="Create subcategory" disabled><i class="bi bi-plus-lg"></i></button>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Sub Sub Category</label>
-                        <select name="rolls[${index}][sub_sub_category_id]" class="form-select form-select-sm select-roll-subsubcat">
-                            <option value="">-- Select Sub Category First --</option>
-                        </select>
+                        <div class="input-group input-group-sm">
+                            <select name="rolls[${index}][sub_sub_category_id]" class="form-select select-roll-subsubcat">
+                                <option value="">-- Select Sub Category First --</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-program-create-hierarchy" data-tier="subsubcategory" aria-label="Create sub-subcategory" title="Create sub-subcategory" disabled><i class="bi bi-plus-lg"></i></button>
+                        </div>
                     </div>
                 </div>
 
@@ -412,6 +422,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const subsubcatSelect = card.querySelector('.select-roll-subsubcat');
         const catalogSelect = card.querySelector('.select-roll-catalog');
         window.ProgramCatalogAttributes.bindCardEvents(card);
+        window.ProgramHierarchyQuickCreate.syncCard(card);
 
         window.ProgramRollPicker.attach(card, availableRollsData, id => getEffectiveRollStock(id, card));
 
@@ -479,7 +490,7 @@ document.addEventListener('DOMContentLoaded', function() {
             catSelect.value = '';
             subcatSelect.innerHTML = '<option value="">-- Select Category First --</option>';
             subsubcatSelect.innerHTML = '<option value="">-- Select Sub Category First --</option>';
-            window.ProgramCatalogAttributes.syncForCard(card, '', null, false);
+            window.ProgramCatalogAttributes.syncForCard(card);
 
             validateRollAllocation(allocatedInput, stock, exceedMsg);
             updateAllCreateCardsStock(card);
@@ -655,10 +666,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (!catId) {
             subcatSelect.innerHTML = '<option value="">-- Select Category First --</option>';
-            return;
+            return Promise.resolve();
         }
 
-        fetch('<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>' + encodeURIComponent(catId))
+        return fetch('<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>' + encodeURIComponent(catId))
             .then(r => r.json())
             .then(res => {
                 const items = Array.isArray(res) ? res : (res.data || []);
@@ -691,7 +702,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        fetch('<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>' + encodeURIComponent(subId))
+        return fetch('<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>' + encodeURIComponent(subId))
             .then(r => r.json())
             .then(res => {
                 const items = Array.isArray(res) ? res : (res.data || []);
@@ -714,6 +725,47 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
+    window.programHierarchyCreated = async function(item, card, tier) {
+        const categorySelect = card.querySelector('.select-roll-cat');
+        const subcategorySelect = card.querySelector('.select-roll-subcat');
+        const subsubcategorySelect = card.querySelector('.select-roll-subsubcat');
+        const catalogSelect = card.querySelector('.select-roll-catalog');
+        const catalogBadge = card.querySelector('.roll-catalog-badge');
+        const addOption = (select, value, label) => {
+            if (!select.querySelector(`option[value="${value}"]`)) {
+                const option = new Option(label, value);
+                option.dataset.name = label;
+                select.add(option);
+            }
+        };
+
+        if (tier === 'category') {
+            if (!categoriesData.some(category => String(category.id) === String(item.id))) {
+                categoriesData.push(item);
+            }
+            document.querySelectorAll('.select-roll-cat').forEach(select => addOption(select, item.id, item.name));
+            categorySelect.value = item.id;
+            categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (tier === 'subcategory') {
+            await loadSubcatsForCard(categorySelect, subcategorySelect, subsubcategorySelect, item.id);
+            addOption(subcategorySelect, item.id, item.name);
+            subcategorySelect.value = item.id;
+            subcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+            await loadSubSubcatsForCard(subcategorySelect, subsubcategorySelect, item.id);
+            addOption(subsubcategorySelect, item.id, item.name);
+            subsubcategorySelect.value = item.id;
+            subsubcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        if (catalogSelect) catalogSelect.value = '';
+        if (catalogBadge) {
+            catalogBadge.textContent = 'No Catalog Selected';
+            catalogBadge.className = 'badge bg-white text-secondary border roll-catalog-badge';
+        }
+        window.ProgramHierarchyQuickCreate.syncCard(card);
+    };
+
     function updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, badgeEl, catalogSelect) {
         const card = badgeEl ? badgeEl.closest('.roll-card') : null;
         if (catalogSelect && catalogSelect.value) {
@@ -722,7 +774,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 badgeEl.textContent = `${selectedCatalog.style_code ? '[' + selectedCatalog.style_code + '] ' : ''}${selectedCatalog.name}`;
                 badgeEl.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
             }
-            window.ProgramCatalogAttributes.syncForCard(card, catalogSelect.value, null, true);
+            window.ProgramCatalogAttributes.syncForCard(card);
             return;
         }
 
@@ -730,7 +782,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const subsubId = subsubcatSelect ? subsubcatSelect.value : '';
         const subcatId = subcatSelect ? subcatSelect.value : '';
         const catId = catSelect ? catSelect.value : '';
-        const hasHierarchy = Boolean(catId || subcatId || subsubId);
 
         if (catalogSelect && typeof CATALOGS !== 'undefined' && CATALOGS.length > 0) {
             let matched = null;
@@ -749,7 +800,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     badgeEl.textContent = `${matched.style_code ? '[' + matched.style_code + '] ' : ''}${matched.name}`;
                     badgeEl.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
                 }
-                window.ProgramCatalogAttributes.syncForCard(card, matched.id, null, hasHierarchy);
+                window.ProgramCatalogAttributes.syncForCard(card);
                 return;
             }
         }
@@ -765,7 +816,7 @@ document.addEventListener('DOMContentLoaded', function() {
             badgeEl.textContent = 'No Catalog Selected';
             badgeEl.className = 'badge bg-white text-secondary border roll-catalog-badge';
         }
-        window.ProgramCatalogAttributes.syncForCard(card, '', null, hasHierarchy);
+        window.ProgramCatalogAttributes.syncForCard(card);
     }
 
     function validateRollAllocation(input, remaining, msgEl) {
