@@ -333,7 +333,16 @@ function showProgramDetails(id) {
                 const weight = parseFloat(roll.roll_weight || 0);
                 return total + (Number.isFinite(weight) ? weight : 0);
             }, 0);
-            const assignedRollCount = rolls.length;
+            const allocatedRollQuantities = rolls.reduce((totals, roll) => {
+                const quantity = Math.floor(parseFloat(roll.allocated_qty || 0));
+                if (!Number.isFinite(quantity)) return totals;
+                const unit = String(roll.unit || 'pcs').trim() || 'pcs';
+                totals[unit] = (totals[unit] || 0) + quantity;
+                return totals;
+            }, {});
+            const assignedRollSummary = Object.entries(allocatedRollQuantities)
+                .map(([unit, quantity]) => `${quantity.toLocaleString('en-IN')} ${unit}`)
+                .join(' / ') || '0 RQ';
 
             let statusBadge = '';
             if (p.status === 'completed') {
@@ -407,7 +416,7 @@ function showProgramDetails(id) {
                     <div class="col-md-4">
                         <div class="p-3 rounded-3 bg-light border text-center">
                             <div class="text-secondary small fw-semibold">Assigned Fabric Rolls</div>
-                            <div class="fs-4 fw-bold text-dark font-monospace">${assignedRollCount} ${assignedRollCount === 1 ? 'Roll' : 'Rolls'}</div>
+                            <div class="fs-4 fw-bold text-dark font-monospace">${assignedRollSummary}</div>
                         </div>
                     </div>
                     <div class="col-md-4">
