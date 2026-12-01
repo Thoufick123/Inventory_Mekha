@@ -1424,7 +1424,7 @@ class SalesController extends Controller {
         $isAllConcernsAdmin = !$cid && Auth::isSuperAdmin();
 
         $variantId = null;
-        $finishedGoodsCode = QrService::parseFinishedGoodsCode($query);
+        $finishedGoodsCode = !ctype_digit($query) ? QrService::parseFinishedGoodsCode($query) : null;
         if ($finishedGoodsCode) {
             $lookupCid = $cid;
             if (!$lookupCid && $isAllConcernsAdmin && !empty($finishedGoodsCode['variant_id'])) {
@@ -1441,8 +1441,8 @@ class SalesController extends Controller {
             }
         }
 
-        // Check if QR format like C1-S1-V5
-        if (!$variantId && preg_match('/V(\d+)$/i', $query, $matches)) {
+        // Only accept full structured legacy QR format like C1-S1-V5 (not partial V019)
+        if (!$variantId && preg_match('/^C\d+-S\d+-V(\d+)$/i', $query, $matches)) {
             $variantId = (int)$matches[1];
         }
 
@@ -1478,11 +1478,9 @@ class SalesController extends Controller {
             $sql .= " AND v.id = ?";
             $params[] = $variantId;
         } else {
-            $sql .= " AND (v.product_code = ? OR v.name = ? OR v.product_code LIKE ? OR v.name LIKE ?)";
+            $sql .= " AND (LOWER(v.product_code) = LOWER(?) OR LOWER(v.name) = LOWER(?))";
             $params[] = $query;
             $params[] = $query;
-            $params[] = "%{$query}%";
-            $params[] = "%{$query}%";
         }
         $sql .= " LIMIT 1";
 

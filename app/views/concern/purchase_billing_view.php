@@ -14,7 +14,7 @@ if (!function_exists('amountToWordsINR')) {
             80 => 'Eighty', 90 => 'Ninety'
         ]; 
 
-        $convertTwoDigits = function($n) use ($words) {
+        $convertTwoDigits = function($n) use ($words) {   
             if ($n <= 20) return $words[$n];
             $t = (int)floor($n / 10) * 10;
             $u = $n % 10;
