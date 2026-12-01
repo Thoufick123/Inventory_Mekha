@@ -1134,7 +1134,7 @@ class LabelController extends Controller {
         // ----------------------------------------------------
         elseif ($labelType === 'purchase_fg') {
             $item = DB::fetch(
-                "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
+                "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.source_module, s.name AS supplier_name, s.company_name AS supplier_company,
                         fg_concern.name AS item_concern_name,
                         v.product_code, v.name AS variant_name, v.size AS variant_size,
                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
@@ -1204,6 +1204,7 @@ class LabelController extends Controller {
             }
             $qrText = $tagCode;
             $mrp = (float)($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
+            $sellingPrice = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($mrp ?: $item['unit_price'])));
 
             $labelData = [
                 'concern_name'   => $concernName,
@@ -1214,9 +1215,9 @@ class LabelController extends Controller {
                 'label_2_name'   => 'Color',
                 'label_2_val'    => $labelColor,
                 'variant_attributes' => $labelVariantAttributes,
-                'label_4_name'   => 'Price',
-                'label_4_val'    => '₹' . number_format($mrp, 2),
-                'price'          => $mrp,
+                'label_4_name'   => 'Discount Price',
+                'label_4_val'    => '₹' . number_format($sellingPrice, 2),
+                'price'          => $sellingPrice,
                 'price_mrp'      => $mrp,
                 'variant_id'     => $varId,
                 'tag_code'       => $tagCode,
@@ -1233,7 +1234,8 @@ class LabelController extends Controller {
                 'stock_tab'      => 'finished_goods',
                 'inward_status'  => $item['inward_status'] ?? 'pending',
                 'extra_details'  => [
-                    'Price'      => '₹' . number_format($mrp, 2),
+                    'MRP'        => '₹' . number_format($mrp, 2),
+                    'Discount Price' => '₹' . number_format($sellingPrice, 2),
                     'Bill No'    => $item['bill_no'],
                     'Supplier'   => $item['supplier_name'],
                     'Product Code'=> $item['product_code'] ?: 'Not Mapped',
@@ -1248,15 +1250,31 @@ class LabelController extends Controller {
                 );
             }
             if ($mappedCatalogId > 0) {
+                $mappedPriceSql = 'COALESCE(label_price_snapshot, price)';
+                $mappedVariantParams = [$cid, $mappedCatalogId];
+                if (($item['source_module'] ?? '') === 'product_adding') {
+                    $mappedPriceSql = "COALESCE(
+                        (SELECT NULLIF(pbi_label.selling_price, 0)
+                         FROM purchase_bill_items pbi_label
+                         WHERE pbi_label.purchase_bill_id = ?
+                           AND pbi_label.concern_id = variants.concern_id
+                           AND pbi_label.variant_id = variants.id
+                           AND pbi_label.section_type = 'finished_goods'
+                         ORDER BY pbi_label.id DESC
+                         LIMIT 1),
+                        COALESCE(label_price_snapshot, price)
+                    )";
+                    array_unshift($mappedVariantParams, (int)$item['purchase_bill_id']);
+                }
                 $mappedVariants = DB::fetchAll(
                     "SELECT id, product_code, name, size,
-                            COALESCE(label_price_snapshot, price) AS price,
+                            {$mappedPriceSql} AS price,
                             COALESCE(label_mrp_snapshot, mrp) AS mrp,
                             attributes
                      FROM variants
                      WHERE concern_id = ? AND catalog_id = ? AND status = 'active'
                      ORDER BY id ASC",
-                    [$cid, $mappedCatalogId]
+                    $mappedVariantParams
                 );
                 if (
                     $previewOnly &&
@@ -1314,6 +1332,9 @@ class LabelController extends Controller {
                         }
                         $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                         $variantMrp = (float) ($mappedVariant['mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
+                        $variantPrice = (int)$mappedVariant['id'] === $varId
+                            ? (float)($item['selling_price'] ?: ($mappedVariant['price'] ?: $variantMrp))
+                            : (float)($mappedVariant['price'] ?: $variantMrp);
                         $variantTagCode = QrService::generateFinishedGoodsCode((int)$mappedVariant['id']);
                         if ($variantTagCode === null) {
                             $this->flash('error', 'Could not generate a product code for a mapped variant.');
@@ -1329,8 +1350,8 @@ class LabelController extends Controller {
                         $variantLabel['label_2_val'] = $variantColor;
                         $variantLabel['variant_size'] = $variantSize;
                         $variantLabel['variant_attributes'] = $variantAttributes;
-                        $variantLabel['label_4_val'] = '₹' . number_format($variantMrp, 2);
-                        $variantLabel['price'] = $variantMrp;
+                        $variantLabel['label_4_val'] = '₹' . number_format($variantPrice, 2);
+                        $variantLabel['price'] = $variantPrice;
                         $variantLabel['price_mrp'] = $variantMrp;
                         $variantLabel['tag_code'] = $variantTagCode;
                         $variantLabel['item_code'] = $variantTagCode;
