@@ -338,16 +338,6 @@ $router->post('/m/catalog_program/update', [ProductionController::class, 'update
 $router->post('/m/catalog_program/delete', [ProductionController::class, 'deleteProgram'], 'catalog_program', 'delete');
 $router->get('/production/catalog', [ProductionController::class, 'catalogProgram'], 'catalog_program', 'view');
 $router->get('/m/catalog', [ProductionController::class, 'catalogProgram'], 'catalog_program', 'view');
-$router->get('/production/catalog/create', [ProductionController::class, 'createStyle'], 'catalog_program', 'add');
-$router->get('/m/catalog/create', [ProductionController::class, 'createStyle'], 'catalog_program', 'add');
-$router->post('/production/catalog/store', [ProductionController::class, 'storeStyle'], 'catalog_program', 'add');
-$router->post('/m/catalog/store', [ProductionController::class, 'storeStyle'], 'catalog_program', 'add');
-$router->get('/production/catalog/edit', [ProductionController::class, 'editStyle'], 'catalog_program', 'edit');
-$router->get('/m/catalog/edit', [ProductionController::class, 'editStyle'], 'catalog_program', 'edit');
-$router->post('/production/catalog/update', [ProductionController::class, 'updateStyle'], 'catalog_program', 'edit');
-$router->post('/m/catalog/update', [ProductionController::class, 'updateStyle'], 'catalog_program', 'edit');
-$router->post('/production/catalog/delete', [ProductionController::class, 'deleteStyle'], 'catalog_program', 'delete');
-$router->post('/m/catalog/delete', [ProductionController::class, 'deleteStyle'], 'catalog_program', 'delete');
 $router->get('/production/programs', [ProductionController::class, 'programsList'], 'catalog_program', 'view');
 $router->get('/m/programs', [ProductionController::class, 'programsList'], 'catalog_program', 'view');
 $router->get('/production/programs/create', [ProductionController::class, 'createProgram'], 'catalog_program', 'add');
@@ -371,20 +361,9 @@ $router->get('/api/programs/details', [ProductionController::class, 'apiProgramD
 // APIs for 3-Tier Hierarchy & HSN Lookups
 $router->get('/api/categories/subcategories', [ProductionController::class, 'getSubcategoriesAjax'], 'catalog_program', 'view');
 $router->get('/api/categories/subsubcategories', [ProductionController::class, 'getSubSubcategoriesAjax'], 'catalog_program', 'view');
-$router->post('/api/categories/quick-add', [ProductionController::class, 'quickAddCategoryAjax'], 'catalog_program', 'add');
-$router->post('/api/categories/update', [ProductionController::class, 'updateCategoryAjax'], 'catalog_program', 'edit');
-$router->post('/api/categories/delete', [ProductionController::class, 'deleteCategoryAjax'], 'catalog_program', 'view');
-$router->post('/api/subcategories/quick-add', [ProductionController::class, 'quickAddSubcategoryAjax'], 'catalog_program', 'add');
-$router->post('/api/subcategories/update', [ProductionController::class, 'updateSubcategoryAjax'], 'catalog_program', 'edit');
-$router->post('/api/subcategories/delete', [ProductionController::class, 'deleteSubcategoryAjax'], 'catalog_program', 'view');
-$router->post('/api/subsubcategories/quick-add', [ProductionController::class, 'quickAddSubSubcategoryAjax'], 'catalog_program', 'add');
-$router->post('/api/subsubcategories/update', [ProductionController::class, 'updateSubSubcategoryAjax'], 'catalog_program', 'edit');
-$router->post('/api/subsubcategories/delete', [ProductionController::class, 'deleteSubSubcategoryAjax'], 'catalog_program', 'view');
 $router->post('/api/attributes/quick-add', [ProductionController::class, 'quickAddAttributeAjax'], 'catalog_program', 'add');
 $router->post('/api/attributes/delete', [ProductionController::class, 'deleteAttributeAjax'], 'catalog_program', 'delete');
 $router->get('/api/hsn/search', [ProductionController::class, 'searchHsnAjax']);
-$router->post('/api/hsn/quick-add', [ProductionController::class, 'quickAddHsnAjax'], 'catalog_program', 'add');
-$router->get('/api/catalog/style-details', [ProductionController::class, 'styleDetailsAjax'], 'catalog_program', 'view');
 // Cutting & Wastage Flow (Matching UI Images 1, 2, 3)
 $router->get('/production/cutting', [ProductionController::class, 'cuttingIndex'], 'cutting_wastage', 'view');
 $router->get('/m/cutting_wastage', [ProductionController::class, 'cuttingIndex'], 'cutting_wastage', 'view');

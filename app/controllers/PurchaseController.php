@@ -1675,6 +1675,10 @@ class PurchaseController extends Controller
                     $sgstVal = (float) ($f['sgst'] ?? 0);
                     $cgstVal = (float) ($f['cgst'] ?? 0);
                     $igstVal = (float) ($f['igst'] ?? 0);
+                    if ($isProductAddingInvoice && $catalogGstRate > 0) {
+                        $gstType = 'Both (CGST and SGST)';
+                        $taxType = 'Percentage';
+                    }
                     if (!in_array($taxType, ['Amount', 'Amount (₹)'], true) &&
                             $catalogGstRate >= 0 &&
                             $catalogGstRate <= 100) {
@@ -2621,7 +2625,15 @@ class PurchaseController extends Controller
                     $sgstVal = (float) ($f['sgst'] ?? 0);
                     $cgstVal = (float) ($f['cgst'] ?? 0);
                     $igstVal = (float) ($f['igst'] ?? 0);
-                    $fallback = (float) ($f['gst_rate'] ?? 0);
+                    $fallback = $isProductAddingEdit
+                        ? (float) ($f['catalog_gst_rate'] ?? ($f['gst_rate'] ?? 0))
+                        : (float) ($f['gst_rate'] ?? 0);
+                    if ($isProductAddingEdit && $fallback > 0 && $fallback <= 100) {
+                        $gstType = 'Both (CGST and SGST)';
+                        $taxType = 'Percentage';
+                        $sgstVal = $fallback / 2;
+                        $cgstVal = $fallback / 2;
+                    }
 
                     $calc = $this->calculateLineTax($qty, $price, $taxMode, $gstType, $taxType, $sgstVal, $cgstVal, $igstVal, $fallback);
                     $itemBase = $calc['itemBase'];

@@ -1,16 +1,7 @@
 <?php
-// app/views/concern/catalog_program.php - Production Catalog & Programs Register
-$isProgramsTab = (isset($activeTab) && $activeTab === 'programs') || (isset($_GET['tab']) && $_GET['tab'] === 'programs');
+// app/views/concern/catalog_program.php - Production Programs Register
 ?>
 <style>
-.catalog-nav-pills .nav-link {
-    color: #475569;
-}
-.catalog-nav-pills .nav-link.active,
-.catalog-nav-pills .nav-link.active.text-secondary {
-    color: #ffffff !important;
-    background-color: #2563eb !important;
-}
 .catalog-table-format {
     border-collapse: collapse;
     font-size: 0.85rem;
@@ -37,218 +28,18 @@ $isProgramsTab = (isset($activeTab) && $activeTab === 'programs') || (isset($_GE
 }
 </style>
 <div class="container-fluid px-0">
-    <!-- Top Controls Bar -->
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <ul class="nav nav-pills catalog-nav-pills bg-light p-1 rounded-3 border" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link py-1.5 px-3 rounded-2 fw-semibold small <?= !$isProgramsTab ? 'active shadow-sm' : 'text-secondary' ?>" id="tab-catalog-btn" data-bs-toggle="pill" data-bs-target="#tab-catalog" type="button" role="tab">
-                    <i class="bi bi-tags me-1.5"></i> Garment Styles
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link py-1.5 px-3 rounded-2 fw-semibold small <?= $isProgramsTab ? 'active shadow-sm' : 'text-secondary' ?>" id="tab-programs-btn" data-bs-toggle="pill" data-bs-target="#tab-programs" type="button" role="tab">
-                    <i class="bi bi-calendar-check me-1.5"></i> Production Programs (<?= count($programs) ?>)
-                </button>
-            </li>
-        </ul>
-
-        <div class="d-flex align-items-center gap-2">
-            <?php if (\App\Core\Auth::can('catalog_program', 'add')): ?>
-            <a href="<?= \App\Core\Controller::url('/production/catalog/create') ?>" class="btn btn-primary d-inline-flex align-items-center gap-2 shadow-sm rounded-3 py-2 px-3 fw-semibold">
-                <i class="bi bi-plus-circle"></i> Add Product Style
-            </a>
-            <?php endif; ?>
-        </div>
-    </div>
-
     <!-- Export Intelligence Toolbar -->
     <?php
     $exportTitle = 'Export Production Programs (Excel & PDF)';
-    $exportSubtitle = 'Download seasonal styles, production schedules, planned quantities & fulfillment status';
+    $exportSubtitle = 'Download production schedules, planned quantities & fulfillment status';
     $exportUrl = \App\Core\Controller::url('/m/catalog_program/export');
     $prefix = 'prog_exp';
     include __DIR__ . '/../partials/export_card.php';
     ?>
 
-    <!-- Tab Contents -->
+    <!-- Production Programs -->
     <div class="tab-content">
-        <!-- TAB 1: GARMENT STYLES CATALOG (MATCHING IMAGE 1) -->
-        <div class="tab-pane fade <?= !$isProgramsTab ? 'show active' : '' ?>" id="tab-catalog" role="tabpanel">
-            
-            <!-- Filters Card -->
-            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                <div class="card-body p-3">
-                    <form action="<?= \App\Core\Controller::url('/production/catalog') ?>" method="GET" class="row g-2 align-items-end">
-                        <div class="col-md-5">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Search Product Styles</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                                <input type="text" name="search" class="form-control border-start-0 ps-0" placeholder="Search by style code, product name, or category..." value="<?= htmlspecialchars($filters['search'] ?? '') ?>">
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Category</label>
-                            <select name="category_id" class="form-select" id="filterCategory">
-                                <option value="">-- All Categories --</option>
-                                <?php foreach ($categories as $cat): ?>
-                                    <option value="<?= $cat['id'] ?>" <?= (isset($filters['category_id']) && $filters['category_id'] == $cat['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($cat['name']) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Subcategory</label>
-                            <select name="subcategory_id" class="form-select" id="filterSubcategory">
-                                <option value="">-- All Subcategories --</option>
-                                <?php foreach ($subcategories as $sub): ?>
-                                    <option value="<?= $sub['id'] ?>" <?= (isset($filters['subcategory_id']) && $filters['subcategory_id'] == $sub['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($sub['name']) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-2 d-flex gap-2">
-                            <button type="submit" class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold shadow-xs">
-                                <i class="bi bi-funnel-fill"></i> Filter
-                            </button>
-                            <a href="<?= \App\Core\Controller::url('/production/catalog') ?>" class="btn btn-outline-secondary" title="Reset Filters">
-                                <i class="bi bi-arrow-clockwise"></i>
-                            </a>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <!-- Styles Table Card -->
-            <div class="card border-0 shadow-sm rounded-3">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                    <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
-                        <i class="bi bi-list-task text-primary"></i> Manufactured Garment Styles
-                    </h6>
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1.5 fw-semibold font-monospace">
-                        <?= count($styles) ?> Product Styles
-                    </span>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-bordered table-striped table-hover align-middle mb-0 catalog-table-format">
-                        <thead>
-                            <tr>
-                                <th class="text-center" style="width: 48px;">#</th>
-                                <th style="min-width: 140px;">STYLE CODE</th>
-                                <th style="min-width: 210px;">PRODUCT STYLE NAME</th>
-                                <th style="min-width: 220px;">CATEGORY HIERARCHY</th>
-                                <th style="min-width: 140px;">HSN CODE</th>
-                                <th class="text-end" style="min-width: 90px;">GST %</th>
-                                <th class="text-center" style="min-width: 100px;">VARIANTS</th>
-                                <th class="text-center" style="min-width: 100px;">STATUS</th>
-                                <th class="text-center" style="min-width: 120px;">ACTIONS</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($styles)): ?>
-                                <tr>
-                                    <td colspan="9" class="text-center py-5">
-                                        <div class="text-muted mb-3"><i class="bi bi-folder-x fs-1 text-secondary opacity-50"></i></div>
-                                        <h6 class="fw-bold text-dark">No Product Styles Found</h6>
-                                        <p class="text-secondary small mb-3">Get started by creating your first manufactured garment style.</p>
-                                        <?php if (\App\Core\Auth::can('catalog_program', 'add')): ?>
-                                        <a href="<?= \App\Core\Controller::url('/production/catalog/create') ?>" class="btn btn-sm btn-primary">
-                                            <i class="bi bi-plus-circle me-1"></i> Add Product Style
-                                        </a>
-                                        <?php endif; ?>
-                                    </td>
-                                </tr>
-                            <?php else: ?>
-                                <?php $idx = 1; foreach ($styles as $s): ?>
-                                    <tr>
-                                        <td class="text-center text-muted small fw-semibold"><?= $idx++ ?></td>
-                                        <td class="font-monospace">
-                                            <span class="fw-bold text-dark"><?= htmlspecialchars($s['style_code'] ?: $s['code']) ?></span>
-                                            <?php if (!empty($s['short_code'])): ?>
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1"><?= htmlspecialchars($s['short_code']) ?></span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td>
-                                            <span class="fw-semibold text-dark text-uppercase"><?= htmlspecialchars($s['name']) ?></span>
-                                        </td>
-                                        <td class="text-secondary small">
-                                            <?php 
-                                            $path = $s['hierarchy_path'];
-                                            if (empty($path)) {
-                                                $parts = array_filter([$s['category_name'], $s['subcategory_name'], $s['subsub_name']]);
-                                                $path = implode(' > ', $parts);
-                                            }
-                                            echo htmlspecialchars($path ?: '-');
-                                            ?>
-                                        </td>
-                                        <td class="font-monospace small text-dark">
-                                            <?= htmlspecialchars($s['hsn_code'] ?: '-') ?>
-                                        </td>
-                                        <td class="text-end font-monospace small text-dark">
-                                            <?= $s['gst_rate'] === null ? '-' : number_format((float)$s['gst_rate'], 2) . '%' ?>
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="fw-semibold text-dark"><?= (int)($s['active_variants_count'] ?? 0) ?></span> <span class="text-muted small">active</span>
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                                                <?= ($s['status'] === 'in_house' || empty($s['status'])) ? 'In-House' : ucfirst($s['status']) ?>
-                                            </span>
-                                        </td>
-                                        <td class="text-center">
-                                            <div class="d-inline-flex align-items-center gap-1">
-                                                <?php if (\App\Core\Auth::can('catalog_program', 'view')): ?>
-                                                <button type="button" class="btn btn-sm btn-outline-info rounded-3 p-1.5" title="Quick View" onclick="showStyleDetails(<?= $s['id'] ?>)">
-                                                    <i class="bi bi-eye"></i>
-                                                </button>
-                                                <?php endif; ?>
-                                                <?php if (\App\Core\Auth::can('catalog_program', 'edit')): ?>
-                                                <a href="<?= \App\Core\Controller::url('/production/catalog/edit?id=' . $s['id']) ?>" class="btn btn-sm btn-outline-primary rounded-3 p-1.5" title="Edit Style">
-                                                    <i class="bi bi-pencil"></i>
-                                                </a>
-                                                <?php endif; ?>
-                                                <?php if (\App\Core\Auth::can('catalog_program', 'delete')): ?>
-                                                <button type="button" class="btn btn-sm btn-outline-danger rounded-3 p-1.5" title="Delete Style" onclick="confirmDeleteStyle(<?= $s['id'] ?>, '<?= htmlspecialchars(addslashes($s['name'])) ?>', '<?= htmlspecialchars($s['style_code']) ?>')">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Footer Pagination Matching Image 1 -->
-                <div class="card-footer bg-white py-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="text-muted small">
-                        Showing 1 to <?= count($styles) ?> of <?= count($styles) ?> product styles
-                    </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <span>Show:</span>
-                            <select class="form-select form-select-sm" style="width: auto;">
-                                <option value="15" selected>15 per page</option>
-                                <option value="25">25 per page</option>
-                                <option value="50">50 per page</option>
-                            </select>
-                        </div>
-                        <ul class="pagination pagination-sm mb-0">
-                            <li class="page-item disabled"><a class="page-link" href="#"><i class="bi bi-chevron-left"></i> Prev</a></li>
-                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                            <li class="page-item disabled"><a class="page-link" href="#">Next <i class="bi bi-chevron-right"></i></a></li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- TAB 2: PRODUCTION PROGRAMS REGISTER -->
-        <div class="tab-pane fade <?= $isProgramsTab ? 'show active' : '' ?>" id="tab-programs" role="tabpanel">
+        <div class="tab-pane fade show active" id="tab-programs" role="tabpanel">
             <div class="card border-0 shadow-sm rounded-3">
                 <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-calendar-range text-primary me-2"></i> Scheduled Production Orders</h6>
@@ -355,53 +146,6 @@ $isProgramsTab = (isset($activeTab) && $activeTab === 'programs') || (isset($_GE
                 </div>
             </div>
         </div>
-    </div>
-</div>
-
-<!-- QUICK VIEW STYLE MODAL -->
-<div class="modal fade" id="modalViewStyle" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-light">
-                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-tag-fill text-primary"></i> Product Style Details
-                </h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4" id="viewStyleContent">
-                <div class="text-center py-4">
-                    <div class="spinner-border text-primary" role="status"></div>
-                </div>
-            </div>
-            <div class="modal-footer bg-light py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- CONFIRM DELETE STYLE MODAL -->
-<div class="modal fade" id="modalDeleteStyle" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form action="<?= \App\Core\Controller::url('/production/catalog/delete') ?>" method="POST" class="modal-content border-0 shadow">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
-            <input type="hidden" name="id" id="deleteStyleId" value="">
-            <div class="modal-header bg-danger text-white">
-                <h6 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i> Delete Product Style</h6>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4 text-center">
-                <i class="bi bi-trash3 text-danger fs-1 mb-3 d-block"></i>
-                <h5 class="fw-bold text-dark mb-2" id="deleteStyleName">Are you sure?</h5>
-                <p class="text-secondary small mb-0">
-                    This will delete style <strong id="deleteStyleCode" class="text-dark"></strong> and its size variants. If stock movements exist, the style will be archived as Inactive to protect ledger consistency.
-                </p>
-            </div>
-            <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-danger btn-sm px-3"><i class="bi bi-trash me-1"></i> Delete Style</button>
-            </div>
-        </form>
     </div>
 </div>
 
@@ -565,81 +309,6 @@ function openEditProgramModal(p) {
 
     const modal = new bootstrap.Modal(document.getElementById('modalEditProgram'));
     modal.show();
-}
-
-function showStyleDetails(id) {
-    const modal = new bootstrap.Modal(document.getElementById('modalViewStyle'));
-    const container = document.getElementById('viewStyleContent');
-    container.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
-    modal.show();
-
-    fetch('<?= \App\Core\Controller::url('/api/catalog/style-details?id=') ?>' + id)
-        .then(r => r.json())
-        .then(res => {
-            if (!res.success) {
-                container.innerHTML = `<div class="alert alert-danger">${res.message || 'Error loading details'}</div>`;
-                return;
-            }
-            const s = res.style;
-            const vars = res.variants || [];
-            let varListHtml = vars.map(v => `
-                <li class="list-group-item d-flex justify-content-between align-items-center py-2">
-                    <div>
-                        <strong class="font-monospace text-dark">${v.product_code}</strong>
-                        <div class="small text-muted">${v.name}</div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-light text-dark border">Size: ${v.size || '-'}</span>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">${v.status}</span>
-                    </div>
-                </li>
-            `).join('');
-
-            container.innerHTML = `
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <div class="small text-muted">Style Code</div>
-                        <div class="fw-bold font-monospace fs-5 text-dark">${s.style_code || s.code} <span class="badge bg-primary-subtle text-primary border">${s.short_code || ''}</span></div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">Status</div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle fs-6">${s.status === 'in_house' ? 'In-House' : s.status}</span>
-                    </div>
-                    <div class="col-12">
-                        <div class="small text-muted">Product Style Name</div>
-                        <div class="fw-bold text-dark fs-6">${s.name}</div>
-                    </div>
-                    <div class="col-12">
-                        <div class="small text-muted">Category Hierarchy</div>
-                        <div class="p-2 rounded bg-light border small text-dark">${s.hierarchy_path || '-'}</div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">HSN Code</div>
-                        <div class="fw-semibold font-monospace">${s.hsn_code || 'Not set'}</div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">GST Tax Rate</div>
-                        <div class="fw-semibold text-primary">${s.gst_rate === null ? 'Verify rate' : parseFloat(s.gst_rate).toFixed(2) + '% GST'}</div>
-                    </div>
-                    <div class="col-12">
-                        <div class="small text-muted mb-2 fw-semibold">Active Size Variants (${vars.length}):</div>
-                        <ul class="list-group rounded-3 small">
-                            ${varListHtml || '<li class="list-group-item text-muted">No variants registered</li>'}
-                        </ul>
-                    </div>
-                </div>
-            `;
-        })
-        .catch(err => {
-            container.innerHTML = `<div class="alert alert-danger">Network error loading details.</div>`;
-        });
-}
-
-function confirmDeleteStyle(id, name, code) {
-    document.getElementById('deleteStyleId').value = id;
-    document.getElementById('deleteStyleName').textContent = name;
-    document.getElementById('deleteStyleCode').textContent = code;
-    new bootstrap.Modal(document.getElementById('modalDeleteStyle')).show();
 }
 
 function showProgramDetails(id) {

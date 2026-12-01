@@ -21,6 +21,8 @@ $checks = [
         && str_contains($staffCreateView, 'staff_create_password_error')
         && str_contains($staffCreateView, 'staff_concern_error')
         && str_contains($staffCreateView, 'setFieldError')
+        && str_contains($staffCreateView, "input.addEventListener('blur'")
+        && str_contains($staffCreateView, 'validateField(inputId, errorId)')
         && !preg_match('/\balert\s*\(/', $staffCreateView),
     'Staff creation server validation errors are mapped to their fields' =>
         str_contains($staffController, "'name' => 'Staff member full name is required")

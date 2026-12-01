@@ -5215,15 +5215,22 @@ function removeRollRow(id) {
 
 function calculateItemTax(card, prefix, qty, price, hsnRateOverride) {
     const taxMode = card.querySelector(`.${prefix}-input-tax-mode`)?.value || 'Exclude GST';
-    const gstType = card.querySelector(`.${prefix}-input-gst`)?.value || 'Exempted';
     const taxType = card.querySelector(`.${prefix}-input-tax-type`)?.value || 'Percentage';
-    const isPct = (taxType === 'Percentage');
 
     let sgstVal = parseFloat(card.querySelector(`.${prefix}-input-sgst`)?.value) || 0;
     let cgstVal = parseFloat(card.querySelector(`.${prefix}-input-cgst`)?.value) || 0;
     let igstVal = parseFloat(card.querySelector(`.${prefix}-input-igst`)?.value) || 0;
     const hsnRateText = hsnRateOverride === undefined ? '' : hsnRateOverride;
     const hsnRate = hsnRateText !== '' ? parseFloat(hsnRateText) : null;
+    const usesVariantGstRate = prefix === 'fg' &&
+        isProductAddingForm &&
+        hsnRate !== null &&
+        Number.isFinite(hsnRate) &&
+        hsnRate > 0;
+    const isPct = usesVariantGstRate || taxType === 'Percentage';
+    const gstType = usesVariantGstRate
+        ? 'Both (CGST and SGST)'
+        : (card.querySelector(`.${prefix}-input-gst`)?.value || 'Exempted');
     if (prefix === 'fg' && isPct && hsnRate !== null && Number.isFinite(hsnRate)) {
         if (gstType === 'Both (CGST and SGST)') {
             sgstVal = hsnRate / 2;

@@ -103,6 +103,13 @@ $checks = [
         && str_contains($purchaseControllerSource, 'INSERT INTO purchase_bills')
         && str_contains($purchaseControllerSource, 'INSERT INTO purchase_bill_items')
         && str_contains($purchaseControllerSource, 'FROM purchase_bills pb'),
+    'Finished-goods HSN rates recalculate and persist GST for Product Adding variants' =>
+        str_contains($viewSource, "const usesVariantGstRate = prefix === 'fg'")
+        && str_contains($viewSource, 'isProductAddingForm')
+        && str_contains($viewSource, 'line.gstRateField ? line.gstRateField.value : undefined')
+        && str_contains($purchaseControllerSource, 'if ($isProductAddingInvoice && $catalogGstRate > 0)')
+        && str_contains($purchaseControllerSource, '$gstType = \'Both (CGST and SGST)\'')
+        && str_contains($purchaseControllerSource, '$isProductAddingEdit && $fallback > 0'),
     'Quick supplier creation writes to the shared suppliers table' => str_contains($purchaseControllerSource, 'function storeSupplierAjax')
         && str_contains($purchaseControllerSource, 'INSERT INTO suppliers')
         && str_contains($purchaseControllerSource, 'SELECT id FROM suppliers WHERE concern_id = ? AND phone = ?'),

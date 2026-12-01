@@ -1041,11 +1041,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const staffForm = document.querySelector('form[action*="/m/staff/store"]');
     if (staffForm) {
         const fieldMap = [
-            ['staff_create_name', 'staff_create_name_error'],
-            ['staff_create_email', 'staff_create_email_error'],
-            ['staff_create_password', 'staff_create_password_error'],
-            ['staff_create_phone', 'staff_create_phone_error'],
+            { inputId: 'staff_create_name', errorId: 'staff_create_name_error' },
+            { inputId: 'staff_create_email', errorId: 'staff_create_email_error' },
+            { inputId: 'staff_create_password', errorId: 'staff_create_password_error' },
+            { inputId: 'staff_create_phone', errorId: 'staff_create_phone_error' },
         ];
+        const fieldValidators = {
+            staff_create_name: input => input.value.trim().length < 2
+                ? 'Full name must be at least 2 characters.'
+                : '',
+            staff_create_email: input => {
+                const email = input.value.trim();
+                return !email
+                    ? 'Email address is required.'
+                    : (!input.checkValidity() ? 'Enter a valid email address.' : '');
+            },
+            staff_create_password: input => {
+                const password = input.value.trim();
+                return !password
+                    ? 'Password is required.'
+                    : (password.length < 6 ? 'Password must be at least 6 characters long.' : '');
+            },
+            staff_create_phone: input => {
+                const phone = input.value.trim();
+                return phone && phone.length !== 10
+                    ? 'Phone / mobile number must be 10 digits.'
+                    : '';
+            },
+        };
+        let submitAttempted = false;
         const setFieldError = (inputId, errorId, message) => {
             const input = document.getElementById(inputId);
             const error = document.getElementById(errorId);
@@ -1055,38 +1079,38 @@ document.addEventListener('DOMContentLoaded', () => {
             error.classList.toggle('d-block', Boolean(message));
         };
 
-        fieldMap.forEach(([inputId, errorId]) => {
+        const validateField = (inputId, errorId) => {
             const input = document.getElementById(inputId);
-            if (input) {
-                input.addEventListener('input', () => setFieldError(inputId, errorId, ''));
-            }
+            if (!input) return '';
+            const message = fieldValidators[inputId](input);
+            setFieldError(inputId, errorId, message);
+            return message;
+        };
+
+        fieldMap.forEach(({ inputId, errorId }) => {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            input.addEventListener('blur', () => {
+                input.dataset.validationTouched = '1';
+                validateField(inputId, errorId);
+            });
+            input.addEventListener('input', () => {
+                if (input.dataset.validationTouched === '1' || submitAttempted) {
+                    validateField(inputId, errorId);
+                }
+            });
         });
 
         staffForm.addEventListener('submit', (e) => {
+            submitAttempted = true;
             let firstInvalidInput = null;
-            const nameInput = document.getElementById('staff_create_name');
-            const emailInput = document.getElementById('staff_create_email');
-            const passwordInput = document.getElementById('staff_create_password');
             const selectedCids = getSelectedConcernIds();
 
-            const name = nameInput ? nameInput.value.trim() : '';
-            setFieldError('staff_create_name', 'staff_create_name_error',
-                name.length < 2 ? 'Full name must be at least 2 characters.' : '');
-            if (name.length < 2) firstInvalidInput = nameInput;
-
-            const email = emailInput ? emailInput.value.trim() : '';
-            const emailError = !email
-                ? 'Email address is required.'
-                : (emailInput && !emailInput.checkValidity() ? 'Enter a valid email address.' : '');
-            setFieldError('staff_create_email', 'staff_create_email_error', emailError);
-            if (!firstInvalidInput && emailError) firstInvalidInput = emailInput;
-
-            const password = passwordInput ? passwordInput.value.trim() : '';
-            const passwordError = !password
-                ? 'Password is required.'
-                : (password.length < 6 ? 'Password must be at least 6 characters long.' : '');
-            setFieldError('staff_create_password', 'staff_create_password_error', passwordError);
-            if (!firstInvalidInput && passwordError) firstInvalidInput = passwordInput;
+            fieldMap.forEach(({ inputId, errorId }) => {
+                const message = validateField(inputId, errorId);
+                const input = document.getElementById(inputId);
+                if (message && !firstInvalidInput) firstInvalidInput = input;
+            });
 
             if (selectedCids.length === 0) {
                 showConcernSelectionError('Please select at least one business concern for this staff member.');

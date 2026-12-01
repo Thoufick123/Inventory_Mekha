@@ -9,7 +9,7 @@ $migration = file_get_contents(__DIR__ . '/../database/migrate_all_tables.php');
 $productAdding = file_get_contents(__DIR__ . '/../app/controllers/ProductAddingController.php');
 
 $catalogStart = strpos($controller, 'public function catalogProgram(): void');
-$catalogEnd = strpos($controller, 'public function createStyle(): void', $catalogStart);
+$catalogEnd = strpos($controller, 'public function getSubcategoriesAjax(): void', $catalogStart);
 $catalogMethod = substr($controller, $catalogStart, $catalogEnd - $catalogStart);
 
 $cuttingApiStart = strpos($controller, 'public function apiCuttingProgramDetails(): void');
@@ -17,11 +17,10 @@ $cuttingApiEnd = strpos($controller, 'public function ', $cuttingApiStart + 1);
 $cuttingApi = substr($controller, $cuttingApiStart, $cuttingApiEnd - $cuttingApiStart);
 
 $checks = [
-    'Production Catalog lists only catalogs created for production' =>
-        str_contains($catalogMethod, "WHERE c.source_module = 'production_catalog'")
-        && str_contains($catalogMethod, "source_module = 'production_catalog'")
+    'Production Programs retain read-only catalog-source filtering' =>
+        str_contains($catalogMethod, "c.source_module = 'production_catalog'")
         && str_contains($catalogMethod, 'WHERE (pp.catalog_id IS NULL OR c.id IS NOT NULL)'),
-    'Production styles retain a distinct source marker' =>
+    'Product Adding retains its separate catalog source marker' =>
         str_contains($controller, "'production_catalog'")
         && str_contains($productAdding, "'product_adding'"),
     'Catalog schema and migration add the source marker and classify legacy active catalogs' =>
