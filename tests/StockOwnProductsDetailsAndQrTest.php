@@ -49,6 +49,9 @@ $checks['StockController resolves unit weight from the matching finished-goods p
 // 2. View Template Inspection
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/stocks.php');
 
+$checks['Stock edit modal falls back to the saved label MRP when live MRP is unset'] =
+    strpos($viewSource, 'data-mrp="<?= (float)(($s[\'mrp\'] ?? 0) > 0 ? $s[\'mrp\'] : ($s[\'label_mrp_snapshot\'] ?? 0)) ?>"') !== false;
+
 $checks['View renders Product QR Code Card in details modal'] =
     strpos($viewSource, 'id="productQrCard"') !== false
     && strpos($viewSource, 'id="detailProductQrBox"') !== false
@@ -57,11 +60,17 @@ $checks['View renders Product QR Code Card in details modal'] =
     && strpos($viewSource, 'id="detailQrStyleCode"') === false
     && strpos($viewSource, 'id="detailQrWholeCode"') === false;
 
-$checks['View includes QR action buttons (Print, Copy) without detail download'] =
-    strpos($viewSource, 'id="detailBtnPrintLabel"') !== false
-    && strpos($viewSource, 'id="detailBtnCopyQr"') !== false
-    && strpos($viewSource, 'id="detailBtnDownloadQr"') === false
-    && strpos($viewSource, 'id="quickQrDownloadBtn"') !== false;
+$checks['View keeps QR previews without print or copy actions'] =
+    strpos($viewSource, 'id="detailBtnPrintLabel"') === false
+    && strpos($viewSource, 'id="detailBtnCopyQr"') === false
+    && strpos($viewSource, 'id="quickQrPrintBtn"') === false
+    && strpos($viewSource, 'id="quickQrCopyBtn"') === false
+    && strpos($viewSource, "getElementById('detailBtnPrintLabel')") === false
+    && strpos($viewSource, "getElementById('detailBtnCopyQr')") === false
+    && strpos($viewSource, "getElementById('quickQrPrintBtn')") === false
+    && strpos($viewSource, "getElementById('quickQrCopyBtn')") === false
+    && strpos($viewSource, 'title="Print QR Stickers"') === false
+    && strpos($viewSource, 'id="detailBtnDownloadQr"') === false;
 
 $checks['View removes purchase invoice details from stock modal'] =
     strpos($viewSource, 'Purchase Billing & Invoice Information') === false

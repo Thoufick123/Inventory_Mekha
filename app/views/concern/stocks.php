@@ -397,15 +397,9 @@
                                                         data-price="<?= number_format((float)($s['label_price_snapshot'] ?? $s['price']), 2) ?>"
                                                         data-mrp="<?= number_format((float)($s['label_mrp_snapshot'] ?? $s['mrp']), 2) ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'GRM Inventory'), ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-print-url="<?= \App\Core\Controller::url('/m/label_generation?variant_id=' . $s['variant_id']) ?>"
                                                         title="Quick QR Code">
                                                     <i class="bi bi-qr-code"></i> QR
                                                 </button>
-                                                <?php if (($s['stock_source'] ?? '') === 'other'): ?>
-                                                    <a href="<?= \App\Core\Controller::url('/m/label_generation?variant_id=' . $s['variant_id']) ?>" class="btn btn-sm btn-outline-primary" title="Print QR Stickers">
-                                                        <i class="bi bi-qr-code"></i> Print Labels
-                                                    </a>
-                                                <?php endif; ?>
                                                 <?php if ($canEditStock): ?>
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-secondary"
@@ -427,7 +421,7 @@
                                                             data-weight-unit="<?= htmlspecialchars((string)($s['weight_unit'] ?: 'kg'), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-cost-price="<?= (float)($s['cost_price'] ?? 0) ?>"
                                                             data-price="<?= (float)($s['price'] ?? 0) ?>"
-                                                            data-mrp="<?= (float)($s['mrp'] ?? 0) ?>"
+                                                            data-mrp="<?= (float)(($s['mrp'] ?? 0) > 0 ? $s['mrp'] : ($s['label_mrp_snapshot'] ?? 0)) ?>"
                                                             data-quantity="<?= (int)round((float)$s['qty']) ?>"
                                                             aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
                                                         <i class="bi bi-pencil-square"></i> Edit
@@ -651,14 +645,6 @@
                                         <strong id="detailQrTagCode" class="text-primary font-monospace fs-6">-</strong>
                                     </div>
                                 </div>
-                                <div class="mt-2 pt-1 d-flex flex-wrap gap-2">
-                                    <a id="detailBtnPrintLabel" href="#" target="_blank" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-printer me-1"></i> Print Label
-                                    </a>
-                                    <button type="button" id="detailBtnCopyQr" class="btn btn-sm btn-outline-secondary">
-                                        <i class="bi bi-clipboard me-1"></i> Copy Code
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -755,15 +741,6 @@
                     </div>
                 </div>
 
-                <!-- Action Buttons: Copy Code, Print Labels -->
-                <div class="d-flex flex-wrap gap-2 justify-content-end">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="quickQrCopyBtn">
-                        <i class="bi bi-clipboard me-1"></i> Copy Code
-                    </button>
-                    <a href="#" id="quickQrPrintBtn" target="_blank" class="btn btn-sm btn-primary">
-                        <i class="bi bi-printer me-1"></i> Print Labels
-                    </a>
-                </div>
             </div>
         </div>
     </div>
@@ -1059,11 +1036,6 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
             }
         }
 
-        const printBtn = document.getElementById('detailBtnPrintLabel');
-        if (printBtn) {
-            printBtn.href = '<?= \App\Core\Controller::url('/m/labels/print') ?>?variant_id=' + encodeURIComponent(variantId) + '&qty=1';
-        }
-
         // Section Cards Display Toggle
         const prodCard = document.getElementById('productionJourneyCard');
         const prodSpinner = document.getElementById('productionLoadingSpinner');
@@ -1169,8 +1141,6 @@ function populateQuickQr(d) {
     const price = '₹' + rawPrice.toFixed(2);
     const mrp = '₹' + rawMrp.toFixed(2);
     const concern = d.concernName || 'GRM Inventory';
-    const printUrl = d.printUrl || '#';
-
     if (document.getElementById('quickQrConcern')) document.getElementById('quickQrConcern').textContent = concern;
     if (document.getElementById('quickQrSizeBadge')) document.getElementById('quickQrSizeBadge').textContent = (size || 'FREE').toUpperCase();
     if (document.getElementById('quickQrSkuBadge')) document.getElementById('quickQrSkuBadge').textContent = sku;
@@ -1178,11 +1148,6 @@ function populateQuickQr(d) {
     if (document.getElementById('quickQrMrp')) document.getElementById('quickQrMrp').textContent = mrp;
     if (document.getElementById('quickQrPrice')) document.getElementById('quickQrPrice').textContent = price;
     if (document.getElementById('quickQrPayload')) document.getElementById('quickQrPayload').textContent = payload || '-';
-
-    const printBtn = document.getElementById('quickQrPrintBtn');
-    if (printBtn) {
-        printBtn.href = printUrl;
-    }
 
     const box = document.getElementById('quickQrBox');
     if (box) {
@@ -1220,21 +1185,6 @@ document.querySelectorAll('.stock-qr-trigger').forEach(btn => {
     });
 });
 
-// Copy / Download handlers for Quick QR Modal
-const quickCopyBtn = document.getElementById('quickQrCopyBtn');
-if (quickCopyBtn) {
-    quickCopyBtn.addEventListener('click', () => {
-        const text = document.getElementById('quickQrPayload').textContent;
-        if (text && text !== '-') {
-            navigator.clipboard.writeText(text).then(() => {
-                const orig = quickCopyBtn.innerHTML;
-                quickCopyBtn.innerHTML = '<i class="bi bi-check2 text-success me-1"></i> Copied!';
-                setTimeout(() => { quickCopyBtn.innerHTML = orig; }, 1800);
-            });
-        }
-    });
-}
-
 const quickDownloadBtn = document.getElementById('quickQrDownloadBtn');
 if (quickDownloadBtn) {
     quickDownloadBtn.addEventListener('click', () => {
@@ -1247,21 +1197,6 @@ if (quickDownloadBtn) {
             a.download = (sku.replace(/[^a-zA-Z0-9_-]/g, '_')) + '-qr.png';
             a.href = img.tagName.toLowerCase() === 'canvas' ? img.toDataURL('image/png') : img.src;
             a.click();
-        }
-    });
-}
-
-// Copy handler for Detail Modal QR
-const detailCopyBtn = document.getElementById('detailBtnCopyQr');
-if (detailCopyBtn) {
-    detailCopyBtn.addEventListener('click', () => {
-        const text = document.getElementById('detailQrTagCode').textContent;
-        if (text && text !== '-') {
-            navigator.clipboard.writeText(text).then(() => {
-                const orig = detailCopyBtn.innerHTML;
-                detailCopyBtn.innerHTML = '<i class="bi bi-check2 text-success me-1"></i> Copied!';
-                setTimeout(() => { detailCopyBtn.innerHTML = orig; }, 1800);
-            });
         }
     });
 }
