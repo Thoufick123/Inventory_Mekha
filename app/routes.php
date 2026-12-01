@@ -100,6 +100,7 @@ $router->post('/m/product_adding/update_label_stock', [LabelController::class, '
 $router->post('/m/product_adding/add_purchase_bill_to_stock', [LabelController::class, 'addPurchaseBillingToStock'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_hsn', [PurchaseController::class, 'saveHsnAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_roll_spec', [PurchaseController::class, 'saveRollSpecAjax'], 'product_adding', 'add');
+$router->get('/m/product_adding/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'product_adding', 'view');
 $router->post('/m/product_adding/suppliers/store', [PurchaseController::class, 'storeSupplierAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'product_adding', 'edit');
 $router->post('/m/product_adding/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'product_adding', 'delete');
@@ -188,6 +189,7 @@ $router->post('/m/purchase_billing/update_status', [PurchaseController::class, '
 $router->post('/m/purchase_billing/delete', [PurchaseController::class, 'deleteBill'], 'purchase_billing', 'delete');
 $router->post('/m/purchase_billing/save_hsn', [PurchaseController::class, 'saveHsnAjax'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/save_roll_spec', [PurchaseController::class, 'saveRollSpecAjax'], 'purchase_billing', 'add');
+$router->get('/m/purchase_billing/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'purchase_billing', 'view');
 $router->post('/m/purchase_billing/suppliers/store', [PurchaseController::class, 'storeSupplierAjax'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'purchase_billing', 'edit');
 $router->post('/m/purchase_billing/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'purchase_billing', 'delete');
