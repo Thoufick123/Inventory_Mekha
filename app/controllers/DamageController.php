@@ -527,12 +527,19 @@ class DamageController extends Controller {
 
     private function requestConcernId(): ?int {
         if (Auth::isSuperAdmin()) {
-            $rawConcernId = $_GET['concern_id'] ?? $_POST['concern_id'] ?? null;
-            if (!is_scalar($rawConcernId)) {
-                return null;
+            if (array_key_exists('concern_id', $_GET) || array_key_exists('concern_id', $_POST)) {
+                $rawConcernId = array_key_exists('concern_id', $_GET)
+                    ? $_GET['concern_id']
+                    : $_POST['concern_id'];
+                if (!is_scalar($rawConcernId) || trim((string)$rawConcernId) === '') {
+                    return null;
+                }
+                $concernId = filter_var($rawConcernId, FILTER_VALIDATE_INT);
+                return $concernId && $concernId > 0 ? (int)$concernId : null;
             }
-            $concernId = filter_var($rawConcernId, FILTER_VALIDATE_INT);
-            return $concernId && $concernId > 0 ? (int)$concernId : null;
+
+            $concernId = Auth::concernId();
+            return $concernId ? (int)$concernId : null;
         }
 
         $concernId = Auth::concernId();
@@ -1017,7 +1024,7 @@ class DamageController extends Controller {
     }
 
     public function exportConcernDamage(): void {
-        $cid = Auth::concernId();
+        $cid = $this->requestConcernId();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
         $singleDate = $_GET['single_date'] ?? null;

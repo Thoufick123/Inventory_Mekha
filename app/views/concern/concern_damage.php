@@ -32,7 +32,9 @@
     <?php
     $exportTitle = 'Export Concern Damage & Rework Register (Excel, PDF, CSV)';
     $exportSubtitle = 'Download damaged stock tags, factory rework items, loss valuations & scrap resolutions';
-    $exportUrl = \App\Core\Controller::url('/m/concern_damage/export');
+    $exportUrl = \App\Core\Controller::url(
+        '/m/concern_damage/export' . ($isSuperAdmin ? '?concern_id=' . (int)($selectedCid ?? 0) : '')
+    );
     $currentModule = 'concern_damage';
     $prefix = 'dmg_exp';
     include dirname(__DIR__) . '/partials/export_card.php';

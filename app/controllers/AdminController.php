@@ -188,6 +188,21 @@ class AdminController extends Controller {
         $this->flash('success', $concernId > 0 ? 'Switched active workspace view to concern.' : 'Switched to Consolidated View (All Concerns).');
         
         $referer = $_SERVER['HTTP_REFERER'] ?? self::url('/admin/dashboard');
+        $refererParts = parse_url($referer);
+        $refererPath = is_array($refererParts) ? (string)($refererParts['path'] ?? '') : '';
+        if (preg_match('~(?:^|/)m/concern_damage(?:/|$)~', $refererPath)) {
+            $refererQuery = [];
+            parse_str((string)($refererParts['query'] ?? ''), $refererQuery);
+            unset($refererQuery['concern_id']);
+
+            $referer = $refererPath;
+            if ($refererQuery) {
+                $referer .= '?' . http_build_query($refererQuery);
+            }
+            if (!empty($refererParts['fragment'])) {
+                $referer .= '#' . $refererParts['fragment'];
+            }
+        }
         header('Location: ' . $referer);
         exit;
     }

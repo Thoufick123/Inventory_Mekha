@@ -204,6 +204,16 @@ $checks['Damage scanning accepts stocked inactive variants and checks all usable
     && strpos($damageController, 'DamageService::log(') !== false
     && strpos($damageController, 'WHERE id = ? AND concern_id = ?') !== false
     && strpos($damageController, 'StockService::getQty($concernId') === false;
+$damageView = file_get_contents(__DIR__ . '/../app/views/concern/concern_damage.php');
+$adminController = file_get_contents(__DIR__ . '/../app/controllers/AdminController.php');
+$checks['Concern damage inherits active workspace scope and preserves explicit All Concerns for export'] =
+    strpos($damageController, "array_key_exists('concern_id', \$_GET) || array_key_exists('concern_id', \$_POST)") !== false
+    && strpos($damageController, '$concernId = Auth::concernId();') !== false
+    && strpos($damageController, '$cid = $this->requestConcernId();') !== false
+    && strpos($damageView, "'?concern_id=' . (int)(\$selectedCid ?? 0)") !== false;
+$checks['Switching workspaces clears stale Concern Damage concern filters'] =
+    strpos($adminController, "m/concern_damage(?:/|$)") !== false
+    && strpos($adminController, "unset(\$refererQuery['concern_id']);") !== false;
 
 $failed = false;
 foreach ($checks as $description => $passed) {
