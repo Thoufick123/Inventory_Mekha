@@ -9,6 +9,7 @@ use App\Services\AuditLog;
 use App\Services\PurchaseDamageService;
 use App\Services\PurchaseStockItemOverrideService;
 use App\Services\RollRegistryService;
+use App\Services\StockService;
 
 class PurchaseStockController extends Controller {
 
@@ -445,6 +446,14 @@ class PurchaseStockController extends Controller {
                 [$concernId, $color, $design]
             );
             $batches = PurchaseStockItemOverrideService::applyToItems($batches);
+            $editHistory = PurchaseStockItemOverrideService::getEditHistory(
+                array_column($batches, 'id'),
+                $concernId
+            );
+            foreach ($batches as &$batch) {
+                $batch['edit_history'] = $editHistory[(int)$batch['id']] ?? [];
+            }
+            unset($batch);
 
             $this->renderJson([
                 'success' => true,
@@ -484,6 +493,8 @@ class PurchaseStockController extends Controller {
         PurchaseStockItemOverrideService::initTable();
         $rows = PurchaseStockItemOverrideService::applyToItems([$row]);
         $item = $rows[0];
+        $editHistory = PurchaseStockItemOverrideService::getEditHistory([(int)$item['id']], (int)$item['concern_id']);
+        $item['edit_history'] = $editHistory[(int)$item['id']] ?? [];
 
         $this->renderJson([
             'success' => true,
@@ -956,6 +967,13 @@ class PurchaseStockController extends Controller {
         $designName = strtoupper(trim((string)($_POST['design_name'] ?? '')));
         $hsnCode = trim((string)($_POST['hsn_code'] ?? ''));
         $unit = trim((string)($_POST['unit'] ?? 'Rolls'));
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
 
         if (
             $sourceColor === '' || strlen($sourceColor) > 100 ||
@@ -1007,6 +1025,7 @@ class PurchaseStockController extends Controller {
                 'unit' => $unit,
                 'last_unit_price' => $numbers['last_unit_price'],
                 'total_value' => $numbers['total_value'],
+                'edit_reason' => $editReason,
             ],
             $sourceSpecQty,
             $sourceSpecWeight
@@ -1071,6 +1090,13 @@ class PurchaseStockController extends Controller {
             'specification' => (string)($source['specification'] ?? ''),
             'mrp' => (float)($source['mrp'] ?? 0),
         ];
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
         foreach ($textFields as $field => [$label, $maxLength]) {
             $rawValue = $_POST[$field] ?? '';
             if (!is_scalar($rawValue)) {
@@ -1162,20 +1188,56 @@ class PurchaseStockController extends Controller {
             return;
         }
 
-        $result = PurchaseStockItemOverrideService::saveItemOverride(
-            $concernId,
-            $itemId,
-            'rolls',
-            $values,
-            Auth::id()
-        );
+        PurchaseStockItemOverrideService::initTable();
+        DB::beginTransaction();
+        try {
+            $result = PurchaseStockItemOverrideService::saveItemOverride(
+                $concernId,
+                $itemId,
+                'rolls',
+                $values,
+                Auth::id(),
+                $editReason
+            );
+            if (!$result) {
+                throw new \RuntimeException('This fabric stock line could not be updated. Please refresh and try again.');
+            }
+            PurchaseStockItemOverrideService::recordEditHistory(
+                $concernId,
+                $itemId,
+                'rolls',
+                $editReason,
+                $source,
+                $result['after'],
+                Auth::id()
+            );
+            if ((int)($source['variant_id'] ?? 0) > 0) {
+                StockService::recordAudit(
+                    $concernId,
+                    (int)$source['variant_id'],
+                    'Main Store',
+                    'Purchase Stock Adjustment',
+                    $itemId,
+                    "Reason: {$editReason}",
+                    Auth::id()
+                );
+            }
+            RollRegistryService::syncSpecs($concernId);
+            DB::commit();
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', $e->getMessage());
+            $this->redirect($returnUrl);
+            return;
+        }
         if (!$result) {
             $this->flash('error', 'This fabric stock line could not be updated. Please refresh and try again.');
             $this->redirect($returnUrl);
             return;
         }
 
-        RollRegistryService::syncSpecs($concernId);
         AuditLog::log('UPDATE', 'purchase_stock_item_overrides', $result['id'], $result['before'], $result['after']);
         $this->flash('success', 'This purchase stock line was updated. The bill record is unchanged, and the Program stock picker now uses the updated values.');
         $this->redirect($returnUrl);
@@ -1202,7 +1264,7 @@ class PurchaseStockController extends Controller {
         }
 
         $sourceItem = DB::fetch(
-            "SELECT id, concern_id, section_type, qty
+            "SELECT id, concern_id, section_type, qty, variant_id
              FROM purchase_bill_items
              WHERE id = ? AND concern_id = ? AND section_type = ?",
             [$itemId, $concernId, $sectionType]
@@ -1212,6 +1274,14 @@ class PurchaseStockController extends Controller {
             $this->redirect($returnUrl);
             return;
         }
+
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
 
         $textFields = [
             'item_name' => ['Item name', 255],
@@ -1277,13 +1347,50 @@ class PurchaseStockController extends Controller {
             }
         }
 
-        $result = PurchaseStockItemOverrideService::saveItemOverride(
-            $concernId,
-            $itemId,
-            $sectionType,
-            $values,
-            Auth::id()
-        );
+        PurchaseStockItemOverrideService::initTable();
+        $sourceItem = PurchaseStockItemOverrideService::applyToItems([$sourceItem])[0];
+        DB::beginTransaction();
+        try {
+            $result = PurchaseStockItemOverrideService::saveItemOverride(
+                $concernId,
+                $itemId,
+                $sectionType,
+                $values,
+                Auth::id(),
+                $editReason
+            );
+            if (!$result) {
+                throw new \RuntimeException('This stock item could not be updated. Please refresh and try again.');
+            }
+            PurchaseStockItemOverrideService::recordEditHistory(
+                $concernId,
+                $itemId,
+                $sectionType,
+                $editReason,
+                $sourceItem,
+                $result['after'],
+                Auth::id()
+            );
+            if ((int)($sourceItem['variant_id'] ?? 0) > 0) {
+                StockService::recordAudit(
+                    $concernId,
+                    (int)$sourceItem['variant_id'],
+                    'Main Store',
+                    'Purchase Stock Adjustment',
+                    $itemId,
+                    "Reason: {$editReason}",
+                    Auth::id()
+                );
+            }
+            DB::commit();
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', $e->getMessage());
+            $this->redirect($returnUrl);
+            return;
+        }
         if (!$result) {
             $this->flash('error', 'This stock item could not be updated. Please refresh and try again.');
             $this->redirect($returnUrl);

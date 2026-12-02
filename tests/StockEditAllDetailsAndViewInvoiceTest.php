@@ -97,7 +97,8 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(isset($data['variant']['product_code']), 'Response contains product_code: ' . ($data['variant']['product_code'] ?? ''));
         $this->assert(isset($data['stock']['qty']), 'Response contains stock quantity: ' . ($data['stock']['qty'] ?? ''));
 
-        $this->assert(!array_key_exists('purchase_bill', $data), 'Response omits purchase billing and invoice details');
+        $this->assert(isset($data['source_history']['purchase_invoices']), 'Response includes matching purchase invoice history');
+        $this->assert(isset($data['source_history']['production_records']), 'Response includes production source history');
     }
 
     private function testUpdateAllDetailsAndStockLedger(): void
@@ -184,6 +185,7 @@ class StockEditAllDetailsAndViewInvoiceTest
             'price' => (string)$updatedPrice,
             'mrp' => (string)$updatedMrp,
             'qty' => (string)$newQty,
+            'edit_reason' => 'Correcting stock details during verification',
             'category_id' => '999999',
             'subcategory_id' => '999999',
         ];
@@ -231,6 +233,29 @@ class StockEditAllDetailsAndViewInvoiceTest
         );
         $this->assert(!empty($latestLedger), 'Stock ledger entry created for quantity update');
         $this->assert((float)$latestLedger['qty_in'] === 3.0, 'Ledger recorded correct inward delta of 3.0');
+        $this->assert(
+            strpos((string)($latestLedger['note'] ?? ''), 'Correcting stock details during verification') !== false,
+            'Stock ledger records the required edit reason'
+        );
+
+        $validPost = $_POST;
+        $_POST = array_merge($validPost, [
+            'edit_reason' => 'Reason-only stock detail correction',
+        ]);
+        ob_start();
+        $reasonOnlyController = new StockController();
+        $reasonOnlyController->updateDetails();
+        ob_end_clean();
+        $reasonOnlyLedger = DB::fetch(
+            "SELECT * FROM stock_ledger WHERE concern_id = ? AND variant_id = ? AND location = ? ORDER BY id DESC LIMIT 1",
+            [$concernId, $variantId, $location]
+        );
+        $this->assert(
+            (float)$reasonOnlyLedger['qty_in'] === 0.0
+            && (float)$reasonOnlyLedger['qty_out'] === 0.0
+            && strpos((string)($reasonOnlyLedger['note'] ?? ''), 'Reason-only stock detail correction') !== false,
+            'A no-quantity edit is still recorded in the stock ledger with its reason'
+        );
 
         echo "\nTesting stock edit price-order validation:\n";
         $validPost = $_POST;
@@ -281,7 +306,12 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(strpos($html, 'data-stock-edit') !== false, 'HTML contains [data-stock-edit] buttons');
         $this->assert(strpos($html, 'id="stockDetailsModal"') !== false, 'HTML contains #stockDetailsModal for viewing product and stock details');
         $this->assert(strpos($html, 'id="stockEditModal"') !== false, 'HTML contains #stockEditModal for editing all details');
-        $this->assert(strpos($html, 'Purchase Billing & Invoice Information') === false, 'Details modal omits purchase billing and invoice information');
+        $this->assert(strpos($html, 'id="detailSourceHistory"') !== false, 'Details modal includes linked invoice and production history');
+        $this->assert(strpos($html, 'id="stockEditSourceHistory"') !== false, 'Edit modal includes read-only linked invoice and production history');
+        $this->assert(strpos($html, 'id="stockEditPurchaseInvoice"') !== false, 'Edit modal includes a purchase invoice selector');
+        $this->assert(strpos($html, 'name="purchase_item_id"') !== false, 'Edit form submits the selected invoice line id');
+        $this->assert(strpos($html, 'id="stockEditReason" name="edit_reason"') !== false, 'Edit modal requires an edit reason');
+        $this->assert(strpos($html, 'Purchase Invoices') !== false && strpos($html, 'Production Records') !== false, 'History renderer covers invoice and production records');
         $this->assert(strpos($html, 'id="detailSupplierInvoiceNo"') === false, 'Details modal omits Supplier Invoice Number');
         $this->assert(strpos($html, 'id="detailAttachmentContainer"') === false, 'Details modal omits invoice attachments');
         $this->assert(strpos($html, 'id="stockEditName" readonly') !== false, 'Product Name is read-only in the edit modal');

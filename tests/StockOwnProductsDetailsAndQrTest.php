@@ -26,6 +26,22 @@ $checks['StockController includes production_journey in details()'] =
     && strpos($controllerSource, "stitching_logs") !== false
     && strpos($controllerSource, "cutting_logs") !== false;
 
+$detailsStart = strpos($controllerSource, 'public function details(): void');
+$detailsEnd = strpos($controllerSource, 'public function updateDetails(): void', $detailsStart === false ? 0 : $detailsStart);
+$detailsSource = ($detailsStart !== false && $detailsEnd !== false)
+    ? substr($controllerSource, $detailsStart, $detailsEnd - $detailsStart)
+    : '';
+$checks['Stock details use schema-valid cutting columns and production-program fields'] =
+    strpos($detailsSource, 'ci.cut_pieces AS item_cut_qty') !== false
+    && strpos($detailsSource, 'ci.cut_qty AS item_cut_qty') === false
+    && strpos($detailsSource, '$programRecord[\'planned_qty\']') !== false
+    && strpos($detailsSource, '$programRecord[\'target_date\']') !== false;
+
+$checks['Stock details return matching purchase and production history with HSN/pricing fallbacks'] =
+    strpos($detailsSource, "'purchase_invoices' => \$purchaseInvoiceHistory") !== false
+    && strpos($detailsSource, "'production_records' => \$productionHistory") !== false
+    && strpos($detailsSource, "pbi.hsn_code, pbi.gst_rate, pbi.selling_price, pbi.mrp") !== false;
+
 $totalStockQueryPosition = strpos($controllerSource, '$totalStock = DB::fetch(');
 $totalStockQuery = $totalStockQueryPosition === false
     ? ''
@@ -78,18 +94,23 @@ $checks['View keeps QR previews without print or copy actions'] =
     && strpos($viewSource, 'title="Print QR Stickers"') === false
     && strpos($viewSource, 'id="detailBtnDownloadQr"') === false;
 
-$checks['View removes purchase invoice details from stock modal'] =
-    strpos($viewSource, 'Purchase Billing & Invoice Information') === false
-    && strpos($viewSource, 'id="purchaseInvoiceCard"') === false
+$checks['View and edit modals render linked purchase and production history'] =
+    strpos($viewSource, 'id="detailSourceHistory"') !== false
+    && strpos($viewSource, 'id="stockEditSourceHistory"') !== false
+    && strpos($viewSource, 'source_history') !== false
+    && strpos($viewSource, 'purchase_invoices') !== false
+    && strpos($viewSource, 'production_records') !== false
     && strpos($viewSource, 'id="detailSupplierInvoiceNo"') === false
     && strpos($viewSource, 'data.purchase_bill') === false;
 
-$checks['View renders Production Journey Card in details modal'] =
-    strpos($viewSource, 'id="productionJourneyCard"') !== false
-    && strpos($viewSource, 'id="detailProdStyleCode"') !== false
-    && strpos($viewSource, 'id="detailProdCuttingBatch"') !== false
-    && strpos($viewSource, 'id="detailProdStitchingBatch"') !== false
-    && strpos($viewSource, 'id="detailProdQcNo"') !== false;
+$checks['View renders source history tables for invoice and production records'] =
+    strpos($viewSource, 'Purchase Invoices') !== false
+    && strpos($viewSource, 'Production Records') !== false
+    && strpos($viewSource, 'function renderStockSourceHistory') !== false;
+
+$checks['View does not report a false history error when valuation markup is absent'] =
+    strpos($viewSource, "const detailValuationEl = document.getElementById('detailValuation');") !== false
+    && strpos($viewSource, 'if (detailValuationEl) {') !== false;
 
 $checks['View includes Quick QR modal and triggers'] =
     strpos($viewSource, 'id="quickStockQrModal"') !== false
@@ -181,12 +202,10 @@ $checks['Stock view and edit modal display MRP from the matched purchase item'] 
     strpos($html, '(MRP ₹650)') !== false
     && preg_match('/<button[^>]*data-stock-edit[^>]*data-mrp="650"/', $html) === 1;
 
-$checks['Rendered modal contains Production & Manufacturing Audit Trail'] =
-    strpos($html, 'Production & Manufacturing Audit Trail') !== false
-    && strpos($html, '1. Product Style & Hierarchy') !== false
-    && strpos($html, '2. Fabric Cutting Stage') !== false
-    && strpos($html, '3. Stitching & Tailoring Stage') !== false
-    && strpos($html, '4. Quality Control & Stock Inward') !== false;
+$checks['Rendered details and edit modals contain source-history sections'] =
+    strpos($html, 'Purchase Invoice &amp; Production History') !== false
+    && strpos($html, 'id="detailSourceHistory"') !== false
+    && strpos($html, 'id="stockEditSourceHistory"') !== false;
 
 echo "======================================================\n";
 echo "  TEST SUITE: Stock Own Products View Details & QR    \n";

@@ -70,6 +70,7 @@ class RollRegistryService {
             `unit` VARCHAR(50) NOT NULL DEFAULT 'Rolls',
             `last_unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `total_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '',
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY `uk_frso_source` (`concern_id`, `source_color`, `source_design_name`, `source_spec_qty`, `source_spec_weight`),
@@ -86,6 +87,9 @@ class RollRegistryService {
         }
         if (!in_array('source_spec_weight', $overrideColumns, true)) {
             DB::query('ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `source_spec_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `source_spec_qty`');
+        }
+        if (!in_array('edit_reason', $overrideColumns, true)) {
+            DB::query("ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '' AFTER `total_value`");
         }
         $overrideIdxRows = DB::fetchAll('SHOW INDEX FROM `fabric_roll_spec_overrides` WHERE Key_name = "uk_frso_source"');
         $overrideIdxCols = array_column($overrideIdxRows, 'Column_name');
@@ -473,12 +477,13 @@ class RollRegistryService {
             'unit' => $source['unit'],
             'last_unit_price' => $source['last_unit_price'],
             'total_value' => $source['total_value'],
+            'edit_reason' => '',
         ];
 
         DB::query(
             "INSERT INTO fabric_roll_spec_overrides
-             (concern_id, source_color, source_design_name, source_spec_qty, source_spec_weight, color, design_name, hsn_code, qty, qty_adjustment, net_weight, unit, last_unit_price, total_value)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (concern_id, source_color, source_design_name, source_spec_qty, source_spec_weight, color, design_name, hsn_code, qty, qty_adjustment, net_weight, unit, last_unit_price, total_value, edit_reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 color = VALUES(color),
                 design_name = VALUES(design_name),
@@ -489,6 +494,7 @@ class RollRegistryService {
                 unit = VALUES(unit),
                 last_unit_price = VALUES(last_unit_price),
                 total_value = VALUES(total_value),
+                edit_reason = VALUES(edit_reason),
                 updated_at = NOW()",
             [
                 $concernId,
@@ -505,6 +511,7 @@ class RollRegistryService {
                 $values['unit'],
                 $values['last_unit_price'],
                 $values['total_value'],
+                (string)($values['edit_reason'] ?? ''),
             ]
         );
 
@@ -712,6 +719,7 @@ class RollRegistryService {
                     fro.unit AS override_unit,
                     fro.last_unit_price AS override_last_unit_price,
                     fro.total_value AS override_total_value,
+                    fro.edit_reason AS override_edit_reason,
                     latest_item.id AS last_item_id,
                     {$latestItemName} AS last_item_name,
                     latest_item.item_code AS last_item_code,
@@ -770,6 +778,7 @@ class RollRegistryService {
                 $row['unit'] = $row['override_unit'];
                 $row['last_unit_price'] = $row['override_last_unit_price'];
                 $row['total_value'] = $row['override_total_value'];
+                $row['edit_reason'] = (string)($row['override_edit_reason'] ?? '');
             }
         }
         unset($row);

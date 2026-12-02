@@ -552,6 +552,10 @@
                                             <label for="edit_roll_total" class="form-label small fw-semibold">Total Valuation (₹)</label>
                                             <input type="number" class="form-control form-control-sm" id="edit_roll_total" name="total_value" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
+                                        <div class="col-12">
+                                            <label for="edit_roll_reason" class="form-label small fw-semibold">Reason for Edit *</label>
+                                            <textarea class="form-control form-control-sm" id="edit_roll_reason" name="edit_reason" rows="2" maxlength="1000" required placeholder="Explain why this purchase stock line is being changed"></textarea>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="modal-footer py-2">
@@ -947,6 +951,10 @@
                                         <label for="edit_stock_total_value" class="form-label small fw-semibold">Stock Value (₹)</label>
                                         <input type="number" class="form-control form-control-sm" id="edit_stock_total_value" name="total_value" min="0" max="9999999999.99" step="0.01" required>
                                     </div>
+                                    <div class="col-12">
+                                        <label for="edit_stock_reason" class="form-label small fw-semibold">Reason for Edit *</label>
+                                        <textarea class="form-control form-control-sm" id="edit_stock_reason" name="edit_reason" rows="2" maxlength="1000" required placeholder="Explain why this purchase stock row is being changed"></textarea>
+                                    </div>
                                 </div>
                                 <div class="alert alert-info py-2 mt-3 mb-0 small">
                                     These edits apply to this purchase stock row only. Purchase bill history remains unchanged.
@@ -1137,6 +1145,7 @@ function editConsolidatedRoll(button) {
             document.getElementById('edit_roll_rate').value = parseFloat(batch.unit_price || 0).toFixed(2);
             document.getElementById('edit_roll_total').value = parseFloat(batch.total_price || 0).toFixed(2);
             document.getElementById('edit_roll_mrp').value = parseFloat(batch.mrp || 0).toFixed(2);
+            document.getElementById('edit_roll_reason').value = '';
             billContext.textContent = `Bill ${batch.bill_no || '-'} · Supplier invoice ${batch.supplier_invoice_no || '-'} · ${batch.supplier_name || 'Direct Entry'} · ${batch.bill_date || ''}`;
         };
         if (batches.length === 0) {
@@ -1202,6 +1211,7 @@ function editPurchaseStockItem(button) {
     document.getElementById('edit_stock_unit_price').value = button.dataset.unitPrice || '0';
     document.getElementById('edit_stock_mrp').value = button.dataset.mrp || '0';
     document.getElementById('edit_stock_total_value').value = button.dataset.totalValue || '0';
+    document.getElementById('edit_stock_reason').value = '';
     document.getElementById('edit_stock_mrp_group').classList.toggle('d-none', type !== 'finished_goods');
     document.getElementById('editPurchaseStockItemModalLabel').textContent =
         type === 'finished_goods' ? 'Edit Finished Goods Stock' : 'Edit Garment Supply / Trim';
@@ -1307,6 +1317,20 @@ function viewPurchaseStock(button) {
                 </div>
             </div>
         `;
+        const renderEditHistory = (entries, fallbackReason = '') => {
+            const history = Array.isArray(entries) ? entries : [];
+            if (!history.length) {
+                return fallbackReason
+                    ? `<span class="text-dark">${escapeHtmlHtml(fallbackReason)}</span>`
+                    : '<span class="text-muted">-</span>';
+            }
+            return history.map(entry => `
+                <div class="mb-1">
+                    <span class="text-dark">${escapeHtmlHtml(entry.reason || '-')}</span>
+                    <div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(entry.created_at || '')} · ${escapeHtmlHtml(entry.user_name || 'System')}</div>
+                </div>
+            `).join('');
+        };
 
         if (data.section_type === 'rolls') {
             const batches = Array.isArray(data.batches) ? data.batches : [];
@@ -1317,8 +1341,9 @@ function viewPurchaseStock(button) {
                     <td class="small text-end">${parseFloat(b.qty || 0).toFixed(2)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
                     <td class="small text-end">${parseFloat(b.net_weight || 0).toFixed(2)} kg</td>
                     <td class="small text-end fw-semibold">${formatInr(b.unit_price || 0)}</td>
+                    <td class="small">${renderEditHistory(b.edit_history, b.edit_reason)}</td>
                 </tr>
-            `).join('') : '<tr><td colspan="5" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
+            `).join('') : '<tr><td colspan="6" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
 
             bodyEl.innerHTML = `
                 <div class="row g-3 mb-4">
@@ -1329,6 +1354,7 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${parseFloat(item.net_weight || 0).toFixed(2)} kg</span>`)}
                     ${detailCard('col-md-3', 'Unit Rate', `<span class="fw-bold text-dark fs-6">${formatInr(item.last_unit_price || 0)}</span>`)}
                     ${detailCard('col-md-3', 'Total Valuation', `<span class="fw-bold text-success fs-6">${formatInr(item.total_value || 0)}</span>`)}
+                    ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
                 </div>
                 <div class="border rounded-3 overflow-hidden">
                     <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
@@ -1346,6 +1372,7 @@ function viewPurchaseStock(button) {
                                     <th class="text-end">Qty</th>
                                     <th class="text-end">Weight</th>
                                     <th class="text-end">Rate</th>
+                                    <th>Edit Reason</th>
                                 </tr>
                             </thead>
                             <tbody>${batchRows}</tbody>
@@ -1364,6 +1391,7 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-4', 'Total Value', `<span class="fw-bold text-success">${formatInr(item.total_price || 0)}</span>`)}
                     ${detailCard('col-md-4', 'Invoice #', `<span class="fw-semibold font-monospace text-primary">${escapeHtmlHtml(item.supplier_invoice_no || '-')}</span>`)}
                     ${detailCard('col-md-4', 'Supplier', `<span class="fw-semibold text-dark">${escapeHtmlHtml(item.supplier_name || 'Direct Entry')}</span>`)}
+                    ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
                 </div>
             `;
         }

@@ -24,6 +24,7 @@ class PurchaseStockItemOverrideService {
             `color` VARCHAR(100) NOT NULL DEFAULT '',
             `hsn_code` VARCHAR(50) NULL DEFAULT NULL,
             `gst_rate` DECIMAL(5,2) NULL DEFAULT NULL,
+            `selling_price` DECIMAL(12,2) NULL DEFAULT NULL,
             `unit` VARCHAR(50) NOT NULL DEFAULT '',
             `qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `net_weight` DECIMAL(12,2) NULL DEFAULT NULL,
@@ -31,6 +32,7 @@ class PurchaseStockItemOverrideService {
             `mrp` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `total_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `label_job_baseline_id` INT NOT NULL DEFAULT 0,
+            `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '',
             `updated_by` INT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -46,11 +48,28 @@ class PurchaseStockItemOverrideService {
             'hsn_code' => 'VARCHAR(50) NULL DEFAULT NULL AFTER `color`',
             'gst_rate' => 'DECIMAL(5,2) NULL DEFAULT NULL AFTER `hsn_code`',
             'net_weight' => 'DECIMAL(12,2) NULL DEFAULT NULL AFTER `qty`',
+            'selling_price' => 'DECIMAL(12,2) NULL DEFAULT NULL AFTER `gst_rate`',
+            'edit_reason' => "VARCHAR(1000) NOT NULL DEFAULT '' AFTER `label_job_baseline_id`",
         ] as $column => $definition) {
             if (!in_array($column, $columns, true)) {
                 DB::query("ALTER TABLE `purchase_stock_item_overrides` ADD COLUMN `{$column}` {$definition}");
             }
         }
+
+        DB::query("CREATE TABLE IF NOT EXISTS `purchase_stock_edit_history` (
+            `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `concern_id` INT NOT NULL,
+            `purchase_bill_item_id` INT NOT NULL,
+            `section_type` VARCHAR(30) NOT NULL,
+            `reason` VARCHAR(1000) NOT NULL,
+            `before_data` LONGTEXT NULL,
+            `after_data` LONGTEXT NULL,
+            `user_id` INT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_ps_edit_history_item` (`concern_id`, `purchase_bill_item_id`, `created_at`),
+            CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE,
+            CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
     public static function applyToItems(array $items, bool $initializeTable = true): array {
@@ -89,19 +108,27 @@ class PurchaseStockItemOverrideService {
             foreach (['item_name', 'item_code', 'specification', 'color', 'unit', 'qty', 'unit_price', 'mrp'] as $field) {
                 $item[$field] = $override[$field];
             }
+            foreach (['hsn_code', 'gst_rate', 'net_weight', 'selling_price'] as $field) {
+                if (array_key_exists($field, $override) && $override[$field] !== null) {
+                    $item[$field] = $override[$field];
+                }
+            }
+            $item['edit_reason'] = (string)($override['edit_reason'] ?? '');
             if (array_key_exists('total_qty', $item)) {
                 $item['total_qty'] = $override['qty'];
             }
             if ($item['section_type'] === 'rolls') {
-                foreach (['pattern', 'hsn_code', 'gst_rate', 'net_weight'] as $field) {
-                    if ($override[$field] === null || ($field === 'pattern' && $override[$field] === '')) {
+                foreach (['pattern'] as $field) {
+                    if (!array_key_exists($field, $override) || $override[$field] === null || $override[$field] === '') {
                         continue;
                     }
                     $item[$field] = $override[$field];
                 }
             }
             $item['total_price'] = $override['total_value'];
-            $item['label_job_baseline_id'] = (int)$override['label_job_baseline_id'];
+            if (array_key_exists('label_job_baseline_id', $override)) {
+                $item['label_job_baseline_id'] = (int)$override['label_job_baseline_id'];
+            }
         }
         unset($item);
 
@@ -166,7 +193,8 @@ class PurchaseStockItemOverrideService {
         int $itemId,
         string $sectionType,
         array $values,
-        ?int $userId
+        ?int $userId,
+        string $editReason = ''
     ): ?array {
         self::initTable();
         $before = DB::fetch(
@@ -184,8 +212,8 @@ class PurchaseStockItemOverrideService {
         DB::query(
             "INSERT INTO purchase_stock_item_overrides
                 (concern_id, purchase_bill_item_id, section_type, item_name, pattern, item_code, specification, color,
-                 hsn_code, gst_rate, unit, qty, net_weight, unit_price, mrp, total_value, label_job_baseline_id, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 hsn_code, gst_rate, selling_price, unit, qty, net_weight, unit_price, mrp, total_value, label_job_baseline_id, edit_reason, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 section_type = VALUES(section_type),
                 item_name = VALUES(item_name),
@@ -195,6 +223,7 @@ class PurchaseStockItemOverrideService {
                 color = VALUES(color),
                 hsn_code = VALUES(hsn_code),
                 gst_rate = VALUES(gst_rate),
+                selling_price = VALUES(selling_price),
                 unit = VALUES(unit),
                 qty = VALUES(qty),
                 net_weight = VALUES(net_weight),
@@ -202,6 +231,7 @@ class PurchaseStockItemOverrideService {
                 mrp = VALUES(mrp),
                 total_value = VALUES(total_value),
                 label_job_baseline_id = VALUES(label_job_baseline_id),
+                edit_reason = VALUES(edit_reason),
                 updated_by = VALUES(updated_by)",
             [
                 $concernId,
@@ -213,7 +243,8 @@ class PurchaseStockItemOverrideService {
                 $values['specification'],
                 $values['color'],
                 array_key_exists('hsn_code', $values) ? (string)$values['hsn_code'] : null,
-                $sectionType === 'rolls' && array_key_exists('gst_rate', $values) ? (float)$values['gst_rate'] : null,
+                array_key_exists('gst_rate', $values) ? (float)$values['gst_rate'] : null,
+                array_key_exists('selling_price', $values) ? (float)$values['selling_price'] : null,
                 $values['unit'],
                 $values['qty'],
                 array_key_exists('net_weight', $values) ? (float)$values['net_weight'] : null,
@@ -221,6 +252,7 @@ class PurchaseStockItemOverrideService {
                 $values['mrp'],
                 $values['total_value'],
                 $labelJobBaselineId,
+                $editReason,
                 $userId
             ]
         );
@@ -239,5 +271,58 @@ class PurchaseStockItemOverrideService {
             'before' => $before,
             'after' => $after,
         ];
+    }
+
+    public static function recordEditHistory(
+        int $concernId,
+        int $itemId,
+        string $sectionType,
+        string $reason,
+        ?array $before,
+        array $after,
+        ?int $userId
+    ): void {
+        DB::query(
+            "INSERT INTO purchase_stock_edit_history
+                (concern_id, purchase_bill_item_id, section_type, reason, before_data, after_data, user_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                $concernId,
+                $itemId,
+                $sectionType,
+                $reason,
+                $before === null ? null : json_encode($before, JSON_UNESCAPED_UNICODE),
+                json_encode($after, JSON_UNESCAPED_UNICODE),
+                $userId,
+            ]
+        );
+    }
+
+    public static function getEditHistory(array $itemIds, int $concernId): array {
+        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
+        if (!$itemIds || $concernId <= 0) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
+        $rows = DB::fetchAll(
+            "SELECT h.id, h.purchase_bill_item_id, h.reason, h.before_data, h.after_data,
+                    h.created_at, COALESCE(u.name, 'System') AS user_name
+             FROM purchase_stock_edit_history h
+             LEFT JOIN users u ON u.id = h.user_id
+             WHERE h.concern_id = ? AND h.purchase_bill_item_id IN ({$placeholders})
+             ORDER BY h.created_at DESC, h.id DESC",
+            array_merge([$concernId], $itemIds)
+        );
+
+        $byItemId = [];
+        foreach ($rows as $row) {
+            $itemId = (int)$row['purchase_bill_item_id'];
+            $row['before_data'] = json_decode((string)($row['before_data'] ?? ''), true);
+            $row['after_data'] = json_decode((string)($row['after_data'] ?? ''), true);
+            $byItemId[$itemId][] = $row;
+        }
+
+        return $byItemId;
     }
 }

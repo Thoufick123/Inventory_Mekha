@@ -9,6 +9,7 @@ use App\Core\Auth;
 use App\Core\ModuleGuard;
 use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\StockService;
+use App\Services\PurchaseStockItemOverrideService;
 
 class StockController extends Controller {
     private static bool $schemaEnsured = false;
@@ -148,6 +149,9 @@ class StockController extends Controller {
                        con.name AS concern_name, con.code AS concern_code,
                        pbi_selected.id AS purchase_item_id,
                        pbi_selected.mrp AS purchase_item_mrp,
+                       pbi_selected.selling_price AS purchase_item_selling_price,
+                       pbi_selected.hsn_code AS purchase_item_hsn,
+                       pbi_selected.gst_rate AS purchase_item_gst_rate,
                        COALESCE(
                            NULLIF(v.mrp, 0),
                            NULLIF(pbi_selected.mrp, 0),
@@ -353,7 +357,18 @@ class StockController extends Controller {
             }
             $stock['resolved_weight'] = $resolvedWeight;
             $stock['resolved_weight_unit'] = $resolvedWeightUnit;
+            $resolvedPrice = (float)($stock['price'] ?? 0);
+            if ($resolvedPrice <= 0 && (float)($stock['purchase_item_selling_price'] ?? 0) > 0) {
+                $resolvedPrice = (float)$stock['purchase_item_selling_price'];
+            }
+            if ($resolvedPrice <= 0 && (float)($stock['label_price_snapshot'] ?? 0) > 0) {
+                $resolvedPrice = (float)$stock['label_price_snapshot'];
+            }
+            $stock['resolved_price'] = $resolvedPrice;
             $stockHsn = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($stockHsn === '') {
+                $stockHsn = trim((string)($stock['purchase_item_hsn'] ?? ''));
+            }
             if ($stockHsn === '') {
                 $stockHsn = trim((string)($stock['catalog_hsn'] ?? ''));
             }
@@ -364,6 +379,9 @@ class StockController extends Controller {
             $concernHsnRates = $hsnRates[(int)$stock['concern_id']] ?? [];
             $masterHsnRates = $hsnRates[0] ?? [];
             $resolvedGstRate = $concernHsnRates[strtoupper($stockHsn)] ?? $masterHsnRates[strtoupper($stockHsn)] ?? null;
+            if ($resolvedGstRate === null || $resolvedGstRate === '') {
+                $resolvedGstRate = $stock['purchase_item_gst_rate'] ?? null;
+            }
             if ($resolvedGstRate === null || $resolvedGstRate === '') {
                 $resolvedGstRate = $stock['catalog_gst_rate'] ?? $stock['category_gst_rate'] ?? null;
             }
@@ -377,10 +395,10 @@ class StockController extends Controller {
             );
             $productName = '';
             foreach ([
-                $stock['catalog_name'] ?? '',
-                $stock['variant_name'] ?? '',
                 $stock['sub_subcategory_name'] ?? '',
                 $stock['subcategory_name'] ?? '',
+                $stock['catalog_name'] ?? '',
+                $stock['variant_name'] ?? '',
             ] as $candidate) {
                 $candidate = trim((string)$candidate);
                 if (!in_array(strtolower($candidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
@@ -389,15 +407,12 @@ class StockController extends Controller {
                 }
             }
             $stock['product_name'] = $productName !== '' ? $productName : 'Product';
-            $variantName = trim((string)($stock['variant_name'] ?? ''));
-            $stock['display_name'] = in_array(strtolower($variantName), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)
-                ? $stock['product_name']
-                : $variantName;
+            $stock['display_name'] = $stock['product_name'];
             $stock['design_name'] = self::resolveStockLabelDesign($stock, $variantAttributes, (int)$stock['variant_id']);
         }
         unset($stock);
         $totalUnits = array_sum(array_column($stocks, 'qty'));
-        $totalValuation = array_reduce($stocks, fn($sum, $item) => $sum + ((float)$item['qty'] * (float)$item['price']), 0);
+        $totalValuation = array_reduce($stocks, fn($sum, $item) => $sum + ((float)$item['qty'] * (float)$item['resolved_price']), 0);
         $stockSourceMetrics = [
             'own' => ['units' => 0.0, 'valuation' => 0.0, 'variants' => []],
             'purchase' => ['units' => 0.0, 'valuation' => 0.0, 'variants' => []],
@@ -411,7 +426,7 @@ class StockController extends Controller {
             }
             $variantKey = (int)$stock['concern_id'] . ':' . (int)$stock['variant_id'];
             $quantity = (float)$stock['qty'];
-            $value = $quantity * (float)$stock['price'];
+            $value = $quantity * (float)$stock['resolved_price'];
             $stockSourceMetrics[$source]['units'] += $quantity;
             $stockSourceMetrics[$source]['valuation'] += $value;
             $stockSourceMetrics[$source]['variants'][$variantKey] = true;
@@ -544,6 +559,57 @@ class StockController extends Controller {
                 }
             }
 
+            $variantDisplayName = 'Product';
+            foreach ([
+                $variant['sub_sub_category_name'] ?? '',
+                $variant['subcategory_name'] ?? '',
+                $variant['style_name'] ?? '',
+                $variant['name'] ?? '',
+            ] as $candidate) {
+                $candidate = trim((string)$candidate);
+                if (!in_array(strtolower($candidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
+                    $variantDisplayName = $candidate;
+                    break;
+                }
+            }
+
+            $variantCatalogId = (int)($variant['catalog_id'] ?? $catId);
+            $variantSize = trim((string)($variant['size'] ?? ''));
+            $variantProductCode = trim((string)($variant['product_code'] ?? ''));
+            $purchaseInvoiceHistory = DB::fetchAll(
+                "SELECT pbi.id, pbi.id AS item_id, pbi.section_type, pbi.item_name, pbi.item_code,
+                        pbi.specification, pbi.color, pbi.total_price, pb.id AS purchase_bill_id, pb.bill_no,
+                        pb.supplier_invoice_no, pb.bill_date, pb.source_module,
+                        COALESCE(s.name, 'Direct Entry') AS supplier_name,
+                        pbi.qty, pbi.unit, pbi.unit_price, pbi.net_weight,
+                        pbi.hsn_code, pbi.gst_rate, pbi.selling_price, pbi.mrp,
+                        pbi.inward_status
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 WHERE pbi.concern_id = ? AND pbi.section_type = 'finished_goods'
+                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                   AND (
+                       pbi.variant_id = ?
+                       OR (pbi.catalog_id = ? AND ? > 0 AND ? <> ''
+                           AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(?)))
+                       OR (pbi.item_code = ? AND ? <> '')
+                   )
+                 ORDER BY CASE
+                            WHEN pbi.variant_id = ? THEN 0
+                            WHEN pbi.item_code = ? AND ? <> '' THEN 1
+                            ELSE 2
+                          END,
+                          pb.bill_date DESC, pb.id DESC, pbi.id DESC
+                 LIMIT 100",
+                [
+                    $concernId, $variantId, $variantCatalogId, $variantCatalogId,
+                    $variantSize, $variantSize, $variantProductCode, $variantProductCode,
+                    $variantId, $variantProductCode, $variantProductCode,
+                ]
+            );
+            $purchaseInvoiceHistory = PurchaseStockItemOverrideService::applyToItems($purchaseInvoiceHistory, false);
+
             $stock = null;
             if ($location !== '') {
                 $stock = DB::fetch(
@@ -586,6 +652,14 @@ class StockController extends Controller {
             if ($hsn === '' && !empty($variant['catalog_hsn'])) {
                 $hsn = trim((string)$variant['catalog_hsn']);
             }
+            if ($hsn === '') {
+                foreach ($purchaseInvoiceHistory as $purchaseInvoice) {
+                    $hsn = trim((string)($purchaseInvoice['hsn_code'] ?? ''));
+                    if ($hsn !== '') {
+                        break;
+                    }
+                }
+            }
             if ($hsn === '' && !empty($variant['category_default_hsn'])) {
                 $hsn = trim((string)$variant['category_default_hsn']);
             }
@@ -604,6 +678,16 @@ class StockController extends Controller {
                 );
                 if ($hsnMaster && $hsnMaster['gst_rate'] !== null && $hsnMaster['gst_rate'] !== '') {
                     $gstRate = (float)$hsnMaster['gst_rate'];
+                }
+            }
+            if ($gstRate === null) {
+                foreach ($purchaseInvoiceHistory as $purchaseInvoice) {
+                    if (trim((string)($purchaseInvoice['hsn_code'] ?? '')) === $hsn
+                        && $purchaseInvoice['gst_rate'] !== null
+                        && $purchaseInvoice['gst_rate'] !== '') {
+                        $gstRate = (float)$purchaseInvoice['gst_rate'];
+                        break;
+                    }
                 }
             }
             if ($gstRate === null && isset($variant['catalog_gst_rate']) && $variant['catalog_gst_rate'] !== null) {
@@ -644,7 +728,8 @@ class StockController extends Controller {
             $stitchingRecord = DB::fetch(
                 "SELECT sl.*, sm.name AS master_tailor_name, sm.phone AS tailor_phone,
                         si.color AS item_color, si.size AS item_size, si.stitching_qty AS item_stitched_qty,
-                        si.cut_qty AS item_cut_qty, si.per_pc_weight, si.total_weight AS item_total_weight
+                        si.cut_qty AS item_cut_qty, si.per_pc_weight, si.total_weight AS item_total_weight,
+                        si.base_price AS item_base_price, si.discount_price AS item_discount_price
                  FROM stitching_logs sl
                  LEFT JOIN stitching_items si ON si.stitching_id = sl.id
                     AND (si.variant_id = ? OR (? > 0 AND si.catalog_id = ? AND LOWER(TRIM(COALESCE(si.size, ''))) = LOWER(TRIM(?))))
@@ -658,16 +743,16 @@ class StockController extends Controller {
             $cuttingRecord = null;
             if ($cuttingId) {
                 $cuttingRecord = DB::fetch(
-                    "SELECT cl.*, ci.cut_qty AS item_cut_qty, ci.color AS item_color
+                    "SELECT cl.*, ci.cut_pieces AS item_cut_qty, NULL AS item_color
                      FROM cutting_logs cl
-                     LEFT JOIN cutting_items ci ON ci.cutting_id = cl.id AND (ci.variant_id = ? OR (ci.catalog_id IS NOT NULL AND ci.catalog_id = ?))
+                     LEFT JOIN cutting_items ci ON ci.cutting_id = cl.id AND ci.variant_id = ?
                      WHERE cl.id = ? LIMIT 1",
-                    [$variantId, $catId, $cuttingId]
+                    [$variantId, $cuttingId]
                 );
             }
             if (!$cuttingRecord) {
                 $cuttingRecord = DB::fetch(
-                    "SELECT cl.*, ci.cut_qty AS item_cut_qty, ci.color AS item_color
+                    "SELECT cl.*, ci.cut_pieces AS item_cut_qty, NULL AS item_color
                      FROM cutting_logs cl
                      JOIN cutting_items ci ON ci.cutting_id = cl.id
                      WHERE ci.variant_id = ?
@@ -721,11 +806,11 @@ class StockController extends Controller {
                     'program' => $programRecord ? [
                         'id'           => (int)$programRecord['id'],
                         'program_no'   => $programRecord['program_no'],
-                        'style_name'   => $programRecord['style_name'] ?: ($variant['style_name'] ?? '-'),
-                        'order_qty'    => (float)$programRecord['order_qty'],
+                        'style_name'   => $programRecord['program_name'] ?: ($programRecord['catalog_name'] ?: ($variant['style_name'] ?? '-')),
+                        'order_qty'    => (float)($programRecord['planned_qty'] ?? 0),
                         'status'       => $programRecord['status'] ?: 'Completed',
                         'start_date'   => $programRecord['start_date'] ?: null,
-                        'delivery_date'=> $programRecord['delivery_date'] ?: null,
+                        'delivery_date'=> $programRecord['target_date'] ?: null,
                     ] : null,
                     'cutting' => $cuttingRecord ? [
                         'id'              => (int)$cuttingRecord['id'],
@@ -743,7 +828,7 @@ class StockController extends Controller {
                         'batch_no'        => $stitchingRecord['batch_no'],
                         'tailor_name'     => $stitchingRecord['tailor_name'] ?: ($stitchingRecord['master_tailor_name'] ?: 'Production Tailor'),
                         'tailor_phone'    => $stitchingRecord['tailor_phone'] ?: '-',
-                        'machine_no'      => $stitchingRecord['machine_no'] ?: '-',
+                        'machine_no'      => $stitchingRecord['machine_no'] ?? '-',
                         'stitched_pieces' => (float)($stitchingRecord['item_stitched_qty'] ?: $stitchingRecord['stitched_pieces']),
                         'total_stitched'  => (float)$stitchingRecord['stitched_pieces'],
                         'stitch_weight'   => (float)($stitchingRecord['item_total_weight'] ?: $stitchingRecord['stitch_weight']),
@@ -781,6 +866,76 @@ class StockController extends Controller {
                     ] : null,
                 ];
             }
+
+            $productionHistory = [];
+            $qcHistory = DB::fetchAll(
+                "SELECT 'Quality Control' AS source_type, qi.qc_no AS reference_no,
+                        qi.batch_no, qi.status, qii.passed_qty AS quantity,
+                        qi.created_at,
+                        CONCAT('Passed ', qii.passed_qty, ' of ', qii.inspected_qty, ' inspected') AS details
+                 FROM qc_inspection_items qii
+                 JOIN qc_inspections qi ON qi.id = qii.qc_id
+                 WHERE qii.variant_id = ? AND qi.concern_id = ?
+                 ORDER BY qi.created_at DESC, qi.id DESC
+                 LIMIT 50",
+                [$variantId, $concernId]
+            );
+            $stitchingHistory = DB::fetchAll(
+                "SELECT 'Stitching' AS source_type, sl.log_no AS reference_no,
+                        sl.batch_no, sl.status, si.stitching_qty AS quantity,
+                        sl.created_at, COALESCE(sl.notes, '') AS details
+                 FROM stitching_logs sl
+                 JOIN stitching_items si ON si.stitching_id = sl.id AND si.variant_id = ?
+                 WHERE sl.concern_id = ?
+                 ORDER BY sl.created_at DESC, sl.id DESC
+                 LIMIT 50",
+                [$variantId, $concernId]
+            );
+            $cuttingHistory = DB::fetchAll(
+                "SELECT 'Cutting' AS source_type, cl.log_no AS reference_no,
+                        cl.batch_no, cl.status, ci.cut_pieces AS quantity,
+                        cl.created_at, COALESCE(cl.notes, '') AS details
+                 FROM cutting_logs cl
+                 JOIN cutting_items ci ON ci.cutting_id = cl.id AND ci.variant_id = ?
+                 WHERE cl.concern_id = ?
+                 ORDER BY cl.created_at DESC, cl.id DESC
+                 LIMIT 50",
+                [$variantId, $concernId]
+            );
+            $productionInwardHistory = DB::fetchAll(
+                "SELECT ref_module AS source_type, CAST(ref_id AS CHAR) AS reference_no,
+                        NULL AS batch_no, 'Posted' AS status, qty_in AS quantity,
+                        created_at, COALESCE(note, '') AS details
+                 FROM stock_ledger
+                 WHERE concern_id = ? AND variant_id = ? AND qty_in > 0
+                   AND ref_module IN ('Production QC', 'Production Inward', 'Production Stock Adjustment')
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT 50",
+                [$concernId, $variantId]
+            );
+            $productionHistory = array_merge(
+                $qcHistory,
+                $stitchingHistory,
+                $cuttingHistory,
+                $productionInwardHistory
+            );
+            usort($productionHistory, static function (array $a, array $b): int {
+                return strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? ''));
+            });
+            $stockEditHistory = DB::fetchAll(
+                "SELECT sl.id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note,
+                        sl.created_at, COALESCE(u.name, 'System') AS user_name
+                 FROM stock_ledger sl
+                 LEFT JOIN users u ON u.id = sl.created_by
+                 WHERE sl.concern_id = ? AND sl.variant_id = ?
+                   AND (
+                       sl.ref_module IN ('Stock Details Edit', 'Purchase Stock Adjustment')
+                       OR sl.note LIKE 'Reason: %'
+                   )
+                 ORDER BY sl.created_at DESC, sl.id DESC
+                 LIMIT 50",
+                [$concernId, $variantId]
+            );
 
             $effectiveWeight = (float)($variant['weight'] ?? 0);
             $effectiveWeightUnit = $variant['weight_unit'] ?: 'kg';
@@ -840,6 +995,38 @@ class StockController extends Controller {
                 }
             }
 
+            $effectivePrice = (float)($variant['price'] ?? 0);
+            if ($effectivePrice <= 0 && (float)($stitchingRecord['item_discount_price'] ?? 0) > 0) {
+                $effectivePrice = (float)$stitchingRecord['item_discount_price'];
+            }
+            if ($effectivePrice <= 0) {
+                foreach ($purchaseInvoiceHistory as $purchaseInvoice) {
+                    if ((float)($purchaseInvoice['selling_price'] ?? 0) > 0) {
+                        $effectivePrice = (float)$purchaseInvoice['selling_price'];
+                        break;
+                    }
+                }
+            }
+            if ($effectivePrice <= 0 && (float)($variant['label_price_snapshot'] ?? 0) > 0) {
+                $effectivePrice = (float)$variant['label_price_snapshot'];
+            }
+
+            $effectiveMrp = (float)($variant['mrp'] ?? 0);
+            if ($effectiveMrp <= 0 && (float)($stitchingRecord['item_base_price'] ?? 0) > 0) {
+                $effectiveMrp = (float)$stitchingRecord['item_base_price'];
+            }
+            if ($effectiveMrp <= 0) {
+                foreach ($purchaseInvoiceHistory as $purchaseInvoice) {
+                    if ((float)($purchaseInvoice['mrp'] ?? 0) > 0) {
+                        $effectiveMrp = (float)$purchaseInvoice['mrp'];
+                        break;
+                    }
+                }
+            }
+            if ($effectiveMrp <= 0 && (float)($variant['label_mrp_snapshot'] ?? 0) > 0) {
+                $effectiveMrp = (float)$variant['label_mrp_snapshot'];
+            }
+
             echo json_encode([
                 'success' => true,
                 'variant' => [
@@ -847,7 +1034,7 @@ class StockController extends Controller {
                     'concern_id'            => (int)$variant['concern_id'],
                     'concern_name'          => $variant['concern_name'] ?? 'Concern #' . $variant['concern_id'],
                     'concern_code'          => $variant['concern_code'] ?? '',
-                    'name'                  => $variant['name'],
+                    'name'                  => $variantDisplayName,
                     'product_code'              => $variant['product_code'],
                     'catalog_id'            => $catId ?: null,
                     'style_code'            => $variant['style_code'] ?? '',
@@ -863,8 +1050,8 @@ class StockController extends Controller {
                     'weight'                => $effectiveWeight,
                     'weight_unit'           => $effectiveWeightUnit,
                     'cost_price'            => (float)$variant['cost_price'],
-                    'price'                 => (float)$variant['price'],
-                    'mrp'                   => (float)$variant['mrp'],
+                    'price'                 => $effectivePrice,
+                    'mrp'                   => $effectiveMrp,
                     'color'                 => $color !== '' ? $color : '-',
                     'hsn'                   => $hsn !== '' ? $hsn : '-',
                     'gst_rate'              => $gstRate,
@@ -873,12 +1060,17 @@ class StockController extends Controller {
                 'stock' => $stock ? [
                     'location'              => $stock['location'],
                     'qty'                   => (float)$stock['qty'],
-                    'net_value'             => (float)$stock['qty'] * (float)$variant['price'],
+                    'net_value'             => (float)$stock['qty'] * $effectivePrice,
                     'latest_inbound_module' => $stock['latest_inbound_module'],
                 ] : null,
                 'total_stock_qty'    => (float)($totalStock['total_qty'] ?? 0),
                 'qr'                 => $qrData,
                 'production_journey' => $productionJourney,
+                'source_history' => [
+                    'purchase_invoices' => $purchaseInvoiceHistory,
+                    'production_records' => $productionHistory,
+                    'stock_adjustments' => $stockEditHistory,
+                ],
             ]);
         } catch (\Throwable $e) {
             $this->renderJson(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
@@ -910,6 +1102,30 @@ class StockController extends Controller {
             $hsnCode = trim((string)$rawHsnCode);
             if (strlen($hsnCode) > 50) {
                 throw new \InvalidArgumentException('HSN code cannot exceed 50 characters.');
+            }
+
+            $rawReason = $_POST['edit_reason'] ?? null;
+            if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+                throw new \InvalidArgumentException('Enter an edit reason (up to 1,000 characters).');
+            }
+            $editReason = trim($rawReason);
+
+            $rawPurchaseItemId = $_POST['purchase_item_id'] ?? '';
+            if (!is_scalar($rawPurchaseItemId) || ($rawPurchaseItemId !== '' && !preg_match('/^\d+$/D', (string)$rawPurchaseItemId))) {
+                throw new \InvalidArgumentException('Select a valid purchase invoice line.');
+            }
+            $purchaseItemId = $rawPurchaseItemId === '' ? 0 : (int)$rawPurchaseItemId;
+
+            $rawGstRate = $_POST['gst_rate'] ?? '';
+            if ($rawGstRate === '' || $rawGstRate === null) {
+                $gstRate = 0.0;
+            } elseif (!is_scalar($rawGstRate) || !is_numeric($rawGstRate)) {
+                throw new \InvalidArgumentException('Select a valid GST rate for the HSN code.');
+            } else {
+                $gstRate = (float)$rawGstRate;
+            }
+            if (!is_finite($gstRate) || $gstRate < 0 || $gstRate > 100) {
+                throw new \InvalidArgumentException('GST rate must be between 0 and 100 percent.');
             }
 
             $rawWeight = $_POST['weight'] ?? null;
@@ -955,6 +1171,7 @@ class StockController extends Controller {
                 throw new \InvalidArgumentException('Quantity must be a whole number between 0 and 9,999,999,999.');
             }
 
+            PurchaseStockItemOverrideService::initTable();
             DB::beginTransaction();
 
             $stock = DB::fetch(
@@ -978,7 +1195,7 @@ class StockController extends Controller {
             }
 
             $currentVariant = DB::fetch(
-                "SELECT attributes, cost_price
+                "SELECT attributes, cost_price, catalog_id, product_code, size
                  FROM variants
                  WHERE id = ? AND concern_id = ?
                  FOR UPDATE",
@@ -986,6 +1203,57 @@ class StockController extends Controller {
             );
             if (!$currentVariant) {
                 throw new \RuntimeException('This product variant was not found for the selected concern.');
+            }
+
+            $variantCatalogId = (int)($currentVariant['catalog_id'] ?? 0);
+            $variantCode = (string)($currentVariant['product_code'] ?? '');
+            $variantSize = (string)($currentVariant['size'] ?? '');
+            if ($variantCatalogId <= 0 && $variantCode !== '') {
+                $lastDash = strrpos($variantCode, '-');
+                $candidateStyleCode = $lastDash !== false ? substr($variantCode, 0, $lastDash) : $variantCode;
+                $variantCatalogId = (int)DB::fetchValue(
+                    "SELECT id
+                     FROM catalogs
+                     WHERE (style_code = ? OR code = ?)
+                       AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                     LIMIT 1",
+                    [$candidateStyleCode, $candidateStyleCode, $concernId]
+                );
+            }
+            $matchingPurchaseItems = DB::fetchAll(
+                "SELECT pbi.*, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
+                        COALESCE(s.name, 'Direct Entry') AS supplier_name
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 WHERE pbi.concern_id = ? AND pbi.section_type = 'finished_goods'
+                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                   AND (
+                       pbi.variant_id = ?
+                       OR (pbi.catalog_id = ? AND ? > 0 AND ? <> ''
+                           AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(?)))
+                       OR (pbi.item_code = ? AND ? <> '')
+                   )
+                 ORDER BY pbi.id DESC
+                 FOR UPDATE",
+                [
+                    $concernId, $variantId, $variantCatalogId, $variantCatalogId,
+                    $variantSize, $variantSize, $variantCode, $variantCode,
+                ]
+            );
+            $matchingPurchaseItems = PurchaseStockItemOverrideService::applyToItems($matchingPurchaseItems, false);
+            if ($matchingPurchaseItems && $purchaseItemId === 0) {
+                throw new \InvalidArgumentException('Select the purchase invoice line you want to edit.');
+            }
+            $selectedPurchaseItem = null;
+            foreach ($matchingPurchaseItems as $purchaseItem) {
+                if ((int)$purchaseItem['id'] === $purchaseItemId) {
+                    $selectedPurchaseItem = $purchaseItem;
+                    break;
+                }
+            }
+            if ($purchaseItemId > 0 && !$selectedPurchaseItem) {
+                throw new \InvalidArgumentException('The selected purchase invoice line is not linked to this stock variant.');
             }
             VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId);
 
@@ -1002,6 +1270,7 @@ class StockController extends Controller {
                 unset($attributes['hsn']);
             }
             $attributes['weight'] = $weight;
+            $attributes['gst_rate'] = $gstRate;
 
             DB::query(
                 "UPDATE variants
@@ -1013,19 +1282,53 @@ class StockController extends Controller {
                 ]
             );
 
-            DB::query(
-                "UPDATE purchase_bill_items
-                 SET hsn_code = ?, selling_price = ?, mrp = ?
-                 WHERE concern_id = ?
-                   AND variant_id = ?",
-                [
-                    $hsnCode, $price, $mrp, $concernId, $variantId
-                ]
-            );
-
-            $currentQuantity = (float)$stock['qty'];
+            $currentQuantity = $selectedPurchaseItem
+                ? (float)$selectedPurchaseItem['qty']
+                : (float)$stock['qty'];
             $targetQuantity = (float)$newQuantity;
             $difference = $targetQuantity - $currentQuantity;
+            if ($selectedPurchaseItem) {
+                $weightInKg = $weightUnit === 'g'
+                    ? $weight / 1000
+                    : ($weightUnit === 'kg' ? $weight : null);
+                $netWeight = $weightInKg === null
+                    ? (float)($selectedPurchaseItem['net_weight'] ?? 0)
+                    : round($weightInKg * $targetQuantity, 2);
+                $purchaseOverride = PurchaseStockItemOverrideService::saveItemOverride(
+                    $concernId,
+                    $purchaseItemId,
+                    'finished_goods',
+                    [
+                        'item_name' => (string)($selectedPurchaseItem['item_name'] ?? ''),
+                        'item_code' => (string)($selectedPurchaseItem['item_code'] ?? ''),
+                        'specification' => (string)($selectedPurchaseItem['specification'] ?? ''),
+                        'color' => (string)($selectedPurchaseItem['color'] ?? ''),
+                        'unit' => (string)($selectedPurchaseItem['unit'] ?? 'Pieces'),
+                        'qty' => $targetQuantity,
+                        'net_weight' => $netWeight,
+                        'unit_price' => (float)($selectedPurchaseItem['unit_price'] ?? 0),
+                        'mrp' => $mrp,
+                        'selling_price' => $price,
+                        'total_value' => round($targetQuantity * (float)($selectedPurchaseItem['unit_price'] ?? 0), 2),
+                        'hsn_code' => $hsnCode,
+                        'gst_rate' => $gstRate,
+                    ],
+                    Auth::id(),
+                    $editReason
+                );
+                if (!$purchaseOverride) {
+                    throw new \RuntimeException('Unable to save the selected purchase invoice line.');
+                }
+                PurchaseStockItemOverrideService::recordEditHistory(
+                    $concernId,
+                    $purchaseItemId,
+                    'finished_goods',
+                    $editReason,
+                    $selectedPurchaseItem,
+                    $purchaseOverride['after'],
+                    Auth::id()
+                );
+            }
             if (abs($difference) > 0.00001) {
                 $refModule = $this->stockAdjustmentModule((string)$stock['latest_inbound_module'], $concernId, $variantId);
                 StockService::move(
@@ -1036,7 +1339,17 @@ class StockController extends Controller {
                     max(0, -$difference),
                     $refModule,
                     null,
-                    "Stock details & balance adjusted from {$currentQuantity} to {$targetQuantity}.",
+                    "Reason: {$editReason} | Stock balance adjusted from {$currentQuantity} to {$targetQuantity}.",
+                    Auth::id()
+                );
+            } else {
+                StockService::recordAudit(
+                    $concernId,
+                    $variantId,
+                    $location,
+                    'Stock Details Edit',
+                    $purchaseItemId ?: null,
+                    "Reason: {$editReason}",
                     Auth::id()
                 );
             }

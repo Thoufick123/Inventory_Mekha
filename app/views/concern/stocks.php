@@ -286,7 +286,7 @@
                                     if ($color === '' && preg_match('/\(([^)]+)\)/', (string)$s['variant_name'], $cm)) {
                                         $color = trim($cm[1]);
                                     }
-                                    $hsn = trim((string)($variantAttributes['hsn'] ?? ($s['catalog_hsn'] ?? '')));
+                                    $hsn = trim((string)($s['resolved_hsn'] ?? ($variantAttributes['hsn'] ?? ($s['catalog_hsn'] ?? ''))));
                                     $labelVariantId = (int)($s['canonical_variant_id'] ?? $s['variant_id']);
                                     $fgCode = \App\Services\QrService::formatBrandVariantCode($labelVariantId)
                                         ?: \App\Services\QrService::generateFinishedGoodsCode($labelVariantId);
@@ -299,7 +299,7 @@
                                                 : (string)($s['product_code'] ?? '')));
                                     $stockLabelPrice = (float)($s['label_price_snapshot'] ?? 0);
                                     if ($stockLabelPrice <= 0) {
-                                        $stockLabelPrice = (float)$s['price'];
+                                        $stockLabelPrice = (float)($s['resolved_price'] ?? $s['price']);
                                     }
                                     $subcatDisplay = $s['subcategory_name'] ?? '-';
                                     if (($subcatDisplay === '-' || $subcatDisplay === '') && !empty($s['hierarchy_path'])) {
@@ -384,7 +384,7 @@
                                                    data-variant-id="<?= (int)$s['variant_id'] ?>"
                                                    data-concern-id="<?= (int)$s['concern_id'] ?>"
                                                    data-variant-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                                   data-price="<?= number_format((float)$s['price'], 2) ?>"
+                                                   data-price="<?= number_format((float)($s['resolved_price'] ?? $s['price']), 2) ?>"
                                                    data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>">
                                         </td>
                                         <?php if ($showConcernColumn): ?>
@@ -427,12 +427,12 @@
                                             </span>
                                         </td>
                                         <td class="text-end" title="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) > 0 ? 'MRP ₹' . number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) : '' ?>">
-                                            <span class="fw-bold text-success font-monospace">₹<?= number_format((float)$s['price'], 2) ?></span>
+                                            <span class="fw-bold text-success font-monospace">₹<?= number_format((float)($s['resolved_price'] ?? $s['price']), 2) ?></span>
                                             <?php if ((float)($s['resolved_mrp'] ?? $s['mrp']) > 0): ?>
                                                 <span class="text-muted small ms-1">(MRP ₹<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 0) ?>)</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end fw-bold text-dark font-monospace">₹<?= number_format($s['qty'] * $s['price'], 2) ?></td>
+                                        <td class="text-end fw-bold text-dark font-monospace">₹<?= number_format($s['qty'] * (float)($s['resolved_price'] ?? $s['price']), 2) ?></td>
                                         <td class="text-end">
                                             <div class="d-inline-flex flex-nowrap justify-content-end gap-1">
                                                 <button type="button"
@@ -443,7 +443,7 @@
                                                         data-concern-id="<?= (int)$s['concern_id'] ?>"
                                                         data-variant-id="<?= (int)$s['variant_id'] ?>"
                                                         data-location="<?= htmlspecialchars((string)$s['location'], ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-stock-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-stock-name="<?= htmlspecialchars((string)($s['display_name'] ?? $s['variant_name']), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-product-code="<?= htmlspecialchars((string)$s['product_code'], ENT_QUOTES, 'UTF-8') ?>"
                                                         data-qr-payload="<?= htmlspecialchars($qrPayload, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-category="<?= htmlspecialchars((string)($s['category_name'] ?? 'General'), ENT_QUOTES, 'UTF-8') ?>"
@@ -460,7 +460,7 @@
                                                         data-quantity="<?= (int)round((float)$s['qty']) ?>"
                                                         data-unit="<?= htmlspecialchars($stockUnit, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-cost-price="<?= number_format((float)$s['cost_price'], 2) ?>"
-                                                        data-price="<?= number_format((float)$s['price'], 2) ?>"
+                                                        data-price="<?= number_format((float)($s['resolved_price'] ?? $s['price']), 2) ?>"
                                                         data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>"
                                                         data-source="<?= htmlspecialchars((string)($s['stock_source'] ?? 'other'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'Concern #' . $s['concern_id']), ENT_QUOTES, 'UTF-8') ?>"
@@ -474,7 +474,7 @@
                                                         data-qr-payload="<?= htmlspecialchars($qrPayload, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-product-code="<?= htmlspecialchars((string)$s['product_code'], ENT_QUOTES, 'UTF-8') ?>"
                                                         data-variant-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-product-name="<?= htmlspecialchars((string)($s['product_name'] ?? $s['variant_name']), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-product-name="<?= htmlspecialchars((string)($s['display_name'] ?? $s['product_name'] ?? $s['variant_name']), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-design="<?= htmlspecialchars((string)($s['design_name'] ?? 'STANDARD'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? 'Apparel'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
@@ -494,7 +494,7 @@
                                                             data-concern-id="<?= (int)$s['concern_id'] ?>"
                                                             data-variant-id="<?= (int)$s['variant_id'] ?>"
                                                             data-location="<?= htmlspecialchars((string)$s['location'], ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-stock-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-stock-name="<?= htmlspecialchars((string)($s['display_name'] ?? $s['variant_name']), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-subcategory-name="<?= htmlspecialchars((string)($s['subcategory_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-sub-subcategory="<?= htmlspecialchars((string)($s['sub_subcategory_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
@@ -505,7 +505,7 @@
                                                             data-weight="<?= (float)($s['weight'] ?? 0) ?>"
                                                             data-weight-unit="<?= htmlspecialchars((string)($s['weight_unit'] ?: 'kg'), ENT_QUOTES, 'UTF-8') ?>"
                                                             data-cost-price="<?= (float)($s['cost_price'] ?? 0) ?>"
-                                                            data-price="<?= (float)($s['price'] ?? 0) ?>"
+                                                            data-price="<?= (float)($s['resolved_price'] ?? $s['price'] ?? 0) ?>"
                                                             data-mrp="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) ?>"
                                                             data-quantity="<?= (int)round((float)$s['qty']) ?>"
                                                             aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
@@ -785,6 +785,15 @@
                     </div>
                 </div>
 
+                <div class="card border mb-3 shadow-none" id="detailSourceHistoryCard">
+                    <div class="card-header bg-white py-2 fw-semibold text-dark d-flex align-items-center">
+                        <i class="bi bi-clock-history me-2 text-primary"></i> Purchase Invoice &amp; Production History
+                    </div>
+                    <div class="card-body p-3" id="detailSourceHistory">
+                        <div class="small text-muted">Loading source records...</div>
+                    </div>
+                </div>
+
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
@@ -851,11 +860,22 @@
                     <input type="hidden" name="concern_id" id="stockEditConcernId">
                     <input type="hidden" name="variant_id" id="stockEditVariantId">
                     <input type="hidden" name="location" id="stockEditLocation">
+                    <input type="hidden" name="purchase_item_id" id="stockEditPurchaseItemId">
 
                     <div class="alert alert-info py-2 px-3 small mb-3 d-flex align-items-center">
                         <i class="bi bi-info-circle-fill me-2 fs-5"></i>
                         <div>
-                            Any quantity change will be automatically logged to the stock ledger audit trail.
+                            Select the purchase invoice line before editing when multiple invoices are linked. The shared variant details update everywhere; only the selected invoice line's stock values change.
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3 d-none" id="stockEditInvoiceGroup">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditPurchaseInvoice">Purchase Invoice / Bill *</label>
+                            <select class="form-select" id="stockEditPurchaseInvoice" required>
+                                <option value="">Loading linked invoices...</option>
+                            </select>
+                            <small class="form-text text-muted">The quantity and invoice-specific HSN/pricing fields below will load from this line.</small>
                         </div>
                     </div>
 
@@ -897,7 +917,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditGstRate">GST Rate (%)</label>
-                            <input type="number" class="form-control" id="stockEditGstRate" step="0.01" min="0" max="100" readonly>
+                            <input type="number" class="form-control" id="stockEditGstRate" name="gst_rate" step="0.01" min="0" max="100" readonly>
                             <small class="form-text text-muted">Auto-filled from the selected HSN.</small>
                         </div>
                         <div class="col-md-4">
@@ -914,7 +934,7 @@
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditQuantity">Live Stock Quantity (pcs) *</label>
+                            <label class="form-label fw-semibold small text-muted" for="stockEditQuantity" id="stockEditQuantityLabel">Live Stock Quantity (pcs) *</label>
                             <input type="number" class="form-control fw-bold text-primary" id="stockEditQuantity" name="qty" min="0" max="9999999999" step="1" required>
                         </div>
                     </div>
@@ -941,10 +961,25 @@
                             <small class="form-text text-muted">Selling Price must be less than MRP.</small>
                         </div>
                     </div>
+
+                    <div class="mt-4">
+                        <label class="form-label fw-semibold small text-muted" for="stockEditReason">Reason for Edit *</label>
+                        <textarea class="form-control" id="stockEditReason" name="edit_reason" rows="2" maxlength="1000" required placeholder="Explain why these stock details are being changed"></textarea>
+                    </div>
+
+                    <div class="card border mt-4 shadow-none">
+                        <div class="card-header bg-white py-2 fw-semibold text-dark d-flex align-items-center">
+                            <i class="bi bi-clock-history me-2 text-primary"></i> Linked Invoices &amp; Production Records
+                            <span class="text-muted fw-normal small ms-2">(read-only)</span>
+                        </div>
+                        <div class="card-body p-3" id="stockEditSourceHistory">
+                            <div class="small text-muted">Select a stock line to load its source records.</div>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer bg-light py-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i> Save Changes</button>
+                    <button type="submit" class="btn btn-primary" id="stockEditSubmit"><i class="bi bi-check2-circle me-1"></i> Save Changes</button>
                 </div>
             </form>
         </div>
@@ -1026,6 +1061,139 @@ if (stockFilterReset) {
 }
 applyStockFilters();
 
+function escapeStockHistory(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[char]));
+}
+
+function stockDetailsUrl(variantId, concernId, location) {
+    return '<?= \App\Core\Controller::url('/m/stocks/details') ?>?variant_id=' + encodeURIComponent(variantId || '')
+        + '&concern_id=' + encodeURIComponent(concernId || '')
+        + '&location=' + encodeURIComponent(location || '');
+}
+
+function renderStockSourceHistory(history, target) {
+    if (!target) return;
+    const purchaseInvoices = Array.isArray(history?.purchase_invoices) ? history.purchase_invoices : [];
+    const productionRecords = Array.isArray(history?.production_records) ? history.production_records : [];
+    const stockAdjustments = Array.isArray(history?.stock_adjustments) ? history.stock_adjustments : [];
+    const formatInr = value => '₹' + (Number(value) || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+    const sections = [];
+
+    if (purchaseInvoices.length) {
+        const rows = purchaseInvoices.map(invoice => `
+            <tr>
+                <td class="small">
+                    <span class="fw-semibold font-monospace">${escapeStockHistory(invoice.supplier_invoice_no || 'No invoice number')}</span>
+                    <div class="text-muted">${escapeStockHistory(invoice.bill_no || '-')}</div>
+                </td>
+                <td class="small">
+                    ${escapeStockHistory(invoice.supplier_name || 'Direct Entry')}
+                    <div class="text-muted">${escapeStockHistory(invoice.bill_date || '-')}</div>
+                </td>
+                <td class="small text-end">${Number(invoice.qty || 0).toLocaleString('en-IN')} ${escapeStockHistory(invoice.unit || 'pcs')}
+                    ${Number(invoice.net_weight || 0) > 0 ? `<div class="text-muted">${Number(invoice.net_weight).toLocaleString('en-IN')} kg</div>` : ''}
+                </td>
+                <td class="small text-center">${escapeStockHistory(invoice.hsn_code || '-')}
+                    <div class="text-muted">${invoice.gst_rate !== null && invoice.gst_rate !== '' ? escapeStockHistory(invoice.gst_rate) + '%' : '-'}</div>
+                </td>
+                <td class="small text-end">${formatInr(invoice.unit_price)}</td>
+                <td class="small text-end">${formatInr(invoice.selling_price)}
+                    <div class="text-muted">MRP ${formatInr(invoice.mrp)}</div>
+                </td>
+                <td class="small text-muted">${escapeStockHistory(invoice.edit_reason || '-')}</td>
+            </tr>
+        `).join('');
+        sections.push(`
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong class="small text-uppercase text-secondary">Purchase Invoices</strong>
+                    <span class="badge bg-light text-dark border">${purchaseInvoices.length}</span>
+                </div>
+                <div class="table-responsive border rounded">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Invoice / Bill</th><th>Supplier / Date</th><th class="text-end">Qty / Weight</th><th class="text-center">HSN / GST</th><th class="text-end">Purchase Rate</th><th class="text-end">Selling / MRP</th><th>Edit Reason</th></tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            </div>
+        `);
+    }
+
+    if (productionRecords.length) {
+        const rows = productionRecords.map(record => `
+            <tr>
+                <td class="small fw-semibold">${escapeStockHistory(record.source_type || 'Production')}</td>
+                <td class="small font-monospace">${escapeStockHistory(record.reference_no || '-')}
+                    ${record.batch_no ? `<div class="text-muted">${escapeStockHistory(record.batch_no)}</div>` : ''}
+                </td>
+                <td class="small text-end">${Number(record.quantity || 0).toLocaleString('en-IN')} pcs</td>
+                <td class="small">${escapeStockHistory(record.status || '-')}</td>
+                <td class="small">${escapeStockHistory(record.created_at || '-')}</td>
+                <td class="small text-muted">${escapeStockHistory(record.details || '-')}</td>
+            </tr>
+        `).join('');
+        sections.push(`
+            <div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong class="small text-uppercase text-secondary">Production Records</strong>
+                    <span class="badge bg-light text-dark border">${productionRecords.length}</span>
+                </div>
+                <div class="table-responsive border rounded">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Stage</th><th>Reference / Batch</th><th class="text-end">Qty</th><th>Status</th><th>Date</th><th>Details</th></tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            </div>
+        `);
+    }
+
+    if (stockAdjustments.length) {
+        const rows = stockAdjustments.map(record => `
+            <tr>
+                <td class="small">${escapeStockHistory(record.ref_module || 'Stock Edit')}</td>
+                <td class="small font-monospace">#${escapeStockHistory(record.ref_id || record.id || '-')}</td>
+                <td class="small">${escapeStockHistory(record.created_at || '-')}</td>
+                <td class="small">${escapeStockHistory(record.user_name || 'System')}</td>
+                <td class="small text-muted">${escapeStockHistory(record.note || '-')}</td>
+            </tr>
+        `).join('');
+        sections.push(`
+            <div class="mt-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong class="small text-uppercase text-secondary">Stock Edit Reasons</strong>
+                    <span class="badge bg-light text-dark border">${stockAdjustments.length}</span>
+                </div>
+                <div class="table-responsive border rounded">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Source</th><th>Reference</th><th>Date</th><th>Operator</th><th>Reason</th></tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            </div>
+        `);
+    }
+
+    target.innerHTML = sections.length
+        ? sections.join('')
+        : '<div class="small text-muted">No linked purchase invoices or production records were found for this stock variant.</div>';
+}
+
 // View Details Modal Handler
 document.querySelectorAll('[data-stock-view]').forEach(button => {
     button.addEventListener('click', () => {
@@ -1083,36 +1251,25 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
         }
 
         // Section Cards Display Toggle
-        const prodCard = document.getElementById('productionJourneyCard');
-        const prodSpinner = document.getElementById('productionLoadingSpinner');
-        const prodContent = document.getElementById('productionDetailsContent');
-
-        if (source === 'own') {
-            if (prodCard) prodCard.classList.remove('d-none');
-            document.getElementById('stockDetailsModalLabel').textContent = 'Product & Manufacturing Details';
-            document.getElementById('detailModalSubtitle').textContent = 'Product specification and manufacturing audit trail';
-        } else {
-            if (prodCard) prodCard.classList.add('d-none');
-            document.getElementById('stockDetailsModalLabel').textContent = 'Product & Stock Details';
-            document.getElementById('detailModalSubtitle').textContent = 'Product specifications and current stock information';
-        }
-
-        if (prodSpinner) prodSpinner.classList.remove('d-none');
-        if (prodContent) prodContent.classList.add('d-none');
+        const detailHistory = document.getElementById('detailSourceHistory');
+        if (detailHistory) detailHistory.innerHTML = '<div class="small text-muted">Loading source records...</div>';
+        document.getElementById('stockDetailsModalLabel').textContent = 'Product & Stock Details';
+        document.getElementById('detailModalSubtitle').textContent = 'Product specifications, linked invoices, and production history';
 
         // Fetch live details from AJAX endpoint
-        const url = '<?= \App\Core\Controller::url('/m/stocks/details') ?>?variant_id=' + encodeURIComponent(variantId) + 
-                    '&concern_id=' + encodeURIComponent(concernId) + 
-                    '&location=' + encodeURIComponent(location);
+        const url = stockDetailsUrl(variantId, concernId, location);
         
         fetch(url)
             .then(res => res.json())
             .then(data => {
-                if (prodSpinner) prodSpinner.classList.add('d-none');
-
                 if (!data || !data.success) {
+                    if (detailHistory) {
+                        detailHistory.textContent = data?.message || 'Unable to load invoice and production records.';
+                        detailHistory.className = 'card-body p-3 small text-danger';
+                    }
                     return;
                 }
+                renderStockSourceHistory(data.source_history, detailHistory);
 
                 // Update variant details
                 if (data.variant) {
@@ -1163,14 +1320,20 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
 
                 if (data.stock) {
                     document.getElementById('detailStockQty').textContent = Number(data.stock.qty) + ' pcs';
-                    document.getElementById('detailValuation').textContent = '₹' + Number(data.stock.net_value).toFixed(2);
+                    const detailValuationEl = document.getElementById('detailValuation');
+                    if (detailValuationEl) {
+                        detailValuationEl.textContent = '₹' + Number(data.stock.net_value).toFixed(2);
+                    }
                 }
                 if (data.total_stock_qty !== undefined) {
                     document.getElementById('detailTotalStockQty').textContent = Number(data.total_stock_qty) + ' pcs';
                 }
             })
             .catch(err => {
-                if (prodSpinner) prodSpinner.classList.add('d-none');
+                if (detailHistory) {
+                    detailHistory.textContent = err?.message || 'Unable to load invoice and production records.';
+                    detailHistory.className = 'card-body p-3 small text-danger';
+                }
                 console.error('Unable to load stock details:', err);
             });
     });
@@ -1265,6 +1428,10 @@ const stockEditForm = document.querySelector('#stockEditModal form');
 const stockEditSellingPrice = document.getElementById('stockEditPrice');
 const stockEditMrp = document.getElementById('stockEditMrp');
 const stockEditPriceValidation = document.getElementById('stockEditPriceValidation');
+const stockEditPurchaseInvoice = document.getElementById('stockEditPurchaseInvoice');
+const stockEditPurchaseItemId = document.getElementById('stockEditPurchaseItemId');
+const stockEditInvoiceGroup = document.getElementById('stockEditInvoiceGroup');
+const stockEditSubmit = document.getElementById('stockEditSubmit');
 
 function validateStockEditPrices() {
     if (!stockEditSellingPrice || !stockEditMrp) return true;
@@ -1292,16 +1459,125 @@ function validateStockEditPrices() {
 });
 if (stockEditForm) {
     stockEditForm.addEventListener('submit', event => {
-        if (!validateStockEditPrices()) {
+        if (!validateStockEditPrices() || (stockEditPurchaseInvoice?.required && !stockEditPurchaseInvoice.value)) {
             event.preventDefault();
             stockEditForm.reportValidity();
         }
     });
 }
 
+function applyStockEditInvoice(invoice, variant) {
+    if (!invoice) {
+        stockEditPurchaseItemId.value = '';
+        return;
+    }
+    stockEditPurchaseItemId.value = String(invoice.id || invoice.item_id || '');
+    const hsnInput = document.getElementById('stockEditHsn');
+    const gstInput = document.getElementById('stockEditGstRate');
+    const weightInput = document.getElementById('stockEditWeight');
+    const weightUnitInput = document.getElementById('stockEditWeightUnit');
+    const quantityInput = document.getElementById('stockEditQuantity');
+    const quantityLabel = document.getElementById('stockEditQuantityLabel');
+
+    const sharedHsn = String(variant.hsn || '').trim();
+    hsnInput.value = invoice.hsn_code || (sharedHsn === '-' ? '' : sharedHsn);
+    hsnInput.dataset.hsnSelectedCode = hsnInput.value.trim().toUpperCase();
+    hsnInput.dataset.hsnGstRate = invoice.gst_rate ?? variant.gst_rate ?? '';
+    gstInput.value = invoice.gst_rate ?? variant.gst_rate ?? '';
+    weightUnitInput.value = 'kg';
+    const invoiceQty = Number(invoice.qty) || 0;
+    const invoiceWeight = Number(invoice.net_weight) || 0;
+    weightInput.value = invoiceQty > 0 && invoiceWeight > 0
+        ? (invoiceWeight / invoiceQty).toFixed(3)
+        : (Number(variant.weight) || 0).toFixed(3);
+    quantityInput.value = invoiceQty.toFixed(0);
+    quantityLabel.textContent = 'Selected Invoice Quantity (pcs) *';
+    stockEditSellingPrice.value = Number(invoice.selling_price) > 0
+        ? Number(invoice.selling_price).toFixed(2)
+        : Number(variant.price || 0).toFixed(2);
+    stockEditMrp.value = Number(invoice.mrp) > 0
+        ? Number(invoice.mrp).toFixed(2)
+        : Number(variant.mrp || 0).toFixed(2);
+    validateStockEditPrices();
+}
+
 document.querySelectorAll('[data-stock-edit]').forEach(button => {
     button.addEventListener('click', () => {
         const d = button.dataset;
+        const historyEl = document.getElementById('stockEditSourceHistory');
+        const baselineVariant = {
+            hsn: (d.hsn || '') === '-' ? '' : (d.hsn || ''),
+            gst_rate: d.gstRate || '',
+            weight: d.weight || '0',
+            weight_unit: d.weightUnit || 'kg',
+            price: d.price || '0.00',
+            mrp: d.mrp || '0.00',
+            qty: d.quantity || '0'
+        };
+        stockEditPurchaseItemId.value = '';
+        stockEditPurchaseInvoice.required = false;
+        stockEditPurchaseInvoice.innerHTML = '<option value="">No purchase invoice selected</option>';
+        stockEditInvoiceGroup.classList.add('d-none');
+        document.getElementById('stockEditQuantityLabel').textContent = 'Live Stock Quantity (pcs) *';
+        document.getElementById('stockEditReason').value = '';
+        if (stockEditSubmit) stockEditSubmit.disabled = true;
+        if (historyEl) {
+            historyEl.className = 'card-body p-3';
+            historyEl.innerHTML = '<div class="small text-muted">Loading linked invoices and production records...</div>';
+            fetch(stockDetailsUrl(d.variantId, d.concernId, d.location))
+                .then(response => response.json())
+                .then(data => {
+                    if (!data || !data.success) {
+                        throw new Error((data && data.message) || 'Unable to load source records.');
+                    }
+                    renderStockSourceHistory(data.source_history, historyEl);
+                    const invoices = Array.isArray(data.source_history?.purchase_invoices)
+                        ? data.source_history.purchase_invoices
+                        : [];
+                    if (invoices.length) {
+                        stockEditInvoiceGroup.classList.remove('d-none');
+                        stockEditPurchaseInvoice.required = true;
+                        stockEditPurchaseInvoice.innerHTML = '<option value="">Select a purchase invoice line</option>';
+                        const invoiceById = new Map();
+                        invoices.forEach(invoice => {
+                            const itemId = String(invoice.id || invoice.item_id || '');
+                            if (!itemId) return;
+                            invoiceById.set(itemId, invoice);
+                            const option = document.createElement('option');
+                            option.value = itemId;
+                            option.textContent = [
+                                invoice.bill_no || `Bill #${invoice.purchase_bill_id || '-'}`,
+                                invoice.supplier_invoice_no ? `Invoice ${invoice.supplier_invoice_no}` : '',
+                                invoice.supplier_name || 'Direct Entry',
+                                invoice.bill_date || ''
+                            ].filter(Boolean).join(' — ');
+                            stockEditPurchaseInvoice.appendChild(option);
+                        });
+                        stockEditPurchaseInvoice.onchange = () => {
+                            applyStockEditInvoice(invoiceById.get(stockEditPurchaseInvoice.value), data.variant || baselineVariant);
+                        };
+                        if (invoiceById.size === 1) {
+                            stockEditPurchaseInvoice.value = invoiceById.keys().next().value;
+                            applyStockEditInvoice(invoiceById.get(stockEditPurchaseInvoice.value), data.variant || baselineVariant);
+                        } else {
+                            stockEditPurchaseItemId.value = '';
+                        }
+                    } else {
+                        stockEditPurchaseInvoice.required = false;
+                        stockEditPurchaseItemId.value = '';
+                    }
+                    if (stockEditSubmit) stockEditSubmit.disabled = false;
+                })
+                .catch(error => {
+                    historyEl.textContent = error?.message || 'Unable to load linked invoices and production records.';
+                    historyEl.className = 'card-body p-3 small text-danger';
+                    console.error('Unable to load stock source history:', error);
+                    if (stockEditSubmit) stockEditSubmit.disabled = false;
+                });
+        } else if (stockEditSubmit) {
+            stockEditSubmit.disabled = false;
+        }
+
         // Populate inputs
         if (document.getElementById('stockEditConcernId')) {
             document.getElementById('stockEditConcernId').value = d.concernId || '';
@@ -1316,11 +1592,11 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             document.getElementById('stockEditColor').value = d.color || '';
             document.getElementById('stockEditHsn').value = d.hsn || '';
             document.getElementById('stockEditGstRate').value = d.gstRate || '';
-            document.getElementById('stockEditWeight').value = d.weight || '0';
-            document.getElementById('stockEditWeightUnit').value = d.weightUnit || 'kg';
-            document.getElementById('stockEditPrice').value = d.price || '0.00';
-            document.getElementById('stockEditMrp').value = d.mrp || '0.00';
-            document.getElementById('stockEditQuantity').value = d.quantity || '0';
+            document.getElementById('stockEditWeight').value = baselineVariant.weight;
+            document.getElementById('stockEditWeightUnit').value = baselineVariant.weight_unit;
+            document.getElementById('stockEditPrice').value = baselineVariant.price;
+            document.getElementById('stockEditMrp').value = baselineVariant.mrp;
+            document.getElementById('stockEditQuantity').value = baselineVariant.qty;
             validateStockEditPrices();
         }
 
