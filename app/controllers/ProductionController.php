@@ -17,6 +17,169 @@ class ProductionController extends Controller {
 
     private static bool $schemaEnsured = false;
 
+    private function programRollGroupKey(array $item): string {
+        $specQty = (float)($item['spec_qty'] ?? 0);
+        if ($specQty <= 0) {
+            $specQty = (float)($item['total_qty'] ?? $item['qty'] ?? 0);
+        }
+        $specWeight = array_key_exists('net_weight', $item) && $item['net_weight'] !== null
+            ? (float)$item['net_weight']
+            : (float)($item['gross_weight'] ?? 0);
+        $color = $item['color'] ?? null;
+        if ($color === null || $color === '') {
+            $color = $item['source_color'] ?? null;
+        }
+        if ($color === null || $color === '') {
+            $color = 'STANDARD';
+        }
+
+        return implode('|', [
+            (string)($item['concern_id'] ?? ''),
+            strtoupper(trim((string)$color)),
+            strtoupper(trim((string)($item['pattern'] ?: ($item['item_name'] ?? '')))),
+            number_format($specQty, 2, '.', ''),
+            number_format($specWeight, 2, '.', ''),
+        ]);
+    }
+
+    /**
+     * Expand a combined picker selection into its oldest available purchase lines.
+     */
+    private function expandProgramRollAllocations(array $rolls, ?int $concernId, ?int $excludeProgramId = null): array {
+        $allocationSql = "SELECT pbi.*, pbi.color AS source_color, pbi.rq_qty AS spec_qty, pb.bill_date,
+                                 COALESCE((
+                                     SELECT SUM(pr.allocated_qty)
+                                     FROM program_rolls pr
+                                     JOIN production_programs pp ON pr.program_id = pp.id
+                                     WHERE pr.purchase_bill_item_id = pbi.id
+                                       AND pp.status != 'cancelled'";
+        $params = [];
+        if ($excludeProgramId !== null) {
+            $allocationSql .= " AND pp.id != ?";
+            $params[] = $excludeProgramId;
+        }
+        $allocationSql .= "), 0.00) AS used_qty,
+                                 COALESCE((
+                                     SELECT SUM(pdq.qty)
+                                     FROM purchase_damage_quarantine pdq
+                                     WHERE pdq.item_type = 'rolls'
+                                       AND (
+                                           pdq.purchase_bill_item_id = pbi.id
+                                           OR (
+                                               (pdq.purchase_bill_item_id IS NULL OR pdq.purchase_bill_item_id = 0)
+                                               AND pdq.concern_id = pbi.concern_id
+                                               AND (
+                                                   (pdq.tag_code IS NOT NULL AND pdq.tag_code != ''
+                                                    AND pdq.tag_code COLLATE utf8mb4_unicode_ci = pbi.item_code COLLATE utf8mb4_unicode_ci)
+                                                   OR (
+                                                       pdq.roll_source_color IS NOT NULL
+                                                       AND UPPER(TRIM(pdq.roll_source_color)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(pbi.color)) COLLATE utf8mb4_unicode_ci
+                                                       AND (
+                                                           (pdq.roll_source_design_name IS NOT NULL
+                                                            AND UPPER(TRIM(pdq.roll_source_design_name)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) COLLATE utf8mb4_unicode_ci)
+                                                           OR (pdq.item_name IS NOT NULL
+                                                               AND UPPER(TRIM(pdq.item_name)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(pbi.item_name)) COLLATE utf8mb4_unicode_ci)
+                                                       )
+                                                   )
+                                               )
+                                           )
+                                       )
+                                 ), 0.00) AS damaged_qty
+                          FROM purchase_bill_items pbi
+                          JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                          WHERE pbi.section_type = 'rolls'
+                            AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))";
+        if ($concernId) {
+            $allocationSql .= " AND pbi.concern_id = ?";
+            $params[] = $concernId;
+        }
+        $allocationSql .= " ORDER BY pb.bill_date ASC, pb.id ASC, pbi.id ASC";
+        $stockItems = DB::fetchAll($allocationSql, $params);
+        $stockItems = PurchaseStockItemOverrideService::applyToItems($stockItems);
+
+        $itemsById = [];
+        foreach ($stockItems as &$item) {
+            $item['remaining_qty'] = max(
+                0.0,
+                (float)$item['qty'] - (float)$item['used_qty'] - (float)$item['damaged_qty']
+            );
+            $itemsById[(int)$item['id']] = $item;
+        }
+        unset($item);
+
+        $consumedByItem = [];
+        $expandedRolls = [];
+        foreach ($rolls as $roll) {
+            $representativeId = (int)($roll['purchase_bill_item_id'] ?? 0);
+            $requestedQty = (int)floor((float)($roll['allocated_qty'] ?? 0));
+            if ($representativeId <= 0 || $requestedQty <= 0 || !isset($itemsById[$representativeId])) {
+                $expandedRolls[] = $roll;
+                continue;
+            }
+
+            $representative = $itemsById[$representativeId];
+            $groupKey = $this->programRollGroupKey($representative);
+            $groupItems = array_values(array_filter(
+                $stockItems,
+                fn(array $item): bool => $this->programRollGroupKey($item) === $groupKey
+            ));
+
+            $availableQty = array_reduce(
+                $groupItems,
+                static fn(float $sum, array $item): float => $sum + (float)$item['remaining_qty'],
+                0.0
+            );
+            $remainingToAllocate = $requestedQty;
+            $targetPieces = max(0, (int)($roll['target_pieces'] ?? 0));
+            $piecesAssigned = 0;
+            $children = [];
+
+            foreach ($groupItems as $groupItem) {
+                $itemId = (int)$groupItem['id'];
+                $lineAvailable = max(
+                    0.0,
+                    (float)$groupItem['remaining_qty'] - (float)($consumedByItem[$itemId] ?? 0)
+                );
+                $lineCapacity = (int)floor($lineAvailable + 0.001);
+                $quantity = min($remainingToAllocate, $lineCapacity);
+                if ($quantity <= 0) {
+                    continue;
+                }
+
+                $child = $roll;
+                $child['purchase_bill_item_id'] = $itemId;
+                $child['allocated_qty'] = $quantity;
+                $child['roll_weight'] = 0;
+                $child['roll_price'] = 0;
+                $remainingToAllocate -= $quantity;
+                $consumedByItem[$itemId] = (float)($consumedByItem[$itemId] ?? 0) + $quantity;
+                $children[] = $child;
+            }
+
+            if ($remainingToAllocate > 0) {
+                $tag = $representative['item_code'] ?: ('Item #' . $representativeId);
+                return [
+                    'rolls' => [],
+                    'error' => "Allocated quantity ({$requestedQty} {$representative['unit']}) for [{$tag}] exceeds combined available stock ({$availableQty} {$representative['unit']}).",
+                ];
+            }
+
+            foreach ($children as $index => &$child) {
+                if (count($children) > 1) {
+                    $childPieces = $index === count($children) - 1
+                        ? $targetPieces - $piecesAssigned
+                        : (int)floor($targetPieces * ((int)$child['allocated_qty'] / $requestedQty));
+                    $child['target_pieces'] = $childPieces;
+                    $piecesAssigned += $childPieces;
+                }
+                $expandedRolls[] = $child;
+            }
+            unset($child);
+        }
+
+        return ['rolls' => $expandedRolls, 'error' => null];
+    }
+
     /**
      * Self-healing schema guard ensuring all 3-tier hierarchy & catalog & program tables exist
      */
@@ -664,8 +827,8 @@ class ProductionController extends Controller {
         $plannerName = Auth::user()['name'] ?? 'System Administrator';
 
         // Load Available Fabric Rolls from purchase_bill_items
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -800,8 +963,8 @@ class ProductionController extends Controller {
         $this->ensureCatalogSchema();
         $cid = Auth::concernId();
 
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -910,8 +1073,8 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $sql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                       pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $sql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                       pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                        pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                        COALESCE((
                            SELECT SUM(pr.allocated_qty) 
@@ -958,8 +1121,8 @@ class ProductionController extends Controller {
 
         // 2. If not found by direct match, match against generated QR / barcode tag codes (e.g. FLO-B-FL)
         if (!$row) {
-            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                                   pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                                   pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                                    pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                                    COALESCE((
                                        SELECT SUM(pr.allocated_qty) 
@@ -1088,6 +1251,13 @@ class ProductionController extends Controller {
             $this->flash('error', 'Please assign at least one raw material fabric roll.');
             $this->redirect('/production/programs/create');
         }
+
+        $expanded = $this->expandProgramRollAllocations($rolls, $cid);
+        if ($expanded['error']) {
+            $this->flash('error', $expanded['error']);
+            $this->redirect('/production/programs/create');
+        }
+        $rolls = $expanded['rolls'];
 
         // Group and validate total requested allocated quantities per roll item across all cards
         $rollAllocationsByItem = [];
@@ -1593,8 +1763,8 @@ class ProductionController extends Controller {
         unset($er);
 
         // Load Available Fabric Rolls for this concern, discounting allocations in OTHER programs and damaged rolls
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -1769,6 +1939,52 @@ class ProductionController extends Controller {
             $this->redirect('/production/programs/edit?id=' . $id);
         }
 
+        $existingProgramRolls = DB::fetchAll(
+            "SELECT id, purchase_bill_item_id, catalog_id FROM program_rolls WHERE program_id = ?",
+            [$id]
+        );
+        $existingRollMap = [];
+        foreach ($existingProgramRolls as $existingRoll) {
+            $existingRollMap[(int)$existingRoll['id']] = $existingRoll;
+        }
+
+        $expanded = $this->expandProgramRollAllocations($rolls, $programConcernId, $id);
+        if ($expanded['error']) {
+            $this->flash('error', $expanded['error']);
+            $this->redirect('/production/programs/edit?id=' . $id);
+        }
+        $rolls = $expanded['rolls'];
+
+        $usedExistingRollIds = [];
+        foreach ($rolls as &$roll) {
+            $sourceItemId = (int)($roll['purchase_bill_item_id'] ?? 0);
+            $postedRollId = (int)($roll['program_roll_id'] ?? 0);
+            $matchedRollId = 0;
+            if (
+                $postedRollId > 0
+                && isset($existingRollMap[$postedRollId])
+                && (int)$existingRollMap[$postedRollId]['purchase_bill_item_id'] === $sourceItemId
+                && !isset($usedExistingRollIds[$postedRollId])
+            ) {
+                $matchedRollId = $postedRollId;
+            } else {
+                foreach ($existingRollMap as $existingId => $existingRoll) {
+                    if (
+                        (int)$existingRoll['purchase_bill_item_id'] === $sourceItemId
+                        && !isset($usedExistingRollIds[$existingId])
+                    ) {
+                        $matchedRollId = (int)$existingId;
+                        break;
+                    }
+                }
+            }
+            $roll['program_roll_id'] = $matchedRollId;
+            if ($matchedRollId > 0) {
+                $usedExistingRollIds[$matchedRollId] = true;
+            }
+        }
+        unset($roll);
+
         // Group and validate total requested allocated quantities per roll item across all cards
         $rollAllocationsByItem = [];
         foreach ($rolls as $idx => $r) {
@@ -1821,18 +2037,6 @@ class ProductionController extends Controller {
                 $this->flash('error', "Total allocated quantity ({$allocData['total_requested']} {$unit}) across {$cardsStr} for [{$tag}] exceeds available stock balance ({$availableQty} {$unit} out of {$totalRollQty} {$unit}).");
                 $this->redirect('/production/programs/edit?id=' . $id);
             }
-        }
-
-        // Keep existing allocation IDs stable so cutting/stitching links and
-        // saved roll categories survive an edit. New rolls are inserted, removed
-        // rolls are deleted after the rest are reconciled.
-        $existingProgramRolls = DB::fetchAll(
-            "SELECT id, purchase_bill_item_id, catalog_id FROM program_rolls WHERE program_id = ?",
-            [$id]
-        );
-        $existingRollMap = [];
-        foreach ($existingProgramRolls as $existingRoll) {
-            $existingRollMap[(int)$existingRoll['id']] = $existingRoll;
         }
 
         $validatedRolls = [];

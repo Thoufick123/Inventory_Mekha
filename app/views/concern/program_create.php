@@ -212,7 +212,9 @@ function getEffectiveRollStock(rollItemId, currentCardElementOrIndex = null) {
     const roll = availableRollsData.find(r => String(r.id) === String(rollItemId));
     if (!roll) return { totalAvailable: 0, allocatedInOthers: 0, remainingForCard: 0, unit: 'pcs' };
 
-    const totalAvailable = parseFloat(roll.remaining_qty || 0);
+    const groupKey = window.ProgramRollPicker.getGroupKey(roll);
+    const groupRolls = availableRollsData.filter(r => window.ProgramRollPicker.getGroupKey(r) === groupKey);
+    const totalAvailable = groupRolls.reduce((sum, item) => sum + (parseFloat(item.remaining_qty || 0) || 0), 0);
     const unit = roll.unit || 'kg';
 
     let allocatedInOthers = 0;
@@ -225,7 +227,10 @@ function getEffectiveRollStock(rollItemId, currentCardElementOrIndex = null) {
         }
         const sel = card.querySelector('.select-roll-item');
         const qtyInp = card.querySelector('.input-allocated-qty');
-        if (sel && String(sel.value) === String(rollItemId) && qtyInp) {
+        const selectedRoll = sel
+            ? availableRollsData.find(r => String(r.id) === String(sel.value))
+            : null;
+        if (selectedRoll && window.ProgramRollPicker.getGroupKey(selectedRoll) === groupKey && qtyInp) {
             const val = parseFloat(qtyInp.value);
             if (!isNaN(val) && val > 0) {
                 allocatedInOthers += val;
