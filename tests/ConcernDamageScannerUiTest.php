@@ -90,6 +90,10 @@ $checks['Damage entry provides concern-scoped QR scanning and a queue without a 
     && strpos($entryHtml, 'Available') !== false
     && strpos($entryHtml, 'scanned_items') !== false
     && strpos($entryHtml, 'Products and available stock are checked within the selected concern.') !== false;
+$checks['Concern damage image input is attached to each queued scanned product'] =
+    strpos($entryHtml, 'concern_damage_images[${item.variant_id}]') !== false
+    && strpos($entryHtml, 'Damage image for ${item.variant_name}') !== false
+    && strpos($entryHtml, 'name="damage_image"') === false;
 $checks['Concern users see their fixed concern name instead of a concern selector'] =
     strpos($entryHtml, 'GRM Garments') !== false
     && strpos($entryHtml, 'id="entryConcernId"') === false;
@@ -103,30 +107,65 @@ ob_start();
 include __DIR__ . '/../app/views/concern/concern_damage_outward.php';
 $damageOutwardHtml = ob_get_clean();
 $checks['Damage outward scans stock, displays damaged availability, and selects a destination concern'] =
-    strpos($damageOutwardHtml, 'Scan Damaged Stock') !== false
+    strpos($damageOutwardHtml, 'id="damageOutwardScanButton"') !== false
     && strpos($damageOutwardHtml, 'Available Damaged Qty') !== false
     && strpos($damageOutwardHtml, 'name="destination_concern_id"') !== false
     && strpos($damageOutwardHtml, 'name="scanned_items_json"') !== false
+    && strpos($damageOutwardHtml, 'enctype="multipart/form-data"') !== false
+    && strpos($damageOutwardHtml, 'damage_images[${item.variant_id}]') !== false
+    && strpos($damageOutwardHtml, 'Damage image for ${item.variant_name}') !== false
+    && strpos($damageOutwardHtml, 'id="damageOutwardImage"') === false
     && strpos($damageOutwardHtml, '/m/concern_damage/outward/scan') !== false
     && strpos($damageOutwardHtml, '/m/concern_damage/outward/store') !== false;
 
 $damageController = file_get_contents(__DIR__ . '/../app/controllers/DamageController.php');
+$damageEntryHtml = $entryHtml;
+$damageSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
+$damageMigration = file_get_contents(__DIR__ . '/../database/migrate_all_tables.php');
+$inwardItemSchemaRepair = strpos($damageController, 'ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`') !== false;
+$outwardItemsSchemaStart = strpos($damageSchema, 'CREATE TABLE IF NOT EXISTS `outward_items`');
+$outwardItemsSchemaEnd = strpos($damageSchema, ') ENGINE=', $outwardItemsSchemaStart === false ? 0 : $outwardItemsSchemaStart);
+$outwardItemsSchema = ($outwardItemsSchemaStart !== false && $outwardItemsSchemaEnd !== false)
+    ? substr($damageSchema, $outwardItemsSchemaStart, $outwardItemsSchemaEnd - $outwardItemsSchemaStart)
+    : '';
+$checks['Concern damage image uploads to Cloudinary and appears in damage details'] =
+    strpos($damageEntryHtml, 'enctype="multipart/form-data"') !== false
+    && strpos($damageController, "getDamageImageUpload('concern_damage_images', \$variantId)") !== false
+    && strpos($damageController, "uploadImageToCloudinary(\$damageImage, 'concern-damage')") !== false
+    && strpos($damageController, '$photoUrlsByVariant[$item[\'variant_id\']] ?? null') !== false
+    && strpos($damageSchema, '`photo_url` varchar(1000) DEFAULT NULL,') !== false
+    && strpos($damageMigration, 'MODIFY COLUMN `photo_url` VARCHAR(1000) NULL') !== false
+    && strpos(file_get_contents(__DIR__ . '/../app/views/concern/concern_damage.php'), 'view_cdamage_photo') !== false;
 $checks['Damage outward scanner and dispatch accept only stock in DAMAGED locations'] =
     strpos($damageController, 'private function getVariantDamagedStockRows') !== false
     && strpos($damageController, "location LIKE '%:DAMAGED'") !== false
     && strpos($damageController, "'damage_transfer'") !== false
+    && strpos($damageController, 'damage_photo_url') !== false
     && strpos($damageController, "'Outward Transit'") !== false;
+$checks['Damage outward stores a separate Cloudinary image on each queued product'] =
+    strpos($damageController, "getDamageImageUpload('damage_images', (int)\$variantId)") !== false
+    && strpos($damageController, 'uploadImageToCloudinary($damageImage, \'damage-outward\')') !== false
+    && strpos($damageController, 'INSERT INTO outward_items (concern_id, outward_id, variant_id, qty, damage_photo_url)') !== false
+    && $inwardItemSchemaRepair
+    && strpos($outwardItemsSchema, '`damage_photo_url` varchar(1000) DEFAULT NULL,') !== false
+    && strpos($damageMigration, 'ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url`') !== false;
 $warehouseService = file_get_contents(__DIR__ . '/../app/services/WarehouseService.php');
 $checks['Damage outward receipt is always recorded as quarantined damaged stock'] =
     strpos($warehouseService, '$isDamageTransfer') !== false
     && strpos($warehouseService, 'DamageService::recordTransferredDamage(') !== false;
 $inwardController = file_get_contents(__DIR__ . '/../app/controllers/InwardController.php');
 $inwardScanView = file_get_contents(__DIR__ . '/../app/views/concern/inward_scan.php');
+$inwardListView = file_get_contents(__DIR__ . '/../app/views/concern/inward.php');
 $checks['Damage inward shows the transfer manifest and keeps label-generation actions hidden'] =
     strpos($inwardController, 'source_concern_name') !== false
+    && strpos($inwardController, 'o.damage_photo_url') !== false
+    && strpos($inwardController, 'oi.damage_photo_url') !== false
     && strpos($inwardController, '$receivedQtyForMatch = $isDamageTransfer ? $totalDamaged : $totalCredited') !== false
     && strpos($inwardScanView, 'Damage Transfer Manifest') !== false
-    && strpos($inwardScanView, 'if (!$isDamageTransfer)') !== false
+    && strpos($inwardScanView, '$isDamageTransfer && !$hasItemDamagePhotos && !empty($outward[\'damage_photo_url\'])') !== false
+    && strpos($inwardScanView, '$isDamageTransfer && !empty($it[\'damage_photo_url\'])') !== false
+    && strpos($inwardListView, '$ib[\'damage_item_photo_urls\']') !== false
+    && strpos($inwardScanView, "isDamageTransfer ? 'Receive Damage Outward' : 'Complete Inward Shipment'") !== false
     && strpos($inwardScanView, 'Receive Damaged Stock') !== false;
 
 $isSuperAdmin = true;

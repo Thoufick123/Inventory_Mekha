@@ -3112,7 +3112,7 @@ class PurchaseController extends Controller
         PurchaseDamageService::initTable();
         $sql = "SELECT history_source, record_id, damage_no, concern_id, concern_name, supplier_name,
                        item_name, item_code, item_type, tag_code, qty, location, reason, notes,
-                       damaged_weight, estimated_loss, action_taken, created_at
+                       photo_url, damaged_weight, estimated_loss, action_taken, created_at
                 FROM (
                     SELECT 'legacy' AS history_source, pd.id AS record_id,
                            pd.damage_no COLLATE utf8mb4_unicode_ci AS damage_no,
@@ -3127,6 +3127,7 @@ class PurchaseController extends Controller
                            pd.location COLLATE utf8mb4_unicode_ci AS location,
                            pd.reason COLLATE utf8mb4_unicode_ci AS reason,
                            CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS notes,
+                           CAST(NULL AS CHAR(1000)) COLLATE utf8mb4_unicode_ci AS photo_url,
                            0 AS damaged_weight, 0 AS estimated_loss,
                            pd.action_taken COLLATE utf8mb4_unicode_ci AS action_taken,
                            pd.created_at
@@ -3148,6 +3149,7 @@ class PurchaseController extends Controller
                            q.location COLLATE utf8mb4_unicode_ci AS location,
                            q.reason COLLATE utf8mb4_unicode_ci AS reason,
                            q.notes COLLATE utf8mb4_unicode_ci AS notes,
+                           q.photo_url COLLATE utf8mb4_unicode_ci AS photo_url,
                            q.damaged_weight, q.estimated_loss,
                            q.status COLLATE utf8mb4_unicode_ci AS action_taken,
                            q.created_at
@@ -3409,7 +3411,8 @@ class PurchaseController extends Controller
                 $scannedItems,
                 trim((string) ($_POST['reason'] ?? '')),
                 trim((string) ($_POST['notes'] ?? '')),
-                Auth::id()
+                Auth::id(),
+                $_FILES['damage_image'] ?? null
             );
 
             $quarantinedQty = number_format((float) $result['count'], 2);

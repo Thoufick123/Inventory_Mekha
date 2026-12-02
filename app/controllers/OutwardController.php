@@ -250,7 +250,7 @@ class OutwardController extends Controller {
                        COALESCE(oat.asset_count, 0) AS asset_count,
                        p.program_no,
                        pu.name AS production_unit_name, pu.code AS production_unit_code,
-                       COALESCE(o.vehicle_number, 'rtt31232') AS display_vehicle,
+                       COALESCE(NULLIF(o.vehicle_number, ''), '-') AS display_vehicle,
                        COALESCE(o.dispatched_by_name, 'System Administrator') AS display_dispatched_by,
                        COALESCE(o.warehouse_name, b.warehouse_name, 'wareouse (WH-01)') AS display_warehouse_name,
                        COALESCE(o.dispatched_at, o.created_at) AS display_dispatched_at
@@ -499,7 +499,7 @@ class OutwardController extends Controller {
         $compactVehicleNumber = preg_replace('/[\s-]+/', '', strtoupper(trim($vehicleNumber)));
         if (
             $compactVehicleNumber === null
-            || !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber)
+            || ($compactVehicleNumber !== '' && !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber))
         ) {
             throw new Exception('Enter a valid vehicle registration number, such as TN 12 AB 1234.');
         }
@@ -805,7 +805,8 @@ class OutwardController extends Controller {
             DB::commit();
             $transactionStarted = false;
             $totalQuantity = array_sum($combinedItems);
-            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched via {$vehicleNumber}! ({$totalQuantity} pcs, {$boxes} boxes)");
+            $vehicleSummary = $vehicleNumber !== '' ? " via {$vehicleNumber}" : '';
+            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched{$vehicleSummary}! ({$totalQuantity} pcs, {$boxes} boxes)");
             $this->redirect('/production/outward');
             return;
         } catch (\Throwable $e) {
@@ -1169,7 +1170,8 @@ class OutwardController extends Controller {
 
             DB::commit();
             $handoffCompleted = $posInvoiceId > 0;
-            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched via {$vehicleNumber}! ({$qty} pcs, {$boxes} box)");
+            $vehicleSummary = $vehicleNumber !== '' ? " via {$vehicleNumber}" : '';
+            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched{$vehicleSummary}! ({$qty} pcs, {$boxes} box)");
         } catch (\Throwable $e) {
             DB::rollBack();
             $this->flash('error', "Dispatch failed: " . $e->getMessage());

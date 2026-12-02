@@ -152,7 +152,7 @@
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
                         <span class="badge <?= $activeTab === 'rolls' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
-                            <?= count($rolls) ?>
+                            <?= $rollViewMode === 'consolidated' ? count($consolidatedRolls) : count($rolls) ?>
                         </span>
                     </a>
                 </li>
@@ -231,6 +231,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
+                                <th class="text-start">Fabric Name</th>
                                 <th class="text-start">Design / Pattern</th>
                                 <th>Color</th>
                                 <th>HSN</th>
@@ -245,7 +246,7 @@
                         <tbody>
                             <?php if (empty($consolidatedRolls)): ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">
+                                    <td colspan="11" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric roll specifications registered yet.</strong>
                                         <div class="small mt-1">Record a purchase bill and click <strong>Add to Stock</strong> in Label Generation to automatically populate the Color & Design roll stock registry.</div>
@@ -270,6 +271,9 @@
                                     ?>
                                     <tr>
                                         <td class="text-muted fw-semibold py-1 px-2"><?= $cIdx++ ?></td>
+                                        <td class="text-start py-1 px-2 fw-semibold text-dark">
+                                            <?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>
+                                        </td>
                                         <td class="text-start py-1 px-2">
                                             <div class="fw-bold text-dark font-monospace">
                                                 <i class="bi bi-palette text-primary me-1"></i><?= htmlspecialchars($cr['design_name']) ?>
@@ -974,7 +978,7 @@
         <!-- Footer Pagination / Summary Info -->
         <div class="card-footer bg-white border-top p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
             <div>
-                Showing <strong><?= count($activeTab === 'rolls' ? $consolidatedRolls : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? 'consolidated specification(s)' : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
+                Showing <strong><?= count($activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? $consolidatedRolls : $rolls) : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? 'consolidated specification(s)' : 'purchase bill line(s)') : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
             </div>
             <div class="d-flex align-items-center gap-3">
                 <span><i class="bi bi-shield-check text-success me-1"></i> Multi-tenant data isolated</span>
@@ -1347,9 +1351,10 @@ function viewPurchaseStock(button) {
 
             bodyEl.innerHTML = `
                 <div class="row g-3 mb-4">
-                    ${detailCard('col-md-4', 'Design / Pattern', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.design_name || '-')}</span>`, true)}
-                    ${detailCard('col-md-4', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
-                    ${detailCard('col-md-4', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Item Name', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.last_item_name || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Design / Pattern', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.design_name || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'Accumulated Stock', `<span class="fw-bold text-primary fs-6">${parseFloat(item.qty || 0).toFixed(2)} ${escapeHtmlHtml(item.unit || 'Rolls')}</span>`)}
                     ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${parseFloat(item.net_weight || 0).toFixed(2)} kg</span>`)}
                     ${detailCard('col-md-3', 'Unit Rate', `<span class="fw-bold text-dark fs-6">${formatInr(item.last_unit_price || 0)}</span>`)}

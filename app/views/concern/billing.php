@@ -807,6 +807,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
                                         <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
+                                        <small class="d-block">HSN: <?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></small>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
                                             <small class="d-block">Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                         <?php endif; ?>
@@ -936,6 +937,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <td><?= $index + 1 ?></td>
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
+                                    <small>HSN: <?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></small>
                                     <?php if (!empty($it['scanned_code_display'])): ?>
                                         <small>Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                     <?php endif; ?>

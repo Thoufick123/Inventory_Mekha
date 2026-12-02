@@ -128,6 +128,30 @@ class StockController extends Controller {
         return $design !== '' && $design !== '-' ? $design : 'STANDARD';
     }
 
+    private static function resolveStockDisplayName(array $values, bool $preferCatalogName = false): string {
+        $isUsableName = static function ($value): bool {
+            $value = strtolower(trim((string)$value));
+            return !in_array($value, ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true);
+        };
+
+        $variantName = trim((string)($values['variant_name'] ?? $values['name'] ?? ''));
+        if (!$preferCatalogName && $isUsableName($variantName)) {
+            return $variantName;
+        }
+
+        foreach ([
+            $values['sub_subcategory_name'] ?? '',
+            $values['subcategory_name'] ?? '',
+        ] as $candidate) {
+            $candidate = trim((string)$candidate);
+            if ($isUsableName($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return 'Product';
+    }
+
     public function index(): void {
         self::ensureVariantSchema();
         VariantLabelPriceSnapshotService::ensureSchema();
@@ -142,11 +166,13 @@ class StockController extends Controller {
                        v.attributes AS variant_attributes,
                        COALESCE(c.name, 'General') AS category_name, 
                        COALESCE(sub.name, ssc.name, '-') AS subcategory_name,
+                       sub.name AS filter_subcategory_name,
                        ssc.name AS sub_subcategory_name,
                        cat.name AS catalog_name, cat.style_code, cat.short_code AS whole_code, cat.hierarchy_path, cat.hsn_code AS catalog_hsn,
                        cat.gst_rate AS catalog_gst_rate, c.default_hsn AS category_default_hsn,
                        c.default_gst_rate AS category_gst_rate,
                        con.name AS concern_name, con.code AS concern_code,
+                       latest_inbound.ref_module AS latest_inbound_module,
                        pbi_selected.id AS purchase_item_id,
                        pbi_selected.mrp AS purchase_item_mrp,
                        pbi_selected.selling_price AS purchase_item_selling_price,
@@ -154,6 +180,23 @@ class StockController extends Controller {
                        pbi_selected.gst_rate AS purchase_item_gst_rate,
                        COALESCE(
                            NULLIF(v.mrp, 0),
+                           NULLIF((
+                               SELECT si_mrp.base_price
+                               FROM stitching_items si_mrp
+                               JOIN stitching_logs sl_mrp ON sl_mrp.id = si_mrp.stitching_id
+                               WHERE sl_mrp.concern_id = s.concern_id
+                                 AND (
+                                     si_mrp.variant_id = v.id
+                                     OR (
+                                         v.catalog_id IS NOT NULL
+                                         AND si_mrp.catalog_id = v.catalog_id
+                                         AND LOWER(TRIM(COALESCE(si_mrp.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
+                                     )
+                                 )
+                                 AND si_mrp.base_price > 0
+                               ORDER BY CASE WHEN si_mrp.variant_id = v.id THEN 0 ELSE 1 END, si_mrp.id DESC
+                               LIMIT 1
+                           ), 0),
                            NULLIF(pbi_selected.mrp, 0),
                            NULLIF(v.label_mrp_snapshot, 0),
                            0
@@ -393,20 +436,15 @@ class StockController extends Controller {
                 (int)$stock['variant_id'],
                 (string)$stock['variant_name']
             );
-            $productName = '';
-            foreach ([
-                $stock['sub_subcategory_name'] ?? '',
-                $stock['subcategory_name'] ?? '',
-                $stock['catalog_name'] ?? '',
-                $stock['variant_name'] ?? '',
-            ] as $candidate) {
-                $candidate = trim((string)$candidate);
-                if (!in_array(strtolower($candidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
-                    $productName = $candidate;
-                    break;
-                }
-            }
-            $stock['product_name'] = $productName !== '' ? $productName : 'Product';
+            $stock['product_name'] = self::resolveStockDisplayName([
+                'variant_name' => $stock['variant_name'] ?? '',
+                'sub_subcategory_name' => $stock['sub_subcategory_name'] ?? '',
+                'subcategory_name' => $stock['subcategory_name'] ?? '',
+            ], in_array((string)($stock['latest_inbound_module'] ?? ''), [
+                'Production QC',
+                'Production Inward',
+                'Production Stock Adjustment',
+            ], true) || ($stock['stock_source'] ?? '') === 'own');
             $stock['display_name'] = $stock['product_name'];
             $stock['design_name'] = self::resolveStockLabelDesign($stock, $variantAttributes, (int)$stock['variant_id']);
         }
@@ -556,20 +594,6 @@ class StockController extends Controller {
                 }
                 if (!empty($hpParts[2])) {
                     $variant['sub_sub_category_name'] = $hpParts[2];
-                }
-            }
-
-            $variantDisplayName = 'Product';
-            foreach ([
-                $variant['sub_sub_category_name'] ?? '',
-                $variant['subcategory_name'] ?? '',
-                $variant['style_name'] ?? '',
-                $variant['name'] ?? '',
-            ] as $candidate) {
-                $candidate = trim((string)$candidate);
-                if (!in_array(strtolower($candidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
-                    $variantDisplayName = $candidate;
-                    break;
                 }
             }
 
@@ -1026,6 +1050,18 @@ class StockController extends Controller {
             if ($effectiveMrp <= 0 && (float)($variant['label_mrp_snapshot'] ?? 0) > 0) {
                 $effectiveMrp = (float)$variant['label_mrp_snapshot'];
             }
+
+            $isProductionStock = !empty($qcRecord)
+                || in_array((string)($stock['latest_inbound_module'] ?? ''), [
+                    'Production QC',
+                    'Production Inward',
+                    'Production Stock Adjustment',
+                ], true);
+            $variantDisplayName = self::resolveStockDisplayName([
+                'name' => $variant['name'] ?? '',
+                'sub_subcategory_name' => $variant['sub_sub_category_name'] ?? '',
+                'subcategory_name' => $variant['subcategory_name'] ?? '',
+            ], $isProductionStock);
 
             echo json_encode([
                 'success' => true,

@@ -15,6 +15,7 @@
 
     <form method="POST"
           action="<?= \App\Core\Controller::url('/m/concern_damage/outward/store') ?>"
+          enctype="multipart/form-data"
           id="damageOutwardForm"
           data-scan-url="<?= htmlspecialchars(\App\Core\Controller::url('/m/concern_damage/outward/scan'), ENT_QUOTES, 'UTF-8') ?>"
           data-csrf-token="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"
@@ -108,12 +109,13 @@
                                 <th>Size</th>
                                 <th>Available Damaged Qty</th>
                                 <th style="width: 130px;">Dispatch Qty</th>
+                                <th style="min-width: 220px;">Damage Image (Optional)</th>
                                 <th class="text-end">Remove</th>
                             </tr>
                         </thead>
                         <tbody id="damageOutwardRows">
                             <tr id="emptyDamageOutwardRow">
-                                <td colspan="6" class="text-center py-4 text-muted">Scan a damaged-stock label to add it to this dispatch.</td>
+                                <td colspan="7" class="text-center py-4 text-muted">Scan a damaged-stock label to add it to this dispatch.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -125,8 +127,8 @@
                             <input type="number" min="1" max="99999" step="1" name="total_boxes" id="damageOutwardBoxes" class="form-control" value="1" required>
                         </div>
                         <div class="col-6 col-md-2">
-                            <label class="form-label small fw-semibold" for="damageOutwardVehicle">Vehicle Number *</label>
-                            <input type="text" name="vehicle_number" id="damageOutwardVehicle" class="form-control text-uppercase" maxlength="30" placeholder="TN 12 AB 1234" required>
+                            <label class="form-label small fw-semibold" for="damageOutwardVehicle">Vehicle Number (Optional)</label>
+                            <input type="text" name="vehicle_number" id="damageOutwardVehicle" class="form-control text-uppercase" maxlength="30" placeholder="TN 12 AB 1234">
                         </div>
                         <div class="col-6 col-md-2">
                             <label class="form-label small fw-semibold" for="damageOutwardDriver">Driver Name</label>
@@ -321,6 +323,25 @@ function printDamageOutwardQr() {
             qtyCell.appendChild(qtyInput);
             row.appendChild(qtyCell);
             const removeCell = document.createElement('td');
+            const imageCell = document.createElement('td');
+            const imageInput = document.createElement('input');
+            imageInput.type = 'file';
+            imageInput.name = `damage_images[${item.variant_id}]`;
+            imageInput.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+            imageInput.className = 'form-control form-control-sm';
+            imageInput.title = 'Optional; JPG, PNG, or WEBP up to 5 MB';
+            imageInput.setAttribute('aria-label', `Damage image for ${item.variant_name}`);
+            imageInput.addEventListener('change', () => {
+                item.damageImage = imageInput.files && imageInput.files[0] ? imageInput.files[0] : null;
+            });
+            if (item.damageImage) {
+                const transfer = new DataTransfer();
+                transfer.items.add(item.damageImage);
+                imageInput.files = transfer.files;
+            }
+            imageCell.appendChild(imageInput);
+            row.appendChild(imageCell);
+
             removeCell.className = 'text-end';
             const removeButton = document.createElement('button');
             removeButton.type = 'button';

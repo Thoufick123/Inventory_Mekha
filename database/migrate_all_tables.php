@@ -50,6 +50,21 @@ if (!in_array('damage_transfer', $cols)) {
     echo "  . `damage_transfer` already exists\n";
 }
 
+if (!in_array('damage_photo_url', $cols)) {
+    DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+    echo "  + Added `damage_photo_url` to `outwards`\n";
+} else {
+    echo "  . `damage_photo_url` already exists\n";
+}
+
+$itemCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `outward_items`"), 'Field');
+if (!in_array('damage_photo_url', $itemCols)) {
+    DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+    echo "  + Added `damage_photo_url` to `outward_items`\n";
+} else {
+    echo "  . `outward_items.damage_photo_url` already exists\n";
+}
+
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `customer_id` INT NULL");
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `status` VARCHAR(50) NOT NULL DEFAULT 'prepared'");
 echo "  + Ensured `customer_id` is nullable and flexible `status` on `outwards`\n";
@@ -326,7 +341,7 @@ $cdMissing = [
     'resolution_reason'       => "VARCHAR(255) NULL AFTER `resolution_action`",
     'resolution_notes'        => "TEXT NULL AFTER `resolution_reason`",
     'loss_amount'             => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `resolution_notes`",
-    'photo_url'               => "VARCHAR(255) NULL AFTER `loss_amount`",
+    'photo_url'               => "VARCHAR(1000) NULL AFTER `loss_amount`",
     'replacement_variant_id'  => "INT NULL AFTER `photo_url`",
     'replacement_qr_code'     => "VARCHAR(100) NULL AFTER `replacement_variant_id`",
     'replacement_inwarded_at' => "DATETIME NULL AFTER `replacement_qr_code`",
@@ -342,6 +357,7 @@ foreach ($cdMissing as $col => $def) {
         echo "  + Added `{$col}` to `concern_damages`\n";
     }
 }
+DB::query("ALTER TABLE `concern_damages` MODIFY COLUMN `photo_url` VARCHAR(1000) NULL");
 
 // 14. WAREHOUSE & SHOP DAMAGES
 echo "\n14. Checking `warehouse_damages` & `shop_damages`...\n";
