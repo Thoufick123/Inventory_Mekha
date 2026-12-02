@@ -231,6 +231,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
+                                <th class="text-start">Fabric Name</th>
                                 <th class="text-start">Design / Pattern</th>
                                 <th>Color</th>
                                 <th>HSN</th>
@@ -245,7 +246,7 @@
                         <tbody>
                             <?php if (empty($consolidatedRolls)): ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">
+                                    <td colspan="11" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric roll specifications registered yet.</strong>
                                         <div class="small mt-1">Record a purchase bill and click <strong>Add to Stock</strong> in Label Generation to automatically populate the Color & Design roll stock registry.</div>
@@ -270,6 +271,9 @@
                                     ?>
                                     <tr>
                                         <td class="text-muted fw-semibold py-1 px-2"><?= $cIdx++ ?></td>
+                                        <td class="text-start py-1 px-2 fw-semibold text-dark">
+                                            <?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>
+                                        </td>
                                         <td class="text-start py-1 px-2">
                                             <div class="fw-bold text-dark font-monospace">
                                                 <i class="bi bi-palette text-primary me-1"></i><?= htmlspecialchars($cr['design_name']) ?>

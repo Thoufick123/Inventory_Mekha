@@ -57,6 +57,11 @@ assertCheck(
     strpos($purchaseStockViewSource, "detailCard('col-md-3', 'Item Name'") !== false
         && strpos($purchaseStockViewSource, 'item.last_item_name') !== false
 );
+assertCheck(
+    "Consolidated roll list shows the fabric name",
+    strpos($purchaseStockViewSource, '<th class="text-start">Fabric Name</th>') !== false
+        && strpos($purchaseStockViewSource, 'htmlspecialchars($labelFabric, ENT_QUOTES, \'UTF-8\')') !== false
+);
 
 // Set session as Super Admin
 $_SESSION['user'] = [
