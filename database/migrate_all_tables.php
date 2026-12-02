@@ -341,7 +341,7 @@ $cdMissing = [
     'resolution_reason'       => "VARCHAR(255) NULL AFTER `resolution_action`",
     'resolution_notes'        => "TEXT NULL AFTER `resolution_reason`",
     'loss_amount'             => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `resolution_notes`",
-    'photo_url'               => "VARCHAR(255) NULL AFTER `loss_amount`",
+    'photo_url'               => "VARCHAR(1000) NULL AFTER `loss_amount`",
     'replacement_variant_id'  => "INT NULL AFTER `photo_url`",
     'replacement_qr_code'     => "VARCHAR(100) NULL AFTER `replacement_variant_id`",
     'replacement_inwarded_at' => "DATETIME NULL AFTER `replacement_qr_code`",
@@ -357,6 +357,7 @@ foreach ($cdMissing as $col => $def) {
         echo "  + Added `{$col}` to `concern_damages`\n";
     }
 }
+DB::query("ALTER TABLE `concern_damages` MODIFY COLUMN `photo_url` VARCHAR(1000) NULL");
 
 // 14. WAREHOUSE & SHOP DAMAGES
 echo "\n14. Checking `warehouse_damages` & `shop_damages`...\n";

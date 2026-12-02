@@ -123,11 +123,18 @@ $damageEntryHtml = $entryHtml;
 $damageSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
 $damageMigration = file_get_contents(__DIR__ . '/../database/migrate_all_tables.php');
 $inwardItemSchemaRepair = strpos($damageController, 'ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`') !== false;
+$outwardItemsSchemaStart = strpos($damageSchema, 'CREATE TABLE IF NOT EXISTS `outward_items`');
+$outwardItemsSchemaEnd = strpos($damageSchema, ') ENGINE=', $outwardItemsSchemaStart === false ? 0 : $outwardItemsSchemaStart);
+$outwardItemsSchema = ($outwardItemsSchemaStart !== false && $outwardItemsSchemaEnd !== false)
+    ? substr($damageSchema, $outwardItemsSchemaStart, $outwardItemsSchemaEnd - $outwardItemsSchemaStart)
+    : '';
 $checks['Concern damage image uploads to Cloudinary and appears in damage details'] =
     strpos($damageEntryHtml, 'enctype="multipart/form-data"') !== false
     && strpos($damageController, "getDamageImageUpload('concern_damage_images', \$variantId)") !== false
     && strpos($damageController, "uploadImageToCloudinary(\$damageImage, 'concern-damage')") !== false
     && strpos($damageController, '$photoUrlsByVariant[$item[\'variant_id\']] ?? null') !== false
+    && strpos($damageSchema, '`photo_url` varchar(1000) DEFAULT NULL,') !== false
+    && strpos($damageMigration, 'MODIFY COLUMN `photo_url` VARCHAR(1000) NULL') !== false
     && strpos(file_get_contents(__DIR__ . '/../app/views/concern/concern_damage.php'), 'view_cdamage_photo') !== false;
 $checks['Damage outward scanner and dispatch accept only stock in DAMAGED locations'] =
     strpos($damageController, 'private function getVariantDamagedStockRows') !== false
@@ -140,7 +147,7 @@ $checks['Damage outward stores a separate Cloudinary image on each queued produc
     && strpos($damageController, 'uploadImageToCloudinary($damageImage, \'damage-outward\')') !== false
     && strpos($damageController, 'INSERT INTO outward_items (concern_id, outward_id, variant_id, qty, damage_photo_url)') !== false
     && $inwardItemSchemaRepair
-    && strpos($damageSchema, '`damage_photo_url` varchar(1000) DEFAULT NULL,') !== false
+    && strpos($outwardItemsSchema, '`damage_photo_url` varchar(1000) DEFAULT NULL,') !== false
     && strpos($damageMigration, 'ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url`') !== false;
 $warehouseService = file_get_contents(__DIR__ . '/../app/services/WarehouseService.php');
 $checks['Damage outward receipt is always recorded as quarantined damaged stock'] =

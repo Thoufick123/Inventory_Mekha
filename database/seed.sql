@@ -1,6 +1,7 @@
 -- ========================================================
 -- INVENTO: Live-safe baseline seed
 -- Preserves all concern, inventory, sales and operational data.
+-- Transactional damage and outward image URLs are recorded at runtime, not seeded.
 -- Includes master modules, Super Admin role/user, managed asset categories, and 95 HSN/SAC GST rows.
 -- ========================================================
 
