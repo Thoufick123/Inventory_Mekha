@@ -47,6 +47,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $_SESSION['concern_id'] = 4;
         $_SESSION['role_id'] = (int)$user['role_id'];
 
+        $this->testStockDisplayNameResolution();
         $this->testDetailsJsonEndpoint();
         $this->testUpdateAllDetailsAndStockLedger();
         $this->testBulkComplementaryAndUndo();
@@ -59,6 +60,54 @@ class StockEditAllDetailsAndViewInvoiceTest
         if ($this->failed > 0) {
             exit(1);
         }
+    }
+
+    private function testStockDisplayNameResolution(): void
+    {
+        echo "Testing stock display-name priority:\n";
+
+        $resolver = new ReflectionMethod(StockController::class, 'resolveStockDisplayName');
+        $resolver->setAccessible(true);
+        $this->assert(
+            $resolver->invoke(null, [
+                'variant_name' => 'Pavi',
+                'sub_subcategory_name' => 'Blouse',
+                'subcategory_name' => 'Women',
+            ]) === 'Pavi',
+            'A named variant displays its own name before catalog hierarchy labels'
+        );
+        $this->assert(
+            $resolver->invoke(null, [
+                'variant_name' => '',
+                'sub_subcategory_name' => 'Blouse',
+                'subcategory_name' => 'Women',
+            ]) === 'Blouse',
+            'An unnamed variant falls back to its sub-subcategory'
+        );
+        $this->assert(
+            $resolver->invoke(null, [
+                'variant_name' => '',
+                'sub_subcategory_name' => '',
+                'subcategory_name' => 'Women',
+            ]) === 'Women',
+            'An unnamed variant without a sub-subcategory falls back to its subcategory'
+        );
+        $this->assert(
+            $resolver->invoke(null, [
+                'variant_name' => 'Roll 18',
+                'sub_subcategory_name' => 'Blouse',
+                'subcategory_name' => 'Women',
+            ], true) === 'Blouse',
+            'Production stock prefers its catalog sub-subcategory over a roll-like variant name'
+        );
+        $this->assert(
+            $resolver->invoke(null, [
+                'variant_name' => 'Roll 18',
+                'sub_subcategory_name' => '',
+                'subcategory_name' => 'Women',
+            ], true) === 'Women',
+            'Production stock falls back to its catalog subcategory when no sub-subcategory exists'
+        );
     }
 
     private function testDetailsJsonEndpoint(): void
@@ -330,6 +379,7 @@ class StockEditAllDetailsAndViewInvoiceTest
         $this->assert(strpos($html, "document.getElementById('stockEditGstRate').value = d.gstRate || '';") !== false, 'Existing GST rate is populated in the edit modal');
         $this->assert(strpos($html, 'id="stockEditPrice"') !== false, 'Edit modal includes Selling Price input');
         $this->assert(strpos($html, 'id="stockEditMrp" name="mrp"') !== false, 'MRP remains editable in the edit modal');
+        $this->assert(strpos($html, 'if (data.variant) applyStockEditVariant(data.variant);') !== false, 'Edit modal hydrates effective price and MRP from live stock details');
         $this->assert(strpos($html, 'id="stockEditWeight" name="weight"') !== false, 'Unit Weight remains editable');
         $this->assert(strpos($html, 'id="stockEditQuantity"') !== false, 'Edit modal includes Live Stock Quantity input');
         $this->assert(strpos($html, 'Selling Price must be less than MRP.') !== false, 'Edit modal explains the selling-price limit');

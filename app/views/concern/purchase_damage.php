@@ -24,7 +24,7 @@
     <?php if (empty($selectedCid)): ?>
         <div class="alert alert-info border-0 shadow-sm">Select a concern above before scanning purchase labels.</div>
     <?php elseif (!empty($canAddDamage)): ?>
-        <form action="<?= \App\Core\Controller::url('/m/purchase_damage/store') ?>" method="POST" id="purchaseDamageForm">
+        <form action="<?= \App\Core\Controller::url('/m/purchase_damage/store') ?>" method="POST" enctype="multipart/form-data" id="purchaseDamageForm">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <?php if ($isSuperAdmin): ?>
                 <input type="hidden" name="concern_id" value="<?= (int)$selectedCid ?>">
@@ -125,6 +125,10 @@
                                 <label for="damageNotes" class="form-label small fw-semibold">Notes</label>
                                 <textarea name="notes" id="damageNotes" class="form-control" rows="3" maxlength="2000" placeholder="Add damage or quarantine notes"></textarea>
                             </div>
+                            <div class="mb-3">
+                                <label for="purchaseDamageImage" class="form-label small fw-semibold">Damage image (optional, JPG/PNG/WEBP, max 5 MB)</label>
+                                <input type="file" name="damage_image" id="purchaseDamageImage" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                            </div>
                             <button type="submit" class="btn btn-danger w-100" id="savePurchaseDamageButton" disabled>
                                 <i class="bi bi-shield-check me-1"></i> Save Damage &amp; Quarantine
                             </button>
@@ -187,6 +191,7 @@
                         <th>Concern</th>
                         <th>Supplier</th>
                         <th>Fabric / Product</th>
+                        <th>Image</th>
                         <th>Qty</th>
                         <th>Reason</th>
                         <th>Status</th>
@@ -196,7 +201,7 @@
                 </thead>
                 <tbody>
                     <?php if (empty($damages)): ?>
-                        <tr><td colspan="10" class="text-center py-4 text-muted">No purchase damage records.</td></tr>
+                        <tr><td colspan="11" class="text-center py-4 text-muted">No purchase damage records.</td></tr>
                     <?php else: ?>
                         <?php foreach ($damages as $damage): ?>
                             <tr>
@@ -217,6 +222,16 @@
                                 <td>
                                     <div class="fw-semibold"><?= htmlspecialchars($damage['item_name']) ?></div>
                                     <small class="text-muted"><?= htmlspecialchars($damage['item_code'] ?: '—') ?></small>
+                                </td>
+                                <td>
+                                    <?php $damagePhotoUrl = \App\Services\CloudinaryService::url($damage['photo_url'] ?? null); ?>
+                                    <?php if ($damagePhotoUrl !== ''): ?>
+                                        <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image">
+                                            <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage" class="rounded border" style="width: 42px; height: 42px; object-fit: cover;">
+                                        </a>
+                                    <?php else: ?>
+                                        <span class="text-muted">—</span>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="fw-bold text-danger">-<?= number_format((float)$damage['qty'], 2) ?></td>
                                 <td class="small"><?= htmlspecialchars($damage['reason'] ?: 'Unspecified defect') ?></td>

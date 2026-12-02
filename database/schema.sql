@@ -302,6 +302,7 @@ CREATE TABLE IF NOT EXISTS `concern_damages` (
   `damage_no` varchar(50) NOT NULL,
   `variant_id` int(11) NOT NULL,
   `qty` decimal(12,2) NOT NULL,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   `location` varchar(50) NOT NULL DEFAULT 'Main Store',
   `reason` text DEFAULT NULL,
   `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
@@ -824,6 +825,7 @@ CREATE TABLE IF NOT EXISTS `outwards` (
   `destination_concern_id` int(11) DEFAULT NULL,
   `cutting_id` int(11) DEFAULT NULL,
   `damage_transfer` tinyint(1) NOT NULL DEFAULT 0,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   `outward_date` date NOT NULL,
   `location` varchar(50) NOT NULL DEFAULT 'Main Store',
   `warehouse_id` int(11) DEFAULT NULL,
@@ -1315,6 +1317,7 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   `location` varchar(100) NOT NULL DEFAULT 'Main Store',
   `reason` varchar(255) NOT NULL,
   `notes` text DEFAULT NULL,
+  `photo_url` varchar(1000) DEFAULT NULL,
   `status` varchar(30) NOT NULL DEFAULT 'Quarantined',
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -1379,8 +1382,9 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   `item_code` varchar(100) NOT NULL DEFAULT '',
   `specification` varchar(255) NOT NULL DEFAULT '',
   `color` varchar(100) NOT NULL DEFAULT '',
-  `hsn_code` varchar(50) NOT NULL DEFAULT '',
+  `hsn_code` varchar(50) DEFAULT NULL,
   `gst_rate` decimal(5,2) DEFAULT NULL,
+  `selling_price` decimal(12,2) DEFAULT NULL,
   `unit` varchar(50) NOT NULL DEFAULT '',
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `net_weight` decimal(12,2) DEFAULT NULL,
@@ -1388,6 +1392,7 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   `mrp` decimal(12,2) NOT NULL DEFAULT 0.00,
   `total_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `label_job_baseline_id` int(11) NOT NULL DEFAULT 0,
+  `edit_reason` varchar(1000) NOT NULL DEFAULT '',
   `updated_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -1397,6 +1402,26 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   KEY `fk_psio_item` (`purchase_bill_item_id`),
   CONSTRAINT `fk_psio_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_psio_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `purchase_stock_edit_history`
+--
+
+CREATE TABLE IF NOT EXISTS `purchase_stock_edit_history` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `purchase_bill_item_id` int(11) NOT NULL,
+  `section_type` varchar(30) NOT NULL,
+  `reason` varchar(1000) NOT NULL,
+  `before_data` longtext DEFAULT NULL,
+  `after_data` longtext DEFAULT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ps_edit_history_item` (`concern_id`,`purchase_bill_item_id`,`created_at`),
+  CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

@@ -232,24 +232,19 @@
                         <input type="text" id="stockSearchInput" class="form-control" placeholder="Search name, code, size, color...">
                     </div>
                     <?php if ($showConcernColumn && !empty($stockFilterConcerns)): ?>
-                        <select id="stockConcernFilter" class="form-select form-select-sm" style="width: auto; min-width: 150px;">
-                            <option value="">All Concerns</option>
-                            <?php foreach ($stockFilterConcerns as $cLabel): ?>
-                                <option value="<?= htmlspecialchars(strtolower($cLabel), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($cLabel) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <input type="search" id="stockConcernFilter" class="form-control form-control-sm" list="stockConcernOptions" style="width: auto; min-width: 150px;" placeholder="All Concerns" aria-label="Filter by concern" autocomplete="off">
+                        <datalist id="stockConcernOptions"></datalist>
                     <?php endif; ?>
-                    <select id="stockCategoryFilter" class="form-select form-select-sm" style="width: auto; min-width: 150px;">
-                        <option value="">All Categories</option>
-                        <?php foreach ($stockFilterCategories as $catLabel): ?>
-                            <option value="<?= htmlspecialchars(strtolower($catLabel), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($catLabel) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <select id="stockStatusFilter" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
-                        <option value="">All Stock</option>
-                        <option value="in_stock">In Stock (&gt; 0)</option>
-                        <option value="complementary">Complementary</option>
-                    </select>
+                    <input type="search" id="stockCategoryFilter" class="form-control form-control-sm" list="stockCategoryOptions" style="width: auto; min-width: 150px;" placeholder="All Categories" aria-label="Filter by category" autocomplete="off">
+                    <datalist id="stockCategoryOptions"></datalist>
+                    <input type="search" id="stockSubcategoryFilter" class="form-control form-control-sm" list="stockSubcategoryOptions" style="width: auto; min-width: 155px;" placeholder="All Subcategories" aria-label="Filter by subcategory" autocomplete="off">
+                    <datalist id="stockSubcategoryOptions"></datalist>
+                    <input type="search" id="stockSubSubcategoryFilter" class="form-control form-control-sm" list="stockSubSubcategoryOptions" style="width: auto; min-width: 175px;" placeholder="All Sub-subcategories" aria-label="Filter by sub-subcategory" autocomplete="off">
+                    <datalist id="stockSubSubcategoryOptions"></datalist>
+                    <input type="search" id="stockAttributeFilter" class="form-control form-control-sm" list="stockAttributeOptions" style="width: auto; min-width: 155px;" placeholder="All Attributes" aria-label="Filter by attribute" autocomplete="off">
+                    <datalist id="stockAttributeOptions"></datalist>
+                    <input type="search" id="stockStatusFilter" class="form-control form-control-sm" list="stockStatusOptions" style="width: auto; min-width: 140px;" placeholder="All Stock" aria-label="Filter by stock status" autocomplete="off">
+                    <datalist id="stockStatusOptions"></datalist>
                     <button type="button" id="stockFilterReset" class="btn btn-sm btn-outline-secondary d-none" title="Clear filters">
                         <i class="bi bi-x-lg"></i>
                     </button>
@@ -301,13 +296,21 @@
                                     if ($stockLabelPrice <= 0) {
                                         $stockLabelPrice = (float)($s['resolved_price'] ?? $s['price']);
                                     }
+                                    $hierarchyParts = array_map('trim', explode('>', (string)($s['hierarchy_path'] ?? '')));
+                                    $subcategoryFilterLabel = trim((string)($s['filter_subcategory_name'] ?? ''));
+                                    $subSubcategoryFilterLabel = trim((string)($s['sub_subcategory_name'] ?? ''));
+                                    if (($subcategoryFilterLabel === '' || $subcategoryFilterLabel === '-') && !empty($hierarchyParts[1])) {
+                                        $subcategoryFilterLabel = $hierarchyParts[1];
+                                    }
+                                    if (($subSubcategoryFilterLabel === '' || $subSubcategoryFilterLabel === '-') && !empty($hierarchyParts[2])) {
+                                        $subSubcategoryFilterLabel = $hierarchyParts[2];
+                                    }
                                     $subcatDisplay = $s['subcategory_name'] ?? '-';
                                     if (($subcatDisplay === '-' || $subcatDisplay === '') && !empty($s['hierarchy_path'])) {
-                                        $hpParts = array_map('trim', explode('>', $s['hierarchy_path']));
-                                        if (!empty($hpParts[1])) {
-                                            $subcatDisplay = $hpParts[1];
-                                            if (!empty($hpParts[2])) {
-                                                $subcatDisplay .= ' / ' . $hpParts[2];
+                                        if (!empty($hierarchyParts[1])) {
+                                            $subcatDisplay = $hierarchyParts[1];
+                                            if (!empty($hierarchyParts[2])) {
+                                                $subcatDisplay .= ' / ' . $hierarchyParts[2];
                                             }
                                         }
                                     } elseif (!empty($s['sub_subcategory_name']) && $s['sub_subcategory_name'] !== '-') {
@@ -338,6 +341,12 @@
                                         }
                                     }
                                     $displayAttributes = array_values(array_unique($displayAttributes));
+                                    $stockFilterAttributes = $displayAttributes;
+                                    $stockSizeAttribute = trim((string)($s['size'] ?? ''));
+                                    if ($stockSizeAttribute !== '') {
+                                        $stockFilterAttributes[] = 'Size: ' . $stockSizeAttribute;
+                                    }
+                                    $stockFilterAttributes = array_values(array_unique($stockFilterAttributes));
                                     $isFinishedGoods = in_array($s['stock_source'] ?? '', ['own', 'purchase'], true);
                                     $stockUnit = $isFinishedGoods ? 'pcs' : ($s['weight_unit'] ?: 'pcs');
                                     $displayName = '';
@@ -376,7 +385,14 @@
                                     <tr data-stock-source="<?= htmlspecialchars($s['stock_source']) ?>"
                                         data-search="<?= htmlspecialchars($rowSearchText, ENT_QUOTES, 'UTF-8') ?>"
                                         data-concern="<?= htmlspecialchars($rowConcernKey, ENT_QUOTES, 'UTF-8') ?>"
+                                        data-concern-label="<?= htmlspecialchars((string)($s['concern_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                         data-category="<?= htmlspecialchars($rowCategoryKey, ENT_QUOTES, 'UTF-8') ?>"
+                                        data-category-label="<?= htmlspecialchars((string)($s['category_name'] ?? 'General'), ENT_QUOTES, 'UTF-8') ?>"
+                                        data-subcategory="<?= htmlspecialchars(strtolower($subcategoryFilterLabel), ENT_QUOTES, 'UTF-8') ?>"
+                                        data-subcategory-label="<?= htmlspecialchars($subcategoryFilterLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                        data-sub-subcategory="<?= htmlspecialchars(strtolower($subSubcategoryFilterLabel), ENT_QUOTES, 'UTF-8') ?>"
+                                        data-sub-subcategory-label="<?= htmlspecialchars($subSubcategoryFilterLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                        data-attributes="<?= htmlspecialchars(implode('||', $stockFilterAttributes), ENT_QUOTES, 'UTF-8') ?>"
                                         data-qty="<?= (float)$s['qty'] ?>"
                                         data-complementary="<?= !empty($s['is_complementary']) ? '1' : '0' ?>">
                                         <td>
@@ -1004,17 +1020,125 @@
 <script>
 const stockSearchInput = document.getElementById('stockSearchInput');
 const stockConcernFilter = document.getElementById('stockConcernFilter');
+const stockConcernOptions = document.getElementById('stockConcernOptions');
 const stockCategoryFilter = document.getElementById('stockCategoryFilter');
+const stockCategoryOptions = document.getElementById('stockCategoryOptions');
+const stockSubcategoryFilter = document.getElementById('stockSubcategoryFilter');
+const stockSubcategoryOptions = document.getElementById('stockSubcategoryOptions');
+const stockSubSubcategoryFilter = document.getElementById('stockSubSubcategoryFilter');
+const stockSubSubcategoryOptions = document.getElementById('stockSubSubcategoryOptions');
+const stockAttributeFilter = document.getElementById('stockAttributeFilter');
+const stockAttributeOptions = document.getElementById('stockAttributeOptions');
 const stockStatusFilter = document.getElementById('stockStatusFilter');
+const stockStatusOptions = document.getElementById('stockStatusOptions');
 const stockFilterReset = document.getElementById('stockFilterReset');
 const stockLinesCountBadge = document.getElementById('stockLinesCountBadge');
+
+function collectStockFilterOptions(valueKey, labelKey) {
+    const options = new Map();
+    document.querySelectorAll('tr[data-stock-source]').forEach(row => {
+        const value = (row.dataset[valueKey] || '').trim();
+        const label = (row.dataset[labelKey] || '').trim();
+        if (value && label && !options.has(value)) options.set(value, label);
+    });
+
+    return [...options.entries()]
+        .map(([value, label]) => ({value, label}))
+        .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function collectStockAttributeOptions() {
+    const options = new Map();
+    document.querySelectorAll('tr[data-stock-source]').forEach(row => {
+        (row.dataset.attributes || '').split('||').forEach(label => {
+            const trimmedLabel = label.trim();
+            const value = trimmedLabel.toLowerCase();
+            if (value && !options.has(value)) options.set(value, trimmedLabel);
+        });
+    });
+
+    return [...options.entries()]
+        .map(([value, label]) => ({value, label}))
+        .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function renderStockFilterOptions(list, options, query = '', matcher = null) {
+    if (!list) return;
+    const normalizedQuery = query.trim().toLowerCase();
+    list.replaceChildren();
+    options
+        .filter(option => !normalizedQuery || (matcher
+            ? matcher(option.label.toLowerCase(), normalizedQuery)
+            : option.label.toLowerCase().includes(normalizedQuery)))
+        .forEach(option => {
+            const element = document.createElement('option');
+            element.value = option.label;
+            list.appendChild(element);
+        });
+}
+
+const stockConcernOptionValues = collectStockFilterOptions('concern', 'concernLabel');
+const stockCategoryOptionValues = collectStockFilterOptions('category', 'categoryLabel');
+const stockSubcategoryOptionValues = collectStockFilterOptions('subcategory', 'subcategoryLabel');
+const stockSubSubcategoryOptionValues = collectStockFilterOptions('subSubcategory', 'subSubcategoryLabel');
+const stockAttributeOptionValues = collectStockAttributeOptions();
+const stockStatusOptionValues = [
+    {value: 'in_stock', label: 'In Stock (> 0)'},
+    {value: 'complementary', label: 'Complementary'},
+];
+renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues);
+renderStockFilterOptions(stockCategoryOptions, stockCategoryOptionValues);
+renderStockFilterOptions(stockSubcategoryOptions, stockSubcategoryOptionValues);
+renderStockFilterOptions(stockSubSubcategoryOptions, stockSubSubcategoryOptionValues);
+renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues);
+renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues);
+
+function matchesStockAttributeOption(label, query) {
+    const [key = '', ...valueParts] = label.split(':');
+    const value = valueParts.join(':').trim();
+    const separatorIndex = query.indexOf(':');
+    if (separatorIndex >= 0) {
+        const keyQuery = query.slice(0, separatorIndex).trim();
+        const valueQuery = query.slice(separatorIndex + 1).trim();
+        return key.trim().startsWith(keyQuery) && (!valueQuery || value.startsWith(valueQuery));
+    }
+    return key.trim().startsWith(query) || value.startsWith(query);
+}
+
+function matchesStockAttribute(rowAttributes, query) {
+    if (!query) return true;
+    const attributes = rowAttributes.split('||').map(attribute => attribute.trim().toLowerCase());
+    const selectedOption = stockAttributeOptionValues.find(option => option.value === query);
+    if (selectedOption) {
+        return attributes.includes(selectedOption.value);
+    }
+
+    return attributes.some(attribute => {
+        const [key = '', ...valueParts] = attribute.split(':');
+        const value = valueParts.join(':').trim();
+        const separatorIndex = query.indexOf(':');
+        if (separatorIndex >= 0) {
+            const keyQuery = query.slice(0, separatorIndex).trim();
+            const valueQuery = query.slice(separatorIndex + 1).trim();
+            return key.trim().startsWith(keyQuery) && (!valueQuery || value.startsWith(valueQuery));
+        }
+        return value.startsWith(query);
+    });
+}
+
+function matchesStockFilter(value, filter) {
+    return !filter || value === filter || value.includes(filter);
+}
 
 function applyStockFilters() {
     const query = (stockSearchInput?.value || '').trim().toLowerCase();
     const concernVal = (stockConcernFilter?.value || '').trim().toLowerCase();
     const categoryVal = (stockCategoryFilter?.value || '').trim().toLowerCase();
-    const statusVal = (stockStatusFilter?.value || '').trim();
-    const hasFilter = Boolean(query || concernVal || categoryVal || statusVal);
+    const subcategoryVal = (stockSubcategoryFilter?.value || '').trim().toLowerCase();
+    const subSubcategoryVal = (stockSubSubcategoryFilter?.value || '').trim().toLowerCase();
+    const attributeVal = (stockAttributeFilter?.value || '').trim().toLowerCase();
+    const statusVal = (stockStatusFilter?.value || '').trim().toLowerCase();
+    const hasFilter = Boolean(query || concernVal || categoryVal || subcategoryVal || subSubcategoryVal || attributeVal || statusVal);
     if (stockFilterReset) stockFilterReset.classList.toggle('d-none', !hasFilter);
 
     const rows = document.querySelectorAll('tr[data-stock-source]');
@@ -1022,13 +1146,19 @@ function applyStockFilters() {
 
     rows.forEach(row => {
         const matchesSearch = !query || (row.dataset.search || '').includes(query);
-        const matchesConcern = !concernVal || (row.dataset.concern || '') === concernVal;
-        const matchesCategory = !categoryVal || (row.dataset.category || '') === categoryVal;
+        const matchesConcern = matchesStockFilter((row.dataset.concern || '').toLowerCase(), concernVal);
+        const matchesCategory = matchesStockFilter((row.dataset.category || '').toLowerCase(), categoryVal);
+        const matchesSubcategory = matchesStockFilter((row.dataset.subcategory || '').toLowerCase(), subcategoryVal);
+        const matchesSubSubcategory = matchesStockFilter((row.dataset.subSubcategory || '').toLowerCase(), subSubcategoryVal);
+        const matchesAttribute = matchesStockAttribute(row.dataset.attributes || '', attributeVal);
         const rowQty = parseFloat(row.dataset.qty || '0') || 0;
         const isComp = row.dataset.complementary === '1';
-        const matchesStatus = !statusVal || (statusVal === 'in_stock' ? rowQty > 0 : (statusVal === 'complementary' ? isComp : true));
+        const matchesStatus = !statusVal
+            || ('in stock (> 0)'.includes(statusVal) && rowQty > 0)
+            || ('complementary'.includes(statusVal) && isComp);
 
-        const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesStatus;
+        const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesSubcategory
+            && matchesSubSubcategory && matchesAttribute && matchesStatus;
         row.classList.toggle('d-none', !matchesFilters);
         if (matchesFilters) visibleCount++;
     });
@@ -1047,15 +1177,42 @@ function applyStockFilters() {
 }
 
 if (stockSearchInput) stockSearchInput.addEventListener('input', applyStockFilters);
-if (stockConcernFilter) stockConcernFilter.addEventListener('change', applyStockFilters);
-if (stockCategoryFilter) stockCategoryFilter.addEventListener('change', applyStockFilters);
-if (stockStatusFilter) stockStatusFilter.addEventListener('change', applyStockFilters);
+if (stockConcernFilter) stockConcernFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues, stockConcernFilter.value);
+    applyStockFilters();
+});
+if (stockCategoryFilter) stockCategoryFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockCategoryOptions, stockCategoryOptionValues, stockCategoryFilter.value);
+    applyStockFilters();
+});
+if (stockSubcategoryFilter) stockSubcategoryFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockSubcategoryOptions, stockSubcategoryOptionValues, stockSubcategoryFilter.value);
+    applyStockFilters();
+});
+if (stockSubSubcategoryFilter) stockSubSubcategoryFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockSubSubcategoryOptions, stockSubSubcategoryOptionValues, stockSubSubcategoryFilter.value);
+    applyStockFilters();
+});
+if (stockAttributeFilter) stockAttributeFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues, stockAttributeFilter.value, matchesStockAttributeOption);
+    applyStockFilters();
+});
+if (stockStatusFilter) stockStatusFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues, stockStatusFilter.value);
+    applyStockFilters();
+});
 if (stockFilterReset) {
     stockFilterReset.addEventListener('click', () => {
         if (stockSearchInput) stockSearchInput.value = '';
-        if (stockConcernFilter) stockConcernFilter.value = '';
-        if (stockCategoryFilter) stockCategoryFilter.value = '';
-        if (stockStatusFilter) stockStatusFilter.value = '';
+        [stockConcernFilter, stockCategoryFilter, stockSubcategoryFilter, stockSubSubcategoryFilter, stockAttributeFilter, stockStatusFilter]
+            .filter(Boolean)
+            .forEach(input => { input.value = ''; });
+        renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues);
+        renderStockFilterOptions(stockCategoryOptions, stockCategoryOptionValues);
+        renderStockFilterOptions(stockSubcategoryOptions, stockSubcategoryOptionValues);
+        renderStockFilterOptions(stockSubSubcategoryOptions, stockSubSubcategoryOptionValues);
+        renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues, '', matchesStockAttributeOption);
+        renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues);
         applyStockFilters();
     });
 }
@@ -1501,6 +1658,14 @@ function applyStockEditInvoice(invoice, variant) {
     validateStockEditPrices();
 }
 
+function applyStockEditVariant(variant) {
+    const price = Number(variant.price) || 0;
+    const mrp = Number(variant.mrp) || 0;
+    stockEditSellingPrice.value = price.toFixed(2);
+    stockEditMrp.value = mrp.toFixed(2);
+    validateStockEditPrices();
+}
+
 document.querySelectorAll('[data-stock-edit]').forEach(button => {
     button.addEventListener('click', () => {
         const d = button.dataset;
@@ -1530,6 +1695,7 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
                     if (!data || !data.success) {
                         throw new Error((data && data.message) || 'Unable to load source records.');
                     }
+                    if (data.variant) applyStockEditVariant(data.variant);
                     renderStockSourceHistory(data.source_history, historyEl);
                     const invoices = Array.isArray(data.source_history?.purchase_invoices)
                         ? data.source_history.purchase_invoices

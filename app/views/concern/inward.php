@@ -191,6 +191,20 @@
                             </td>
                             <td>
                                 <div class="fw-bold text-dark"><?= htmlspecialchars($productTitle) ?></div>
+                                <?php if (!empty($ib['damage_transfer'])): ?>
+                                    <?php
+                                        $damagePhotoUrls = array_filter(array_unique(explode('||', (string)($ib['damage_item_photo_urls'] ?? ''))));
+                                        if (!$damagePhotoUrls && !empty($ib['damage_photo_url'])) {
+                                            $damagePhotoUrls = [$ib['damage_photo_url']];
+                                        }
+                                    ?>
+                                    <?php foreach ($damagePhotoUrls as $damagePhoto): ?>
+                                        <?php $damagePhotoUrl = \App\Services\CloudinaryService::url($damagePhoto); ?>
+                                        <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="d-inline-block mt-1 me-1" title="View damage item image">
+                                            <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Damage item" class="rounded border" style="width: 40px; height: 40px; object-fit: cover;">
+                                        </a>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <span class="fw-semibold text-dark"><?= htmlspecialchars($sourceConcernName) ?></span>

@@ -157,7 +157,7 @@
                                 <!-- 6. VEHICLE NUMBER -->
                                 <td>
                                     <span class="badge bg-dark text-white rounded-pill px-2.5 py-1 font-monospace fw-normal" style="font-size: 0.8rem; letter-spacing: 0.05em;">
-                                        <?= htmlspecialchars($o['display_vehicle'] ?: 'rtt31232') ?>
+                                        <?= htmlspecialchars($o['display_vehicle'] ?: '-') ?>
                                     </span>
                                 </td>
 
@@ -424,8 +424,8 @@
                     </div>
 
                     <div class="col-6 col-md-2">
-                        <label class="form-label small fw-semibold text-secondary text-truncate d-block">Vehicle Number *</label>
-                        <input type="text" name="vehicle_number" class="form-control form-control-sm font-monospace text-uppercase" placeholder="e.g. TN 12 AB 1234" pattern="(?:[A-Za-z]{2}[\s-]?\d{1,2}[\s-]?[A-Za-z]{1,3}[\s-]?\d{1,4}|\d{2}[\s-]?[Bb][Hh][\s-]?\d{4}[\s-]?[A-Za-z]{1,2})" title="Enter a valid Indian registration, e.g. TN 12 AB 1234." required>
+                        <label class="form-label small fw-semibold text-secondary text-truncate d-block">Vehicle Number (Optional)</label>
+                        <input type="text" name="vehicle_number" class="form-control form-control-sm font-monospace text-uppercase" placeholder="e.g. TN 12 AB 1234" pattern="(?:[A-Za-z]{2}[\s-]?\d{1,2}[\s-]?[A-Za-z]{1,3}[\s-]?\d{1,4}|\d{2}[\s-]?[Bb][Hh][\s-]?\d{4}[\s-]?[A-Za-z]{1,2})" title="Enter a valid Indian registration, e.g. TN 12 AB 1234.">
                     </div>
 
                     <div class="col-6 col-md-2">
@@ -476,8 +476,8 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold text-secondary">Vehicle Number *</label>
-                        <input type="text" name="vehicle_number" id="edit_vehicle_number" class="form-control form-control-sm font-monospace text-uppercase" required>
+                        <label class="form-label small fw-semibold text-secondary">Vehicle Number (Optional)</label>
+                        <input type="text" name="vehicle_number" id="edit_vehicle_number" class="form-control form-control-sm font-monospace text-uppercase">
                     </div>
 
                     <div class="col-md-6">

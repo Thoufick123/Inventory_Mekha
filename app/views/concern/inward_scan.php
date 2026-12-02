@@ -1,6 +1,7 @@
 <?php
 // app/views/concern/inward_scan.php - Live Cross-Check, QR Scanning & Inward Reconcile
 $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
+$hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($items ?? [], 'damage_photo_url'))) > 0;
 ?>
 <div class="container-fluid px-0">
     <!-- Breadcrumbs & Header -->
@@ -24,6 +25,21 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
             </a>
         </div>
     </div>
+
+    <?php if ($isDamageTransfer && !$hasItemDamagePhotos && !empty($outward['damage_photo_url'])): ?>
+        <?php $damagePhotoUrl = \App\Services\CloudinaryService::url($outward['damage_photo_url']); ?>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">
+                    <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Damage outward" class="rounded border" style="width: 96px; height: 96px; object-fit: cover;">
+                </a>
+                <div>
+                    <div class="fw-semibold">Damage outward image</div>
+                    <small class="text-muted">Image attached to this damaged-stock transfer.</small>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- 1. Top 5 KPI Metric Cards -->
     <div class="row g-2 mb-4">
@@ -221,7 +237,15 @@ $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
                         data-damaged-qty="<?= (int)$it['damaged_qty'] ?>"
                         data-remaining-qty="<?= (int)$it['remaining_qty'] ?>">
                         <td class="text-center fw-bold text-muted px-2"><?= $idx + 1 ?></td>
-                        <td class="fw-bold text-dark px-2"><?= htmlspecialchars($it['variant_name']) ?></td>
+                        <td class="fw-bold text-dark px-2">
+                            <?= htmlspecialchars($it['variant_name']) ?>
+                            <?php if ($isDamageTransfer && !empty($it['damage_photo_url'])): ?>
+                                <?php $itemDamagePhotoUrl = \App\Services\CloudinaryService::url($it['damage_photo_url']); ?>
+                                <a href="<?= htmlspecialchars($itemDamagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="d-inline-block ms-2" title="View damage image for this product">
+                                    <img src="<?= htmlspecialchars($itemDamagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($it['variant_name']) ?> damage" class="rounded border" style="width: 36px; height: 36px; object-fit: cover;">
+                                </a>
+                            <?php endif; ?>
+                        </td>
                         <td class="font-monospace text-primary px-2"><?= htmlspecialchars((string)$it['tag_code'] ?: (\App\Services\QrService::formatBrandVariantCode((int)$it['variant_id']) ?: (string)$it['variant_id'])) ?></td>
                         <td class="text-muted px-2"><?= htmlspecialchars($it['category_name'] ?: '—') ?></td>
                         <td class="text-center px-2"><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($it['size'] ?? '') ?: '—') ?></span></td>

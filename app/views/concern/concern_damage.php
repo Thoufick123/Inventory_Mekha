@@ -137,6 +137,7 @@
                         <tr><td colspan="8" class="text-center py-5 text-muted">No damage or rework records match these filters.</td></tr>
                     <?php else: ?>
                         <?php foreach ($damages as $d):
+                            $d['photo_url_resolved'] = \App\Services\CloudinaryService::url($d['photo_url'] ?? null);
                             $rowStatus = strtoupper((string)($d['current_status'] ?? 'LOGGED'));
                             $statusClass = match ($rowStatus) {
                                 'RESOLVED' => 'bg-success-subtle text-success',
@@ -262,6 +263,12 @@
                 <hr>
                 <div class="small fw-semibold text-muted mb-1">Damage reason</div>
                 <div class="p-2 bg-light rounded" id="view_cdamage_reason">-</div>
+                <div id="view_cdamage_photo_wrap" class="mt-3 d-none">
+                    <div class="small fw-semibold text-muted mb-1">Damage image</div>
+                    <a id="view_cdamage_photo_link" target="_blank" rel="noopener">
+                        <img id="view_cdamage_photo" class="img-fluid rounded border" alt="Concern damage">
+                    </a>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
@@ -320,6 +327,16 @@ function openViewConcernDamageModal(d) {
     document.getElementById('view_cdamage_user').textContent = d.user_name || 'Staff';
     document.getElementById('view_cdamage_date').textContent = d.created_at || '-';
     document.getElementById('view_cdamage_reason').textContent = d.reason || '-';
+    const photoWrap = document.getElementById('view_cdamage_photo_wrap');
+    const photoUrl = d.photo_url_resolved || '';
+    photoWrap.classList.toggle('d-none', !photoUrl);
+    if (photoUrl) {
+        document.getElementById('view_cdamage_photo').src = photoUrl;
+        document.getElementById('view_cdamage_photo_link').href = photoUrl;
+    } else {
+        document.getElementById('view_cdamage_photo').removeAttribute('src');
+        document.getElementById('view_cdamage_photo_link').removeAttribute('href');
+    }
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewConcernDamage')).show();
 }
 

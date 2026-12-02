@@ -152,7 +152,7 @@
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
                         <span class="badge <?= $activeTab === 'rolls' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
-                            <?= count($rolls) ?>
+                            <?= $rollViewMode === 'consolidated' ? count($consolidatedRolls) : count($rolls) ?>
                         </span>
                     </a>
                 </li>
@@ -974,7 +974,7 @@
         <!-- Footer Pagination / Summary Info -->
         <div class="card-footer bg-white border-top p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
             <div>
-                Showing <strong><?= count($activeTab === 'rolls' ? $consolidatedRolls : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? 'consolidated specification(s)' : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
+                Showing <strong><?= count($activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? $consolidatedRolls : $rolls) : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? 'consolidated specification(s)' : 'purchase bill line(s)') : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
             </div>
             <div class="d-flex align-items-center gap-3">
                 <span><i class="bi bi-shield-check text-success me-1"></i> Multi-tenant data isolated</span>

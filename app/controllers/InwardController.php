@@ -123,6 +123,13 @@ class InwardController extends Controller {
             if (!in_array('damage_transfer', $outCols)) {
                 DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_transfer` TINYINT(1) NOT NULL DEFAULT 0 AFTER `destination_concern_id`");
             }
+            if (!in_array('damage_photo_url', $outCols)) {
+                DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+            }
+            $outwardItemCols = array_column(DB::fetchAll("DESCRIBE `outward_items`"), 'Field');
+            if (!in_array('damage_photo_url', $outwardItemCols, true)) {
+                DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+            }
             if (!in_array('gate_pass_no', $outCols)) {
                 DB::query("ALTER TABLE `outwards` ADD COLUMN `gate_pass_no` VARCHAR(50) NULL AFTER `lr_number`");
             }
@@ -199,6 +206,10 @@ class InwardController extends Controller {
                    o.created_at,
                    o.status AS outward_status,
                    o.destination_concern_id,
+                   o.damage_photo_url,
+                   (SELECT GROUP_CONCAT(DISTINCT NULLIF(oi_photo.damage_photo_url, '') SEPARATOR '||')
+                    FROM outward_items oi_photo
+                    WHERE oi_photo.outward_id = o.id AND oi_photo.damage_photo_url IS NOT NULL) AS damage_item_photo_urls,
                    COALESCE(o.cutting_id, 0) AS cutting_id,
                    cl_src.batch_no AS cutting_batch_no,
                    cl_src.cutting_name AS cutting_name,
@@ -568,7 +579,8 @@ class InwardController extends Controller {
                              JOIN variants iv ON ii.variant_id = iv.id
                              JOIN outwards ow ON ow.id = inw.outward_id AND inw.concern_id = ow.destination_concern_id
                              WHERE inw.outward_id = oi.outward_id
-                               AND (ii.variant_id = oi.variant_id OR iv.product_code = v.product_code)), 0) AS damaged_qty
+                               AND (ii.variant_id = oi.variant_id OR iv.product_code = v.product_code)), 0) AS damaged_qty,
+                   MAX(oi.damage_photo_url) AS damage_photo_url
             FROM outward_items oi
             JOIN variants v ON oi.variant_id = v.id
             LEFT JOIN categories c ON v.category_id = c.id

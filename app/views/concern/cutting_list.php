@@ -157,7 +157,7 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold text-muted">Vehicle Number</label>
+                                <label class="form-label small fw-semibold text-muted">Vehicle Number (Optional)</label>
                                 <input type="text" name="vehicle_number" class="form-control form-control-sm" placeholder="Optional">
                             </div>
                             <div class="col-md-4">
@@ -660,7 +660,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label small fw-semibold">Vehicle Number</label>
+                <label class="form-label small fw-semibold">Vehicle Number (Optional)</label>
                 <input type="text" name="vehicle_number" id="editCuttingOutwardVehicle" maxlength="100" class="form-control mb-3">
                 <label class="form-label small fw-semibold">Driver Name</label>
                 <input type="text" name="driver_name" id="editCuttingOutwardDriver" maxlength="150" class="form-control mb-3">
@@ -733,7 +733,7 @@
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Vehicle Number</label>
+                        <label class="form-label small fw-semibold">Vehicle Number (Optional)</label>
                         <input type="text" name="vehicle_number" class="form-control form-control-sm">
                     </div>
                     <div class="col-6">

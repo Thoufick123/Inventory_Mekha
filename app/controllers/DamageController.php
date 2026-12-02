@@ -10,6 +10,7 @@ use App\Core\ModuleGuard;
 use App\Services\QrService;
 use App\Services\StockService;
 use App\Services\DamageService;
+use App\Services\CloudinaryService;
 use Exception;
 
 class DamageController extends Controller {
@@ -262,8 +263,9 @@ class DamageController extends Controller {
                 throw new \RuntimeException('Select a source concern and a different destination concern.');
             }
             if (
-                $compactVehicleNumber === null ||
-                !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber)
+                $vehicleNumber !== ''
+                && ($compactVehicleNumber === null
+                    || !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber))
             ) {
                 throw new \RuntimeException('Enter a valid vehicle registration number, such as TN 12 AB 1234.');
             }
@@ -301,6 +303,11 @@ class DamageController extends Controller {
                 $quantitiesByVariant[(int)$variantId] = ($quantitiesByVariant[(int)$variantId] ?? 0) + $qty;
             }
 
+            $damagePhotoUrlsByVariant = [];
+            foreach ($quantitiesByVariant as $variantId => $_requestedQty) {
+                $damageImage = $this->getDamageImageUpload('damage_images', (int)$variantId);
+                $damagePhotoUrlsByVariant[$variantId] = CloudinaryService::uploadImageToCloudinary($damageImage, 'damage-outward');
+            }
             DB::beginTransaction();
             $transactionStarted = true;
             $source = DB::fetch(
@@ -331,8 +338,8 @@ class DamageController extends Controller {
                     concern_id, production_unit_id, outward_no, gate_pass_no, transfer_type,
                     destination_concern_id, outward_date, location, warehouse_name, total_boxes,
                     vehicle_number, driver_name, driver_contact, transporter_name, notes,
-                    status, dispatched_at, created_by, damage_transfer, created_at
-                 ) VALUES (?, ?, ?, ?, 'concern', ?, CURDATE(), 'Damage Stock', ?, ?, ?, ?, ?, ?, ?, 'DISPATCHED', NOW(), ?, 1, NOW())",
+                    status, dispatched_at, created_by, damage_transfer, damage_photo_url, created_at
+                 ) VALUES (?, ?, ?, ?, 'concern', ?, CURDATE(), 'Damage Stock', ?, ?, ?, ?, ?, ?, ?, 'DISPATCHED', NOW(), ?, 1, NULL, NOW())",
                 [
                     $concernId, $productionUnitId, $outwardNo, $gatePassNo,
                     $destinationConcernId, $destination['name'], (int)$rawTotalBoxes,
@@ -360,8 +367,8 @@ class DamageController extends Controller {
                 }
 
                 DB::query(
-                    "INSERT INTO outward_items (concern_id, outward_id, variant_id, qty) VALUES (?, ?, ?, ?)",
-                    [$concernId, $outwardId, $variantId, $requestedQty]
+                    "INSERT INTO outward_items (concern_id, outward_id, variant_id, qty, damage_photo_url) VALUES (?, ?, ?, ?, ?)",
+                    [$concernId, $outwardId, $variantId, $requestedQty, $damagePhotoUrlsByVariant[$variantId] ?? null]
                 );
 
                 $remainingQty = $requestedQty;
@@ -466,6 +473,12 @@ class DamageController extends Controller {
 
         try {
             $validatedItems = $this->validateScannedDamageItems($cid, $items);
+            $photoUrlsByVariant = [];
+            foreach ($validatedItems as $item) {
+                $variantId = (int)$item['variant_id'];
+                $damageImage = $this->getDamageImageUpload('concern_damage_images', $variantId);
+                $photoUrlsByVariant[$variantId] = CloudinaryService::uploadImageToCloudinary($damageImage, 'concern-damage');
+            }
             DB::beginTransaction();
             foreach ($validatedItems as $item) {
                 $remainingQty = (float)$item['qty'];
@@ -487,7 +500,7 @@ class DamageController extends Controller {
                         $item['reason'],
                         null,
                         Auth::id(),
-                        null,
+                        $photoUrlsByVariant[$item['variant_id']] ?? null,
                         'MODERATE',
                         'CONCERN',
                         true
@@ -503,7 +516,9 @@ class DamageController extends Controller {
             DB::commit();
             $this->flash('success', count($validatedItems) . ' damage case(s) logged; stock moved to quarantine.');
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
             $this->flash('error', 'Failed to record concern damage: ' . $e->getMessage());
         }
 
@@ -554,7 +569,34 @@ class DamageController extends Controller {
         if (!in_array('damage_transfer', $columns, true)) {
             DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_transfer` TINYINT(1) NOT NULL DEFAULT 0 AFTER `destination_concern_id`");
         }
+        if (!in_array('damage_photo_url', $columns, true)) {
+            DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+        }
+        $outwardItemColumns = array_column(DB::fetchAll("DESCRIBE `outward_items`"), 'Field');
+        if (!in_array('damage_photo_url', $outwardItemColumns, true)) {
+            DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+        }
         self::$damageOutwardSchemaEnsured = true;
+    }
+
+    private function getDamageImageUpload(string $fieldName, int $variantId): ?array {
+        $files = $_FILES[$fieldName] ?? null;
+        if ($files === null) {
+            return null;
+        }
+        if (!is_array($files)) {
+            throw new \RuntimeException('Damage image upload data is invalid.');
+        }
+
+        $upload = [];
+        foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $field) {
+            if (!isset($files[$field]) || !is_array($files[$field])) {
+                throw new \RuntimeException('Damage image upload data is incomplete.');
+            }
+            $upload[$field] = $files[$field][$variantId] ?? ($field === 'error' ? UPLOAD_ERR_NO_FILE : '');
+        }
+
+        return (int)$upload['error'] === UPLOAD_ERR_NO_FILE ? null : $upload;
     }
 
     private function getVariantDamagedStockRows(int $concernId, int $variantId, bool $forUpdate = false): array {

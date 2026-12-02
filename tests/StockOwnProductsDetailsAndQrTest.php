@@ -16,6 +16,10 @@ $checks['StockController resolves MRP from the matching finished-goods purchase 
     && strpos($controllerSource, 'NULLIF(pbi_selected.mrp, 0)') !== false
     && strpos($controllerSource, 'LEFT JOIN purchase_bill_items pbi_selected') !== false;
 
+$checks['StockController resolves production MRP from the matching stitching item'] =
+    strpos($controllerSource, 'si_mrp.base_price') !== false
+    && strpos($controllerSource, "\$stitchingRecord['item_base_price']") !== false;
+
 $checks['StockController generates QR payload in details()'] =
     strpos($controllerSource, "generateFinishedGoodsCode") !== false
     && strpos($controllerSource, "'qr'                 => \$qrData") !== false;
@@ -73,6 +77,31 @@ $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/stocks.php');
 $checks['Stock rows and edit modal use the resolved MRP'] =
     strpos($viewSource, 'data-mrp="<?= (float)($s[\'resolved_mrp\'] ?? $s[\'mrp\']) ?>"') !== false
     && strpos($viewSource, '($s[\'resolved_mrp\'] ?? $s[\'mrp\'])') !== false;
+
+$checks['Stock edit modal hydrates effective MRP from live details'] =
+    strpos($viewSource, 'if (data.variant) applyStockEditVariant(data.variant);') !== false
+    && strpos($viewSource, 'stockEditMrp.value = mrp.toFixed(2);') !== false;
+
+$checks['Stock table supports subcategory, sub-subcategory, and attribute filters'] =
+    strpos($viewSource, 'id="stockSubcategoryFilter"') !== false
+    && strpos($viewSource, 'id="stockSubSubcategoryFilter"') !== false
+    && strpos($viewSource, 'id="stockAttributeFilter"') !== false
+    && strpos($viewSource, 'list="stockConcernOptions"') !== false
+    && strpos($viewSource, 'list="stockCategoryOptions"') !== false
+    && strpos($viewSource, 'list="stockSubcategoryOptions"') !== false
+    && strpos($viewSource, 'list="stockSubSubcategoryOptions"') !== false
+    && strpos($viewSource, 'list="stockAttributeOptions"') !== false
+    && strpos($viewSource, 'list="stockStatusOptions"') !== false
+    && strpos($viewSource, 'id="stockAttributeOptions"') !== false
+    && strpos($viewSource, 'matchesStockAttribute(row.dataset.attributes || \'\', attributeVal)') !== false
+    && strpos($viewSource, 'key.trim().startsWith(query) || value.startsWith(query)') !== false
+    && strpos($viewSource, 'return value.startsWith(query);') !== false
+    && strpos($viewSource, 'attributes.includes(selectedOption.value)') !== false
+    && strpos($viewSource, 'matchesStockFilter((row.dataset.category || \'\').toLowerCase(), categoryVal)') !== false
+    && strpos($viewSource, 'data-subcategory="<?= htmlspecialchars(strtolower($subcategoryFilterLabel)') !== false
+    && strpos($viewSource, 'data-sub-subcategory="<?= htmlspecialchars(strtolower($subSubcategoryFilterLabel)') !== false
+    && strpos($viewSource, 'data-attributes="<?= htmlspecialchars(implode(\'||\', $stockFilterAttributes)') !== false
+    && strpos($viewSource, 'matchesAttribute') !== false;
 
 $checks['View renders Product QR Code Card in details modal'] =
     strpos($viewSource, 'id="productQrCard"') !== false

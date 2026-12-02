@@ -50,6 +50,21 @@ if (!in_array('damage_transfer', $cols)) {
     echo "  . `damage_transfer` already exists\n";
 }
 
+if (!in_array('damage_photo_url', $cols)) {
+    DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+    echo "  + Added `damage_photo_url` to `outwards`\n";
+} else {
+    echo "  . `damage_photo_url` already exists\n";
+}
+
+$itemCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `outward_items`"), 'Field');
+if (!in_array('damage_photo_url', $itemCols)) {
+    DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+    echo "  + Added `damage_photo_url` to `outward_items`\n";
+} else {
+    echo "  . `outward_items.damage_photo_url` already exists\n";
+}
+
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `customer_id` INT NULL");
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `status` VARCHAR(50) NOT NULL DEFAULT 'prepared'");
 echo "  + Ensured `customer_id` is nullable and flexible `status` on `outwards`\n";

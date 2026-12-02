@@ -35,6 +35,7 @@ class PurchaseDamageService
             `location` VARCHAR(100) NOT NULL DEFAULT 'Main Store',
             `reason` VARCHAR(255) NOT NULL,
             `notes` TEXT NULL,
+            `photo_url` VARCHAR(1000) NULL,
             `status` VARCHAR(30) NOT NULL DEFAULT 'Quarantined',
             `created_by` INT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -51,6 +52,9 @@ class PurchaseDamageService
         }
         if (!in_array('roll_source_design_name', $existingColumns, true)) {
             DB::query('ALTER TABLE purchase_damage_quarantine ADD COLUMN roll_source_design_name VARCHAR(150) NULL AFTER roll_source_color');
+        }
+        if (!in_array('photo_url', $existingColumns, true)) {
+            DB::query('ALTER TABLE purchase_damage_quarantine ADD COLUMN photo_url VARCHAR(1000) NULL AFTER notes');
         }
 
         DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_reasons` (
@@ -390,7 +394,8 @@ class PurchaseDamageService
         array $scannedItems,
         string $reason,
         string $notes,
-        ?int $userId
+        ?int $userId,
+        ?array $photoFile = null
     ): array {
         self::initTable();
         if (!$concernId || !$scannedItems || trim($reason) === '') {
@@ -443,6 +448,7 @@ class PurchaseDamageService
             }
         }
 
+        $photoUrl = CloudinaryService::uploadImageToCloudinary($photoFile, 'purchase-damage');
         DB::beginTransaction();
         try {
             $damageNo = NumberSeries::getNext($concernId, 'DAMAGE');
@@ -507,7 +513,7 @@ class PurchaseDamageService
                     if (!$saved) {
                         throw new RuntimeException('Could not update the consolidated roll stock. Please retry.');
                     }
-                    self::insertQuarantineRow($concernId, $damageNo, $item, $item['purchase_bill_item_id'] ?? null, null, $qty, $weight, $loss, $reason, $notes, $userId);
+                    self::insertQuarantineRow($concernId, $damageNo, $item, $item['purchase_bill_item_id'] ?? null, null, $qty, $weight, $loss, $reason, $notes, $userId, $item['supplier_name'] ?? '', $photoUrl);
                     $damagedWeight += $weight;
                     $estimatedLoss += $loss;
                     $savedCount += $qty;
@@ -550,7 +556,8 @@ class PurchaseDamageService
                         $reason,
                         $notes,
                         $userId,
-                        $source['supplier_name'] ?? ''
+                        $source['supplier_name'] ?? '',
+                        $photoUrl
                     );
                     $damagedWeight += $unitWeight * $qty;
                     $estimatedLoss += $unitLoss * $qty;
@@ -573,7 +580,9 @@ class PurchaseDamageService
                     $loss,
                     $reason,
                     $notes,
-                    $userId
+                    $userId,
+                    null,
+                    $photoUrl
                 );
                 StockService::move(
                     $concernId,
@@ -906,14 +915,15 @@ class PurchaseDamageService
         string $reason,
         string $notes,
         ?int $userId,
-        ?string $supplierName = null
+        ?string $supplierName = null,
+        ?string $photoUrl = null
     ): int {
         DB::query(
             "INSERT INTO purchase_damage_quarantine
              (concern_id, damage_no, item_type, purchase_bill_item_id, variant_id, supplier_name,
               item_name, item_code, tag_code, roll_source_color, roll_source_design_name, qty, damaged_weight, estimated_loss, location,
-              reason, notes, status, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Main Store', ?, ?, 'Quarantined', ?, NOW())",
+              reason, notes, photo_url, status, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Main Store', ?, ?, ?, 'Quarantined', ?, NOW())",
             [
                 $concernId,
                 $damageNo,
@@ -931,6 +941,7 @@ class PurchaseDamageService
                 $loss,
                 $reason,
                 $notes !== '' ? $notes : null,
+                $photoUrl,
                 $userId,
             ]
         );
