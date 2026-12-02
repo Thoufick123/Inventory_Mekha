@@ -199,6 +199,7 @@ $router->get('/m/purchase_billing/download_items', [PurchaseController::class, '
 // Purchase Stocks (3 Sections: Rolls, Trims/Other Garments, Finished Goods)
 $router->get('/m/purchase_stocks', [PurchaseStockController::class, 'index'], 'purchase_stocks', 'view');
 $router->get('/m/purchase_stocks/view', [PurchaseStockController::class, 'viewItem'], 'purchase_stocks', 'view');
+$router->get('/m/purchase_stocks/roll_edit_candidates', [PurchaseStockController::class, 'rollEditCandidates'], 'purchase_stocks', 'view');
 $router->post('/m/purchase_stocks/create', [PurchaseStockController::class, 'createStock'], 'purchase_stocks', 'add');
 $router->post('/m/purchase_stocks/update_consolidated_roll', [PurchaseStockController::class, 'updateConsolidatedRoll'], 'purchase_stocks', 'edit');
 $router->post('/m/purchase_stocks/update_item', [PurchaseStockController::class, 'updateStockItem'], 'purchase_stocks', 'edit');

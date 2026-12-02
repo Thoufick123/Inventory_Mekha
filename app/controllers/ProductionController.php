@@ -10,6 +10,7 @@ use App\Core\ModuleGuard;
 use App\Services\StockService;
 use App\Services\AuditLog;
 use App\Services\QrService;
+use App\Services\PurchaseStockItemOverrideService;
 use Exception;
 
 class ProductionController extends Controller {
@@ -663,7 +664,7 @@ class ProductionController extends Controller {
         $plannerName = Auth::user()['name'] ?? 'System Administrator';
 
         // Load Available Fabric Rolls from purchase_bill_items
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
                             pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
@@ -703,6 +704,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$cid] : []);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $availableRolls = [];
         foreach ($rawRolls as $r) {
@@ -798,7 +800,7 @@ class ProductionController extends Controller {
         $this->ensureCatalogSchema();
         $cid = Auth::concernId();
 
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
                             pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
@@ -838,6 +840,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$cid] : []);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $data = [];
         foreach ($rawRolls as $r) {
@@ -907,7 +910,7 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $sql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
+        $sql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
                        pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                        pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                        COALESCE((
@@ -949,10 +952,13 @@ class ProductionController extends Controller {
                 LIMIT 1";
         $params = $cid ? [$cid, $tag, "%{$tag}%", "%{$tag}%", $tag] : [$tag, "%{$tag}%", "%{$tag}%", $tag];
         $row = DB::fetch($sql, $params);
+        if ($row) {
+            $row = PurchaseStockItemOverrideService::applyToItems([$row])[0];
+        }
 
         // 2. If not found by direct match, match against generated QR / barcode tag codes (e.g. FLO-B-FL)
         if (!$row) {
-            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
+            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
                                    pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                                    pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                                    COALESCE((
@@ -991,6 +997,7 @@ class ProductionController extends Controller {
                             WHERE pbi.section_type = 'rolls'
                               AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "");
             $candidates = DB::fetchAll($allRollsSql, $cid ? [$cid] : []);
+            $candidates = PurchaseStockItemOverrideService::applyToItems($candidates);
             foreach ($candidates as $cand) {
                 $candTag = QrService::generateTagCode($cand['item_name'], $cand['color'], $cand['pattern'] ?: ($cand['specification'] ?? ''), (string)$cand['id']);
                 if (strcasecmp($candTag, $tag) === 0 || strcasecmp($cand['item_code'] ?? '', $tag) === 0) {
@@ -1141,6 +1148,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Invalid purchased roll (Item #{$rollItemId}) or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/create');
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQty = (float)$rollItem['used_qty'];
@@ -1242,6 +1250,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Roll #" . ($index + 1) . ": Invalid purchased roll or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/create');
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             // If concern was not set (Super Admin with All Concerns), inherit from roll
             if (!$cid && !empty($rollItem['concern_id'])) {
@@ -1584,7 +1593,7 @@ class ProductionController extends Controller {
         unset($er);
 
         // Load Available Fabric Rolls for this concern, discounting allocations in OTHER programs and damaged rolls
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
                             pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
@@ -1625,6 +1634,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$id, $cid] : [$id]);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $availableRolls = [];
         foreach ($rawRolls as $r) {
@@ -1798,6 +1808,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Invalid purchased roll (Item #{$rollItemId}) or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/edit?id=' . $id);
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQtyOther = (float)$rollItem['used_qty_other'];
@@ -1928,6 +1939,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Roll #" . ($index + 1) . ": Invalid purchased roll or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/edit?id=' . $id);
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQtyOther = (float)$rollItem['used_qty_other'];

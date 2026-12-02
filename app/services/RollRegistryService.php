@@ -106,6 +106,9 @@ class RollRegistryService {
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
         ) > 0;
+        if ($hasStockOverrides) {
+            PurchaseStockItemOverrideService::initTable();
+        }
         $stockQty = $hasStockOverrides ? 'COALESCE(stock_override.qty, pbi.qty)' : 'pbi.qty';
         $stockUnit = $hasStockOverrides
             ? "COALESCE(NULLIF(TRIM(stock_override.unit), ''), NULLIF(TRIM(pbi.unit), ''), 'Rolls')"
@@ -113,6 +116,21 @@ class RollRegistryService {
         $stockUnitPrice = $hasStockOverrides
             ? 'COALESCE(stock_override.unit_price, pbi.unit_price)'
             : 'pbi.unit_price';
+        $stockColor = $hasStockOverrides
+            ? "UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD')))"
+            : "UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD')))";
+        $stockDesign = $hasStockOverrides
+            ? "UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name)))"
+            : "UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name)))";
+        $stockSpecQty = $hasStockOverrides
+            ? "ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), {$stockQty}, 0), 2)"
+            : 'ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2)';
+        $stockNetWeight = $hasStockOverrides
+            ? 'COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0.00)'
+            : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0.00)';
+        $stockHsn = $hasStockOverrides
+            ? "COALESCE(stock_override.hsn_code, pbi.hsn_code, '')"
+            : "COALESCE(pbi.hsn_code, '')";
         $overrideJoin = $hasStockOverrides
             ? "LEFT JOIN purchase_stock_item_overrides stock_override
                  ON stock_override.purchase_bill_item_id = pbi.id
@@ -129,19 +147,19 @@ class RollRegistryService {
 
         // Aggregate (concern_id, color, design_name, spec_qty, spec_weight) from stocked purchase_bill_items
         $sql = "SELECT pbi.concern_id,
-                       UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) AS color,
-                       UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) AS design_name,
-                       ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) AS spec_qty,
-                       ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) AS spec_weight,
+                       {$stockColor} AS color,
+                       {$stockDesign} AS design_name,
+                       {$stockSpecQty} AS spec_qty,
+                       ROUND({$stockNetWeight}, 2) AS spec_weight,
                        SUM(GREATEST(0.00, {$stockQty} - COALESCE(prog.allocated_qty, 0.00) - COALESCE(dmg.damaged_qty, 0.00))) AS total_qty,
-                       SUM(GREATEST(0.00, COALESCE(pbi.net_weight, 0.00) - COALESCE(prog.allocated_weight, 0.00) - COALESCE(dmg.damaged_weight, 0.00))) AS total_weight,
+                       SUM(GREATEST(0.00, {$stockNetWeight} - COALESCE(prog.allocated_weight, 0.00) - COALESCE(dmg.damaged_weight, 0.00))) AS total_weight,
                        SUBSTRING_INDEX(GROUP_CONCAT({$stockUnit} ORDER BY pbi.id DESC), ',', 1) AS unit,
                        SUBSTRING_INDEX(GROUP_CONCAT({$stockUnitPrice} ORDER BY pbi.id DESC), ',', 1) AS last_price,
                        SUM(GREATEST(0.00, (GREATEST(0.00, {$stockQty} - COALESCE(prog.allocated_qty, 0.00) - COALESCE(dmg.damaged_qty, 0.00))) * {$stockUnitPrice})) AS total_val,
                        COUNT(DISTINCT pb.id) AS bills_count,
                        SUBSTRING_INDEX(GROUP_CONCAT(pb.bill_no ORDER BY pb.id DESC), ',', 1) AS last_bill,
                        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(s.name, '') ORDER BY pb.id DESC), ',', 1) AS last_supplier,
-                       SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(pbi.hsn_code, '') ORDER BY pbi.id DESC), ',', 1) AS last_hsn
+                       SUBSTRING_INDEX(GROUP_CONCAT({$stockHsn} ORDER BY pbi.id DESC), ',', 1) AS last_hsn
                 FROM purchase_bill_items pbi
                 JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                 LEFT JOIN suppliers s ON pb.supplier_id = s.id
@@ -168,10 +186,10 @@ class RollRegistryService {
                   AND (TRIM(COALESCE(pbi.pattern, '')) != '' OR TRIM(COALESCE(pbi.item_name, '')) != '')
                   {$whereClause}
                 GROUP BY pbi.concern_id,
-                         UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))),
-                         UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))),
-                         ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2),
-                         ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2)";
+                         {$stockColor},
+                         {$stockDesign},
+                         {$stockSpecQty},
+                         ROUND({$stockNetWeight}, 2)";
 
         $rows = DB::fetchAll($sql, $params);
 
@@ -623,6 +641,49 @@ class RollRegistryService {
      */
     public static function getConsolidatedStock(?int $concernId = null, string $search = ''): array {
         self::initTable();
+        $hasStockOverrides = (int)DB::fetchValue(
+            "SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+        ) > 0;
+        if ($hasStockOverrides) {
+            PurchaseStockItemOverrideService::initTable();
+        }
+        $latestItemOverrideJoin = $hasStockOverrides
+            ? "LEFT JOIN purchase_stock_item_overrides latest_item_override
+                 ON latest_item_override.purchase_bill_item_id = latest_item.id
+                AND latest_item_override.concern_id = latest_item.concern_id
+                AND latest_item_override.section_type = 'rolls'"
+            : '';
+        $candidateOverrideJoin = $hasStockOverrides
+            ? "LEFT JOIN purchase_stock_item_overrides candidate_override
+                 ON candidate_override.purchase_bill_item_id = pbi.id
+                AND candidate_override.concern_id = pbi.concern_id
+                AND candidate_override.section_type = 'rolls'"
+            : '';
+        $candidateColor = $hasStockOverrides
+            ? "COALESCE(NULLIF(candidate_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD')"
+            : "COALESCE(NULLIF(pbi.color, ''), 'STANDARD')";
+        $candidateDesign = $hasStockOverrides
+            ? "COALESCE(NULLIF(candidate_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name)"
+            : "COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name)";
+        $candidateQty = $hasStockOverrides
+            ? 'COALESCE(NULLIF(pbi.rq_qty, 0), candidate_override.qty, pbi.qty, 0)'
+            : 'COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0)';
+        $candidateWeight = $hasStockOverrides
+            ? 'COALESCE(candidate_override.net_weight, pbi.net_weight, pbi.gross_weight, 0)'
+            : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0)';
+        $latestItemName = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.item_name, ''), latest_item.item_name)"
+            : 'latest_item.item_name';
+        $latestItemColor = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.color, ''), latest_item.color)"
+            : 'latest_item.color';
+        $latestItemPattern = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.pattern, ''), latest_item.pattern)"
+            : 'latest_item.pattern';
+        $latestItemUnitPrice = $hasStockOverrides
+            ? 'COALESCE(latest_item_override.unit_price, latest_item.unit_price)'
+            : 'latest_item.unit_price';
 
         $where = [];
         $params = [];
@@ -652,12 +713,12 @@ class RollRegistryService {
                     fro.last_unit_price AS override_last_unit_price,
                     fro.total_value AS override_total_value,
                     latest_item.id AS last_item_id,
-                    latest_item.item_name AS last_item_name,
+                    {$latestItemName} AS last_item_name,
                     latest_item.item_code AS last_item_code,
-                    latest_item.color AS last_item_color,
-                    latest_item.pattern AS last_item_pattern,
+                    {$latestItemColor} AS last_item_color,
+                    {$latestItemPattern} AS last_item_pattern,
                     latest_item.specification AS last_item_specification,
-                    latest_item.unit_price AS last_item_unit_price,
+                    {$latestItemUnitPrice} AS last_item_unit_price,
                     latest_item.mrp AS last_item_mrp,
                     latest_item.purchase_bill_id AS last_item_bill_id
              FROM fabric_roll_specs frs
@@ -672,16 +733,18 @@ class RollRegistryService {
                  SELECT pbi.id
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 {$candidateOverrideJoin}
                  WHERE pbi.concern_id = frs.concern_id
                    AND pbi.section_type = 'rolls'
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = frs.color
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = frs.design_name
-                   AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) = frs.spec_qty
-                   AND ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) = frs.spec_weight
+                   AND UPPER(TRIM({$candidateColor})) = frs.color
+                   AND UPPER(TRIM({$candidateDesign})) = frs.design_name
+                   AND ROUND({$candidateQty}, 2) = frs.spec_qty
+                   AND ROUND({$candidateWeight}, 2) = frs.spec_weight
                  ORDER BY pbi.id DESC
                  LIMIT 1
              )
+             {$latestItemOverrideJoin}
              {$whereClause}
              ORDER BY COALESCE(fro.qty_adjustment + frs.qty, fro.qty, frs.qty) DESC,
                       COALESCE(fro.design_name, frs.design_name) ASC,

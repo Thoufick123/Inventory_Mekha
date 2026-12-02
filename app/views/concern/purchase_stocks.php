@@ -344,7 +344,7 @@
                                                     data-rate="<?= htmlspecialchars(number_format((float)$cr['last_unit_price'], 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-total="<?= htmlspecialchars(number_format((float)$cr['total_value'], 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="editConsolidatedRoll(this)"
-                                                    title="Edit consolidated fabric stock">
+                                                    title="Edit this fabric stock by purchase bill">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </button>
                                             <?php endif; ?>
@@ -492,30 +492,48 @@
                             <form action="<?= \App\Core\Controller::url('/m/purchase_stocks/update_consolidated_roll') ?>" method="POST">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                 <input type="hidden" name="concern_id" id="edit_roll_concern_id">
-                                <input type="hidden" name="source_color" id="edit_roll_source_color">
-                                <input type="hidden" name="source_design_name" id="edit_roll_source_design">
-                                <input type="hidden" name="source_spec_qty" id="edit_roll_source_spec_qty">
-                                <input type="hidden" name="source_spec_weight" id="edit_roll_source_spec_weight">
+                                <input type="hidden" name="item_id" id="edit_roll_item_id">
+                                <input type="hidden" name="item_code" id="edit_roll_item_code">
+                                <input type="hidden" name="specification" id="edit_roll_specification">
+                                <input type="hidden" name="mrp" id="edit_roll_mrp" value="0">
                                 <div class="modal-header py-2">
-                                    <h5 class="modal-title fs-6 fw-bold" id="editConsolidatedRollModalLabel">Edit Consolidated Fabric Stock</h5>
+                                    <h5 class="modal-title fs-6 fw-bold" id="editConsolidatedRollModalLabel">Edit Fabric Stock by Purchase Bill</h5>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
+                                    <div class="alert alert-info py-2 mb-3 small">
+                                        Select the invoice line to edit. Only that bill's stock values change; the original purchase bill stays unchanged.
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="edit_roll_invoice_line" class="form-label small fw-semibold">Purchase Bill / Invoice</label>
+                                        <select class="form-select form-select-sm" id="edit_roll_invoice_line" required>
+                                            <option value="">Loading matching purchase bills...</option>
+                                        </select>
+                                        <div class="small text-muted mt-1" id="edit_roll_bill_context" aria-live="polite"></div>
+                                    </div>
                                     <div class="row g-3">
                                         <div class="col-md-6">
-                                            <label for="edit_roll_design" class="form-label small fw-semibold">Design Name / Pattern</label>
-                                            <input type="text" class="form-control form-control-sm" id="edit_roll_design" name="design_name" maxlength="150" required>
+                                            <label for="edit_roll_item_name" class="form-label small fw-semibold">Fabric Name</label>
+                                            <input type="text" class="form-control form-control-sm" id="edit_roll_item_name" name="item_name" maxlength="255" required>
                                         </div>
                                         <div class="col-md-6">
+                                            <label for="edit_roll_design" class="form-label small fw-semibold">Design Name / Pattern</label>
+                                            <input type="text" class="form-control form-control-sm" id="edit_roll_design" name="pattern" maxlength="255" required>
+                                        </div>
+                                        <div class="col-md-4">
                                             <label for="edit_roll_color" class="form-label small fw-semibold">Color / Shade</label>
                                             <input type="text" class="form-control form-control-sm" id="edit_roll_color" name="color" maxlength="100" required>
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_hsn" class="form-label small fw-semibold">HSN</label>
-                                            <input type="text" class="form-control form-control-sm font-monospace" id="edit_roll_hsn" name="hsn_code" maxlength="50" data-hsn-autocomplete data-hsn-type="HSN" autocomplete="off">
+                                            <input type="text" class="form-control form-control-sm font-monospace" id="edit_roll_hsn" name="hsn_code" maxlength="50" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#edit_roll_gst_rate" autocomplete="off">
                                         </div>
                                         <div class="col-md-4">
-                                            <label for="edit_roll_qty" class="form-label small fw-semibold">Accumulated Stock</label>
+                                            <label for="edit_roll_gst_rate" class="form-label small fw-semibold">GST Rate (%)</label>
+                                            <input type="number" class="form-control form-control-sm" id="edit_roll_gst_rate" name="gst_rate" min="0" max="100" step="0.01" readonly>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label for="edit_roll_qty" class="form-label small fw-semibold">This Bill's Stock Quantity</label>
                                             <input type="number" class="form-control form-control-sm" id="edit_roll_qty" name="qty" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
                                         <div class="col-md-4">
@@ -528,15 +546,12 @@
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_rate" class="form-label small fw-semibold">Unit Rate (₹)</label>
-                                            <input type="number" class="form-control form-control-sm" id="edit_roll_rate" name="last_unit_price" min="0" max="9999999999.99" step="0.01" required>
+                                            <input type="number" class="form-control form-control-sm" id="edit_roll_rate" name="unit_price" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_total" class="form-label small fw-semibold">Total Valuation (₹)</label>
                                             <input type="number" class="form-control form-control-sm" id="edit_roll_total" name="total_value" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
-                                    </div>
-                                    <div class="alert alert-info py-2 mt-3 mb-0 small">
-                                        These edits apply to the consolidated stock row only. Purchase bill history remains unchanged.
                                     </div>
                                 </div>
                                 <div class="modal-footer py-2">
@@ -1053,25 +1068,91 @@ function showRollQr(button) {
 
 function editConsolidatedRoll(button) {
     const modalElement = document.getElementById('editConsolidatedRollModal');
-    if (!modalElement || !button) return;
+    const billSelect = document.getElementById('edit_roll_invoice_line');
+    const billContext = document.getElementById('edit_roll_bill_context');
+    if (!modalElement || !billSelect || !billContext || !button) return;
 
     document.getElementById('edit_roll_concern_id').value = button.dataset.concernId || '';
-    document.getElementById('edit_roll_source_color').value = button.dataset.sourceColor || '';
-    document.getElementById('edit_roll_source_design').value = button.dataset.sourceDesign || '';
-    document.getElementById('edit_roll_source_spec_qty').value = button.dataset.sourceSpecQty || '';
-    document.getElementById('edit_roll_source_spec_weight').value = button.dataset.sourceSpecWeight || '';
-    document.getElementById('edit_roll_color').value = button.dataset.color || '';
-    document.getElementById('edit_roll_design').value = button.dataset.design || '';
-    document.getElementById('edit_roll_hsn').value = button.dataset.hsn || '';
-    document.getElementById('edit_roll_qty').value = button.dataset.qty || '0';
-    document.getElementById('edit_roll_weight').value = button.dataset.weight || '0';
-    document.getElementById('edit_roll_unit').value = button.dataset.unit || 'Rolls';
-    document.getElementById('edit_roll_rate').value = button.dataset.rate || '0';
-    document.getElementById('edit_roll_total').value = button.dataset.total || '0';
+    document.getElementById('edit_roll_item_id').value = '';
+    billSelect.innerHTML = '<option value="">Loading matching purchase bills...</option>';
+    billContext.textContent = '';
 
-    bindRollAutoCalc();
+    const params = new URLSearchParams({
+        concern_id: button.dataset.concernId || '',
+        color: button.dataset.sourceColor || '',
+        design: button.dataset.sourceDesign || '',
+        spec_qty: button.dataset.sourceSpecQty || '',
+        spec_weight: button.dataset.sourceSpecWeight || ''
+    });
+    const candidatesUrl = <?= json_encode(\App\Core\Controller::url('/m/purchase_stocks/roll_edit_candidates')) ?>;
 
-    bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    fetch(candidatesUrl + '?' + params.toString(), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (!data || !data.success) {
+            billSelect.innerHTML = '<option value="">No matching purchase bills</option>';
+            billContext.textContent = (data && data.message) || 'Failed to load purchase bill lines.';
+            bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            return;
+        }
+
+        const batches = Array.isArray(data.batches) ? data.batches : [];
+        window.purchaseStockRollEditBatches = new Map();
+        billSelect.innerHTML = '<option value="">Select a purchase bill line</option>';
+        batches.forEach(batch => {
+            const itemId = String(batch.id || '');
+            if (!itemId) return;
+            window.purchaseStockRollEditBatches.set(itemId, batch);
+            const option = document.createElement('option');
+            option.value = itemId;
+            option.textContent = [
+                batch.bill_no || `Bill #${batch.purchase_bill_id || '-'}`,
+                batch.supplier_invoice_no ? `Invoice ${batch.supplier_invoice_no}` : '',
+                batch.supplier_name || 'Direct Entry',
+                batch.item_code || `Line #${itemId}`
+            ].filter(Boolean).join(' — ');
+            billSelect.appendChild(option);
+        });
+        billSelect.onchange = function () {
+            const batch = window.purchaseStockRollEditBatches.get(this.value);
+            if (!batch) return;
+            document.getElementById('edit_roll_item_id').value = batch.id || '';
+            document.getElementById('edit_roll_item_code').value = batch.item_code || '';
+            document.getElementById('edit_roll_specification').value = batch.specification || '';
+            document.getElementById('edit_roll_item_name').value = batch.item_name || '';
+            document.getElementById('edit_roll_design').value = batch.pattern || '';
+            document.getElementById('edit_roll_color').value = batch.color || '';
+            const hsnInput = document.getElementById('edit_roll_hsn');
+            const hsnCode = batch.edit_hsn_code || batch.hsn_code || button.dataset.hsn || '';
+            const gstRate = batch.edit_gst_rate ?? batch.gst_rate ?? '';
+            hsnInput.value = hsnCode;
+            hsnInput.dataset.hsnSelectedCode = hsnCode.trim().toUpperCase();
+            hsnInput.dataset.hsnGstRate = gstRate === '' ? '' : String(gstRate);
+            document.getElementById('edit_roll_gst_rate').value = gstRate === '' ? '' : parseFloat(gstRate).toFixed(2);
+            document.getElementById('edit_roll_qty').value = parseFloat(batch.qty || 0).toFixed(2);
+            document.getElementById('edit_roll_unit').value = batch.unit || 'Rolls';
+            document.getElementById('edit_roll_weight').value = parseFloat(batch.net_weight || batch.gross_weight || 0).toFixed(2);
+            document.getElementById('edit_roll_rate').value = parseFloat(batch.unit_price || 0).toFixed(2);
+            document.getElementById('edit_roll_total').value = parseFloat(batch.total_price || 0).toFixed(2);
+            document.getElementById('edit_roll_mrp').value = parseFloat(batch.mrp || 0).toFixed(2);
+            billContext.textContent = `Bill ${batch.bill_no || '-'} · Supplier invoice ${batch.supplier_invoice_no || '-'} · ${batch.supplier_name || 'Direct Entry'} · ${batch.bill_date || ''}`;
+        };
+        if (batches.length === 0) {
+            billSelect.innerHTML = '<option value="">No matching purchase bills</option>';
+            billContext.textContent = 'No inwarded invoice lines match this fabric stock specification.';
+        }
+
+        bindRollAutoCalc();
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    })
+    .catch(() => {
+        billSelect.innerHTML = '<option value="">Unable to load purchase bills</option>';
+        billContext.textContent = 'Network error while loading purchase bill lines.';
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    });
+
 }
 
 let rollCalcBound = false;
