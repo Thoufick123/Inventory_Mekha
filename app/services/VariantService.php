@@ -11,8 +11,8 @@ class VariantService
      * Find an existing active variant in the same concern whose details match identically,
      * or create a new variant with product_code equal to its variant ID.
      *
-     * Matching attributes: name, category_id, subcategory_id, sub_sub_category_id,
-     * size, color, custom_attributes, hsn_code, weight, cost_price, price, mrp.
+     * Matching attributes: category hierarchy, size, color, custom_attributes,
+     * HSN, weight, and selling price. Product name is descriptive, not identity.
      */
     public static function findOrCreate(int $concernId, array $data): array
     {
@@ -39,7 +39,6 @@ class VariantService
              LEFT JOIN catalogs c ON c.id = v.catalog_id
              WHERE v.concern_id = ?
                AND v.status = 'active'
-               AND LOWER(TRIM(v.name)) = LOWER(TRIM(?))
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
@@ -48,7 +47,6 @@ class VariantService
              ORDER BY v.id ASC",
             [
                 $concernId,
-                $name,
                 $categoryId,
                 $subcategoryId ?? 0,
                 $subSubcategoryId ?? 0,

@@ -71,9 +71,9 @@ class VariantIdReuseAndOutwardViewTest
             $qty1 = (float)DB::fetchValue("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'", [$cid, $vid1]);
             $this->assert($qty1 === 10.0, "Initial stock quantity is 10.");
 
-            // 2. Second entry with IDENTICAL details -> MUST reuse same variant_id and update qty (10 + 5 = 15)
+            // 2. A different name with the same product details must reuse the ID and add stock.
             $res2 = VariantService::findOrCreate($cid, [
-                'name' => ' ' . strtolower($uniqueName) . ' ',
+                'name' => 'DIFFERENT DISPLAY NAME-' . $uniqueName,
                 'category_id' => $catId,
                 'subcategory_id' => $subId,
                 'sub_sub_category_id' => null,
