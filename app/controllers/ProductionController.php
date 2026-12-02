@@ -6730,6 +6730,111 @@ class ProductionController extends Controller {
         ]);
     }
 
+    private function resolveQcVariantId(array $stitchingItem, int $concernId): int
+    {
+        $variantId = (int)($stitchingItem['variant_id'] ?? 0);
+        if ($variantId > 0) {
+            $ownedVariantId = (int)DB::fetchValue(
+                "SELECT id FROM variants WHERE id = ? AND concern_id = ? LIMIT 1",
+                [$variantId, $concernId]
+            );
+            if ($ownedVariantId > 0) {
+                return $ownedVariantId;
+            }
+
+            throw new \RuntimeException('The stitching item is linked to a variant outside the selected concern.');
+        }
+
+        $catalogId = (int)($stitchingItem['resolved_catalog_id'] ?? 0);
+        $catalog = null;
+        if ($catalogId > 0) {
+            $catalog = DB::fetch(
+                "SELECT cat.id, cat.name,
+                        COALESCE(cat.category_id, sub.category_id) AS resolved_category_id,
+                        COALESCE(cat.subcategory_id, subsub.subcategory_id) AS resolved_subcategory_id,
+                        cat.sub_sub_category_id,
+                        COALESCE(NULLIF(TRIM(cat.hsn_code), ''), c.default_hsn) AS resolved_hsn,
+                        sub.name AS subcategory_name,
+                        subsub.name AS sub_subcategory_name
+                 FROM catalogs cat
+                 LEFT JOIN sub_subcategories subsub ON subsub.id = cat.sub_sub_category_id
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(cat.subcategory_id, subsub.subcategory_id)
+                 LEFT JOIN categories c ON c.id = COALESCE(cat.category_id, sub.category_id)
+                 WHERE cat.id = ?
+                   AND (cat.concern_id = ? OR cat.concern_id = 1 OR cat.concern_id IS NULL)
+                 LIMIT 1",
+                [$catalogId, $concernId]
+            );
+            if (!$catalog) {
+                $catalogId = 0;
+            }
+        }
+
+        $categoryId = (int)($catalog['resolved_category_id'] ?? $stitchingItem['resolved_category_id'] ?? 0);
+        if ($categoryId <= 0) {
+            throw new \RuntimeException('A QC item has no variant ID or category hierarchy. Check its source production roll before QC.');
+        }
+
+        $subcategoryId = (int)($catalog['resolved_subcategory_id'] ?? $stitchingItem['resolved_subcategory_id'] ?? 0);
+        $subSubcategoryId = (int)($catalog['sub_sub_category_id'] ?? $stitchingItem['resolved_sub_sub_category_id'] ?? 0);
+        $size = trim((string)($stitchingItem['size'] ?? '')) ?: 'Free Size';
+        $color = trim((string)($stitchingItem['color'] ?? '')) ?: 'Standard';
+        $name = '';
+        $genericNames = ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'];
+        $sizeColorNames = [
+            strtolower($size),
+            strtolower($size . ' - ' . $color),
+            strtolower($color . ' - ' . $size),
+        ];
+        foreach ([
+            $stitchingItem['variant_name'] ?? '',
+            $catalog['name'] ?? '',
+            $stitchingItem['resolved_catalog_name'] ?? '',
+            $catalog['sub_subcategory_name'] ?? $stitchingItem['resolved_sub_subcategory_name'] ?? '',
+            $catalog['subcategory_name'] ?? $stitchingItem['resolved_subcategory_name'] ?? '',
+        ] as $candidate) {
+            $candidate = trim((string)$candidate);
+            $candidateKey = strtolower($candidate);
+            if (
+                !in_array($candidateKey, $genericNames, true)
+                && !in_array($candidateKey, $sizeColorNames, true)
+            ) {
+                $name = $candidate;
+                break;
+            }
+        }
+        if ($name === '') {
+            $name = 'Product';
+        }
+
+        $variant = \App\Services\VariantService::findOrCreate($concernId, [
+            'name' => $name,
+            'catalog_id' => $catalogId > 0 ? $catalogId : null,
+            'category_id' => $categoryId,
+            'subcategory_id' => $subcategoryId,
+            'sub_sub_category_id' => $subSubcategoryId,
+            'size' => $size,
+            'color' => $color,
+            'hsn_code' => (string)($catalog['resolved_hsn'] ?? $stitchingItem['resolved_hsn'] ?? ''),
+            'weight' => (float)($stitchingItem['per_pc_weight'] ?? 0),
+            'weight_unit' => 'kg',
+            'price' => (float)($stitchingItem['discount_price'] ?? 0),
+        ]);
+        $variantId = (int)($variant['variant_id'] ?? 0);
+        if ($variantId <= 0) {
+            throw new \RuntimeException('Unable to resolve or create a variant ID for this QC item.');
+        }
+
+        DB::query(
+            "UPDATE stitching_items
+             SET variant_id = ?
+             WHERE id = ? AND stitching_id = ? AND (variant_id IS NULL OR variant_id = 0)",
+            [$variantId, (int)$stitchingItem['id'], (int)$stitchingItem['stitching_id']]
+        );
+
+        return $variantId;
+    }
+
     /**
      * Initialize a QC inspection and create its scanner piece records.
      */
@@ -6854,12 +6959,41 @@ class ProductionController extends Controller {
 
             foreach ($submittedItems as $it) {
                 $stitchingItemId = (int)($it['stitching_item_id'] ?? 0);
-                $catalogId       = !empty($it['catalog_id']) ? (int)$it['catalog_id'] : null;
-                $variantId       = !empty($it['variant_id']) ? (int)$it['variant_id'] : null;
-                $size            = trim($it['size'] ?? '');
-                $color           = trim($it['color'] ?? '');
-                $sku             = trim($it['product_code'] ?? '');
-                $variantName     = trim($it['variant_name'] ?? '');
+                $stitchingItem = DB::fetch(
+                    "SELECT si.*,
+                            COALESCE(NULLIF(si.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0)) AS resolved_catalog_id,
+                            COALESCE(NULLIF(v.category_id, 0), NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id) AS resolved_category_id,
+                            COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id) AS resolved_subcategory_id,
+                            COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(pr.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) AS resolved_sub_sub_category_id,
+                            cat.name AS resolved_catalog_name,
+                            COALESCE(NULLIF(TRIM(cat.hsn_code), ''), c.default_hsn) AS resolved_hsn,
+                            sub.name AS resolved_subcategory_name,
+                            subsub.name AS resolved_sub_subcategory_name
+                     FROM stitching_items si
+                     JOIN stitching_logs sl ON sl.id = si.stitching_id
+                     LEFT JOIN production_programs pp ON pp.id = sl.program_id
+                     LEFT JOIN cutting_items ci ON ci.id = si.cutting_item_id
+                     LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+                     LEFT JOIN variants v ON v.id = si.variant_id
+                     LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(si.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0))
+                     LEFT JOIN sub_subcategories subsub ON subsub.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(pr.sub_sub_category_id, 0), cat.sub_sub_category_id)
+                     LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id)
+                     LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id)
+                     WHERE si.id = ? AND si.stitching_id = ? AND sl.id = ?
+                       AND (sl.concern_id = ? OR sl.concern_id IS NULL)
+                     LIMIT 1",
+                    [$stitchingItemId, $stitchingBatchId, $stitchingBatchId, $cid]
+                );
+                if (!$stitchingItem) {
+                    throw new \RuntimeException('A selected QC item no longer belongs to this stitching batch.');
+                }
+
+                $catalogId       = (int)($stitchingItem['resolved_catalog_id'] ?? 0) ?: null;
+                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid);
+                $size            = trim((string)($stitchingItem['size'] ?? ''));
+                $color           = trim((string)($stitchingItem['color'] ?? ''));
+                $sku             = trim((string)($stitchingItem['product_code'] ?? ''));
+                $variantName     = trim((string)($stitchingItem['variant_name'] ?? ''));
                 $inspectedQ      = max(0, (int)($it['total_qty'] ?? 0));
                 $passedQ         = 0;
                 $rejectedQ       = 0;
@@ -6878,14 +7012,6 @@ class ProductionController extends Controller {
                 ]);
 
                 $qcItemId = (int)DB::lastInsertId();
-
-                // If variant_id is missing, resolve by catalog and size
-                if (!$variantId && $catalogId && $size) {
-                    $foundVar = DB::fetch("SELECT id FROM variants WHERE catalog_id = ? AND size = ? LIMIT 1", [$catalogId, $size]);
-                    if ($foundVar) {
-                        $variantId = (int)$foundVar['id'];
-                    }
-                }
 
                 // Generate piece records for the QR scanner
                 // Format code matching Finished Goods Product label base (variant-wise)
@@ -6915,6 +7041,18 @@ class ProductionController extends Controller {
                     $tagSeq++;
                 }
 
+            }
+
+            $resolvedHeaderVariantId = (int)DB::fetchValue(
+                "SELECT variant_id
+                 FROM qc_inspection_items
+                 WHERE qc_id = ? AND variant_id IS NOT NULL
+                 ORDER BY id ASC
+                 LIMIT 1",
+                [$qcId]
+            );
+            if ($resolvedHeaderVariantId > 0) {
+                DB::query("UPDATE qc_inspections SET variant_id = ? WHERE id = ?", [$resolvedHeaderVariantId, $qcId]);
             }
 
             DB::commit();

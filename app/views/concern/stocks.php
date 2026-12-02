@@ -198,26 +198,9 @@
     $effectiveCanDelete = !empty($canEditStock) && (!isset($canDeleteStock) || !empty($canDeleteStock));
     $showConcernColumn = $isSuperAdmin && empty($selectedCid);
     $stockColumnCount = $showConcernColumn ? 8 : 7;
-    $stockGroups = [
-        'own' => [
-            'title' => 'Own Products',
-            'description' => 'Production stitched finished goods',
-            'items' => [],
-        ],
-        'purchase' => [
-            'title' => 'Purchase Products',
-            'description' => 'Mapped finished goods from purchase inward',
-            'items' => [],
-        ],
-    ];
     $stockFilterConcerns = [];
     $stockFilterCategories = [];
     foreach ($stocks as $stock) {
-        $source = $stock['stock_source'] ?? 'other';
-        if (!isset($stockGroups[$source])) {
-            continue;
-        }
-        $stockGroups[$source]['items'][] = $stock;
         $cName = trim((string)($stock['concern_name'] ?? ''));
         if ($cName !== '') {
             $stockFilterConcerns[$cName] = $cName;
@@ -229,8 +212,7 @@
     }
     ksort($stockFilterConcerns);
     ksort($stockFilterCategories);
-    $visibleStocksCount = count($stockGroups['own']['items']) + count($stockGroups['purchase']['items']);
-    $activeStockSource = !empty($stockGroups['own']['items']) ? 'own' : 'purchase';
+    $visibleStocksCount = count($stocks);
     ?>
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-header bg-white py-2.5 border-bottom d-flex justify-content-between align-items-center">
@@ -244,20 +226,6 @@
         </div>
         <div class="px-3 pt-3 pb-2 border-bottom">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="nav nav-pills flex-nowrap gap-2 overflow-auto" role="tablist" aria-label="Stock source">
-                    <?php foreach ($stockGroups as $source => $group): ?>
-                        <button type="button"
-                                class="nav-link text-nowrap <?= $activeStockSource === $source ? 'active' : '' ?>"
-                                data-stock-source-tab="<?= htmlspecialchars($source) ?>"
-                                role="tab"
-                                aria-controls="stock-table-body"
-                                aria-selected="<?= $activeStockSource === $source ? 'true' : 'false' ?>">
-                            <i class="bi <?= $source === 'own' ? 'bi-boxes' : 'bi-bag-check' ?> me-1"></i>
-                            <?= htmlspecialchars($group['title']) ?>
-                            <span class="badge <?= $activeStockSource === $source ? 'bg-light text-primary' : 'bg-white text-dark border' ?> ms-1"><?= count($group['items']) ?></span>
-                        </button>
-                    <?php endforeach; ?>
-                </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <div class="input-group input-group-sm" style="width: 240px;">
                         <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
@@ -308,10 +276,9 @@
                 </thead>
                 <tbody id="stock-table-body">
                     <?php if ($visibleStocksCount === 0): ?>
-                        <tr><td colspan="<?= $stockColumnCount ?>" class="text-center py-4 text-muted">No label-generated own or purchase product stock is available.</td></tr>
+                        <tr><td colspan="<?= $stockColumnCount ?>" class="text-center py-4 text-muted">No stock is available.</td></tr>
                     <?php else: ?>
-                        <?php foreach ($stockGroups as $group): ?>
-                            <?php foreach ($group['items'] as $s):
+                        <?php foreach ($stocks as $s):
                                     $variantAttributes = json_decode((string)($s['variant_attributes'] ?? ''), true);
                                     $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
                                     $displayAttributes = [];
@@ -373,10 +340,27 @@
                                     $displayAttributes = array_values(array_unique($displayAttributes));
                                     $isFinishedGoods = in_array($s['stock_source'] ?? '', ['own', 'purchase'], true);
                                     $stockUnit = $isFinishedGoods ? 'pcs' : ($s['weight_unit'] ?: 'pcs');
+                                    $displayName = '';
+                                    foreach ([
+                                        $s['display_name'] ?? '',
+                                        $s['product_name'] ?? '',
+                                        $s['variant_name'] ?? '',
+                                        $s['sub_subcategory_name'] ?? '',
+                                        $s['subcategory_name'] ?? '',
+                                    ] as $nameCandidate) {
+                                        $nameCandidate = trim((string)$nameCandidate);
+                                        if (!in_array(strtolower($nameCandidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
+                                            $displayName = $nameCandidate;
+                                            break;
+                                        }
+                                    }
+                                    if ($displayName === '') {
+                                        $displayName = 'Product';
+                                    }
                                 ?>
                                     <?php
                                     $rowSearchText = strtolower(trim(implode(' ', array_filter([
-                                        $s['variant_name'] ?? '',
+                                        $displayName,
                                         $s['product_code'] ?? '',
                                         $fgCode ?? '',
                                         $s['size'] ?? '',
@@ -394,8 +378,7 @@
                                         data-concern="<?= htmlspecialchars($rowConcernKey, ENT_QUOTES, 'UTF-8') ?>"
                                         data-category="<?= htmlspecialchars($rowCategoryKey, ENT_QUOTES, 'UTF-8') ?>"
                                         data-qty="<?= (float)$s['qty'] ?>"
-                                        data-complementary="<?= !empty($s['is_complementary']) ? '1' : '0' ?>"
-                                        class="<?= $s['stock_source'] === $activeStockSource ? '' : 'd-none' ?>">
+                                        data-complementary="<?= !empty($s['is_complementary']) ? '1' : '0' ?>">
                                         <td>
                                             <input type="checkbox" class="form-check-input stock-row-checkbox"
                                                    data-variant-id="<?= (int)$s['variant_id'] ?>"
@@ -423,8 +406,8 @@
                                             }
                                             $descMeta .= ' • Location: ' . $locLabel;
                                             ?>
-                                            <div class="text-truncate" style="max-width: 310px;" title="<?= htmlspecialchars($s['variant_name'] . ' | ' . $descMeta) ?>">
-                                                <span class="fw-semibold text-dark"><?= htmlspecialchars($s['variant_name']) ?></span>
+                                            <div class="text-truncate" style="max-width: 310px;" title="<?= htmlspecialchars($displayName . ' | ' . $descMeta) ?>">
+                                                <span class="fw-semibold text-dark"><?= htmlspecialchars($displayName) ?></span>
                                                 <span class="text-muted small ms-1">(<?= htmlspecialchars($s['size'] ?: 'Free') ?><?= $color !== '' ? ' • ' . htmlspecialchars($color) : '' ?>)</span>
                                                 <span class="text-muted small ms-1 stock-location d-none"><?= htmlspecialchars($locLabel, ENT_QUOTES, 'UTF-8') ?></span>
                                                 <?php if (!empty($s['is_complementary'])): ?>
@@ -546,10 +529,9 @@
                                             </div>
                                         </td>
                                     </tr>
-                            <?php endforeach; ?>
                         <?php endforeach; ?>
-                        <tr id="stock-source-empty-row" class="<?= !empty($stockGroups[$activeStockSource]['items']) ? 'd-none' : '' ?>">
-                            <td colspan="<?= $stockColumnCount ?>" class="text-center py-4 text-muted">No <?= strtolower(htmlspecialchars($stockGroups[$activeStockSource]['title'])) ?> stock available.</td>
+                        <tr id="stock-source-empty-row" class="d-none">
+                            <td colspan="<?= $stockColumnCount ?>" class="text-center py-4 text-muted">No matching stock lines found.</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>
@@ -991,7 +973,6 @@ const stockCategoryFilter = document.getElementById('stockCategoryFilter');
 const stockStatusFilter = document.getElementById('stockStatusFilter');
 const stockFilterReset = document.getElementById('stockFilterReset');
 const stockLinesCountBadge = document.getElementById('stockLinesCountBadge');
-let currentActiveStockSource = <?= json_encode($activeStockSource) ?>;
 
 function applyStockFilters() {
     const query = (stockSearchInput?.value || '').trim().toLowerCase();
@@ -1003,10 +984,8 @@ function applyStockFilters() {
 
     const rows = document.querySelectorAll('tr[data-stock-source]');
     let visibleCount = 0;
-    const sourceMatchCounts = { own: 0, purchase: 0 };
 
     rows.forEach(row => {
-        const rowSource = row.dataset.stockSource || '';
         const matchesSearch = !query || (row.dataset.search || '').includes(query);
         const matchesConcern = !concernVal || (row.dataset.concern || '') === concernVal;
         const matchesCategory = !categoryVal || (row.dataset.category || '') === categoryVal;
@@ -1015,21 +994,8 @@ function applyStockFilters() {
         const matchesStatus = !statusVal || (statusVal === 'in_stock' ? rowQty > 0 : (statusVal === 'complementary' ? isComp : true));
 
         const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesStatus;
-        if (matchesFilters && sourceMatchCounts[rowSource] !== undefined) {
-            sourceMatchCounts[rowSource]++;
-        }
-
-        const visible = rowSource === currentActiveStockSource && matchesFilters;
-        row.classList.toggle('d-none', !visible);
-        if (visible) visibleCount++;
-    });
-
-    document.querySelectorAll('[data-stock-source-tab]').forEach(tab => {
-        const src = tab.dataset.stockSourceTab;
-        const badge = tab.querySelector('.badge');
-        if (badge && sourceMatchCounts[src] !== undefined) {
-            badge.textContent = String(sourceMatchCounts[src]);
-        }
+        row.classList.toggle('d-none', !matchesFilters);
+        if (matchesFilters) visibleCount++;
     });
 
     if (stockLinesCountBadge) {
@@ -1040,30 +1006,10 @@ function applyStockFilters() {
     if (emptyRow) {
         emptyRow.classList.toggle('d-none', visibleCount > 0);
         emptyRow.querySelector('td').textContent = hasFilter
-            ? `No matching ${currentActiveStockSource === 'own' ? 'own' : 'purchase'} product stock found.`
-            : `No ${currentActiveStockSource === 'own' ? 'own' : 'purchase'} product stock available.`;
+            ? 'No matching stock lines found.'
+            : 'No stock is available.';
     }
 }
-
-document.querySelectorAll('[data-stock-source-tab]').forEach(button => {
-    button.addEventListener('click', () => {
-        currentActiveStockSource = button.dataset.stockSourceTab;
-        document.querySelectorAll('[data-stock-source-tab]').forEach(tab => {
-            const active = tab === button;
-            tab.classList.toggle('active', active);
-            tab.setAttribute('aria-selected', active ? 'true' : 'false');
-            const count = tab.querySelector('.badge');
-            if (count) {
-                count.classList.toggle('bg-light', active);
-                count.classList.toggle('text-primary', active);
-                count.classList.toggle('bg-white', !active);
-                count.classList.toggle('text-dark', !active);
-                count.classList.toggle('border', !active);
-            }
-        });
-        applyStockFilters();
-    });
-});
 
 if (stockSearchInput) stockSearchInput.addEventListener('input', applyStockFilters);
 if (stockConcernFilter) stockConcernFilter.addEventListener('change', applyStockFilters);

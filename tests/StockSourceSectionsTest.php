@@ -97,26 +97,21 @@ ob_start();
 include __DIR__ . '/../app/views/concern/stocks.php';
 $html = ob_get_clean();
 
-$ownPosition = strpos($html, 'Own Products');
-$purchasePosition = strpos($html, 'Purchase Products');
 preg_match('/<tr data-stock-source="own"[^>]*>.*?<\/tr>/s', $html, $ownRowMatch);
 $ownRowHtml = $ownRowMatch[0] ?? '';
 preg_match('/<tr data-stock-source="purchase"[^>]*>.*?<\/tr>/s', $html, $purchaseRowMatch);
 $purchaseRowHtml = $purchaseRowMatch[0] ?? '';
 preg_match('/<tr data-stock-source="other"[^>]*>.*?<\/tr>/s', $html, $otherRowMatch);
 $otherRowHtml = $otherRowMatch[0] ?? '';
-$otherPosition = strpos($html, 'Other Sources');
 $checks = [
-    'Own and purchase stocks render as separate ordered sections' =>
-        $ownPosition !== false && $purchasePosition !== false && $ownPosition < $purchasePosition,
-    'Own, purchase, and other source sections are presented as one horizontal tab row' =>
-        strpos($html, 'data-stock-source-tab="own"') !== false
-        && strpos($html, 'data-stock-source-tab="purchase"') !== false
-        && strpos($html, 'data-stock-source-tab="other"') !== false,
-    'Positive stock without a known source remains visible in Other Sources' =>
-        $otherPosition !== false
-        && strpos($html, 'data-stock-source="other"') !== false
-        && strpos($html, 'RET-L') !== false,
+    'Own, purchase, and other stock lines render together without source tabs' =>
+        strpos($html, 'data-stock-source-tab') === false
+        && strpos($ownRowHtml, 'data-stock-source="own"') !== false
+        && strpos($purchaseRowHtml, 'data-stock-source="purchase"') !== false
+        && strpos($otherRowHtml, 'data-stock-source="other"') !== false,
+    'Source-specific rows are visible in the combined stock list' =>
+        preg_match('/<tr data-stock-source="(?:own|purchase|other)"[^>]*class="d-none"/', $html) === 0
+        && strpos($otherRowHtml, 'RET-L') !== false,
     'Storage Location column is removed' => strpos($html, '<th>Storage Location</th>') === false,
     'Same variant stock lines show their separate locations' =>
         strpos($html, 'class="d-block text-muted stock-location">Location: Main Store</small>') !== false

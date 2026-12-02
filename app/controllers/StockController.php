@@ -217,7 +217,7 @@ class StockController extends Controller {
                 LEFT JOIN concerns con ON s.concern_id = con.id
                 LEFT JOIN categories c ON COALESCE(v.category_id, cat.category_id) = c.id
                 LEFT JOIN subcategories sub ON COALESCE(v.subcategory_id, cat.subcategory_id) = sub.id
-                LEFT JOIN sub_subcategories ssc ON cat.sub_sub_category_id = ssc.id
+                LEFT JOIN sub_subcategories ssc ON COALESCE(v.sub_sub_category_id, cat.sub_sub_category_id) = ssc.id
                 LEFT JOIN (
                     SELECT inbound.concern_id, inbound.variant_id, inbound.location, inbound.ref_module, inbound.ref_id
                     FROM stock_ledger inbound
@@ -302,7 +302,7 @@ class StockController extends Controller {
             $sql .= " AND s.concern_id = ?";
             $params[] = $cid;
         }
-        $sql .= " ORDER BY FIELD(stock_source, 'own', 'purchase', 'other'), COALESCE(cat.name, v.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
+        $sql .= " ORDER BY COALESCE(NULLIF(TRIM(v.name), ''), NULLIF(TRIM(cat.name), ''), ssc.name, sub.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
         $purchaseItemIds = array_values(array_unique(array_filter(array_map('intval', array_column($stocks, 'purchase_item_id')))));
         $purchaseWeights = [];
@@ -375,7 +375,24 @@ class StockController extends Controller {
                 (int)$stock['variant_id'],
                 (string)$stock['variant_name']
             );
-            $stock['product_name'] = trim((string)($stock['catalog_name'] ?? '')) ?: (string)$stock['variant_name'];
+            $productName = '';
+            foreach ([
+                $stock['catalog_name'] ?? '',
+                $stock['variant_name'] ?? '',
+                $stock['sub_subcategory_name'] ?? '',
+                $stock['subcategory_name'] ?? '',
+            ] as $candidate) {
+                $candidate = trim((string)$candidate);
+                if (!in_array(strtolower($candidate), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)) {
+                    $productName = $candidate;
+                    break;
+                }
+            }
+            $stock['product_name'] = $productName !== '' ? $productName : 'Product';
+            $variantName = trim((string)($stock['variant_name'] ?? ''));
+            $stock['display_name'] = in_array(strtolower($variantName), ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true)
+                ? $stock['product_name']
+                : $variantName;
             $stock['design_name'] = self::resolveStockLabelDesign($stock, $variantAttributes, (int)$stock['variant_id']);
         }
         unset($stock);
@@ -468,7 +485,7 @@ class StockController extends Controller {
                  LEFT JOIN catalogs cat ON v.catalog_id = cat.id
                  LEFT JOIN categories c ON COALESCE(v.category_id, cat.category_id) = c.id
                  LEFT JOIN subcategories sub ON COALESCE(v.subcategory_id, cat.subcategory_id) = sub.id
-                 LEFT JOIN sub_subcategories ssc ON cat.sub_sub_category_id = ssc.id
+                 LEFT JOIN sub_subcategories ssc ON COALESCE(v.sub_sub_category_id, cat.sub_sub_category_id) = ssc.id
                  LEFT JOIN concerns con ON v.concern_id = con.id
                  WHERE v.id = ?" . ($concernId ? " AND v.concern_id = ?" : ""),
                 $concernId ? [$variantId, $concernId] : [$variantId]
