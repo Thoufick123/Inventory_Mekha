@@ -2203,7 +2203,6 @@ class PurchaseController extends Controller
             'sub_sub_category_id' => $subSubcategoryId,
             'size' => $size,
             'color' => $color,
-            'hsn_code' => $hsnCode,
             'weight' => $weight,
             'weight_unit' => 'kg',
             'cost_price' => $supplierCost,

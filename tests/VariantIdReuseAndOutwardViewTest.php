@@ -65,13 +65,15 @@ class VariantIdReuseAndOutwardViewTest
             $this->assert($vid1 > 0, "Created initial variant ID #{$vid1}.");
             $this->assert($res1['reused'] === false, "First call created a new variant (reused = false).");
             $this->assert($res1['product_code'] === (string)$vid1, "product_code equals variant ID ('{$vid1}').");
+            $storedAttrs1 = json_decode((string)DB::fetchValue("SELECT attributes FROM variants WHERE id = ?", [$vid1]), true);
+            $this->assert(is_array($storedAttrs1) && !array_key_exists('hsn', $storedAttrs1), "Variant attributes do not store HSN.");
 
             // Credit initial stock = 10
             StockService::move($cid, $vid1, 'Main Store', 10.0, 0.0, 'Test Stock', null, 'Initial');
             $qty1 = (float)DB::fetchValue("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'", [$cid, $vid1]);
             $this->assert($qty1 === 10.0, "Initial stock quantity is 10.");
 
-            // 2. A different name with the same product details must reuse the ID and add stock.
+            // 2. A different name and different HSN with the same product details must reuse the ID and add stock.
             $res2 = VariantService::findOrCreate($cid, [
                 'name' => 'DIFFERENT DISPLAY NAME-' . $uniqueName,
                 'category_id' => $catId,
@@ -79,7 +81,7 @@ class VariantIdReuseAndOutwardViewTest
                 'sub_sub_category_id' => null,
                 'size' => 'm',
                 'color' => 'navy',
-                'hsn_code' => '6109',
+                'hsn_code' => '3919',
                 'weight' => 0.25,
                 'cost_price' => 200.00,
                 'price' => 350.00,
@@ -88,8 +90,18 @@ class VariantIdReuseAndOutwardViewTest
             ]);
             $vid2 = (int)$res2['variant_id'];
 
-            $this->assert($res2['reused'] === true, "Identical details reused existing variant (reused = true).");
+            $this->assert($res2['reused'] === true, "Identical details with different HSN reused existing variant (reused = true).");
             $this->assert($vid2 === $vid1, "Same variant ID #{$vid1} returned (no duplicate ID created).");
+
+            $detailsList = VariantService::getVariantDetailsList($cid);
+            $matchedDetail = null;
+            foreach ($detailsList as $detailRow) {
+                if ((int)$detailRow['variant_id'] === $vid1) {
+                    $matchedDetail = $detailRow;
+                    break;
+                }
+            }
+            $this->assert($matchedDetail !== null && !array_key_exists('hsn_code', $matchedDetail), "Variant details list does not include hsn_code.");
 
             StockService::move($cid, $vid2, 'Main Store', 5.0, 0.0, 'Test Stock', null, 'Second');
             $qty2 = (float)DB::fetchValue("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'", [$cid, $vid2]);
