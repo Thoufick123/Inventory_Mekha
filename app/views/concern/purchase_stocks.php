@@ -52,7 +52,7 @@
     </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
-        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab) . ($selectedCid ? '&concern_id=' . (int)$selectedCid : ''));
+        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab) . '&concern_id=' . (int)($selectedCid ?? 0));
         $currentModule = 'purchase_stocks';
         $prefix = 'pstock_exp';
         include __DIR__ . '/../partials/export_card.php';
@@ -60,7 +60,7 @@
     <?php endif; ?>
 
     <!-- Super Admin Concern Switcher Banner (if Super Admin) -->
-    <?php if (App\Core\Auth::isSuperAdmin() && !empty($allConcerns)): ?>
+    <?php if (App\Core\Auth::isSuperAdmin() && $activeTab !== 'damage' && !empty($allConcerns)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light">
             <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div class="d-flex align-items-center gap-2">
@@ -71,7 +71,7 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab) ?>" class="btn btn-sm <?= empty($selectedCid) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
+                    <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=0') ?>" class="btn btn-sm <?= empty($selectedCid) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
                         All Concerns
                     </a>
                     <?php foreach ($allConcerns as $con): ?>
@@ -148,7 +148,7 @@
             <ul class="nav nav-pills gap-2 mb-0" id="stockSectionTabs" role="tablist">
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'rolls' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
                         <span class="badge <?= $activeTab === 'rolls' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -158,7 +158,7 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'garment_other' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-scissors"></i>
                         <span>2. Other Garments & Trims</span>
                         <span class="badge <?= $activeTab === 'garment_other' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -168,7 +168,7 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'damage' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-shield-x"></i>
                         <span>3. Purchase Damage</span>
                         <span class="badge <?= $activeTab === 'damage' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -184,8 +184,8 @@
         <div class="card-body p-3 border-bottom bg-light">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/purchase_stocks') ?>" class="row g-2 align-items-center">
                 <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
-                <?php if ($selectedCid): ?>
-                    <input type="hidden" name="concern_id" value="<?= (int)$selectedCid ?>">
+                <?php if ($isSuperAdmin || $selectedCid): ?>
+                    <input type="hidden" name="concern_id" value="<?= (int)($selectedCid ?? 0) ?>">
                 <?php endif; ?>
 
                 <div class="col-12 col-md-5">
@@ -211,7 +211,7 @@
                         <i class="bi bi-funnel me-1"></i> Filter
                     </button>
                     <?php if (!empty($search) || !empty($supplierFilter)): ?>
-                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>" class="btn btn-sm btn-outline-secondary px-2 rounded-2">
+                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=' . (int)($selectedCid ?? 0)) ?>" class="btn btn-sm btn-outline-secondary px-2 rounded-2">
                             Reset
                         </a>
                     <?php endif; ?>

@@ -57,6 +57,16 @@ class PurchaseDamageService
             DB::query('ALTER TABLE purchase_damage_quarantine ADD COLUMN photo_url VARCHAR(1000) NULL AFTER notes');
         }
 
+        DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `damage_id` INT NOT NULL,
+            `unit_number` INT NOT NULL,
+            `photo_url` VARCHAR(1000) NOT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`, `unit_number`),
+            CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
         DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_reasons` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
             `concern_id` INT NOT NULL,
@@ -389,13 +399,53 @@ class PurchaseDamageService
         return $match;
     }
 
+    private static function normalizeDamagePhotoFiles(array $files): array
+    {
+        if (empty($files)) {
+            return [];
+        }
+        if (!isset($files['name']) || !is_array($files['name'])) {
+            throw new RuntimeException('The damage image upload data is invalid.');
+        }
+
+        $normalized = [];
+        foreach ($files['name'] as $rowKey => $names) {
+            $photoKey = filter_var((string) $rowKey, FILTER_VALIDATE_INT);
+            if ($photoKey === false || $photoKey < 0) {
+                throw new RuntimeException('The damage image upload data is invalid.');
+            }
+            if (!is_array($names)) {
+                $error = $files['error'][$rowKey] ?? UPLOAD_ERR_NO_FILE;
+                if ($names === '' && !is_array($error) && (int) $error === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                throw new RuntimeException('The damage image upload data is invalid.');
+            }
+            foreach ($names as $fileKey => $name) {
+                $error = (int) ($files['error'][$rowKey][$fileKey] ?? UPLOAD_ERR_NO_FILE);
+                if ($error === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                $normalized[$photoKey][] = [
+                    'name' => (string) $name,
+                    'type' => (string) ($files['type'][$rowKey][$fileKey] ?? ''),
+                    'tmp_name' => (string) ($files['tmp_name'][$rowKey][$fileKey] ?? ''),
+                    'error' => $error,
+                    'size' => (int) ($files['size'][$rowKey][$fileKey] ?? 0),
+                ];
+            }
+        }
+
+        return $normalized;
+    }
+
     public static function saveScannedDamage(
         int $concernId,
         array $scannedItems,
         string $reason,
         string $notes,
         ?int $userId,
-        ?array $photoFile = null
+        array $uploadedPhotoFiles = []
     ): array {
         self::initTable();
         if (!$concernId || !$scannedItems || trim($reason) === '') {
@@ -416,7 +466,9 @@ class PurchaseDamageService
         }
 
         RollRegistryService::syncSpecs($concernId);
+        $photoFilesByRow = self::normalizeDamagePhotoFiles($uploadedPhotoFiles);
         $tagQuantities = [];
+        $usedPhotoKeys = [];
         foreach ($scannedItems as $scannedItem) {
             if (!is_array($scannedItem)) {
                 throw new RuntimeException('The scanned label list contains an invalid entry.');
@@ -434,21 +486,61 @@ class PurchaseDamageService
             if (!is_finite($qty) || $qty <= 0 || abs($qty - round($qty)) > 0.000001) {
                 throw new RuntimeException('Enter a whole-number quantity greater than zero.');
             }
-            $tagQuantities[$tagCode] = ($tagQuantities[$tagCode] ?? 0) + (int) round($qty);
+            $rawPhotoKey = $scannedItem['photo_key'] ?? null;
+            $photoKey = is_scalar($rawPhotoKey) ? filter_var((string) $rawPhotoKey, FILTER_VALIDATE_INT) : false;
+            if ($photoKey === false || $photoKey < 0 || isset($usedPhotoKeys[$photoKey])) {
+                throw new RuntimeException('The scanned product list has invalid damage image references.');
+            }
+            $rowPhotoFiles = $photoFilesByRow[$photoKey] ?? [];
+            $unitQty = (int) round($qty);
+            if (count($rowPhotoFiles) !== $unitQty) {
+                throw new RuntimeException("Select exactly {$unitQty} damage image(s) for {$tagCode}.");
+            }
+            $usedPhotoKeys[$photoKey] = true;
+            if (!isset($tagQuantities[$tagCode])) {
+                $tagQuantities[$tagCode] = ['qty' => 0, 'photo_files' => []];
+            }
+            $tagQuantities[$tagCode]['qty'] += $unitQty;
+            $tagQuantities[$tagCode]['photo_files'] = array_merge(
+                $tagQuantities[$tagCode]['photo_files'],
+                $rowPhotoFiles
+            );
         }
-
-        $grouped = [];
-        foreach ($tagQuantities as $tagCode => $qty) {
-            $item = self::resolveTag($concernId, $tagCode, false, true);
-            $key = $item['key'];
-            if (!isset($grouped[$key])) {
-                $grouped[$key] = ['item' => $item, 'qty' => $qty];
-            } else {
-                $grouped[$key]['qty'] += $qty;
+        foreach ($photoFilesByRow as $photoKey => $rowPhotoFiles) {
+            if (!isset($usedPhotoKeys[$photoKey]) && !empty($rowPhotoFiles)) {
+                throw new RuntimeException('A damage image is not linked to a scanned product.');
             }
         }
 
-        $photoUrl = CloudinaryService::uploadImageToCloudinary($photoFile, 'purchase-damage');
+        $grouped = [];
+        foreach ($tagQuantities as $tagCode => $tagData) {
+            $item = self::resolveTag($concernId, $tagCode, false, true);
+            $key = $item['key'];
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'item' => $item,
+                    'qty' => $tagData['qty'],
+                    'photo_files' => $tagData['photo_files'],
+                ];
+            } else {
+                $grouped[$key]['qty'] += $tagData['qty'];
+                $grouped[$key]['photo_files'] = array_merge($grouped[$key]['photo_files'], $tagData['photo_files']);
+            }
+        }
+
+        foreach ($grouped as &$group) {
+            $group['photo_urls'] = [];
+            foreach ($group['photo_files'] as $photoFile) {
+                $photoUrl = CloudinaryService::uploadImageToCloudinary($photoFile, 'purchase-damage');
+                if ($photoUrl === null) {
+                    throw new RuntimeException('A damage image could not be uploaded.');
+                }
+                $group['photo_urls'][] = $photoUrl;
+            }
+            unset($group['photo_files']);
+        }
+        unset($group);
+
         DB::beginTransaction();
         try {
             $damageNo = NumberSeries::getNext($concernId, 'DAMAGE');
@@ -513,7 +605,22 @@ class PurchaseDamageService
                     if (!$saved) {
                         throw new RuntimeException('Could not update the consolidated roll stock. Please retry.');
                     }
-                    self::insertQuarantineRow($concernId, $damageNo, $item, $item['purchase_bill_item_id'] ?? null, null, $qty, $weight, $loss, $reason, $notes, $userId, $item['supplier_name'] ?? '', $photoUrl);
+                    $damageId = self::insertQuarantineRow(
+                        $concernId,
+                        $damageNo,
+                        $item,
+                        $item['purchase_bill_item_id'] ?? null,
+                        null,
+                        $qty,
+                        $weight,
+                        $loss,
+                        $reason,
+                        $notes,
+                        $userId,
+                        $item['supplier_name'] ?? '',
+                        $group['photo_urls'][0] ?? null
+                    );
+                    self::insertDamagePhotoRows($damageId, $group['photo_urls']);
                     $damagedWeight += $weight;
                     $estimatedLoss += $loss;
                     $savedCount += $qty;
@@ -544,7 +651,7 @@ class PurchaseDamageService
                     }
                     $unitWeight = max(0.0, (float) $source['net_weight'] - (float) $prior['damaged_weight']) / $remainingQty;
                     $unitLoss = max(0.0, (float) $source['total_price'] - (float) $prior['estimated_loss']) / $remainingQty;
-                    self::insertQuarantineRow(
+                    $damageId = self::insertQuarantineRow(
                         $concernId,
                         $damageNo,
                         $item,
@@ -557,8 +664,9 @@ class PurchaseDamageService
                         $notes,
                         $userId,
                         $source['supplier_name'] ?? '',
-                        $photoUrl
+                        $group['photo_urls'][0] ?? null
                     );
+                    self::insertDamagePhotoRows($damageId, $group['photo_urls']);
                     $damagedWeight += $unitWeight * $qty;
                     $estimatedLoss += $unitLoss * $qty;
                     $savedCount += $qty;
@@ -582,8 +690,9 @@ class PurchaseDamageService
                     $notes,
                     $userId,
                     null,
-                    $photoUrl
+                    $group['photo_urls'][0] ?? null
                 );
+                self::insertDamagePhotoRows($damageId, $group['photo_urls']);
                 StockService::move(
                     $concernId,
                     (int) $item['variant_id'],
@@ -641,6 +750,25 @@ class PurchaseDamageService
             );
             if (!$record || ($record['status'] ?? '') !== 'Quarantined') {
                 throw new RuntimeException('This quarantine record is no longer available to edit.');
+            }
+
+            $photoCount = (int) DB::fetchValue(
+                'SELECT COUNT(*) FROM purchase_damage_quarantine_photos WHERE damage_id = ?',
+                [$damageId]
+            );
+            if ($photoCount > 0) {
+                if (abs($newQty - round($newQty)) > 0.000001) {
+                    throw new RuntimeException('A whole-number quantity is required when each unit has its own damage image.');
+                }
+                if ($newQty > $photoCount) {
+                    throw new RuntimeException('Add the missing unit images by recording the additional damaged quantity separately.');
+                }
+                if ($newQty < $photoCount) {
+                    DB::query(
+                        'DELETE FROM purchase_damage_quarantine_photos WHERE damage_id = ? AND unit_number > ?',
+                        [$damageId, (int) round($newQty)]
+                    );
+                }
             }
 
             $oldQty = (float) $record['qty'];
@@ -901,6 +1029,16 @@ class PurchaseDamageService
             $item['specification'] ?? '',
             (string) $item['id']
         );
+    }
+
+    private static function insertDamagePhotoRows(int $damageId, array $photoUrls): void
+    {
+        foreach (array_values($photoUrls) as $index => $photoUrl) {
+            DB::query(
+                'INSERT INTO purchase_damage_quarantine_photos (damage_id, unit_number, photo_url) VALUES (?, ?, ?)',
+                [$damageId, $index + 1, $photoUrl]
+            );
+        }
     }
 
     private static function insertQuarantineRow(

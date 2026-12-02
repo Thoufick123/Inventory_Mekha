@@ -74,6 +74,26 @@ $_SESSION['user'] = [
 
 $controller = new PurchaseStockController();
 
+$_SESSION['super_admin_concern_id'] = 1;
+$_GET = ['tab' => 'damage'];
+ob_start();
+$controller->index();
+$activeConcernDamageHtml = ob_get_clean();
+assertCheck(
+    "Purchase Damage inherits the active global concern when no page filter is set",
+    strpos($activeConcernDamageHtml, 'tab=damage&concern_id=1" class="btn btn-sm btn-primary') !== false
+);
+
+$_GET = ['tab' => 'damage', 'concern_id' => ''];
+ob_start();
+$controller->index();
+$allConcernsDamageHtml = ob_get_clean();
+assertCheck(
+    "Purchase Damage can still explicitly select All Concerns",
+    strpos($allConcernsDamageHtml, 'tab=damage&concern_id=0" class="btn btn-sm btn-primary') !== false
+);
+unset($_SESSION['super_admin_concern_id']);
+
 // Test Tab 1: Rolls
 $_GET['tab'] = 'rolls';
 $_GET['concern_id'] = '1';

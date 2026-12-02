@@ -3164,6 +3164,39 @@ class PurchaseController extends Controller
         }
         $sql .= ' ORDER BY damage_history.created_at DESC LIMIT 200';
         $damages = DB::fetchAll($sql, $params);
+        $quarantineIds = [];
+        foreach ($damages as $damage) {
+            if (($damage['history_source'] ?? '') === 'quarantine') {
+                $quarantineIds[] = (int) $damage['record_id'];
+            }
+        }
+        if ($quarantineIds) {
+            $placeholders = implode(',', array_fill(0, count($quarantineIds), '?'));
+            $photoRows = DB::fetchAll(
+                "SELECT damage_id, photo_url
+                 FROM purchase_damage_quarantine_photos
+                 WHERE damage_id IN ({$placeholders})
+                 ORDER BY damage_id, unit_number",
+                $quarantineIds
+            );
+            $photoUrlsByDamage = [];
+            foreach ($photoRows as $photoRow) {
+                $photoUrlsByDamage[(int) $photoRow['damage_id']][] = $photoRow['photo_url'];
+            }
+            foreach ($damages as &$damage) {
+                $recordId = (int) ($damage['record_id'] ?? 0);
+                $damage['photo_urls'] = $photoUrlsByDamage[$recordId] ?? [];
+                if (!$damage['photo_urls'] && !empty($damage['photo_url'])) {
+                    $damage['photo_urls'][] = $damage['photo_url'];
+                }
+            }
+            unset($damage);
+        } else {
+            foreach ($damages as &$damage) {
+                $damage['photo_urls'] = !empty($damage['photo_url']) ? [$damage['photo_url']] : [];
+            }
+            unset($damage);
+        }
         $damageReasons = $cid ? PurchaseDamageService::getDamageReasons((int) $cid) : [];
         return [
             'damages' => $damages,
@@ -3175,10 +3208,13 @@ class PurchaseController extends Controller
     {
         $isSuperAdmin = Auth::isSuperAdmin();
         $cid = Auth::concernId();
-        if ($isSuperAdmin) {
-            $cid = (int) ($_GET['concern_id'] ?? 0) ?: null;
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $cid = is_scalar($requestedConcernId) && trim((string) $requestedConcernId) !== ''
+                ? (int) $requestedConcernId
+                : null;
         }
-        $this->redirect('/m/purchase_stocks?tab=damage' . ($isSuperAdmin && $cid ? '&concern_id=' . $cid : ''));
+        $this->redirect('/m/purchase_stocks?tab=damage' . ($isSuperAdmin ? '&concern_id=' . (int) ($cid ?? 0) : ''));
     }
 
     public function exportDamage(): void
@@ -3187,9 +3223,13 @@ class PurchaseController extends Controller
         PurchaseDamageService::initTable();
 
         $isSuperAdmin = Auth::isSuperAdmin();
-        $cid = $isSuperAdmin
-            ? (int) ($_GET['concern_id'] ?? 0)
-            : Auth::concernId();
+        $cid = Auth::concernId();
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $cid = is_scalar($requestedConcernId) && trim((string) $requestedConcernId) !== ''
+                ? (int) $requestedConcernId
+                : null;
+        }
         $format = is_scalar($_GET['format'] ?? null)
             ? strtolower(trim((string) $_GET['format']))
             : 'excel';
@@ -3413,7 +3453,7 @@ class PurchaseController extends Controller
                 trim((string) ($_POST['reason'] ?? '')),
                 trim((string) ($_POST['notes'] ?? '')),
                 Auth::id(),
-                $_FILES['damage_image'] ?? null
+                $_FILES['damage_images'] ?? []
             );
 
             $quarantinedQty = number_format((float) $result['count'], 2);

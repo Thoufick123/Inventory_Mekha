@@ -1329,6 +1329,17 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   CONSTRAINT `fk_pdq_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `damage_id` int(11) NOT NULL,
+  `unit_number` int(11) NOT NULL,
+  `photo_url` varchar(1000) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`,`unit_number`),
+  CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Table structure for table `purchase_damage_reasons`
 --

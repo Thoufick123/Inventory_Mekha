@@ -31,6 +31,10 @@ $damages = [[
     'created_at' => '2026-01-01 10:00:00',
 ]];
 $purchaseDamageSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_damage.php');
+$purchaseStocksSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_stocks.php');
+$purchaseDamageService = file_get_contents(__DIR__ . '/../app/services/PurchaseDamageService.php');
+$purchaseController = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
+$databaseSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
 
 ob_start();
 include __DIR__ . '/../app/views/concern/purchase_damage.php';
@@ -53,15 +57,21 @@ $checks = [
         strpos($purchaseDamageSource, "purchase_damage/export' . " . '$exportQuery') !== false
         && strpos($purchaseDamageSource, "'?concern_id='") !== false
         && strpos($purchaseDamageSource, '$selectedCid') !== false,
-    'Purchase damage image uploads with the quarantine form and displays in history' =>
+    'Purchase damage image fields are attached to each scanned product and match its quantity' =>
         strpos($html, 'enctype="multipart/form-data"') !== false
-        && strpos($html, 'name="damage_image"') !== false
+        && strpos($purchaseDamageSource, 'name="damage_images[${index}][]"') !== false
+        && strpos($purchaseDamageSource, 'multiple aria-label="Damage images') !== false
+        && strpos($purchaseDamageSource, 'entry.images.length !== entry.qty') !== false
+        && strpos($purchaseDamageSource, 'name="damage_image"') === false
         && strpos($html, 'View damage image') !== false,
-    'Purchase damage image URL is persisted in the quarantine schema and save flow' =>
-        strpos(file_get_contents(__DIR__ . '/../app/services/PurchaseDamageService.php'), '`photo_url` VARCHAR(1000) NULL') !== false
-        && strpos(file_get_contents(__DIR__ . '/../app/services/PurchaseDamageService.php'), 'uploadImageToCloudinary($photoFile') !== false
-        && strpos(file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php'), '$_FILES[\'damage_image\']') !== false
-        && strpos(file_get_contents(__DIR__ . '/../database/schema.sql'), '`photo_url` varchar(1000) DEFAULT NULL') !== false,
+    'Each per-unit image is uploaded and stored against its quarantine record' =>
+        strpos($purchaseDamageService, 'count($rowPhotoFiles) !== $unitQty') !== false
+        && strpos($purchaseDamageService, 'uploadImageToCloudinary($photoFile, \'purchase-damage\')') !== false
+        && strpos($purchaseDamageService, 'purchase_damage_quarantine_photos') !== false
+        && strpos($purchaseController, '$_FILES[\'damage_images\']') !== false
+        && strpos($databaseSchema, 'CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos`') !== false,
+    'Purchase Damage tab hides the duplicate concern filter' =>
+        strpos($purchaseStocksSource, 'App\\Core\\Auth::isSuperAdmin() && $activeTab !== \'damage\' && !empty($allConcerns)') !== false,
 ];
 
 $failed = false;

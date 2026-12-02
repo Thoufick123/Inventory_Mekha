@@ -49,7 +49,7 @@
                                     </button>
                                 </div>
                             </div>
-                            <div class="form-text">Each scan adds one whole unit. Enter whole quantities only; the damage quantity cannot exceed available stock.</div>
+                            <div class="form-text">Each scan adds one whole unit. Select one damage image per unit; quantity 5 requires 5 images.</div>
                             <div class="alert alert-danger py-2 mt-3 mb-0 d-none" id="purchaseDamageScanError" role="alert"></div>
 
                             <div class="table-responsive mt-4">
@@ -62,12 +62,13 @@
                                             <th>Available</th>
                                             <th>Weight</th>
                                             <th>Est. loss</th>
+                                            <th>Damage images</th>
                                             <th></th>
                                         </tr>
                                     </thead>
                                     <tbody id="scannedPurchaseDamageRows">
                                         <tr id="emptyScannedDamageRow">
-                                            <td colspan="7" class="text-center text-muted py-4">No labels scanned yet.</td>
+                                            <td colspan="8" class="text-center text-muted py-4">No labels scanned yet.</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -125,10 +126,6 @@
                                 <label for="damageNotes" class="form-label small fw-semibold">Notes</label>
                                 <textarea name="notes" id="damageNotes" class="form-control" rows="3" maxlength="2000" placeholder="Add damage or quarantine notes"></textarea>
                             </div>
-                            <div class="mb-3">
-                                <label for="purchaseDamageImage" class="form-label small fw-semibold">Damage image (optional, JPG/PNG/WEBP, max 5 MB)</label>
-                                <input type="file" name="damage_image" id="purchaseDamageImage" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-                            </div>
                             <button type="submit" class="btn btn-danger w-100" id="savePurchaseDamageButton" disabled>
                                 <i class="bi bi-shield-check me-1"></i> Save Damage &amp; Quarantine
                             </button>
@@ -171,7 +168,7 @@
     <?php
     $exportTitle = 'Export Purchase Damage Records (Excel & PDF)';
     $exportSubtitle = 'Download damaged material arrivals, supplier rejections, stock write-downs & claim audits';
-    $exportQuery = !empty($selectedCid) ? '?concern_id=' . (int)$selectedCid : '';
+    $exportQuery = '?concern_id=' . (int)($selectedCid ?? 0);
     $exportUrl = \App\Core\Controller::url('/m/purchase_damage/export' . $exportQuery);
     $prefix = 'pdamage_exp';
     include __DIR__ . '/../partials/export_card.php';
@@ -224,11 +221,23 @@
                                     <small class="text-muted"><?= htmlspecialchars($damage['item_code'] ?: '—') ?></small>
                                 </td>
                                 <td>
-                                    <?php $damagePhotoUrl = \App\Services\CloudinaryService::url($damage['photo_url'] ?? null); ?>
-                                    <?php if ($damagePhotoUrl !== ''): ?>
-                                        <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image">
-                                            <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage" class="rounded border" style="width: 42px; height: 42px; object-fit: cover;">
-                                        </a>
+                                    <?php
+                                    $damagePhotoUrls = $damage['photo_urls'] ?? [];
+                                    if (!is_array($damagePhotoUrls) || empty($damagePhotoUrls)) {
+                                        $damagePhotoUrls = !empty($damage['photo_url']) ? [$damage['photo_url']] : [];
+                                    }
+                                    ?>
+                                    <?php if (!empty($damagePhotoUrls)): ?>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <?php foreach ($damagePhotoUrls as $photoIndex => $photoUrl): ?>
+                                                <?php $damagePhotoUrl = \App\Services\CloudinaryService::url((string) $photoUrl); ?>
+                                                <?php if ($damagePhotoUrl !== ''): ?>
+                                                    <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image <?= (int) $photoIndex + 1 ?>">
+                                                        <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage unit <?= (int) $photoIndex + 1 ?>" class="rounded border" style="width: 42px; height: 42px; object-fit: cover;">
+                                                    </a>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                        </div>
                                     <?php else: ?>
                                         <span class="text-muted">—</span>
                                     <?php endif; ?>
@@ -391,12 +400,13 @@ function editQuarantineRecord(button) {
     function renderScanned() {
         rows.innerHTML = '';
         if (!scanned.length) {
-            rows.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No labels scanned yet.</td></tr>';
+            rows.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No labels scanned yet.</td></tr>';
         } else {
             scanned.forEach((entry, index) => {
                 const availableQty = number(entry.item.available_qty);
                 const enteredQty = entry.inputQty === undefined ? displayQuantity(entry.qty) : entry.inputQty;
                 const wholeAvailableQty = Math.floor(availableQty);
+                const images = Array.isArray(entry.images) ? entry.images : [];
                 rows.insertAdjacentHTML('beforeend', `<tr>
                     <td><div class="fw-semibold">${esc(entry.item.item_name)}</div><small class="text-muted">${esc(entry.item.item_type.replace('_', ' '))}</small></td>
                     <td><span class="font-monospace">${esc(entry.item.tag_code)}</span></td>
@@ -404,12 +414,32 @@ function editQuarantineRecord(button) {
                     <td data-available="${index}">${display(Math.max(0, availableQty - entry.qty))} / ${display(availableQty)}</td>
                     <td data-weight="${index}">${display(number(entry.item.unit_weight) * entry.qty)}</td>
                     <td data-loss="${index}">${display(number(entry.item.unit_loss) * entry.qty)}</td>
+                    <td>
+                        <input type="file" class="form-control form-control-sm" name="damage_images[${index}][]" data-images="${index}" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-label="Damage images for ${esc(entry.item.item_name)}" required>
+                        <small class="text-muted" data-image-count="${index}">${images.length} / ${entry.qty} images selected (max 5 MB each)</small>
+                    </td>
                     <td><button type="button" class="btn btn-sm btn-outline-secondary" data-remove="${index}" aria-label="Remove scanned quantity"><i class="bi bi-x-lg"></i></button></td>
                 </tr>`);
+                if (images.length) {
+                    const transfer = new DataTransfer();
+                    images.forEach(file => transfer.items.add(file));
+                    rows.querySelector(`[data-images="${index}"]`).files = transfer.files;
+                }
+                updateImageCount(index);
             });
         }
 
         updateScannedSummary();
+    }
+
+    function updateImageCount(index) {
+        const entry = scanned[index];
+        const count = rows.querySelector(`[data-image-count="${index}"]`);
+        if (!entry || !count) return;
+        const selected = Array.isArray(entry.images) ? entry.images.length : 0;
+        count.textContent = `${selected} / ${entry.qty} images selected (max 5 MB each)`;
+        count.classList.toggle('text-danger', selected !== entry.qty);
+        count.classList.toggle('text-success', selected === entry.qty);
     }
 
     function updateScannedSummary() {
@@ -421,12 +451,14 @@ function editQuarantineRecord(button) {
             hidden.name = 'scanned_items';
             hidden.value = JSON.stringify(validItems.map(entry => ({
                 tag_code: entry.item.tag_code,
-                qty: entry.qty
+                qty: entry.qty,
+                photo_key: scanned.indexOf(entry)
             })));
             hiddenInputs.appendChild(hidden);
         }
 
-        saveButton.disabled = !scanned.length || scanned.some(entry => entry.invalid);
+        saveButton.disabled = !scanned.length
+            || scanned.some(entry => entry.invalid || !Array.isArray(entry.images) || entry.images.length !== entry.qty);
         const totalQty = validItems.reduce((sum, entry) => sum + entry.qty, 0);
         const totalWeight = validItems.reduce((sum, entry) => sum + number(entry.item.unit_weight) * entry.qty, 0);
         const totalLoss = validItems.reduce((sum, entry) => sum + number(entry.item.unit_loss) * entry.qty, 0);
@@ -482,7 +514,7 @@ function editQuarantineRecord(button) {
                 throw new Error(`Only ${Math.max(0, wholeAvailableQty - (entry ? entry.qty : 0))} whole unit(s) remain for ${item.item_name}.`);
             }
             if (!entry) {
-                entry = { item, qty: 0, invalid: false };
+                entry = { item, qty: 0, invalid: false, images: [] };
                 scanned.push(entry);
             }
             entry.item = item;
@@ -540,10 +572,26 @@ function editQuarantineRecord(button) {
         if (weightCell) weightCell.textContent = display(number(entry.item.unit_weight) * displayedQty);
         if (lossCell) lossCell.textContent = display(number(entry.item.unit_loss) * displayedQty);
 
+        updateImageCount(index);
         updateScannedSummary();
         if (scanned.some(row => row.invalid)) {
             showError(`Damage quantity must be a whole number from 1 to ${wholeAvailableQty}.`);
         } else {
+            errorBox.classList.add('d-none');
+        }
+    });
+    rows.addEventListener('change', event => {
+        const field = event.target.closest('[data-images]');
+        if (!field) return;
+        const index = Number(field.dataset.images);
+        const entry = scanned[index];
+        if (!entry) return;
+        entry.images = Array.from(field.files || []);
+        updateImageCount(index);
+        updateScannedSummary();
+        if (entry.images.length !== entry.qty) {
+            showError(`Select exactly ${entry.qty} damage image(s) for ${entry.item.item_name}.`);
+        } else if (!scanned.some(row => row.invalid || !Array.isArray(row.images) || row.images.length !== row.qty)) {
             errorBox.classList.add('d-none');
         }
     });
@@ -555,11 +603,20 @@ function editQuarantineRecord(button) {
         renderScanned();
     });
     document.getElementById('purchaseDamageForm').addEventListener('submit', event => {
-        if (!scanned.length || scanned.some(entry => entry.invalid)) {
+        const entryMissingImages = scanned.find(entry =>
+            !Array.isArray(entry.images) || entry.images.length !== entry.qty
+        );
+        if (!scanned.length || scanned.some(entry => entry.invalid) || entryMissingImages) {
             event.preventDefault();
-            showError(scanned.length
-                ? 'Correct or remove invalid damage quantities before saving.'
-                : 'Scan at least one label before saving damage.');
+            if (!scanned.length) {
+                showError('Scan at least one label before saving damage.');
+            } else if (scanned.some(entry => entry.invalid)) {
+                showError('Correct or remove invalid damage quantities before saving.');
+            } else if (entryMissingImages) {
+                showError(`Select exactly ${entryMissingImages.qty} damage image(s) for ${entryMissingImages.item.item_name}.`);
+                const imageInput = rows.querySelector(`[data-images="${scanned.indexOf(entryMissingImages)}"]`);
+                if (imageInput) imageInput.focus();
+            }
         }
     });
 

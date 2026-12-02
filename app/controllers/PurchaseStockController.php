@@ -20,12 +20,11 @@ class PurchaseStockController extends Controller {
         $userCid = Auth::concernId();
         $selectedCid = $userCid;
 
-        if ($isSuperAdmin) {
-            if (isset($_GET['concern_id']) && $_GET['concern_id'] !== '') {
-                $selectedCid = (int)$_GET['concern_id'];
-            } else {
-                $selectedCid = null; // Consolidated
-            }
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
+                ? (int)$requestedConcernId
+                : null;
         }
 
         $activeTab = trim($_GET['tab'] ?? 'rolls');
@@ -1415,8 +1414,11 @@ class PurchaseStockController extends Controller {
         $isSuperAdmin = Auth::isSuperAdmin();
         $userCid = Auth::concernId();
         $selectedCid = $userCid;
-        if ($isSuperAdmin && isset($_GET['concern_id']) && $_GET['concern_id'] !== '') {
-            $selectedCid = (int)$_GET['concern_id'];
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
+                ? (int)$requestedConcernId
+                : null;
         }
 
         $tab = trim($_GET['tab'] ?? 'rolls');
