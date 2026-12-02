@@ -432,6 +432,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             $vd['hierarchy_path'] ?? '',
                                             $vd['size'] ?? '',
                                             $vd['color'] ?? '',
+                                            $vd['hsn_code'] ?? '',
                                             $vd['concern_name'] ?? '',
                                             $attrSearch,
                                         ]));
@@ -444,6 +445,9 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             <div class="fw-semibold text-dark"><?= htmlspecialchars($vd['name']) ?></div>
                                             <?php if (!empty($vd['concern_name']) && empty($selectedCid)): ?>
                                                 <small class="text-muted"><?= htmlspecialchars($vd['concern_name']) ?></small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($vd['hsn_code'])): ?>
+                                                <div class="small text-muted font-monospace">HSN: <?= htmlspecialchars($vd['hsn_code']) ?></div>
                                             <?php endif; ?>
                                         </td>
                                         <td>

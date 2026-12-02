@@ -12,7 +12,7 @@ class VariantService
      * or create a new variant with product_code equal to its variant ID.
      *
      * Matching attributes: category hierarchy, size, color, custom_attributes,
-     * weight, and selling price. Product name and HSN are not part of variant identity.
+     * HSN, weight, and selling price. Product name is descriptive, not identity.
      */
     public static function findOrCreate(int $concernId, array $data): array
     {
@@ -23,6 +23,7 @@ class VariantService
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
         $size = trim((string)($data['size'] ?? '')) ?: 'Free Size';
         $color = trim((string)($data['color'] ?? '')) ?: 'Standard';
+        $hsnCode = strtoupper(trim((string)($data['hsn_code'] ?? '')));
         $weight = round((float)($data['weight'] ?? 0), 3);
         $weightUnit = trim((string)($data['weight_unit'] ?? 'kg')) ?: 'kg';
         $costPrice = 0.00;
@@ -33,7 +34,7 @@ class VariantService
 
         // Search existing active variants in the same concern with matching core fields
         $candidates = DB::fetchAll(
-            "SELECT v.*
+            "SELECT v.*, c.hsn_code AS catalog_hsn
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
              WHERE v.concern_id = ?
@@ -59,11 +60,13 @@ class VariantService
             $candAttrs = is_array($candAttrs) ? $candAttrs : [];
 
             $candColor = trim((string)($candAttrs['color'] ?? 'Standard'));
+            $candHsn = strtoupper(trim((string)($candAttrs['hsn'] ?? ($cand['catalog_hsn'] ?? ''))));
             $candWeight = round((float)($cand['weight'] ?? ($candAttrs['weight'] ?? 0)), 3);
             $candCustom = self::extractCustomAttributes($candAttrs);
 
             if (
                 strcasecmp($candColor, $color) === 0
+                && $candHsn === $hsnCode
                 && abs($candWeight - $weight) < 0.001
                 && $candCustom === $customAttrs
             ) {
@@ -85,6 +88,7 @@ class VariantService
             [
                 'size' => $size,
                 'color' => $color,
+                'hsn' => $hsnCode,
                 'weight' => $weight,
                 'custom_attributes' => $customAttrs,
             ],
@@ -165,7 +169,7 @@ class VariantService
                        v.weight, v.weight_unit, v.attributes, v.cost_price, v.price, v.mrp,
                        v.creation_date, v.status, v.created_at,
                        cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
-                       c.style_code, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,
+                       c.style_code, c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,
                        con.name AS concern_name,
                        COALESCE(stk.total_qty, 0) AS stock_qty
                 FROM variants v
@@ -192,6 +196,7 @@ class VariantService
             $attrs = json_decode((string)($r['attributes'] ?? ''), true);
             $attrs = is_array($attrs) ? $attrs : [];
             $r['color'] = trim((string)($attrs['color'] ?? ''));
+            $r['hsn_code'] = trim((string)($r['catalog_hsn'] ?? '')) ?: trim((string)($attrs['hsn'] ?? ''));
             if (empty($r['hierarchy_path'])) {
                 $r['hierarchy_path'] = implode(' › ', array_filter([
                     $r['category_name'] ?? '',
