@@ -67,6 +67,11 @@ class CloudinaryService {
             return null;
         }
 
+        if (!class_exists(\CURLFile::class) || !function_exists('curl_init')) {
+            error_log('CloudinaryService: cURL extension / CURLFile not available in this PHP SAPI; falling back to local storage.');
+            return null;
+        }
+
         $cloudName    = $creds['cloud_name'];
         $apiKey       = $creds['api_key'];
         $apiSecret    = $creds['api_secret'];

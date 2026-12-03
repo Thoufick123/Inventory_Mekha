@@ -24,6 +24,7 @@ use App\Controllers\OutwardController;
 use App\Controllers\ProductAddingController;
 use App\Controllers\CouponController;
 use App\Controllers\SystemController;
+use App\Controllers\PrinterConfigController;
 
 /** @var Router $router */
 
@@ -63,7 +64,13 @@ $router->post('/admin/assets/category/delete', [AdminController::class, 'deleteA
 $router->post('/admin/assets/outward', [OutwardController::class, 'storeAssetTransfer'], 'outward', 'add');
 $router->get('/admin/export-center', [AdminController::class, 'exportCenter'], 'super_admin');
 $router->get('/admin/export-center/counts', [AdminController::class, 'exportCenterCounts'], 'super_admin');
+$router->post('/admin/export-center/preview', [AdminController::class, 'previewExportCenter'], 'super_admin');
 $router->post('/admin/export-center/download', [AdminController::class, 'downloadExportCenter'], 'super_admin');
+
+$router->get('/admin/printer-config', [PrinterConfigController::class, 'index'], 'super_admin');
+$router->post('/admin/printer-config/save', [PrinterConfigController::class, 'save'], 'super_admin');
+$router->post('/admin/printer-config/reset', [PrinterConfigController::class, 'reset'], 'super_admin');
+$router->get('/admin/printer-config/test-print', [PrinterConfigController::class, 'testPrint'], 'super_admin');
 
 // Unified system settings and super-admin backup management
 $router->get('/system/settings', [SystemController::class, 'settings'], 'super_admin');
@@ -126,7 +133,13 @@ $router->get('/m/concern_dashboard', [ConcernDashboardController::class, 'index'
 $router->get('/m/concern_dashboard/export', [ConcernDashboardController::class, 'exportDashboard'], 'concern_dashboard', 'export');
 $router->get('/m/export-center', [ConcernDashboardController::class, 'exportCenter']);
 $router->get('/m/export-center/counts', [ConcernDashboardController::class, 'exportCenterCounts']);
+$router->post('/m/export-center/preview', [ConcernDashboardController::class, 'previewExportCenter']);
 $router->post('/m/export-center/download', [ConcernDashboardController::class, 'downloadExportCenter']);
+
+$router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'label_generation', 'view');
+$router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'label_generation', 'view');
+$router->post('/m/printer-config/reset', [PrinterConfigController::class, 'concernReset'], 'label_generation', 'view');
+$router->get('/m/printer-config/test-print', [PrinterConfigController::class, 'concernTestPrint'], 'label_generation', 'view');
 
 // Variants Catalog
 $router->get('/m/variants', [VariantController::class, 'index'], 'stocks', 'view');

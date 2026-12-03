@@ -1,3 +1,27 @@
+<?php
+$printerCfg = \App\Services\StickerPrinterConfigService::getConfig();
+$printerDims = \App\Services\StickerPrinterConfigService::getComputedPageDimensions($printerCfg);
+$cfgCols = max(1, (int)$printerCfg['columns_per_row']);
+$cfgW = (float)$printerCfg['sticker_width_mm'];
+$cfgH = (float)$printerCfg['sticker_height_mm'];
+$cfgHGap = (float)$printerCfg['horizontal_gap_mm'];
+$cfgVGap = (float)$printerCfg['vertical_gap_mm'];
+$cfgQrPx = (int)$printerCfg['qr_size_px'];
+$cfgQrW = (int)($printerCfg['qr_width_px'] ?? $cfgQrPx);
+$cfgQrH = (int)($printerCfg['qr_height_px'] ?? $cfgQrPx);
+$cfgQrGap = (int)($printerCfg['qr_text_gap_px'] ?? 4);
+$cfgPadMm = (float)($printerCfg['content_padding_mm'] ?? 0.8);
+$cfgCW = (float)($printerCfg['content_width_mm'] ?? 0);
+$cfgCH = (float)($printerCfg['content_height_mm'] ?? 0);
+$cfgFontScale = (int)$printerCfg['font_scale'];
+$cfgHeadFontPx = round(((float)($printerCfg['heading_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
+$cfgBodyFontPx = round(((float)($printerCfg['body_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
+$cfgLineH = (float)($printerCfg['line_height'] ?? 1.15);
+$cfgVAlign = (string)($printerCfg['vertical_align'] ?? 'top');
+$cfgJustify = $cfgVAlign === 'center' ? 'center' : ($cfgVAlign === 'bottom' ? 'flex-end' : 'flex-start');
+$cfgBorderCss = !empty($printerCfg['show_border']) ? '1px solid #000000' : 'none';
+$printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '/admin/printer-config' : '/m/printer-config');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,6 +59,55 @@
             grid-template-columns: 1fr;
             max-width: 420px;
             gap: 16px;
+        }
+        .label-grid.configured-mode {
+            grid-template-columns: repeat(<?= $cfgCols ?>, <?= $cfgW ?>mm);
+            column-gap: <?= $cfgHGap ?>mm;
+            row-gap: <?= $cfgVGap ?>mm;
+            max-width: max-content;
+            margin: 0 auto;
+            transform: translate(<?= (float)$printerCfg['offset_x_mm'] ?>mm, <?= (float)$printerCfg['offset_y_mm'] ?>mm);
+        }
+        .label-grid.configured-mode .label-sticker {
+            width: <?= $cfgW ?>mm !important;
+            height: <?= $cfgH ?>mm !important;
+            min-height: <?= $cfgH ?>mm !important;
+            padding: <?= $cfgPadMm ?>mm !important;
+            justify-content: <?= $cfgJustify ?> !important;
+            border-radius: 4px !important;
+            overflow: hidden;
+            font-size: <?= $cfgBodyFontPx ?>px;
+            line-height: <?= $cfgLineH ?>;
+        }
+        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box,
+        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box img,
+        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box canvas,
+        .label-grid.configured-mode .qr-container,
+        .label-grid.configured-mode .qr-container img,
+        .label-grid.configured-mode .qr-container canvas {
+            width: <?= $cfgQrW ?>px !important;
+            height: <?= $cfgQrH ?>px !important;
+        }
+        .label-grid.configured-mode .pa-label-body,
+        .label-grid.configured-mode .label-body-content {
+            gap: <?= $cfgQrGap ?>px !important;
+            padding: 1px 0 !important;
+            <?php if ($cfgCW > 0): ?>width: <?= $cfgCW ?>mm !important;<?php endif; ?>
+            <?php if ($cfgCH > 0): ?>height: <?= $cfgCH ?>mm !important;<?php endif; ?>
+        }
+        .label-grid.configured-mode .pa-label-brand,
+        .label-grid.configured-mode .concern-name-text {
+            font-size: <?= $cfgHeadFontPx ?>px !important;
+            line-height: <?= $cfgLineH ?> !important;
+        }
+        .label-grid.configured-mode .pa-label-product,
+        .label-grid.configured-mode .pa-label-attrs,
+        .label-grid.configured-mode .pa-label-disc,
+        .label-grid.configured-mode .pa-label-mrp,
+        .label-grid.configured-mode .detail-label,
+        .label-grid.configured-mode .detail-val {
+            font-size: <?= $cfgBodyFontPx ?>px !important;
+            line-height: <?= $cfgLineH ?> !important;
         }
         .label-sticker {
             background: #ffffff;
@@ -284,9 +357,16 @@
         }
 
         @media print {
+            @page {
+                <?php if (!empty($printerDims['css_page_size'])): ?>
+                size: <?= htmlspecialchars($printerDims['css_page_size']) ?>;
+                <?php endif; ?>
+                margin: <?= (float)$printerCfg['page_margin_top_mm'] ?>mm <?= (float)$printerCfg['page_margin_right_mm'] ?>mm <?= (float)$printerCfg['page_margin_bottom_mm'] ?>mm <?= (float)$printerCfg['page_margin_left_mm'] ?>mm;
+            }
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
+                margin: 0 !important;
             }
             .print-toolbar {
                 display: none !important;
@@ -295,10 +375,25 @@
                 max-width: 100% !important;
                 gap: 8px !important;
             }
+            .label-grid.configured-mode {
+                display: grid !important;
+                grid-template-columns: repeat(<?= $cfgCols ?>, <?= $cfgW ?>mm) !important;
+                max-width: max-content !important;
+                margin: 0 !important;
+                column-gap: <?= $cfgHGap ?>mm !important;
+                row-gap: <?= $cfgVGap ?>mm !important;
+            }
             .label-sticker {
                 border: 1.2px solid #000000 !important;
                 box-shadow: none !important;
                 break-inside: avoid;
+            }
+            .label-grid.configured-mode .label-sticker {
+                border: <?= $cfgBorderCss ?> !important;
+                border-radius: 0 !important;
+                <?php if ((int)($printerCfg['content_rotation'] ?? 0) !== 0): ?>
+                transform: rotate(<?= (int)$printerCfg['content_rotation'] ?>deg) !important;
+                <?php endif; ?>
             }
             .concern-check-icon {
                 background-color: #000000 !important;
@@ -401,13 +496,19 @@ if (!empty($multiLabels)) {
         <div class="d-flex align-items-center gap-2 flex-wrap" style="white-space: nowrap;">
             <?php if (!$viewOnly): ?>
                 <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-outline-secondary active" id="btnLayoutA4" onclick="setLayout('a4')">
+                    <button type="button" class="btn btn-outline-secondary active" id="btnLayoutConfigured" onclick="setLayout('configured')">
+                        <i class="bi bi-printer"></i> Global (<?= $cfgW ?>×<?= $cfgH ?>mm · <?= $cfgCols ?>-Up)
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" id="btnLayoutA4" onclick="setLayout('a4')">
                         <i class="bi bi-grid-3x3"></i> A4 Grid (3 Col)
                     </button>
                     <button type="button" class="btn btn-outline-secondary" id="btnLayoutThermal" onclick="setLayout('thermal')">
                         <i class="bi bi-card-text"></i> Thermal Roll (1 Col)
                     </button>
                 </div>
+                <a href="<?= htmlspecialchars($printerConfigUrl) ?>" target="_blank" class="btn btn-outline-dark btn-sm" title="Configure global sticker size & alignment">
+                    <i class="bi bi-sliders me-1"></i> Printer Alignment
+                </a>
                 <button class="btn btn-primary btn-sm fw-bold px-3 shadow-sm" onclick="window.print()">
                     <i class="bi bi-printer-fill me-1"></i> Print Labels Now
                 </button>
@@ -454,7 +555,7 @@ if (!empty($multiLabels)) {
     </div>
 </div>
 
-<div class="label-grid" id="labelGrid">
+<div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid">
     <?php if (!empty($multiLabels)): ?>
         <?php foreach ($multiLabels as $lbl): 
             $isLabelFinishedGoods = ($lbl['stock_tab'] ?? '') === 'finished_goods';
@@ -750,6 +851,9 @@ if (!empty($multiLabels)) {
             </div>
         <?php endfor; ?>
     <?php endif; ?>
+    <?php if (!empty($printerCfg['feed_after_print']) && !$viewOnly): ?>
+        <div class="label-sticker" style="grid-column: 1 / -1; visibility: hidden; border: none !important; min-height: <?= $cfgH ?>mm !important; height: <?= $cfgH ?>mm !important;">&nbsp;</div>
+    <?php endif; ?>
 </div>
 
 <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
@@ -785,16 +889,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function setLayout(mode) {
     const grid = document.getElementById('labelGrid');
+    const btnConfigured = document.getElementById('btnLayoutConfigured');
     const btnA4 = document.getElementById('btnLayoutA4');
     const btnThermal = document.getElementById('btnLayoutThermal');
-    if (mode === 'thermal') {
+    grid.classList.remove('thermal-mode', 'configured-mode');
+    btnConfigured?.classList.remove('active');
+    btnA4?.classList.remove('active');
+    btnThermal?.classList.remove('active');
+
+    if (mode === 'configured') {
+        grid.classList.add('configured-mode');
+        btnConfigured?.classList.add('active');
+    } else if (mode === 'thermal') {
         grid.classList.add('thermal-mode');
-        btnThermal.classList.add('active');
-        btnA4.classList.remove('active');
+        btnThermal?.classList.add('active');
     } else {
-        grid.classList.remove('thermal-mode');
-        btnA4.classList.add('active');
-        btnThermal.classList.remove('active');
+        btnA4?.classList.add('active');
     }
 }
 </script>

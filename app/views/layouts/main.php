@@ -371,7 +371,16 @@
                                     (bool)preg_match('#(?:^|/m/)' . preg_quote($m['code'], '#') . '(?:/|$)#', $activeRoute);
                     }
                 ?>
-                    <?php if ($m['code'] === 'concern_dashboard'): ?>
+                    <?php if ($m['code'] === 'export_center'): ?>
+                        <a href="<?= $href ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
+                            <i class="bi <?= htmlspecialchars($m['icon'] ?? 'bi-cloud-download') ?>"></i>
+                            <span><?= htmlspecialchars($m['name']) ?></span>
+                        </a>
+                        <a href="<?= \App\Core\Controller::url($isSuperAdmin ? '/admin/printer-config' : '/m/printer-config') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'printer_config') ? 'active' : '' ?>">
+                            <i class="bi bi-printer-fill"></i>
+                            <span>Sticker Printer Config</span>
+                        </a>
+                    <?php elseif ($m['code'] === 'concern_dashboard'): ?>
                         <a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi bi-speedometer2"></i>
                             <span>Dashboard</span>
