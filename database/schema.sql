@@ -636,6 +636,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
   `last_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `total_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `edit_reason` varchar(1000) NOT NULL DEFAULT '',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),

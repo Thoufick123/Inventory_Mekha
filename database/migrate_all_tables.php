@@ -1090,6 +1090,28 @@ DB::query("CREATE TABLE IF NOT EXISTS `settings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 echo "  + Ensured the `settings` table exists\n";
 
+// 31. PURCHASE DAMAGE QUARANTINE PHOTOS & ROLL OVERRIDE AUDIT REASON
+echo "\n31. Ensuring `purchase_damage_quarantine_photos` and `fabric_roll_spec_overrides.edit_reason`...\n";
+DB::query("CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `damage_id` INT NOT NULL,
+    `unit_number` INT NOT NULL,
+    `photo_url` VARCHAR(1000) NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`, `unit_number`),
+    CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Ensured `purchase_damage_quarantine_photos` table exists\n";
+
+$frsoCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `fabric_roll_spec_overrides`"), 'Field');
+if (!in_array('edit_reason', $frsoCols, true)) {
+    DB::query("ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '' AFTER `total_value`");
+    echo "  + Added `edit_reason` to `fabric_roll_spec_overrides`\n";
+} else {
+    echo "  . `edit_reason` already exists on `fabric_roll_spec_overrides`\n";
+}
+
 echo "\n========================================================\n";
 echo "SUCCESS: All tables in local DB migrated successfully!\n";
 echo "========================================================\n";

@@ -2780,7 +2780,7 @@ class ProductionController extends Controller {
      * Dispatch a cutting batch outward to another concern's Inward module.
      */
     public function outwardCuttingBatch(): void {
-        ModuleGuard::enforce('cutting_wastage', 'edit|add');
+        ModuleGuard::enforce('cutting_wastage', 'add');
         $this->ensureCuttingSchema();
         $this->ensureStitchingSchema();
         $this->validateCsrf();
@@ -6795,7 +6795,7 @@ class ProductionController extends Controller {
         $passwordHash = password_hash(bin2hex(random_bytes(8)), PASSWORD_BCRYPT);
 
         DB::query(
-            "INSERT INTO users (concern_id, role_id, name, email, phone, password, status, created_at)
+            "INSERT INTO users (concern_id, role_id, name, email, phone, password_hash, status, created_at)
              VALUES (?, ?, ?, ?, ?, ?, 'active', NOW())",
             [$cid ?: null, $roleId, $name, $email, $phone !== '' ? $phone : null, $passwordHash]
         );
