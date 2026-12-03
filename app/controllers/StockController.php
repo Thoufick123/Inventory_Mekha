@@ -1236,7 +1236,8 @@ class StockController extends Controller {
                 ]
             );
             $matchingPurchaseItems = PurchaseStockItemOverrideService::applyToItems($matchingPurchaseItems, false);
-            if ($matchingPurchaseItems && $purchaseItemId === 0) {
+            $editSource = trim((string)($_POST['edit_source'] ?? ''));
+            if ($matchingPurchaseItems && $purchaseItemId === 0 && $editSource !== 'production') {
                 throw new \InvalidArgumentException('Select the purchase invoice line you want to edit.');
             }
             $selectedPurchaseItem = null;
@@ -1276,9 +1277,15 @@ class StockController extends Controller {
                 ]
             );
 
+            $invoiceTotalQty = 0.0;
+            foreach ($matchingPurchaseItems as $purchaseItem) {
+                $invoiceTotalQty += (float)($purchaseItem['qty'] ?? 0);
+            }
             $currentQuantity = $selectedPurchaseItem
                 ? (float)$selectedPurchaseItem['qty']
-                : (float)$stock['qty'];
+                : ($editSource === 'production' && $matchingPurchaseItems
+                    ? max(0.0, (float)$stock['qty'] - $invoiceTotalQty)
+                    : (float)$stock['qty']);
             $targetQuantity = (float)$newQuantity;
             $difference = $targetQuantity - $currentQuantity;
             if ($selectedPurchaseItem) {

@@ -152,7 +152,26 @@
             <div class="modal-body">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Dispatching Concern *</label>
-                    <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                    <?php
+                        $outwardLoginConcernId = (int)(\App\Core\Auth::concernId() ?? 0);
+                        $outwardLoginConcernName = '';
+                        if ($outwardLoginConcernId > 0) {
+                            foreach ($assetTransferSourceConcerns as $con) {
+                                if ((int)($con['id'] ?? 0) === $outwardLoginConcernId) {
+                                    $outwardLoginConcernName = (string)($con['name'] ?? '');
+                                    break;
+                                }
+                            }
+                            if ($outwardLoginConcernName === '') {
+                                $outwardLoginConcernName = (string)($assetTransferSourceConcerns[0]['name'] ?? ('Concern #' . $outwardLoginConcernId));
+                            }
+                        }
+                    ?>
+                    <?php if ($outwardLoginConcernId > 0): ?>
+                        <input type="text" class="form-control" value="<?= htmlspecialchars($outwardLoginConcernName) ?>" readonly>
+                        <input type="hidden" name="source_concern_id" id="asset_transfer_source" value="<?= $outwardLoginConcernId ?>" data-fixed-concern-id="<?= $outwardLoginConcernId ?>">
+                        <small class="text-muted">Automatically assigned from your login concern. Only its assets can be dispatched.</small>
+                    <?php elseif (\App\Core\Auth::isSuperAdmin()): ?>
                         <select class="form-select" name="source_concern_id" id="asset_transfer_source" required>
                             <option value="">Select source concern</option>
                             <?php foreach ($assetTransferSourceConcerns as $con): ?>
@@ -213,12 +232,12 @@
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold" for="asset_transfer_driver_name">Driver Name *</label>
-                        <input type="text" name="driver_name" id="asset_transfer_driver_name" class="form-control" minlength="2" maxlength="150" autocomplete="name" required>
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_name">Driver Name</label>
+                        <input type="text" name="driver_name" id="asset_transfer_driver_name" class="form-control" maxlength="150" autocomplete="name" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold" for="asset_transfer_driver_contact">Driver Phone Number *</label>
-                        <input type="tel" name="driver_contact" id="asset_transfer_driver_contact" class="form-control" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="9876543210" autocomplete="tel-national" required>
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_contact">Driver Phone Number</label>
+                        <input type="tel" name="driver_contact" id="asset_transfer_driver_contact" class="form-control" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="Optional (e.g. 9876543210)" autocomplete="tel-national">
                         <div class="invalid-feedback">Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.</div>
                     </div>
                 </div>
@@ -588,26 +607,26 @@ function openAssetTransferModal() {
         'muted'
     );
     filterAssetTransferOptions();
-    Array.from(destination.options).forEach(option => {
-        option.disabled = false;
-    });
+    const syncDestinationOptions = () => {
+        Array.from(destination.options).forEach(option => {
+            const isSameSource = Boolean(source.value) && option.value === source.value;
+            option.disabled = isSameSource;
+            option.hidden = isSameSource;
+            if (isSameSource && option.selected) destination.value = '';
+        });
+    };
     assetSelect.onchange = updateAssetTransferSelection;
     source.onchange = () => {
         assetSelect.value = '';
         updateAssetTransferSelection();
         filterAssetTransferOptions();
-        Array.from(destination.options).forEach(option => {
-            option.disabled = Boolean(source.value) && option.value === source.value;
-            if (option.disabled && option.selected) destination.value = '';
-        });
+        syncDestinationOptions();
         setAssetTransferScanFeedback(
             source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
             'muted'
         );
     };
-    Array.from(destination.options).forEach(option => {
-        option.disabled = Boolean(source.value) && option.value === source.value;
-    });
+    syncDestinationOptions();
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAssetTransfer')).show();
 }
 

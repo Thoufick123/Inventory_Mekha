@@ -1257,7 +1257,7 @@ class OutwardController extends Controller {
         $postedSourceId = (int)($_POST['source_concern_id'] ?? 0);
         $authConcernId = Auth::concernId();
         $sourceConcernId = Auth::isSuperAdmin()
-            ? $postedSourceId
+            ? ($postedSourceId ?: (int)($authConcernId ?? 0))
             : (int)($authConcernId ?? 0);
         $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
@@ -1267,10 +1267,10 @@ class OutwardController extends Controller {
             if ($assetId <= 0 || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
                 throw new Exception('Select an asset, source concern, and destination concern.');
             }
-            if (!preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
+            if ($driverName !== '' && !preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
                 throw new Exception('Enter a valid driver name (2-150 letters, spaces, apostrophes, periods, or hyphens).');
             }
-            if (!preg_match('/^[6-9][0-9]{9}$/D', $driverContact)) {
+            if ($driverContact !== '' && !preg_match('/^[6-9][0-9]{9}$/D', $driverContact)) {
                 throw new Exception('Driver contact must be a valid 10-digit Indian mobile number.');
             }
             if (!Auth::isSuperAdmin() && $authConcernId && $authConcernId !== $sourceConcernId) {
@@ -1318,8 +1318,8 @@ class OutwardController extends Controller {
                     $outwardNo,
                     $destinationConcernId,
                     $vehicleNumber !== '' ? $vehicleNumber : null,
-                    $driverName,
-                    $driverContact,
+                    $driverName !== '' ? $driverName : null,
+                    $driverContact !== '' ? $driverContact : null,
                     $notes !== '' ? $notes : "Fixed asset transfer: {$asset['asset_code']}",
                     'GP-' . date('Ymd') . '-' . substr($outwardNo, 4),
                     Auth::id(),
