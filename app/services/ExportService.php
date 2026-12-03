@@ -335,19 +335,24 @@ class ExportService {
             <style>
                 @page {
                     size: A4 landscape;
-                    margin: 10mm 12mm 12mm 12mm;
+                    margin: 8mm;
+                }
+                * {
+                    box-sizing: border-box;
                 }
                 body {
                     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                     background: #f8fafc;
                     color: #0f172a;
                     font-size: 12px;
+                    margin: 0;
+                    padding: 0;
                 }
                 .pdf-container {
-                    max-width: 1100px;
+                    max-width: 1120px;
                     margin: 20px auto;
                     background: #ffffff;
-                    padding: 28px 36px;
+                    padding: 24px 30px;
                     border-radius: 12px;
                     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.07);
                 }
@@ -358,31 +363,74 @@ class ExportService {
                     border-radius: 10px;
                     margin-bottom: 20px;
                 }
-                table th {
+                table.pdf-report-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+                table.pdf-report-table th {
                     background: #1e293b !important;
                     color: #ffffff !important;
-                    font-size: 11px;
+                    font-size: 10.5px;
                     text-transform: uppercase;
-                    letter-spacing: 0.05em;
-                    padding: 8px 10px !important;
+                    letter-spacing: 0.03em;
+                    padding: 7px 8px !important;
+                    overflow-wrap: anywhere;
+                    word-break: break-word;
                 }
-                table td {
-                    padding: 6px 10px !important;
-                    font-size: 11.5px;
+                table.pdf-report-table td {
+                    padding: 6px 8px !important;
+                    font-size: 11px;
                     border-color: #e2e8f0 !important;
+                    overflow-wrap: anywhere;
+                    word-break: break-word;
                 }
                 @media print {
-                    body {
+                    html, body {
+                        width: 100% !important;
+                        height: auto !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
                         background: #ffffff !important;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
                     }
                     .pdf-container {
                         box-shadow: none !important;
+                        border-radius: 0 !important;
                         padding: 0 !important;
                         margin: 0 !important;
+                        width: 100% !important;
                         max-width: 100% !important;
                     }
                     .no-print {
                         display: none !important;
+                    }
+                    .table-responsive {
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    table.pdf-report-table {
+                        width: 100% !important;
+                        max-width: 100% !important;
+                        table-layout: fixed !important;
+                    }
+                    table.pdf-report-table thead {
+                        display: table-header-group !important;
+                    }
+                    table.pdf-report-table tfoot {
+                        display: table-row-group !important;
+                    }
+                    table.pdf-report-table tr {
+                        page-break-inside: avoid !important;
+                        break-inside: avoid !important;
+                    }
+                    table.pdf-report-table th {
+                        font-size: 9px !important;
+                        padding: 5px 5px !important;
+                    }
+                    table.pdf-report-table td {
+                        font-size: 9.5px !important;
+                        padding: 4px 5px !important;
                     }
                 }
             </style>
@@ -437,7 +485,7 @@ class ExportService {
 
                 <!-- Main Data Table -->
                 <div class="table-responsive">
-                    <table class="table table-bordered table-striped align-middle mb-0">
+                    <table class="table table-bordered table-striped align-middle mb-0 pdf-report-table">
                         <thead>
                             <tr>
                                 <?php foreach ($headers as $h): 
