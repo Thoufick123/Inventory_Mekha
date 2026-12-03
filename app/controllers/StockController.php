@@ -1049,6 +1049,8 @@ class StockController extends Controller {
                     'color'                 => $color !== '' ? $color : '-',
                     'hsn'                   => $hsn !== '' ? $hsn : '-',
                     'gst_rate'              => $gstRate,
+                    'creation_month'        => !empty($variant['creation_month']) ? (int)$variant['creation_month'] : (!empty($variant['creation_date']) ? (int)date('n', strtotime((string)$variant['creation_date'])) : null),
+                    'creation_year'         => !empty($variant['creation_year']) ? (int)$variant['creation_year'] : (!empty($variant['creation_date']) ? (int)date('Y', strtotime((string)$variant['creation_date'])) : null),
                     'attributes'            => $variantAttributes,
                 ],
                 'stock' => $stock ? [

@@ -7,6 +7,27 @@ use App\Core\DB;
 
 class VariantService
 {
+    private static bool $schemaEnsured = false;
+
+    public static function ensureSchema(): void
+    {
+        if (self::$schemaEnsured) {
+            return;
+        }
+        try {
+            $cols = array_column(DB::fetchAll("DESCRIBE variants"), 'Field');
+            if (!in_array('creation_month', $cols, true)) {
+                DB::query("ALTER TABLE variants ADD COLUMN creation_month TINYINT UNSIGNED NULL AFTER creation_date");
+            }
+            if (!in_array('creation_year', $cols, true)) {
+                DB::query("ALTER TABLE variants ADD COLUMN creation_year SMALLINT UNSIGNED NULL AFTER creation_month");
+            }
+            self::$schemaEnsured = true;
+        } catch (\Throwable $e) {
+            // Silently handled
+        }
+    }
+
     /**
      * Find an existing active variant in the same concern whose details match identically,
      * or create a new variant with product_code equal to its variant ID.
@@ -17,6 +38,7 @@ class VariantService
      */
     public static function findOrCreate(int $concernId, array $data): array
     {
+        self::ensureSchema();
         $name = trim((string)($data['name'] ?? 'Product'));
         $catalogId = !empty($data['catalog_id']) ? (int)$data['catalog_id'] : null;
         $categoryId = (int)($data['category_id'] ?? 0);
@@ -27,9 +49,19 @@ class VariantService
         $hsnCode = strtoupper(trim((string)($data['hsn_code'] ?? '')));
         $weight = round((float)($data['weight'] ?? 0), 3);
         $weightUnit = trim((string)($data['weight_unit'] ?? 'kg')) ?: 'kg';
-        $costPrice = 0.00;
+        $costPrice = round(max(0.0, (float)($data['cost_price'] ?? 0)), 2);
         $price = round((float)($data['price'] ?? 0), 2);
-        $mrp = 0.00;
+        $mrp = round(max(0.0, (float)($data['mrp'] ?? 0)), 2);
+
+        $rawCreationDate = trim((string)($data['creation_date'] ?? ''));
+        $ts = $rawCreationDate !== '' ? strtotime($rawCreationDate) : false;
+        $creationDate = $ts !== false ? date('Y-m-d', $ts) : date('Y-m-d');
+        $creationMonth = !empty($data['creation_month'])
+            ? max(1, min(12, (int)$data['creation_month']))
+            : (int)date('n', strtotime($creationDate));
+        $creationYear = !empty($data['creation_year'])
+            ? max(2000, (int)$data['creation_year'])
+            : (int)date('Y', strtotime($creationDate));
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
@@ -71,10 +103,22 @@ class VariantService
                 if ((string)($cand['product_code'] ?? '') !== (string)$existingId) {
                     DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [(string)$existingId, $existingId]);
                 }
+                if (empty($cand['creation_month']) || empty($cand['creation_year'])) {
+                    DB::query(
+                        "UPDATE variants
+                         SET creation_date = COALESCE(creation_date, ?),
+                             creation_month = COALESCE(creation_month, ?),
+                             creation_year = COALESCE(creation_year, ?)
+                         WHERE id = ?",
+                        [$creationDate, $creationMonth, $creationYear, $existingId]
+                    );
+                }
                 return [
                     'variant_id' => $existingId,
                     'catalog_id' => !empty($cand['catalog_id']) ? (int)$cand['catalog_id'] : $catalogId,
                     'product_code' => (string)$existingId,
+                    'creation_month' => !empty($cand['creation_month']) ? (int)$cand['creation_month'] : $creationMonth,
+                    'creation_year' => !empty($cand['creation_year']) ? (int)$cand['creation_year'] : $creationYear,
                     'reused' => true,
                 ];
             }
@@ -97,8 +141,8 @@ class VariantService
             "INSERT INTO variants (
                 concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, size,
                 weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
-                creation_date, status, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, CURDATE(), 'active', NOW())",
+                creation_date, creation_month, creation_year, status, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'active', NOW())",
             [
                 $concernId,
                 $catalogId,
@@ -114,6 +158,9 @@ class VariantService
                 $costPrice,
                 $price,
                 $mrp,
+                $creationDate,
+                $creationMonth,
+                $creationYear,
             ]
         );
         $variantId = (int)DB::lastInsertId();
@@ -124,6 +171,8 @@ class VariantService
             'variant_id' => $variantId,
             'catalog_id' => $catalogId,
             'product_code' => $productCode,
+            'creation_month' => $creationMonth,
+            'creation_year' => $creationYear,
             'reused' => false,
         ];
     }

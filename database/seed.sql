@@ -258,4 +258,10 @@ WHERE `existing`.`concern_id` IS NULL
 
 DROP TEMPORARY TABLE `_seed_hsn_masters`;
 
+-- Backfill creation_month & creation_year on any existing variants missing them
+UPDATE `variants`
+SET `creation_month` = MONTH(COALESCE(`creation_date`, DATE(`created_at`), CURDATE())),
+    `creation_year`  = YEAR(COALESCE(`creation_date`, DATE(`created_at`), CURDATE()))
+WHERE `creation_month` IS NULL OR `creation_year` IS NULL;
+
 SET FOREIGN_KEY_CHECKS = 1;

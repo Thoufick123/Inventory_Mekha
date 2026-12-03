@@ -332,22 +332,28 @@ class ExportService {
             <title><?= htmlspecialchars($title) ?> - Printable PDF Report</title>
             <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
             <style>
                 @page {
                     size: A4 landscape;
-                    margin: 10mm 12mm 12mm 12mm;
+                    margin: 8mm;
+                }
+                * {
+                    box-sizing: border-box;
                 }
                 body {
                     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                     background: #f8fafc;
                     color: #0f172a;
                     font-size: 12px;
+                    margin: 0;
+                    padding: 0;
                 }
                 .pdf-container {
-                    max-width: 1100px;
+                    max-width: 1120px;
                     margin: 20px auto;
                     background: #ffffff;
-                    padding: 28px 36px;
+                    padding: 24px 30px;
                     border-radius: 12px;
                     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.07);
                 }
@@ -358,31 +364,78 @@ class ExportService {
                     border-radius: 10px;
                     margin-bottom: 20px;
                 }
-                table th {
+                table.pdf-report-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+                table.pdf-report-table th {
                     background: #1e293b !important;
                     color: #ffffff !important;
-                    font-size: 11px;
+                    font-size: 10.5px;
                     text-transform: uppercase;
-                    letter-spacing: 0.05em;
-                    padding: 8px 10px !important;
+                    letter-spacing: 0.03em;
+                    padding: 7px 8px !important;
                 }
-                table td {
-                    padding: 6px 10px !important;
-                    font-size: 11.5px;
+                table.pdf-report-table td {
+                    padding: 6px 8px !important;
+                    font-size: 11px;
                     border-color: #e2e8f0 !important;
                 }
+                .pdf-exporting .no-print {
+                    display: none !important;
+                }
+                .pdf-exporting .pdf-container {
+                    box-shadow: none !important;
+                    margin: 0 !important;
+                    padding: 10px 14px !important;
+                    max-width: 100% !important;
+                }
                 @media print {
-                    body {
+                    html, body {
+                        width: 100% !important;
+                        height: auto !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
                         background: #ffffff !important;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
                     }
                     .pdf-container {
                         box-shadow: none !important;
+                        border-radius: 0 !important;
                         padding: 0 !important;
                         margin: 0 !important;
+                        width: 100% !important;
                         max-width: 100% !important;
                     }
                     .no-print {
                         display: none !important;
+                    }
+                    .table-responsive {
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    table.pdf-report-table {
+                        width: 100% !important;
+                        table-layout: auto !important;
+                    }
+                    table.pdf-report-table thead {
+                        display: table-header-group !important;
+                    }
+                    table.pdf-report-table tfoot {
+                        display: table-row-group !important;
+                    }
+                    table.pdf-report-table tr {
+                        page-break-inside: avoid !important;
+                        break-inside: avoid !important;
+                    }
+                    table.pdf-report-table th {
+                        font-size: 9px !important;
+                        padding: 5px 6px !important;
+                    }
+                    table.pdf-report-table td {
+                        font-size: 9.5px !important;
+                        padding: 4px 6px !important;
                     }
                 }
             </style>
@@ -402,8 +455,11 @@ class ExportService {
                         <button type="button" class="btn btn-sm btn-light fw-bold px-3 shadow-xs" onclick="handleReportBack()" title="Back to Previous Page">
                             <i class="bi bi-arrow-left me-1"></i> Back
                         </button>
-                        <button type="button" class="btn btn-sm btn-primary fw-bold px-4 shadow-xs" onclick="window.print()" style="background: #4f46e5; border:none;">
-                            <i class="bi bi-printer me-1"></i> Save as PDF / Print
+                        <button type="button" class="btn btn-sm btn-outline-light fw-semibold px-3" onclick="window.print()">
+                            <i class="bi bi-printer me-1"></i> Print
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold px-4 shadow-xs" id="btnDownloadExactPdf" onclick="downloadExactPdf()" style="background: #4f46e5; border:none;">
+                            <i class="bi bi-download me-1"></i> Save as PDF
                         </button>
                     </div>
                 </div>
@@ -437,7 +493,7 @@ class ExportService {
 
                 <!-- Main Data Table -->
                 <div class="table-responsive">
-                    <table class="table table-bordered table-striped align-middle mb-0">
+                    <table class="table table-bordered table-striped align-middle mb-0 pdf-report-table">
                         <thead>
                             <tr>
                                 <?php foreach ($headers as $h): 
@@ -480,6 +536,48 @@ class ExportService {
             </div>
 
             <script>
+                function downloadExactPdf() {
+                    const container = document.querySelector('.pdf-container');
+                    const btn = document.getElementById('btnDownloadExactPdf');
+                    if (typeof html2pdf === 'undefined' || !container) {
+                        window.print();
+                        return;
+                    }
+                    const origHtml = btn ? btn.innerHTML : '';
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating PDF...';
+                    }
+                    document.body.classList.add('pdf-exporting');
+                    const safeName = <?= json_encode(preg_replace('/[^A-Za-z0-9_-]+/', '_', strtolower($title)) . '_' . date('Ymd_His') . '.pdf') ?>;
+                    html2pdf()
+                        .set({
+                            margin: [8, 8, 8, 8],
+                            filename: safeName,
+                            image: { type: 'jpeg', quality: 0.98 },
+                            html2canvas: { scale: 2, useCORS: true, logging: false },
+                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                        })
+                        .from(container)
+                        .save()
+                        .then(function() {
+                            document.body.classList.remove('pdf-exporting');
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = origHtml;
+                            }
+                        })
+                        .catch(function() {
+                            document.body.classList.remove('pdf-exporting');
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = origHtml;
+                            }
+                            window.print();
+                        });
+                }
+
                 function handleReportBack() {
                     const fallbackTarget = <?= json_encode($returnUrl, JSON_UNESCAPED_SLASHES) ?>;
 
