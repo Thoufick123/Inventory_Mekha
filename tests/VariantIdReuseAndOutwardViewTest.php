@@ -71,7 +71,7 @@ class VariantIdReuseAndOutwardViewTest
             $qty1 = (float)DB::fetchValue("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'", [$cid, $vid1]);
             $this->assert($qty1 === 10.0, "Initial stock quantity is 10.");
 
-            // 2. Different name and HSN with the same identity details must reuse the ID.
+            // 2. Different name, HSN, and weight with the same identity details must reuse the ID.
             $res2 = VariantService::findOrCreate($cid, [
                 'name' => 'DIFFERENT DISPLAY NAME-' . $uniqueName,
                 'category_id' => $catId,
@@ -80,7 +80,7 @@ class VariantIdReuseAndOutwardViewTest
                 'size' => 'm',
                 'color' => 'navy',
                 'hsn_code' => '6204',
-                'weight' => 0.25,
+                'weight' => 1.179,
                 'cost_price' => 200.00,
                 'price' => 350.00,
                 'mrp' => 499.00,
@@ -88,7 +88,7 @@ class VariantIdReuseAndOutwardViewTest
             ]);
             $vid2 = (int)$res2['variant_id'];
 
-            $this->assert($res2['reused'] === true, "Different name and HSN reused the matching variant (reused = true).");
+            $this->assert($res2['reused'] === true, "Different name, HSN, and weight reused the matching variant (reused = true).");
             $this->assert($vid2 === $vid1, "Same variant ID #{$vid1} returned (no duplicate ID created).");
 
             StockService::move($cid, $vid2, 'Main Store', 5.0, 0.0, 'Test Stock', null, 'Second');

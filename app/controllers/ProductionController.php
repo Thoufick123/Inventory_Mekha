@@ -1213,6 +1213,85 @@ class ProductionController extends Controller {
     }
 
     /**
+     * Resolve or auto-create 3-tier category hierarchy from typed names or IDs on a program roll.
+     */
+    private function resolveOrCreateProgramHierarchy(int $concernId, array $roll): array {
+        $catId = !empty($roll['category_id']) ? (int)$roll['category_id'] : null;
+        $subcatId = !empty($roll['subcategory_id']) ? (int)$roll['subcategory_id'] : null;
+        $subSubcatId = !empty($roll['sub_sub_category_id']) ? (int)$roll['sub_sub_category_id'] : null;
+
+        $catName = trim((string)($roll['category_name'] ?? ''));
+        $subcatName = trim((string)($roll['subcategory_name'] ?? ''));
+        $subSubcatName = trim((string)($roll['sub_subcategory_name'] ?? ''));
+
+        if (!$catId && $catName !== '') {
+            $existingCat = DB::fetch(
+                "SELECT id FROM categories
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$catName, $concernId, $concernId]
+            );
+            if ($existingCat) {
+                $catId = (int)$existingCat['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $catName) ?: 'CAT', 0, 10));
+                DB::query(
+                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
+                    [$concernId, $catName, $code]
+                );
+                $catId = (int)DB::lastInsertId();
+            }
+        }
+
+        if (!$subcatId && $subcatName !== '' && $catId) {
+            $existingSub = DB::fetch(
+                "SELECT id FROM subcategories
+                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$catId, $subcatName, $concernId, $concernId]
+            );
+            if ($existingSub) {
+                $subcatId = (int)$existingSub['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcatName) ?: 'SUB', 0, 10));
+                DB::query(
+                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $catId, $subcatName, $code]
+                );
+                $subcatId = (int)DB::lastInsertId();
+            }
+        }
+
+        if (!$subSubcatId && $subSubcatName !== '' && $subcatId) {
+            $existingSubSub = DB::fetch(
+                "SELECT id FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcatId, $subSubcatName, $concernId, $concernId]
+            );
+            if ($existingSubSub) {
+                $subSubcatId = (int)$existingSubSub['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcatName) ?: 'SSUB', 0, 10));
+                DB::query(
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $subcatId, $subSubcatName, $code]
+                );
+                $subSubcatId = (int)DB::lastInsertId();
+            }
+        }
+
+        return [
+            'category_id' => $catId,
+            'subcategory_id' => $subcatId,
+            'sub_sub_category_id' => $subSubcatId,
+        ];
+    }
+
+    /**
      * Store Production Program with Multi-Roll Allocation & "Out of Qty" Validations (Image 2)
      */
     public function storeProgramV2(): void {
@@ -1341,14 +1420,15 @@ class ProductionController extends Controller {
             $rollItemId = (int)($r['purchase_bill_item_id'] ?? 0);
             $allocatedQty = (float)floor((float)($r['allocated_qty'] ?? 0));
             $targetPieces = (int)($r['target_pieces'] ?? 0);
-            $catId = !empty($r['category_id']) ? (int)$r['category_id'] : null;
-            $subcatId = !empty($r['subcategory_id']) ? (int)$r['subcategory_id'] : null;
-            $subSubcatId = !empty($r['sub_sub_category_id']) ? (int)$r['sub_sub_category_id'] : null;
-            $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
             $rollConcernId = $cid ?: (int)DB::fetchValue(
                 "SELECT concern_id FROM purchase_bill_items WHERE id = ?",
                 [$rollItemId]
             );
+            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($rollConcernId, $r);
+            $catId = $resolvedHierarchy['category_id'];
+            $subcatId = $resolvedHierarchy['subcategory_id'];
+            $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];
+            $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
             $catalogScopeSql = " AND source_module = 'production_catalog' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
             $catalogScopeParams = [$rollConcernId];
 
@@ -2050,9 +2130,10 @@ class ProductionController extends Controller {
             $rollItemId = (int)($r['purchase_bill_item_id'] ?? 0);
             $allocatedQty = (float)floor((float)($r['allocated_qty'] ?? 0));
             $targetPieces = (int)($r['target_pieces'] ?? 0);
-            $catId = !empty($r['category_id']) ? (int)$r['category_id'] : null;
-            $subcatId = !empty($r['subcategory_id']) ? (int)$r['subcategory_id'] : null;
-            $subSubcatId = !empty($r['sub_sub_category_id']) ? (int)$r['sub_sub_category_id'] : null;
+            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($programConcernId, $r);
+            $catId = $resolvedHierarchy['category_id'];
+            $subcatId = $resolvedHierarchy['subcategory_id'];
+            $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];
             $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
 
             // Auto-resolve catalog from 3-tier hierarchy if not explicitly chosen

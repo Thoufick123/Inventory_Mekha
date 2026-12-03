@@ -1576,27 +1576,35 @@ class PurchaseController extends Controller
                         $categoryId = (int) ($f['category_id'] ?? 0);
                         $subcategoryId = (int) ($f['subcategory_id'] ?? 0) ?: null;
                         $subSubcategoryId = (int) ($f['sub_sub_category_id'] ?? 0) ?: null;
+                        $categoryTypedName = trim((string) ($f['category_name'] ?? ($f['category'] ?? '')));
+                        $subcategoryTypedName = trim((string) ($f['subcategory_name'] ?? ''));
+                        $subSubcategoryTypedName = trim((string) ($f['sub_subcategory_name'] ?? ''));
                         $size = trim((string) ($f['size'] ?? ''));
                         $color = trim((string) ($f['color'] ?? ''));
                         $hsnCode = strtoupper(trim((string) ($f['hsn'] ?? '')));
-                        $hsnMaster = DB::fetch(
-                            "SELECT gst_rate FROM hsn_masters
-                             WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-                               AND (concern_id = ? OR concern_id IS NULL)
-                             ORDER BY concern_id IS NULL ASC LIMIT 1",
-                            [$hsnCode, $cid]
-                        );
-                        if (!$hsnMaster ||
-                                $hsnMaster['gst_rate'] === null ||
-                                $hsnMaster['gst_rate'] === '' ||
-                                !is_numeric($hsnMaster['gst_rate']) ||
-                                (float) $hsnMaster['gst_rate'] < 0 ||
-                                (float) $hsnMaster['gst_rate'] > 100) {
-                            $this->flash('error', 'Choose a registered HSN with a valid GST rate for every finished-goods variant.');
-                            $this->redirect($createRedirect);
-                            return;
+                        $catalogGstRate = 0.0;
+                        if ($hsnCode !== '') {
+                            $hsnMaster = DB::fetch(
+                                "SELECT gst_rate FROM hsn_masters
+                                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
+                                   AND (concern_id = ? OR concern_id IS NULL)
+                                 ORDER BY concern_id IS NULL ASC LIMIT 1",
+                                [$hsnCode, $cid]
+                            );
+                            if (
+                                $hsnMaster &&
+                                $hsnMaster['gst_rate'] !== null &&
+                                $hsnMaster['gst_rate'] !== '' &&
+                                is_numeric($hsnMaster['gst_rate']) &&
+                                (float) $hsnMaster['gst_rate'] >= 0 &&
+                                (float) $hsnMaster['gst_rate'] <= 100
+                            ) {
+                                $catalogGstRate = (float) $hsnMaster['gst_rate'];
+                            } else {
+                                $submittedRate = (float) ($f['catalog_gst_rate'] ?? 0);
+                                $catalogGstRate = ($submittedRate >= 0 && $submittedRate <= 100) ? $submittedRate : 0.0;
+                            }
                         }
-                        $catalogGstRate = (float) $hsnMaster['gst_rate'];
                         $styleCode = strtoupper(trim((string) ($f['style_code'] ?? '')));
                         $styleName = trim((string) ($f['catalog_style_name'] ?? $productName));
                         $variantName = trim((string) ($f['variant_name'] ?? $productName));
@@ -1625,6 +1633,9 @@ class PurchaseController extends Controller
                             'category_id',
                             'subcategory_id',
                             'sub_sub_category_id',
+                            'category_name',
+                            'subcategory_name',
+                            'sub_subcategory_name',
                             'catalog_gst_rate',
                             'tax_mode',
                             'gst',
@@ -1658,6 +1669,9 @@ class PurchaseController extends Controller
                             'category_id' => $categoryId,
                             'subcategory_id' => $subcategoryId,
                             'sub_sub_category_id' => $subSubcategoryId,
+                            'category_name' => $categoryTypedName,
+                            'subcategory_name' => $subcategoryTypedName,
+                            'sub_subcategory_name' => $subSubcategoryTypedName,
                             'size' => $size,
                             'color' => $color,
                             'hsn_code' => $hsnCode,
@@ -1704,6 +1718,7 @@ class PurchaseController extends Controller
                     $totalTax += $itemTax;
 
                     $itemsToInsert[] = [
+                        'bill_item_id' => !empty($f['bill_item_id']) ? (int) $f['bill_item_id'] : null,
                         'section_type' => 'finished_goods',
                         'variant_id' => $variantId,
                         'catalog_id' => $catalogId,
@@ -2019,9 +2034,13 @@ class PurchaseController extends Controller
         if ($requestedCode !== '' && strlen($requestedCode) > 50) {
             throw new Exception('Product Code must be 50 characters or fewer.');
         }
-        if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
-            throw new Exception('Select or create a valid 4-, 6-, or 8-digit HSN code.');
+        if ($hsnCode !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
+            throw new Exception('Enter a valid 4-, 6-, or 8-digit HSN code.');
         }
+
+        $categoryNameInput = trim((string) ($draft['category_name'] ?? ''));
+        $subcategoryNameInput = trim((string) ($draft['subcategory_name'] ?? ''));
+        $subSubcategoryNameInput = trim((string) ($draft['sub_subcategory_name'] ?? ''));
 
         $category = $categoryId > 0 ? DB::fetch(
             "SELECT id, name FROM categories
@@ -2029,6 +2048,26 @@ class PurchaseController extends Controller
                AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
             [$categoryId, $concernId]
         ) : null;
+        if (!$category && $categoryNameInput !== '') {
+            $category = DB::fetch(
+                "SELECT id, name FROM categories
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$categoryNameInput, $concernId, $concernId]
+            );
+            if ($category) {
+                $categoryId = (int) $category['id'];
+            } else {
+                $catCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $categoryNameInput) ?: 'CAT', 0, 10));
+                DB::query(
+                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
+                    [$concernId, $categoryNameInput, $catCode]
+                );
+                $categoryId = (int) DB::lastInsertId();
+                $category = ['id' => $categoryId, 'name' => $categoryNameInput];
+            }
+        }
         if (!$category) {
             $category = DB::fetch(
                 "SELECT id, name FROM categories
@@ -2045,6 +2084,7 @@ class PurchaseController extends Controller
                 $category = ['id' => $categoryId, 'name' => 'General'];
             }
         }
+
         $subcategory = null;
         if ($subcategoryId) {
             $subcategory = DB::fetch(
@@ -2056,7 +2096,27 @@ class PurchaseController extends Controller
             if (!$subcategory) {
                 throw new Exception('The selected subcategory does not belong to the chosen main category.');
             }
+        } elseif ($subcategoryNameInput !== '') {
+            $subcategory = DB::fetch(
+                "SELECT id, name FROM subcategories
+                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$categoryId, $subcategoryNameInput, $concernId, $concernId]
+            );
+            if ($subcategory) {
+                $subcategoryId = (int) $subcategory['id'];
+            } else {
+                $subCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcategoryNameInput) ?: 'SUB', 0, 10));
+                DB::query(
+                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $categoryId, $subcategoryNameInput, $subCode]
+                );
+                $subcategoryId = (int) DB::lastInsertId();
+                $subcategory = ['id' => $subcategoryId, 'name' => $subcategoryNameInput];
+            }
         }
+
         $subSubcategory = null;
         if ($subSubcategoryId) {
             if (!$subcategoryId) {
@@ -2071,23 +2131,45 @@ class PurchaseController extends Controller
             if (!$subSubcategory) {
                 throw new Exception('The selected sub-subcategory does not belong to the chosen subcategory.');
             }
+        } elseif ($subSubcategoryNameInput !== '') {
+            if (!$subcategoryId) {
+                throw new Exception('Enter a subcategory before entering a sub-subcategory.');
+            }
+            $subSubcategory = DB::fetch(
+                "SELECT id, name FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcategoryId, $subSubcategoryNameInput, $concernId, $concernId]
+            );
+            if ($subSubcategory) {
+                $subSubcategoryId = (int) $subSubcategory['id'];
+            } else {
+                $subSubCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcategoryNameInput) ?: 'SSUB', 0, 10));
+                DB::query(
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $subcategoryId, $subSubcategoryNameInput, $subSubCode]
+                );
+                $subSubcategoryId = (int) DB::lastInsertId();
+                $subSubcategory = ['id' => $subSubcategoryId, 'name' => $subSubcategoryNameInput];
+            }
         }
 
-        $hsn = DB::fetch(
-            "SELECT gst_rate FROM hsn_masters
-             WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-               AND (concern_id = ? OR concern_id IS NULL)
-             ORDER BY concern_id IS NULL ASC LIMIT 1",
-            [$hsnCode, $concernId]
-        );
-        if (!$hsn) {
-            throw new Exception('The selected HSN is not registered. Use Add HSN to create it first.');
-        }
-        $gstRate = $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== ''
-            ? (float) $hsn['gst_rate']
-            : (float) ($draft['gst_rate'] ?? -1);
-        if ($gstRate < 0 || $gstRate > 100) {
-            throw new Exception('Enter a valid GST rate for the selected HSN code.');
+        $gstRate = 0.0;
+        if ($hsnCode !== '') {
+            $hsn = DB::fetch(
+                "SELECT gst_rate FROM hsn_masters
+                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
+                   AND (concern_id = ? OR concern_id IS NULL)
+                 ORDER BY concern_id IS NULL ASC LIMIT 1",
+                [$hsnCode, $concernId]
+            );
+            if ($hsn && $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== '') {
+                $gstRate = (float) $hsn['gst_rate'];
+            } else {
+                $fallbackRate = (float) ($draft['gst_rate'] ?? 0);
+                $gstRate = ($fallbackRate >= 0 && $fallbackRate <= 100) ? $fallbackRate : 0.0;
+            }
         }
 
         $customAttributes = $draft['custom_attributes'] ?? [];
@@ -2548,8 +2630,7 @@ class PurchaseController extends Controller
 
         if ($isProductAddingEdit && is_array($finishedRaw)) {
             $existingFinishedItems = DB::fetchAll(
-                'SELECT pbi.id, pbi.item_code, pbi.variant_id, pbi.specification, pbi.color,
-                        COALESCE(pbi.catalog_id, v.catalog_id) AS catalog_id
+                'SELECT pbi.*, COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id
                  FROM purchase_bill_items pbi
                  LEFT JOIN variants v ON v.id = pbi.variant_id
                  WHERE pbi.purchase_bill_id = ? AND pbi.concern_id = ?
@@ -2588,6 +2669,31 @@ class PurchaseController extends Controller
 
                     $submittedFinishedItemIds[$purchaseItemId] = true;
                     $existingFinishedItem = $existingFinishedItemsById[$purchaseItemId];
+                    if (($existingFinishedItem['inward_status'] ?? '') === 'completed') {
+                        // Preserve already-stocked item completely untouched
+                        $expandedItem = [
+                            'bill_item_id' => $purchaseItemId,
+                            'product' => (string) ($existingFinishedItem['item_name'] ?? ''),
+                            'item_name' => (string) ($existingFinishedItem['item_name'] ?? ''),
+                            'sku' => (string) ($existingFinishedItem['item_code'] ?? ''),
+                            'hsn' => (string) ($existingFinishedItem['hsn_code'] ?? ''),
+                            'size' => (string) ($existingFinishedItem['specification'] ?? ''),
+                            'color' => (string) ($existingFinishedItem['color'] ?? ''),
+                            'weight' => (float) ($existingFinishedItem['net_weight'] ?? 0),
+                            'quantity' => (float) ($existingFinishedItem['qty'] ?? 0),
+                            'selling_price' => (float) ($existingFinishedItem['selling_price'] ?? $existingFinishedItem['unit_price'] ?? 0),
+                            'mrp' => (float) ($existingFinishedItem['mrp'] ?? 0),
+                            'tax_mode' => (string) ($existingFinishedItem['tax_mode'] ?? 'Exclude GST'),
+                            'gst_type' => (string) ($existingFinishedItem['gst_type'] ?? 'Exempted'),
+                            'gst_rate' => $existingFinishedItem['gst_rate'],
+                            'category' => (string) ($existingFinishedItem['category_name'] ?? 'Apparel Finished Goods'),
+                            'product_type' => (string) ($existingFinishedItem['product_type'] ?? 'Individual Piece'),
+                            'variant_id' => !empty($existingFinishedItem['variant_id']) ? (int) $existingFinishedItem['variant_id'] : null,
+                            'catalog_id' => !empty($existingFinishedItem['resolved_catalog_id']) ? (int) $existingFinishedItem['resolved_catalog_id'] : (!empty($existingFinishedItem['catalog_id']) ? (int) $existingFinishedItem['catalog_id'] : null),
+                        ];
+                        $expandedFinishedItems[] = $expandedItem;
+                        continue;
+                    }
                     $variantName = trim((string) ($variantRow['variant_name'] ?? ''));
                     $expandedItem = array_merge($finishedItem, $variantRow);
                     $expandedItem['product'] = $variantName;
@@ -2644,6 +2750,7 @@ class PurchaseController extends Controller
                     $totalTax += $itemTax;
 
                     $itemsToInsert[] = [
+                        'bill_item_id' => !empty($f['bill_item_id']) ? (int) $f['bill_item_id'] : null,
                         'section_type' => 'finished_goods',
                         'variant_id' => !empty($f['variant_id']) ? (int) $f['variant_id'] : null,
                         'catalog_id' => !empty($f['catalog_id']) ? (int) $f['catalog_id'] : null,
@@ -2750,10 +2857,32 @@ class PurchaseController extends Controller
                 ]
             );
 
+            $prevItems = DB::fetchAll(
+                'SELECT id, section_type, variant_id, item_code, item_name, inward_status
+                 FROM purchase_bill_items
+                 WHERE purchase_bill_id = ?',
+                [$billId]
+            );
+            $completedItemIds = [];
+            $completedItemKeys = [];
+            foreach ($prevItems as $prevItem) {
+                if (($prevItem['inward_status'] ?? '') === 'completed') {
+                    $completedItemIds[(int) $prevItem['id']] = true;
+                    $prevKey = ($prevItem['section_type'] ?? '') . '|' . (int) ($prevItem['variant_id'] ?? 0) . '|' . trim((string) ($prevItem['item_code'] ?? '')) . '|' . trim((string) ($prevItem['item_name'] ?? ''));
+                    $completedItemKeys[$prevKey] = true;
+                }
+            }
+
             // Re-insert items
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
 
             foreach ($itemsToInsert as $item) {
+                $itemBillItemId = (int) ($item['bill_item_id'] ?? 0);
+                $itemKey = ($item['section_type'] ?? '') . '|' . (int) ($item['variant_id'] ?? 0) . '|' . trim((string) ($item['item_code'] ?? '')) . '|' . trim((string) ($item['item_name'] ?? ''));
+                $itemInwardStatus = ($itemBillItemId > 0 && isset($completedItemIds[$itemBillItemId])) || isset($completedItemKeys[$itemKey])
+                    ? 'completed'
+                    : $inwardStatus;
+
                 DB::query(
                     'INSERT INTO purchase_bill_items (
                         concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
@@ -2779,7 +2908,7 @@ class PurchaseController extends Controller
                         $item['gross_weight'],
                         $item['net_weight'],
                         $item['qty'],
-                        $inwardStatus,
+                        $itemInwardStatus,
                         $item['unit_price'],
                         $item['gst_rate'],
                         $item['gst_type'],

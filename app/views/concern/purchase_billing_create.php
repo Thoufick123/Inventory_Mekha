@@ -3187,9 +3187,9 @@ function getProductAddingOtherAttributeTypes() {
 
 function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
-    const categoryId = row?.querySelector('.fg-variant-category')?.value || '';
-    const subcategoryId = row?.querySelector('.fg-variant-subcategory')?.value || '';
-    const subSubcategoryId = row?.querySelector('.fg-variant-sub-subcategory')?.value || '';
+    const categoryId = resolveProductAddingCategoryId(row?.querySelector('.fg-variant-category')?.value || '');
+    const subcategoryId = resolveProductAddingSubcategoryId(categoryId, row?.querySelector('.fg-variant-subcategory')?.value || '');
+    const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, row?.querySelector('.fg-variant-sub-subcategory')?.value || '');
     const values = getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId);
     const name = `finished_goods[${cardId}][variants][${rowIndex}][${type}]`;
     const required = false;
@@ -3374,9 +3374,9 @@ async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, a
     formData.append('attribute_value', value);
     const targetRow = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     if (targetRow) {
-        const categoryId = targetRow.querySelector('.fg-variant-category')?.value || '';
-        const subcategoryId = targetRow.querySelector('.fg-variant-subcategory')?.value || '';
-        const subSubcategoryId = targetRow.querySelector('.fg-variant-sub-subcategory')?.value || '';
+        const categoryId = resolveProductAddingCategoryId(targetRow.querySelector('.fg-variant-category')?.value || '');
+        const subcategoryId = resolveProductAddingSubcategoryId(categoryId, targetRow.querySelector('.fg-variant-subcategory')?.value || '');
+        const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, targetRow.querySelector('.fg-variant-sub-subcategory')?.value || '');
         if (categoryId) formData.append('category_id', categoryId);
         if (subcategoryId) formData.append('subcategory_id', subcategoryId);
         if (subSubcategoryId) formData.append('sub_sub_category_id', subSubcategoryId);
@@ -3450,7 +3450,91 @@ async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, a
     }
 }
 
+function ensureProductAddingHierarchyDatalists() {
+    const ids = ['fgCategoryDatalist', 'fgSubcategoryDatalist', 'fgSubSubcategoryDatalist'];
+    ids.forEach(id => {
+        if (!document.getElementById(id)) {
+            const dl = document.createElement('datalist');
+            dl.id = id;
+            document.body.appendChild(dl);
+        }
+    });
+}
+
+function resolveProductAddingCategoryId(value) {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    const rows = getProductAddingScopedRows(productAddingCategories);
+    const byId = rows.find(item => String(item.id) === v);
+    if (byId) return String(byId.id);
+    const lower = v.toLowerCase();
+    const byName = rows.find(item => String(item.name || '').trim().toLowerCase() === lower);
+    return byName ? String(byName.id) : '';
+}
+
+function resolveProductAddingSubcategoryId(categoryId, value) {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    const rows = getProductAddingScopedRows(productAddingSubcategories);
+    const catIdStr = String(categoryId || '').trim();
+    const filtered = catIdStr ? rows.filter(item => String(item.category_id) === catIdStr) : rows;
+    const byId = filtered.find(item => String(item.id) === v);
+    if (byId) return String(byId.id);
+    const lower = v.toLowerCase();
+    const byName = filtered.find(item => String(item.name || '').trim().toLowerCase() === lower);
+    return byName ? String(byName.id) : '';
+}
+
+function resolveProductAddingSubSubcategoryId(subcategoryId, value) {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    const rows = getProductAddingScopedRows(productAddingSubSubcategories);
+    const subIdStr = String(subcategoryId || '').trim();
+    const filtered = subIdStr ? rows.filter(item => String(item.subcategory_id) === subIdStr) : rows;
+    const byId = filtered.find(item => String(item.id) === v);
+    if (byId) return String(byId.id);
+    const lower = v.toLowerCase();
+    const byName = filtered.find(item => String(item.name || '').trim().toLowerCase() === lower);
+    return byName ? String(byName.id) : '';
+}
+
+function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryName = '') {
+    ensureProductAddingHierarchyDatalists();
+    const catDl = document.getElementById('fgCategoryDatalist');
+    const subDl = document.getElementById('fgSubcategoryDatalist');
+    const subSubDl = document.getElementById('fgSubSubcategoryDatalist');
+    const cats = getProductAddingScopedRows(productAddingCategories);
+    if (catDl) {
+        catDl.innerHTML = cats.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('');
+    }
+    const catId = resolveProductAddingCategoryId(categoryName);
+    const subs = getProductAddingScopedRows(productAddingSubcategories)
+        .filter(s => !catId || String(s.category_id) === catId);
+    if (subDl) {
+        const seen = new Set();
+        subDl.innerHTML = subs.filter(s => {
+            const key = String(s.name || '').trim().toLowerCase();
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        }).map(s => `<option value="${escapeHtml(s.name)}"></option>`).join('');
+    }
+    const subId = resolveProductAddingSubcategoryId(catId, subcategoryName);
+    const subSubs = getProductAddingScopedRows(productAddingSubSubcategories)
+        .filter(ss => !subId || String(ss.subcategory_id) === subId);
+    if (subSubDl) {
+        const seen = new Set();
+        subSubDl.innerHTML = subSubs.filter(ss => {
+            const key = String(ss.name || '').trim().toLowerCase();
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        }).map(ss => `<option value="${escapeHtml(ss.name)}"></option>`).join('');
+    }
+}
+
 function buildProductAddingVariantRow(cardId, rowIndex) {
+    refreshProductAddingHierarchyDatalists();
     const dynamicAttributeCells = getProductAddingMatrixAttributeTypes()
         .map(type => buildProductAddingVariantAttributeCell(type, cardId, rowIndex))
         .join('');
@@ -3464,16 +3548,16 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
                 <input type="hidden" name="${prefix}[gst_rate]" class="fg-variant-gst-rate-saved">
                 <input type="text" name="${prefix}[variant_name]" class="form-control form-control-sm fg-variant-name" required oninput="this.dataset.userEdited='1'; syncFinishedTable()">
             </td>
-            <td data-label="Category"><select name="${prefix}[category_id]" class="form-select form-select-sm fg-variant-category" required onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})">${buildProductAddingCategoryOptions()}</select></td>
-            <td data-label="Subcategory"><select name="${prefix}[subcategory_id]" class="form-select form-select-sm fg-variant-subcategory" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
-            <td data-label="Sub-subcategory"><select name="${prefix}[sub_sub_category_id]" class="form-select form-select-sm fg-variant-sub-subcategory" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})" disabled><option value="">-- Optional --</option></select></td>
+            <td data-label="Category"><input type="text" name="${prefix}[category_name]" class="form-control form-control-sm fg-variant-category" list="fgCategoryDatalist" required placeholder="Category..." autocomplete="off" oninput="onFinishedVariantCategoryChange(${cardId}, ${rowIndex})"></td>
+            <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" list="fgSubcategoryDatalist" placeholder="Optional..." autocomplete="off" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex})"></td>
+            <td data-label="Sub-subcategory"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Optional..." autocomplete="off" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex})"></td>
             ${dynamicAttributeCells}
             <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
             <td data-label="Quantity">
                 <input type="number" step="1" min="1" name="${prefix}[quantity]" class="form-control form-control-sm text-center fg-variant-qty" required oninput="syncFinishedTable()">
             </td>
             <td data-label="HSN Code">
-                <input type="text" name="${prefix}[hsn]" class="form-control form-control-sm font-monospace fg-variant-hsn" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} required autocomplete="off" oninput="onFinishedVariantHsnChange(${cardId}, ${rowIndex})" onchange="onFinishedVariantHsnChange(${cardId}, ${rowIndex})">
+                <input type="text" name="${prefix}[hsn]" class="form-control form-control-sm font-monospace fg-variant-hsn" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} placeholder="Optional..." autocomplete="off" oninput="onFinishedVariantHsnChange(${cardId}, ${rowIndex})" onchange="onFinishedVariantHsnChange(${cardId}, ${rowIndex})">
             </td>
             <td data-label="GST %"><div class="input-group input-group-sm">
                 <input type="number" step="0.01" min="0" max="100" name="${prefix}[catalog_gst_rate]" class="form-control fg-variant-gst-rate" value="" placeholder="—" readonly aria-label="GST rate from HSN code">
@@ -3622,9 +3706,9 @@ async function submitQuickAddAttributeValues() {
 
 function buildProductAddingAttributeSelectionControls(cardId) {
     const firstRow = document.getElementById(`fgVariantRow_${cardId}_1`);
-    const categoryId = firstRow?.querySelector('.fg-variant-category')?.value || '';
-    const subcategoryId = firstRow?.querySelector('.fg-variant-subcategory')?.value || '';
-    const subSubcategoryId = firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '';
+    const categoryId = resolveProductAddingCategoryId(firstRow?.querySelector('.fg-variant-category')?.value || '');
+    const subcategoryId = resolveProductAddingSubcategoryId(categoryId, firstRow?.querySelector('.fg-variant-subcategory')?.value || '');
+    const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '');
     const types = getProductAddingMatrixAttributeTypes();
     return `<div class="row g-2 align-items-end mb-3" id="fgVariantAttributeSelections_${cardId}">
         ${types.map(type => {
@@ -3730,30 +3814,15 @@ function buildProductAddingFields(id) {
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickCategory_${id}">Category</label>
-                        <div class="input-group input-group-sm">
-                            <select id="fgQuickCategory_${id}" class="form-select form-select-sm" data-quick-fill-hierarchy="category" onchange="updateProductAddingQuickFillHierarchy(${id}, 'category')">
-                                ${buildProductAddingCategoryOptions()}
-                            </select>
-                            <button type="button" class="btn btn-outline-primary" title="Add category" aria-label="Add category" onclick="quickAddFinishedHierarchy('category', ${id})"><i class="bi bi-plus-lg"></i></button>
-                        </div>
+                        <input id="fgQuickCategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="category" list="fgCategoryDatalist" placeholder="Category..." autocomplete="off" oninput="updateProductAddingQuickFillHierarchy(${id}, 'category')">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickSubcategory_${id}">Subcategory</label>
-                        <div class="input-group input-group-sm">
-                            <select id="fgQuickSubcategory_${id}" class="form-select form-select-sm" data-quick-fill-hierarchy="subcategory" onchange="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" disabled>
-                                <option value="">-- Optional --</option>
-                            </select>
-                            <button type="button" class="btn btn-outline-primary fg-quick-add-subcategory" title="Add subcategory" aria-label="Add subcategory" onclick="quickAddFinishedHierarchy('subcategory', ${id})" disabled><i class="bi bi-plus-lg"></i></button>
-                        </div>
+                        <input id="fgQuickSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="subcategory" list="fgSubcategoryDatalist" placeholder="Subcategory..." autocomplete="off" oninput="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickSubSubcategory_${id}">Sub-subcategory</label>
-                        <div class="input-group input-group-sm">
-                            <select id="fgQuickSubSubcategory_${id}" class="form-select form-select-sm" data-quick-fill-hierarchy="sub-subcategory" disabled>
-                                <option value="">-- Optional --</option>
-                            </select>
-                            <button type="button" class="btn btn-outline-primary fg-quick-add-sub-subcategory" title="Add sub-subcategory" aria-label="Add sub-subcategory" onclick="quickAddFinishedHierarchy('subsubcategory', ${id})" disabled><i class="bi bi-plus-lg"></i></button>
-                        </div>
+                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Sub-subcategory..." autocomplete="off">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickQty_${id}">Qty</label>
@@ -3769,10 +3838,7 @@ function buildProductAddingFields(id) {
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickHsn_${id}">HSN Code</label>
-                        <div class="input-group input-group-sm">
-                            <input id="fgQuickHsn_${id}" type="text" class="form-control form-control-sm font-monospace" data-quick-fill-field="hsn" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#fgQuickGst_${id}" ${getHsnInputAttributes()} autocomplete="off" placeholder="HSN...">
-                            <button type="button" class="btn btn-outline-primary" title="Add HSN" aria-label="Add HSN" onclick="promptAddQuickFillHsn(${id})"><i class="bi bi-plus-lg"></i></button>
-                        </div>
+                        <input id="fgQuickHsn_${id}" type="text" class="form-control form-control-sm font-monospace" data-quick-fill-field="hsn" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#fgQuickGst_${id}" ${getHsnInputAttributes()} autocomplete="off" placeholder="HSN (Optional)...">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickGst_${id}">GST %</label>
@@ -3802,7 +3868,7 @@ function buildProductAddingFields(id) {
                             ${getProductAddingMatrixAttributeTypes().map(type => `<th data-attribute-type="${escapeHtml(type)}">${escapeHtml(type.toUpperCase())}</th>`).join('')}
                             <th>WEIGHT (kg)</th>
                             <th>QTY *</th>
-                            <th>HSN CODE *</th>
+                            <th>HSN CODE</th>
                             <th>GST %</th>
                             <th>MRP (₹) *</th>
                             <th>SELLING PRICE (₹) *</th>
@@ -3848,23 +3914,9 @@ function refreshProductAddingConcernOptions() {
     document.querySelectorAll('#finishedGoodsContainer .finished-card').forEach(card => {
         const fgId = parseInt(card.id.replace('finishedCard_', ''), 10);
         const quickCategory = document.getElementById(`fgQuickCategory_${fgId}`);
+        const quickSubcategory = document.getElementById(`fgQuickSubcategory_${fgId}`);
         if (quickCategory) {
-            const currentQuickCategory = quickCategory.value || '';
-            quickCategory.innerHTML = buildProductAddingCategoryOptions();
-            quickCategory.value = currentQuickCategory;
-            updateProductAddingQuickFillHierarchy(fgId, 'category');
-        }
-        const categorySelects = card.querySelectorAll('.fg-variant-category');
-        if (categorySelects.length) {
-            const rows = [...card.querySelectorAll('.fg-variant-row')];
-            const currentCategory = rows[0]?.querySelector('.fg-variant-category')?.value || '';
-            categorySelects.forEach(select => {
-                select.innerHTML = buildProductAddingCategoryOptions();
-                select.value = currentCategory;
-            });
-            if (rows[0]) {
-                onFinishedVariantCategoryChange(fgId, parseInt(rows[0].dataset.rowIndex, 10));
-            }
+            refreshProductAddingHierarchyDatalists(quickCategory.value || '', quickSubcategory?.value || '');
         }
     });
 }
@@ -3984,42 +4036,18 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
     if (!panel) return;
     const category = panel.querySelector('[data-quick-fill-hierarchy="category"]');
     const subcategory = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]');
-    const subSubcategory = panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]');
-    const addSubBtn = panel.querySelector('.fg-quick-add-subcategory');
-    const addSubSubBtn = panel.querySelector('.fg-quick-add-sub-subcategory');
-    if (!category || !subcategory || !subSubcategory) return;
-
-    if (changedTier === 'category') {
-        const categoryId = category.value;
-        subcategory.innerHTML = '<option value="">-- Optional --</option>';
-        getProductAddingScopedRows(productAddingSubcategories)
-            .filter(item => String(item.category_id) === categoryId)
-            .forEach(item => subcategory.add(new Option(item.name, item.id)));
-        subcategory.disabled = !categoryId;
-        if (addSubBtn) addSubBtn.disabled = !categoryId;
-        subSubcategory.innerHTML = '<option value="">-- Optional --</option>';
-        subSubcategory.disabled = true;
-        if (addSubSubBtn) addSubSubBtn.disabled = true;
-        return;
-    }
-
-    const subcategoryId = subcategory.value;
-    subSubcategory.innerHTML = '<option value="">-- Optional --</option>';
-    getProductAddingScopedRows(productAddingSubSubcategories)
-        .filter(item => String(item.subcategory_id) === subcategoryId)
-        .forEach(item => subSubcategory.add(new Option(item.name, item.id)));
-    subSubcategory.disabled = !subcategoryId;
-    if (addSubSubBtn) addSubSubBtn.disabled = !subcategoryId;
+    if (!category || !subcategory) return;
+    refreshProductAddingHierarchyDatalists(category.value || '', subcategory.value || '');
 }
 
 function applyProductAddingQuickFill(fgId) {
     const tbody = document.getElementById('fgVariantTableBody_' + fgId);
-    const allRows = [...(tbody?.querySelectorAll('.fg-variant-row') || [])];
+    const allRows = [...(tbody?.querySelectorAll('.fg-variant-row') || [])].filter(row => row.dataset.isStocked !== '1');
     const newlyCreatedRows = allRows.filter(row => row.dataset.quickFillTarget === 'new');
     const rows = newlyCreatedRows.length > 0 ? newlyCreatedRows : allRows;
     const panel = document.querySelector(`#finishedCard_${fgId} .fg-quick-fill-panel`);
     if (!rows.length || !panel) {
-        alert('Add or generate variant rows before applying Quick Fill.');
+        alert('No unstocked variant rows available to apply Quick Fill.');
         return;
     }
     const field = name => panel.querySelector(`[data-quick-fill-field="${name}"]`)?.value.trim() || '';
@@ -4054,10 +4082,6 @@ function applyProductAddingQuickFill(fgId) {
         alert('Enter a valid non-negative weight.');
         return;
     }
-    if (hsnValue && !findHsnMasterRow(hsnValue)) {
-        alert('Select a registered HSN code so its GST rate can be filled automatically.');
-        return;
-    }
     const hasPricingInput = sellingValue !== '' || mrpValue !== '';
     if (hasPricingInput) {
         const invalidPricing = rows.some(row => {
@@ -4072,25 +4096,14 @@ function applyProductAddingQuickFill(fgId) {
         }
     }
 
-    const categoryId = panel.querySelector('[data-quick-fill-hierarchy="category"]')?.value || '';
-    const subcategoryId = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]')?.value || '';
-    const subSubcategoryId = panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]')?.value || '';
-    const selectedSubcategory = getProductAddingScopedRows(productAddingSubcategories)
-        .find(item => String(item.id) === subcategoryId);
-    const selectedSubSubcategory = getProductAddingScopedRows(productAddingSubSubcategories)
-        .find(item => String(item.id) === subSubcategoryId);
-    if ((subcategoryId && (!categoryId || String(selectedSubcategory?.category_id) !== categoryId))
-        || (subSubcategoryId && (!subcategoryId || String(selectedSubSubcategory?.subcategory_id) !== subcategoryId))) {
-        alert('Choose a valid category, subcategory, and sub-subcategory combination.');
+    const categoryVal = panel.querySelector('[data-quick-fill-hierarchy="category"]')?.value.trim() || '';
+    const subcategoryVal = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]')?.value.trim() || '';
+    const subSubcategoryVal = panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]')?.value.trim() || '';
+    if (subSubcategoryVal && !subcategoryVal) {
+        alert('Enter a subcategory before entering a sub-subcategory.');
         return;
     }
 
-    if (categoryId) {
-        const firstRow = rows[0];
-        const firstRowIndex = parseInt(firstRow.dataset.rowIndex, 10);
-        firstRow.querySelector('.fg-variant-category').value = categoryId;
-        onFinishedVariantCategoryChange(fgId, firstRowIndex);
-    }
     rows.forEach((row, index) => {
         if (quickProductName !== '') {
             const nameInput = row.querySelector('.fg-variant-name');
@@ -4099,11 +4112,17 @@ function applyProductAddingQuickFill(fgId) {
                 nameInput.dataset.userEdited = '1';
             }
         }
-        if (categoryId) {
-            const catSel = row.querySelector('.fg-variant-category');
-            if (catSel) catSel.value = categoryId;
-            fillFinishedVariantSubcategories(row, categoryId, subcategoryId);
-            fillFinishedVariantSubSubcategories(row, subcategoryId, subSubcategoryId);
+        if (categoryVal !== '') {
+            const catInput = row.querySelector('.fg-variant-category');
+            if (catInput) catInput.value = categoryVal;
+        }
+        if (subcategoryVal !== '' || categoryVal !== '') {
+            const subInput = row.querySelector('.fg-variant-subcategory');
+            if (subInput) subInput.value = subcategoryVal;
+        }
+        if (subSubcategoryVal !== '' || subcategoryVal !== '' || categoryVal !== '') {
+            const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
+            if (subSubInput) subSubInput.value = subSubcategoryVal;
         }
         if (quantities.length) {
             row.querySelector('.fg-variant-qty').value = String(quantities[index]);
@@ -4126,11 +4145,15 @@ function applyProductAddingQuickFill(fgId) {
 function removeFinishedVariantRow(fgId, rowIndex) {
     const tbody = document.getElementById('fgVariantTableBody_' + fgId);
     if (!tbody) return;
+    const row = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
+    if (row?.dataset.isStocked === '1') {
+        return;
+    }
     if (tbody.querySelectorAll('.fg-variant-row').length <= 1) {
         alert('A new finished-goods style needs at least one variant row.');
         return;
     }
-    document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`)?.remove();
+    row?.remove();
     syncFinishedTable();
 }
 
@@ -4160,53 +4183,35 @@ function updateProductAddingVariantRow(fgId, rowIndex) {
     }
     const hierarchyKey = row.querySelector('.fg-variant-hierarchy-key');
     if (hierarchyKey) {
-        const category = productAddingCategories.find(item => String(item.id) === row.querySelector('.fg-variant-category')?.value);
-        const subcategory = productAddingSubcategories.find(item => String(item.id) === row.querySelector('.fg-variant-subcategory')?.value);
-        const subSubcategory = productAddingSubSubcategories.find(item => String(item.id) === row.querySelector('.fg-variant-sub-subcategory')?.value);
-        const initials = [category?.name, subcategory?.name, subSubcategory?.name]
+        const catName = row.querySelector('.fg-variant-category')?.value.trim() || '';
+        const subName = row.querySelector('.fg-variant-subcategory')?.value.trim() || '';
+        const subSubName = row.querySelector('.fg-variant-sub-subcategory')?.value.trim() || '';
+        const initials = [catName, subName, subSubName]
             .filter(Boolean)
             .map(name => String(name).replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase())
             .join('-');
         hierarchyKey.textContent = initials || '—';
-        hierarchyKey.title = [category?.name, subcategory?.name, subSubcategory?.name].filter(Boolean).join(' > ');
+        hierarchyKey.title = [catName, subName, subSubName].filter(Boolean).join(' > ');
     }
 }
 
 function fillFinishedVariantSubcategories(row, categoryId, selectedSubcategoryId = '') {
-    const subcategory = row.querySelector('.fg-variant-subcategory');
-    const subSubcategory = row.querySelector('.fg-variant-sub-subcategory');
-    if (!subcategory || !subSubcategory) return;
-    subcategory.innerHTML = '<option value="">-- Optional --</option>';
-    getProductAddingScopedRows(productAddingSubcategories)
-        .filter(item => parseInt(item.category_id, 10) === parseInt(categoryId, 10))
-        .forEach(item => subcategory.add(new Option(item.name, item.id)));
-    subcategory.value = selectedSubcategoryId || '';
-    subcategory.disabled = !categoryId;
-    const addSubcategoryButton = row.querySelector('.fg-add-subcategory');
-    if (addSubcategoryButton) addSubcategoryButton.disabled = !categoryId;
-    fillFinishedVariantSubSubcategories(row, subcategory.value);
+    // Inputs are free-typed with datalist suggestions
 }
 
 function fillFinishedVariantSubSubcategories(row, subcategoryId, selectedSubSubcategoryId = '') {
-    const subSubcategory = row.querySelector('.fg-variant-sub-subcategory');
-    if (!subSubcategory) return;
-    subSubcategory.innerHTML = '<option value="">-- Optional --</option>';
-    getProductAddingScopedRows(productAddingSubSubcategories)
-        .filter(item => parseInt(item.subcategory_id, 10) === parseInt(subcategoryId, 10))
-        .forEach(item => subSubcategory.add(new Option(item.name, item.id)));
-    subSubcategory.value = selectedSubSubcategoryId || '';
-    subSubcategory.disabled = !subcategoryId;
-    const addSubSubcategoryButton = row.querySelector('.fg-add-sub-subcategory');
-    if (addSubSubcategoryButton) addSubSubcategoryButton.disabled = !subcategoryId;
+    // Inputs are free-typed with datalist suggestions
 }
 
 function onFinishedVariantCategoryChange(fgId, rowIndex) {
     const sourceRow = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     if (!sourceRow) return;
-    const categoryId = sourceRow.querySelector('.fg-variant-category')?.value || '';
+    const catVal = sourceRow.querySelector('.fg-variant-category')?.value || '';
+    const subVal = sourceRow.querySelector('.fg-variant-subcategory')?.value || '';
+    refreshProductAddingHierarchyDatalists(catVal, subVal);
+    const categoryId = resolveProductAddingCategoryId(catVal);
     const categoryData = getProductAddingScopedRows(productAddingCategories)
         .find(item => String(item.id) === categoryId);
-    fillFinishedVariantSubcategories(sourceRow, categoryId);
     const hsnInput = sourceRow.querySelector('.fg-variant-hsn');
     if (categoryData?.default_hsn && hsnInput && !hsnInput.value) {
         const matchedHsn = findHsnMasterRow(categoryData.default_hsn);
@@ -4228,8 +4233,9 @@ function onFinishedVariantCategoryChange(fgId, rowIndex) {
 function onFinishedVariantSubcategoryChange(fgId, rowIndex) {
     const sourceRow = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     if (!sourceRow) return;
-    const subcategoryId = sourceRow.querySelector('.fg-variant-subcategory')?.value || '';
-    fillFinishedVariantSubSubcategories(sourceRow, subcategoryId);
+    const catVal = sourceRow.querySelector('.fg-variant-category')?.value || '';
+    const subVal = sourceRow.querySelector('.fg-variant-subcategory')?.value || '';
+    refreshProductAddingHierarchyDatalists(catVal, subVal);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
 
@@ -6232,9 +6238,12 @@ function loadInitialData() {
         if (isProductAddingForm) {
             const groups = new Map();
             existingFinished.forEach(function(item) {
+                const styleLabel = String(item.catalog_name || item.catalog_style_name || item.item_name || '').trim().toLowerCase();
+                const styleCode = String(item.catalog_style_code || '').trim().toLowerCase();
                 const catalogId = parseInt(item.resolved_catalog_id || item.catalog_id || 0, 10) || 0;
-                const fallbackKey = item.catalog_style_code || item.item_code || item.item_name || `item-${item.id}`;
-                const key = catalogId > 0 ? `catalog:${catalogId}` : `style:${String(fallbackKey).toLowerCase()}`;
+                const key = styleLabel
+                    ? `name:${styleLabel}`
+                    : (styleCode ? `style:${styleCode}` : (catalogId > 0 ? `catalog:${catalogId}` : `item:${item.id}`));
                 if (!groups.has(key)) groups.set(key, []);
                 groups.get(key).push(item);
             });
@@ -6294,15 +6303,15 @@ function loadInitialData() {
                         variantName.dataset.userEdited = '1';
                     }
 
-                    const categoryId = item.resolved_category_id || '';
-                    const subcategoryId = item.resolved_subcategory_id || '';
-                    const subSubcategoryId = item.resolved_sub_subcategory_id || '';
-                    const categorySelect = row.querySelector('.fg-variant-category');
-                    setSelectValue(categorySelect, categoryId, item.catalog_category_name);
-                    fillFinishedVariantSubcategories(row, categoryId);
-                    setSelectValue(row.querySelector('.fg-variant-subcategory'), subcategoryId, item.catalog_subcategory_name);
-                    fillFinishedVariantSubSubcategories(row, subcategoryId);
-                    setSelectValue(row.querySelector('.fg-variant-sub-subcategory'), subSubcategoryId, item.catalog_sub_subcategory_name);
+                    const categoryName = item.catalog_category_name || (productAddingCategories.find(c => String(c.id) === String(item.resolved_category_id || ''))?.name || '');
+                    const subcategoryName = item.catalog_subcategory_name || (productAddingSubcategories.find(s => String(s.id) === String(item.resolved_subcategory_id || ''))?.name || '');
+                    const subSubcategoryName = item.catalog_sub_subcategory_name || (productAddingSubSubcategories.find(ss => String(ss.id) === String(item.resolved_sub_subcategory_id || ''))?.name || '');
+                    const catInput = row.querySelector('.fg-variant-category');
+                    if (catInput) catInput.value = categoryName;
+                    const subInput = row.querySelector('.fg-variant-subcategory');
+                    if (subInput) subInput.value = subcategoryName;
+                    const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
+                    if (subSubInput) subSubInput.value = subSubcategoryName;
 
                     row.querySelectorAll('.fg-variant-attribute').forEach(control => {
                         const type = String(control.dataset.attributeType || '').toLowerCase();
@@ -6332,6 +6341,37 @@ function loadInitialData() {
                     setValue('.fg-variant-gst-type', item.gst_type || 'Exempted');
                     setValue('.fg-variant-gst-rate-saved', item.gst_rate || '');
                     updateProductAddingVariantRow(cardId, rowIndex);
+
+                    if (String(item.inward_status || '').toLowerCase() === 'completed') {
+                        row.dataset.isStocked = '1';
+                        row.classList.add('table-light', 'opacity-75');
+                        row.querySelectorAll('input').forEach(inp => {
+                            if (inp.type !== 'hidden') {
+                                inp.readOnly = true;
+                                inp.tabIndex = -1;
+                                inp.classList.add('bg-light');
+                            }
+                        });
+                        row.querySelectorAll('select').forEach(sel => {
+                            sel.style.pointerEvents = 'none';
+                            sel.style.backgroundColor = '#e9ecef';
+                            sel.tabIndex = -1;
+                            sel.setAttribute('aria-disabled', 'true');
+                        });
+                        row.querySelectorAll('button').forEach(btn => {
+                            btn.disabled = true;
+                            btn.title = 'Stocked item cannot be modified or removed';
+                        });
+                        const actionCell = row.lastElementChild;
+                        if (actionCell) {
+                            actionCell.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;"><i class="bi bi-lock-fill me-1"></i>In Stock</span>';
+                        }
+                        const cardDelBtn = card.querySelector('.card-header button.btn-outline-danger');
+                        if (cardDelBtn) {
+                            cardDelBtn.disabled = true;
+                            cardDelBtn.title = 'Cannot delete a card containing stocked items';
+                        }
+                    }
                 });
             });
         } else {

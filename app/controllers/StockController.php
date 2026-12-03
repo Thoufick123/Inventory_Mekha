@@ -891,7 +891,6 @@ class StockController extends Controller {
                 ];
             }
 
-            $productionHistory = [];
             $qcHistory = DB::fetchAll(
                 "SELECT 'Quality Control' AS source_type, qi.qc_no AS reference_no,
                         qi.batch_no, qi.status, qii.passed_qty AS quantity,
@@ -904,48 +903,7 @@ class StockController extends Controller {
                  LIMIT 50",
                 [$variantId, $concernId]
             );
-            $stitchingHistory = DB::fetchAll(
-                "SELECT 'Stitching' AS source_type, sl.log_no AS reference_no,
-                        sl.batch_no, sl.status, si.stitching_qty AS quantity,
-                        sl.created_at, COALESCE(sl.notes, '') AS details
-                 FROM stitching_logs sl
-                 JOIN stitching_items si ON si.stitching_id = sl.id AND si.variant_id = ?
-                 WHERE sl.concern_id = ?
-                 ORDER BY sl.created_at DESC, sl.id DESC
-                 LIMIT 50",
-                [$variantId, $concernId]
-            );
-            $cuttingHistory = DB::fetchAll(
-                "SELECT 'Cutting' AS source_type, cl.log_no AS reference_no,
-                        cl.batch_no, cl.status, ci.cut_pieces AS quantity,
-                        cl.created_at, COALESCE(cl.notes, '') AS details
-                 FROM cutting_logs cl
-                 JOIN cutting_items ci ON ci.cutting_id = cl.id AND ci.variant_id = ?
-                 WHERE cl.concern_id = ?
-                 ORDER BY cl.created_at DESC, cl.id DESC
-                 LIMIT 50",
-                [$variantId, $concernId]
-            );
-            $productionInwardHistory = DB::fetchAll(
-                "SELECT ref_module AS source_type, CAST(ref_id AS CHAR) AS reference_no,
-                        NULL AS batch_no, 'Posted' AS status, qty_in AS quantity,
-                        created_at, COALESCE(note, '') AS details
-                 FROM stock_ledger
-                 WHERE concern_id = ? AND variant_id = ? AND qty_in > 0
-                   AND ref_module IN ('Production QC', 'Production Inward', 'Production Stock Adjustment')
-                 ORDER BY created_at DESC, id DESC
-                 LIMIT 50",
-                [$concernId, $variantId]
-            );
-            $productionHistory = array_merge(
-                $qcHistory,
-                $stitchingHistory,
-                $cuttingHistory,
-                $productionInwardHistory
-            );
-            usort($productionHistory, static function (array $a, array $b): int {
-                return strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? ''));
-            });
+            $productionHistory = $qcHistory;
             $stockEditHistory = DB::fetchAll(
                 "SELECT sl.id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note,
                         sl.created_at, COALESCE(u.name, 'System') AS user_name

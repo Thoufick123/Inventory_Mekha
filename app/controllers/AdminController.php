@@ -1055,7 +1055,7 @@ class AdminController extends Controller {
         $date      = $_POST['purchase_date'] ?: date('Y-m-d');
         $location  = trim($_POST['location'] ?? '');
         $concernId = Auth::isSuperAdmin()
-            ? (int)($_POST['concern_id'] ?? 0)
+            ? ((int)($_POST['concern_id'] ?? 0) ?: (int)(Auth::concernId() ?? 0))
             : (int)(Auth::concernId() ?? 0);
         $notes     = trim($_POST['notes'] ?? '');
 

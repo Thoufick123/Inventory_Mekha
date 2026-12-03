@@ -11,8 +11,9 @@ class VariantService
      * Find an existing active variant in the same concern whose details match identically,
      * or create a new variant with product_code equal to its variant ID.
      *
-     * Matching identity: category hierarchy, size, color, custom attributes, weight,
-     * and selling price. Name and HSN are descriptive/accounting details.
+     * Matching identity: category hierarchy (category, subcategory, sub-subcategory),
+     * size, color, custom attributes, and selling price.
+     * Name, HSN, and weight are descriptive/accounting details and do not split Variant IDs.
      */
     public static function findOrCreate(int $concernId, array $data): array
     {
@@ -60,12 +61,10 @@ class VariantService
             $candAttrs = is_array($candAttrs) ? $candAttrs : [];
 
             $candColor = trim((string)($candAttrs['color'] ?? 'Standard'));
-            $candWeight = round((float)($cand['weight'] ?? ($candAttrs['weight'] ?? 0)), 3);
             $candCustom = self::extractCustomAttributes($candAttrs);
 
             if (
                 strcasecmp($candColor, $color) === 0
-                && abs($candWeight - $weight) < 0.001
                 && $candCustom === $customAttrs
             ) {
                 $existingId = (int)$cand['id'];

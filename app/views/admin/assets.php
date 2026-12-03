@@ -289,7 +289,27 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                        <?php
+                            $loginConcernId = (int)(\App\Core\Auth::concernId() ?? 0);
+                            $loginConcernName = '';
+                            if ($loginConcernId > 0) {
+                                foreach ($concerns as $con) {
+                                    if ((int)($con['id'] ?? 0) === $loginConcernId) {
+                                        $loginConcernName = (string)($con['name'] ?? '');
+                                        break;
+                                    }
+                                }
+                                if ($loginConcernName === '') {
+                                    $loginConcernName = (string)($concerns[0]['name'] ?? ('Concern #' . $loginConcernId));
+                                }
+                            }
+                        ?>
+                        <?php if ($loginConcernId > 0): ?>
+                            <label class="form-label small fw-semibold">Assign Concern *</label>
+                            <input type="hidden" name="concern_id" value="<?= $loginConcernId ?>">
+                            <input type="text" class="form-control" value="<?= htmlspecialchars($loginConcernName) ?>" readonly>
+                            <small class="text-muted">Automatically assigned from your login concern.</small>
+                        <?php elseif (\App\Core\Auth::isSuperAdmin()): ?>
                             <label class="form-label small fw-semibold">Assign Concern *</label>
                             <select name="concern_id" class="form-select" required>
                                 <option value="">Select concern</option>
@@ -299,7 +319,7 @@
                             </select>
                             <small class="text-muted">Every asset must be assigned to an active concern.</small>
                         <?php else: ?>
-                            <label class="form-label small fw-semibold">Login Concern</label>
+                            <label class="form-label small fw-semibold">Assign Concern *</label>
                             <input type="text" class="form-control" value="<?= htmlspecialchars($concerns[0]['name'] ?? '') ?>" readonly>
                             <small class="text-muted">Automatically assigned from your login concern.</small>
                         <?php endif; ?>
