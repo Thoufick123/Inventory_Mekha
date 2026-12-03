@@ -877,6 +877,7 @@
                     <input type="hidden" name="variant_id" id="stockEditVariantId">
                     <input type="hidden" name="location" id="stockEditLocation">
                     <input type="hidden" name="purchase_item_id" id="stockEditPurchaseItemId">
+                    <input type="hidden" name="edit_source" id="stockEditSource" value="">
 
                     <div class="alert alert-info py-2 px-3 small mb-3 d-flex align-items-center">
                         <i class="bi bi-info-circle-fill me-2 fs-5"></i>
@@ -887,11 +888,11 @@
 
                     <div class="row g-3 mb-3 d-none" id="stockEditInvoiceGroup">
                         <div class="col-12">
-                            <label class="form-label fw-semibold small text-muted" for="stockEditPurchaseInvoice">Purchase Invoice / Bill *</label>
+                            <label class="form-label fw-semibold small text-muted" for="stockEditPurchaseInvoice">Purchase Invoice / Stock Source *</label>
                             <select class="form-select" id="stockEditPurchaseInvoice" required>
-                                <option value="">Loading linked invoices...</option>
+                                <option value="">Loading linked sources...</option>
                             </select>
-                            <small class="form-text text-muted">The quantity and invoice-specific HSN/pricing fields below will load from this line.</small>
+                            <small class="form-text text-muted">Select a purchase invoice line or production stock source to edit its quantity and pricing.</small>
                         </div>
                     </div>
 
@@ -1680,6 +1681,8 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             qty: d.quantity || '0'
         };
         stockEditPurchaseItemId.value = '';
+        const editSourceInput = document.getElementById('stockEditSource');
+        if (editSourceInput) editSourceInput.value = '';
         stockEditPurchaseInvoice.required = false;
         stockEditPurchaseInvoice.innerHTML = '<option value="">No purchase invoice selected</option>';
         stockEditInvoiceGroup.classList.add('d-none');
@@ -1700,14 +1703,20 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
                     const invoices = Array.isArray(data.source_history?.purchase_invoices)
                         ? data.source_history.purchase_invoices
                         : [];
+                    const productionRecords = Array.isArray(data.source_history?.production_records)
+                        ? data.source_history.production_records
+                        : [];
+                    const editSourceInput = document.getElementById('stockEditSource');
                     if (invoices.length) {
                         stockEditInvoiceGroup.classList.remove('d-none');
                         stockEditPurchaseInvoice.required = true;
-                        stockEditPurchaseInvoice.innerHTML = '<option value="">Select a purchase invoice line</option>';
+                        stockEditPurchaseInvoice.innerHTML = '<option value="">Select a purchase invoice or production stock</option>';
                         const invoiceById = new Map();
+                        let totalInvoiceQty = 0;
                         invoices.forEach(invoice => {
                             const itemId = String(invoice.id || invoice.item_id || '');
                             if (!itemId) return;
+                            totalInvoiceQty += Number(invoice.qty) || 0;
                             invoiceById.set(itemId, invoice);
                             const option = document.createElement('option');
                             option.value = itemId;
@@ -1719,18 +1728,53 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
                             ].filter(Boolean).join(' — ');
                             stockEditPurchaseInvoice.appendChild(option);
                         });
+                        const liveQty = Number(data.stock?.qty ?? baselineVariant.qty ?? 0) || 0;
+                        const productionQty = Math.max(0, liveQty - totalInvoiceQty);
+                        if (productionRecords.length > 0) {
+                            const prodOption = document.createElement('option');
+                            prodOption.value = '__production__';
+                            const refLabel = productionRecords[0]?.reference_no || 'Quality Control';
+                            prodOption.textContent = `Production / Quality Control Stock — ${refLabel} (${productionQty.toFixed(0)} pcs)`;
+                            stockEditPurchaseInvoice.appendChild(prodOption);
+                        }
                         stockEditPurchaseInvoice.onchange = () => {
+                            if (stockEditPurchaseInvoice.value === '__production__') {
+                                stockEditPurchaseItemId.value = '';
+                                if (editSourceInput) editSourceInput.value = 'production';
+                                const v = data.variant || baselineVariant;
+                                applyStockEditVariant(v);
+                                const hsnInput = document.getElementById('stockEditHsn');
+                                const gstInput = document.getElementById('stockEditGstRate');
+                                const weightInput = document.getElementById('stockEditWeight');
+                                const weightUnitInput = document.getElementById('stockEditWeightUnit');
+                                const quantityInput = document.getElementById('stockEditQuantity');
+                                const quantityLabel = document.getElementById('stockEditQuantityLabel');
+                                const sharedHsn = String(v.hsn || '').trim();
+                                hsnInput.value = sharedHsn === '-' ? '' : sharedHsn;
+                                hsnInput.dataset.hsnSelectedCode = hsnInput.value.trim().toUpperCase();
+                                hsnInput.dataset.hsnGstRate = v.gst_rate ?? '';
+                                gstInput.value = v.gst_rate ?? '';
+                                weightUnitInput.value = v.weight_unit || 'kg';
+                                weightInput.value = (Number(v.weight) || 0).toFixed(3);
+                                quantityInput.value = productionQty.toFixed(0);
+                                quantityLabel.textContent = 'Production Stock Quantity (pcs) *';
+                                return;
+                            }
+                            if (editSourceInput) editSourceInput.value = stockEditPurchaseInvoice.value ? 'purchase' : '';
                             applyStockEditInvoice(invoiceById.get(stockEditPurchaseInvoice.value), data.variant || baselineVariant);
                         };
-                        if (invoiceById.size === 1) {
+                        if (invoiceById.size === 1 && productionRecords.length === 0) {
                             stockEditPurchaseInvoice.value = invoiceById.keys().next().value;
+                            if (editSourceInput) editSourceInput.value = 'purchase';
                             applyStockEditInvoice(invoiceById.get(stockEditPurchaseInvoice.value), data.variant || baselineVariant);
                         } else {
                             stockEditPurchaseItemId.value = '';
+                            if (editSourceInput) editSourceInput.value = '';
                         }
                     } else {
                         stockEditPurchaseInvoice.required = false;
                         stockEditPurchaseItemId.value = '';
+                        if (editSourceInput) editSourceInput.value = productionRecords.length > 0 ? 'production' : '';
                     }
                     if (stockEditSubmit) stockEditSubmit.disabled = false;
                 })
