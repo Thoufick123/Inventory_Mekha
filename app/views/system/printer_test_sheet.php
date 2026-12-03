@@ -1,0 +1,173 @@
+<?php
+$cfg = $config;
+$dims = $pageDims;
+$cols = max(1, (int)$cfg['columns_per_row']);
+$w = (float)$cfg['sticker_width_mm'];
+$h = (float)$cfg['sticker_height_mm'];
+$hGap = (float)$cfg['horizontal_gap_mm'];
+$vGap = (float)$cfg['vertical_gap_mm'];
+$qrW = (int)($cfg['qr_width_px'] ?? $cfg['qr_size_px']);
+$qrH = (int)($cfg['qr_height_px'] ?? $cfg['qr_size_px']);
+$qrGenSize = max(20, min($qrW, $qrH));
+$qrGap = (int)($cfg['qr_text_gap_px'] ?? 4);
+$padMm = (float)($cfg['content_padding_mm'] ?? 0.8);
+$cW = (float)($cfg['content_width_mm'] ?? 0);
+$cH = (float)($cfg['content_height_mm'] ?? 0);
+$fontScale = (int)$cfg['font_scale'];
+$headFontPx = round(((float)($cfg['heading_font_px'] ?? 8)) * $fontScale / 100, 1);
+$bodyFontPx = round(((float)($cfg['body_font_px'] ?? 8)) * $fontScale / 100, 1);
+$lineHeight = (float)($cfg['line_height'] ?? 1.15);
+$vAlign = (string)($cfg['vertical_align'] ?? 'top');
+$vAlignCss = $vAlign === 'center' ? 'middle' : ($vAlign === 'bottom' ? 'bottom' : 'top');
+$rot = (int)($cfg['content_rotation'] ?? 0);
+$borderCss = !empty($cfg['show_border']) ? '1px solid #000' : 'none';
+$rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll') === 'roll');
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Sticker Printer Calibration Test Sheet</title>
+    <style>
+        @page {
+            <?php if (!empty($dims['css_page_size'])): ?>
+            size: <?= htmlspecialchars($dims['css_page_size']) ?>;
+            <?php endif; ?>
+            margin: <?= (float)$cfg['page_margin_top_mm'] ?>mm <?= (float)$cfg['page_margin_right_mm'] ?>mm <?= (float)$cfg['page_margin_bottom_mm'] ?>mm <?= (float)$cfg['page_margin_left_mm'] ?>mm;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 16px;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f1f5f9;
+        }
+        .toolbar {
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+        }
+        .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; }
+        .btn-primary { background: #881337; color: #fff; border-color: #881337; }
+        .sheet {
+            display: flex;
+            flex-direction: column;
+            gap: <?= $vGap ?>mm;
+            width: max-content;
+            background: #fff;
+        }
+        .sticker-row {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
+            gap: <?= $hGap ?>mm;
+            width: max-content;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .sticker {
+            width: <?= $w ?>mm;
+            height: <?= $h ?>mm;
+            flex: 0 0 <?= $w ?>mm;
+            border: 1px dashed #94a3b8;
+            padding: <?= $padMm ?>mm;
+            display: table;
+            table-layout: fixed;
+            overflow: hidden;
+            page-break-inside: avoid;
+            break-inside: avoid;
+            <?php if ($rot !== 0): ?>
+            transform: rotate(<?= $rot ?>deg);
+            <?php endif; ?>
+        }
+        .sticker-content {
+            display: table-cell;
+            vertical-align: <?= $vAlignCss ?>;
+            position: relative;
+            left: <?= (float)$cfg['offset_x_mm'] ?>mm;
+            top: <?= (float)$cfg['offset_y_mm'] ?>mm;
+            width: <?= $cW > 0 ? ($cW . 'mm') : '100%' ?>;
+            height: <?= $cH > 0 ? ($cH . 'mm') : 'auto' ?>;
+            overflow: hidden;
+        }
+        .top { font-weight: 800; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: 0.6mm; color: #000; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mid { display: table; width: 100%; table-layout: fixed; }
+        .qr-box { display: table-cell; width: <?= $qrW ?>px; height: <?= $qrH ?>px; vertical-align: middle; }
+        .qr-box img, .qr-box canvas { width: <?= $qrW ?>px !important; height: <?= $qrH ?>px !important; display: block; }
+        .info { display: table-cell; vertical-align: middle; padding-left: <?= $qrGap ?>px; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
+        @media print {
+            body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+            .toolbar { display: none !important; }
+            .sheet { gap: <?= $rowBreak ? 0 : $vGap ?>mm !important; }
+            <?php if ($rowBreak): ?>
+            .sticker-row {
+                max-height: <?= max(10, $h - 1) ?>mm !important;
+                overflow: hidden !important;
+                page-break-after: always;
+                break-after: page;
+            }
+            .sticker-row:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+            <?php endif; ?>
+            .sticker { height: <?= $cH > 0 ? 'auto' : 'auto' ?> !important; max-height: <?= $h ?>mm !important; border: <?= $borderCss ?> !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <div>
+            <strong>Calibration Test Sheet</strong> &bull; <?= $cols ?>-Up &bull; <?= $w ?>×<?= $h ?> mm &bull; QR: <?= $qrW ?>×<?= $qrH ?>px &bull; Mode: <?= htmlspecialchars(strtoupper($cfg['page_size_mode'] ?? 'driver')) ?>
+        </div>
+        <div>
+            <button type="button" class="btn" onclick="window.close()">Close</button>
+            <button type="button" class="btn btn-primary" onclick="window.print()">Print Test Sheet</button>
+        </div>
+    </div>
+
+    <div class="sheet">
+        <?php for ($r = 0; $r < 2; $r++): ?>
+            <div class="sticker-row">
+                <?php for ($c = 1; $c <= $cols; $c++):
+                    $i = ($r * $cols) + $c;
+                ?>
+                    <div class="sticker">
+                        <div class="sticker-content">
+                            <div class="top">GRM TEST #<?= $i ?></div>
+                            <div class="mid">
+                                <div class="qr-box" data-code="TEST-<?= $i ?>"></div>
+                                <div class="info">
+                                    <div style="font-weight:700;">SKU-00<?= $i ?></div>
+                                    <div>Size: M</div>
+                                    <div style="font-weight:800;">₹799</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                <?php endfor; ?>
+            </div>
+        <?php endfor; ?>
+        <?php if (!empty($cfg['feed_after_print'])): ?>
+            <div class="sticker-row" style="visibility:hidden;">
+                <div class="sticker" style="border:none !important;"><div class="sticker-content">&nbsp;</div></div>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.qr-box').forEach(el => {
+                new QRCode(el, { text: el.dataset.code, width: <?= $qrGenSize ?>, height: <?= $qrGenSize ?> });
+            });
+        });
+    </script>
+</body>
+</html>

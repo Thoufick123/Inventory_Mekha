@@ -5,6 +5,7 @@ $selectedCids = $ctx['concern_ids'];
 $activeConcern = $ctx['active_concern'];
 $warehouses = $ctx['warehouses'];
 $enabledCodes = $ctx['enabled_codes'];
+$detailLevel = $detailLevel ?? 'SUMMARY';
 
 $totalModules = 0;
 foreach ($categories as $items) {
@@ -159,6 +160,9 @@ $years = range($currentYear - 3, $currentYear + 1);
         <?= \App\Core\Csrf::field() ?>
         <input type="hidden" name="format" id="exportFormatInput" value="csv">
         <input type="hidden" name="period_mode" id="periodModeInput" value="<?= htmlspecialchars($dateRange['mode']) ?>">
+        <input type="hidden" name="detail_level" id="detailLevelInput" value="<?= htmlspecialchars($detailLevel) ?>">
+
+        <div id="ecValidationAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
 
         <div class="ec-main-card">
             <div class="ec-main-header">
@@ -275,7 +279,50 @@ $years = range($currentYear - 3, $currentYear + 1);
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <div class="text-muted mt-1" style="font-size:.72rem;">Select one or more warehouses to filter outward dispatch and inward receipt data. Leave unselected to include every warehouse.</div>
+                    <div class="text-muted mt-1" style="font-size:.72rem;">Select one or more warehouses/units to filter inward receipts, outward dispatches, cutting outwards, stock ledger, and live stock balances by unit/location. Leave unselected to include every warehouse.</div>
+                </div>
+
+                <!-- Data Detail Level Selector -->
+                <div class="ec-box mt-3">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div>
+                            <div class="fw-bold small text-dark"><i class="bi bi-layers me-1 text-danger"></i> Data Detail Level</div>
+                            <div class="text-muted" style="font-size:.75rem;">
+                                Choose row grain: <strong>Summary</strong> (header/pre-aggregated totals), <strong>Detailed Records</strong> (line items), or <strong>Variant-wise Quantities</strong> (SKU/size breakdown).
+                            </div>
+                        </div>
+                        <div class="ec-seg-group" id="detailLevelGroup">
+                            <button type="button" class="ec-seg-btn ec-detail-btn <?= $detailLevel === 'SUMMARY' ? 'active' : '' ?>" data-detail="SUMMARY">Summary</button>
+                            <button type="button" class="ec-seg-btn ec-detail-btn <?= $detailLevel === 'DETAILED' ? 'active' : '' ?>" data-detail="DETAILED">Detailed Records</button>
+                            <button type="button" class="ec-seg-btn ec-detail-btn <?= $detailLevel === 'VARIANT' ? 'active' : '' ?>" data-detail="VARIANT">Variant-wise</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Select Variant / Report Attributes (Columns) -->
+                <div class="ec-box mt-3" id="variantAttrBox">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <div class="fw-bold small text-dark"><i class="bi bi-check2-all me-1 text-danger"></i> Select Variant / Report Attributes (Columns)</div>
+                            <div class="text-muted" style="font-size:.73rem;">Only the checked attribute columns (e.g. Size, Selling Price, MRP, Quantities) will appear in Preview, Print, CSV &amp; Excel reports.</div>
+                        </div>
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-danger" id="btnAttrVariantCore">Size, Price &amp; Qty Only</button>
+                            <button type="button" class="btn btn-outline-secondary" id="btnAttrAll">All Columns</button>
+                            <button type="button" class="btn btn-outline-secondary" id="btnAttrClear">Clear</button>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <?php foreach (($variantAttrOptions ?? []) as $attrKey => $attrMeta): ?>
+                            <div class="col-6 col-md-4 col-lg-3">
+                                <label class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1 small" style="cursor:pointer;">
+                                    <input type="checkbox" class="form-check-input mt-0 ec-attr-cb" name="variant_attrs[]" value="<?= htmlspecialchars($attrKey) ?>" checked>
+                                    <i class="bi <?= htmlspecialchars($attrMeta['icon']) ?> text-danger"></i>
+                                    <span class="text-truncate"><?= htmlspecialchars($attrMeta['label']) ?></span>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
 
@@ -323,6 +370,9 @@ $years = range($currentYear - 3, $currentYear + 1);
                                            checked>
                                     <i class="bi <?= htmlspecialchars($mod['icon']) ?> text-danger"></i>
                                     <span><?= htmlspecialchars($mod['title']) ?></span>
+                                    <?php if (!empty($mod['is_snapshot'])): ?>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.63rem;" title="Live snapshot as of export time (not filtered by date period)">Snapshot</span>
+                                    <?php endif; ?>
                                 </div>
                                 <span class="ec-rec-pill <?= $cnt > 0 ? 'has-data' : '' ?>" id="pill-<?= htmlspecialchars($key) ?>">
                                     <?= number_format($cnt) ?> <?= $cnt === 1 ? 'record' : 'records' ?>
@@ -338,10 +388,15 @@ $years = range($currentYear - 3, $currentYear + 1);
             <!-- Footer Action Bar -->
             <div class="ec-footer-bar">
                 <div class="small text-muted">
-                    <strong id="selectedModCount"><?= $totalModules ?></strong> modules selected &bull;
+                    <strong id="selectedModCount"><?= $totalModules ?></strong> modules selected
+                    (<strong id="selectedRecTotal">0</strong> records) &bull;
+                    Detail: <strong id="activeDetailLabel"><?= htmlspecialchars($detailLevel) ?></strong> &bull;
                     Period: <strong id="activePeriodLabel"><?= htmlspecialchars($dateRange['label']) ?></strong>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" id="btnOpenPreviewModal">
+                        <i class="bi bi-eye me-1"></i> Preview &amp; Print
+                    </button>
                     <button type="submit" class="btn btn-outline-success btn-sm fw-semibold px-3 py-2" onclick="document.getElementById('exportFormatInput').value='xls';">
                         <i class="bi bi-file-earmark-excel me-1"></i> Download Excel (.xls)
                     </button>
@@ -354,6 +409,41 @@ $years = range($currentYear - 3, $currentYear + 1);
     </form>
 </div>
 
+<!-- Export Preview Modal -->
+<div class="modal fade" id="exportPreviewModal" tabindex="-1" aria-labelledby="exportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-bold" id="exportPreviewModalLabel"><i class="bi bi-table me-2 text-danger"></i>Export Data Preview</h5>
+                    <div class="small text-muted" id="previewScopeMeta">Loading preview...</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="previewAlertBox" class="alert alert-warning d-none"></div>
+                <div id="previewContentBody">
+                    <div class="text-center py-5 text-muted">
+                        <div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading dataset preview...
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <div class="small text-muted" id="previewRowSummary"></div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-success btn-sm" id="btnPreviewCsv">
+                        <i class="bi bi-filetype-csv me-1"></i> Download CSV
+                    </button>
+                    <button type="button" class="ec-btn-maroon btn-sm" id="btnPreviewPrint">
+                        <i class="bi bi-printer me-1"></i> Open Printable Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const basePath = <?= json_encode(\App\Core\Controller::url($basePath)) ?>;
@@ -361,18 +451,86 @@ document.addEventListener('DOMContentLoaded', function() {
     const isSuperAdmin = <?= json_encode($isSuperAdmin) ?>;
 
     const periodModeInput = document.getElementById('periodModeInput');
+    const detailLevelInput = document.getElementById('detailLevelInput');
     const monthWiseInputs = document.getElementById('monthWiseInputs');
     const customRangeInputs = document.getElementById('customRangeInputs');
     const onlyWithDataToggle = document.getElementById('toggleOnlyWithData');
+    const validationAlert = document.getElementById('ecValidationAlert');
+    const exportForm = document.getElementById('exportCenterForm');
+
+    function showValidationError(msg) {
+        if (!validationAlert) return;
+        if (!msg) {
+            validationAlert.classList.add('d-none');
+            validationAlert.textContent = '';
+            return;
+        }
+        validationAlert.textContent = msg;
+        validationAlert.classList.remove('d-none');
+        validationAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function validateClientForm() {
+        const checkedMods = document.querySelectorAll('.ec-mod-cb:checked').length;
+        if (checkedMods === 0) {
+            showValidationError('Please select at least one data module to export or preview.');
+            return false;
+        }
+        const attrCbs = document.querySelectorAll('.ec-attr-cb');
+        if (attrCbs.length > 0 && document.querySelectorAll('.ec-attr-cb:checked').length === 0) {
+            showValidationError('Please select at least one attribute column (e.g. Size, Price, Quantities) to include in the report.');
+            return false;
+        }
+        if (periodModeInput.value === 'custom') {
+            const f = document.getElementById('ecFromDate').value;
+            const t = document.getElementById('ecToDate').value;
+            if (!f || !t) {
+                showValidationError('Both From Date and To Date are required in Custom Date Range mode.');
+                return false;
+            }
+            if (f > t) {
+                showValidationError('From Date cannot be greater than To Date.');
+                return false;
+            }
+        }
+        showValidationError('');
+        return true;
+    }
+
+    // Attribute column quick buttons
+    document.getElementById('btnAttrAll')?.addEventListener('click', () => {
+        document.querySelectorAll('.ec-attr-cb').forEach(cb => cb.checked = true);
+    });
+    document.getElementById('btnAttrClear')?.addEventListener('click', () => {
+        document.querySelectorAll('.ec-attr-cb').forEach(cb => cb.checked = false);
+    });
+    document.getElementById('btnAttrVariantCore')?.addEventListener('click', () => {
+        const core = ['product_code', 'variant_name', 'size', 'color', 'cost_price', 'selling_price', 'mrp', 'quantities'];
+        document.querySelectorAll('.ec-attr-cb').forEach(cb => {
+            cb.checked = core.includes(cb.value);
+        });
+    });
 
     // Period mode switch
-    document.querySelectorAll('.ec-seg-btn').forEach(btn => {
+    document.querySelectorAll('.ec-seg-btn[data-mode]').forEach(btn => {
         btn.addEventListener('click', () => {
             const mode = btn.dataset.mode;
             periodModeInput.value = mode;
-            document.querySelectorAll('.ec-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+            document.querySelectorAll('.ec-seg-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
             monthWiseInputs.classList.toggle('d-none', mode !== 'month');
             customRangeInputs.classList.toggle('d-none', mode !== 'custom');
+            refreshCounts();
+        });
+    });
+
+    // Detail level switch
+    document.querySelectorAll('.ec-detail-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const lvl = btn.dataset.detail;
+            detailLevelInput.value = lvl;
+            document.querySelectorAll('.ec-detail-btn').forEach(b => b.classList.toggle('active', b.dataset.detail === lvl));
+            const lbl = document.getElementById('activeDetailLabel');
+            if (lbl) lbl.textContent = lvl;
             refreshCounts();
         });
     });
@@ -407,6 +565,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Module selection controls
     function syncModuleUI() {
         let count = 0;
+        let totalRecs = 0;
         const onlyData = onlyWithDataToggle.checked;
         document.querySelectorAll('.ec-mod-card').forEach(card => {
             const cb = card.querySelector('.ec-mod-cb');
@@ -418,9 +577,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 card.classList.remove('dimmed');
             }
             card.classList.toggle('selected', cb.checked);
-            if (cb.checked) count++;
+            if (cb.checked) {
+                count++;
+                totalRecs += recCount;
+            }
         });
         document.getElementById('selectedModCount').textContent = count;
+        const totalEl = document.getElementById('selectedRecTotal');
+        if (totalEl) totalEl.textContent = totalRecs.toLocaleString();
     }
 
     document.querySelectorAll('.ec-mod-cb').forEach(cb => {
@@ -464,6 +628,7 @@ document.addEventListener('DOMContentLoaded', function() {
         syncConcernUI();
         const params = new URLSearchParams();
         params.set('period_mode', periodModeInput.value);
+        params.set('detail_level', detailLevelInput.value);
         params.set('month', document.getElementById('ecMonth').value);
         params.set('year', document.getElementById('ecYear').value);
         params.set('from_date', document.getElementById('ecFromDate').value);
@@ -479,6 +644,11 @@ document.addEventListener('DOMContentLoaded', function() {
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
             .then(data => {
+                if (data.error) {
+                    showValidationError(data.error);
+                    return;
+                }
+                showValidationError('');
                 if (data.enabled_codes) enabledCodes = data.enabled_codes;
                 if (data.date_range && data.date_range.label) {
                     document.getElementById('activePeriodLabel').textContent = data.date_range.label;
@@ -514,6 +684,112 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .catch(() => {});
     }
+
+    function escapeHtml(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    exportForm?.addEventListener('submit', (e) => {
+        if (!validateClientForm()) {
+            e.preventDefault();
+        }
+    });
+
+    document.getElementById('btnOpenPreviewModal')?.addEventListener('click', () => {
+        if (!validateClientForm()) return;
+
+        const modalEl = document.getElementById('exportPreviewModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const previewBody = document.getElementById('previewContentBody');
+        const previewAlert = document.getElementById('previewAlertBox');
+        const previewMeta = document.getElementById('previewScopeMeta');
+        const previewSummary = document.getElementById('previewRowSummary');
+
+        previewAlert.classList.add('d-none');
+        previewBody.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Loading dataset preview...</div>';
+        modal.show();
+
+        const fd = new FormData(exportForm);
+        fetch(basePath + '/preview', {
+            method: 'POST',
+            body: fd,
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) {
+                previewBody.innerHTML = '';
+                previewAlert.textContent = data.error;
+                previewAlert.classList.remove('d-none');
+                return;
+            }
+            if (data.meta) {
+                previewMeta.textContent = `Scope: ${data.meta.scope} | Period: ${data.meta.period} | Detail: ${data.meta.detail_level}`;
+            }
+            previewSummary.textContent = `${data.total_rows.toLocaleString()} total record(s) across ${data.datasets.length} module(s)`;
+            if (data.oversized) {
+                previewAlert.innerHTML = `<strong>Oversized Export (${data.total_rows.toLocaleString()} rows):</strong> Printable reports are capped at ${data.max_rows} rows. Use <strong>Download CSV</strong> for complete detailed/variant exports.`;
+                previewAlert.classList.remove('d-none');
+            }
+
+            let html = '';
+            data.datasets.forEach(ds => {
+                html += `<div class="mb-4 border rounded overflow-hidden">`;
+                html += `<div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">`;
+                html += `<strong class="text-dark">${escapeHtml(ds.title)} (${ds.total_count} records)</strong>`;
+                html += `<span class="small text-muted">Grain: ${escapeHtml(ds.grain)}</span></div>`;
+                if (ds.note) {
+                    html += `<div class="px-3 py-1 bg-info-subtle text-info-emphasis small border-bottom">${escapeHtml(ds.note)}</div>`;
+                }
+                if (ds.truncated) {
+                    html += `<div class="px-3 py-1 bg-warning-subtle text-warning-emphasis small border-bottom">Showing first 100 of ${ds.total_count} rows in preview. Download CSV/Excel for all rows.</div>`;
+                }
+                html += `<div class="table-responsive"><table class="table table-sm table-striped mb-0">`;
+                if (ds.headers && ds.headers.length) {
+                    html += `<thead class="table-dark"><tr>${ds.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
+                }
+                html += `<tbody>`;
+                if (!ds.rows || ds.rows.length === 0) {
+                    const span = Math.max(1, (ds.headers || []).length);
+                    html += `<tr><td colspan="${span}" class="text-center text-muted fst-italic py-3">No records found for selected filters.</td></tr>`;
+                } else {
+                    ds.rows.forEach(row => {
+                        html += `<tr>${Object.values(row).map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`;
+                    });
+                }
+                html += `</tbody></table></div></div>`;
+            });
+            previewBody.innerHTML = html;
+        })
+        .catch(() => {
+            previewBody.innerHTML = '<div class="alert alert-danger">Failed to load preview.</div>';
+        });
+    });
+
+    document.getElementById('btnPreviewPrint')?.addEventListener('click', () => {
+        if (!validateClientForm()) return;
+        document.getElementById('exportFormatInput').value = 'print';
+        const prevTarget = exportForm.getAttribute('target');
+        exportForm.setAttribute('target', '_blank');
+        exportForm.submit();
+        if (prevTarget) {
+            exportForm.setAttribute('target', prevTarget);
+        } else {
+            exportForm.removeAttribute('target');
+        }
+    });
+
+    document.getElementById('btnPreviewCsv')?.addEventListener('click', () => {
+        if (!validateClientForm()) return;
+        document.getElementById('exportFormatInput').value = 'csv';
+        exportForm.removeAttribute('target');
+        exportForm.submit();
+    });
 
     document.querySelectorAll('.ec-filter-trigger').forEach(el => {
         el.addEventListener('change', refreshCounts);

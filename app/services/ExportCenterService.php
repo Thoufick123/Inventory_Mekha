@@ -7,10 +7,427 @@ use App\Core\Auth;
 use App\Core\DB;
 
 class ExportCenterService {
+    public const VALID_FORMATS = ['csv', 'xls', 'print'];
+    public const VALID_DETAIL_LEVELS = ['SUMMARY', 'DETAILED', 'VARIANT'];
+    public const PRINT_MAX_ROWS = 500;
+
+    /**
+     * Single source of truth for all Export Center module definitions, permissions,
+     * date/unit predicates, snapshot flags, and variant support.
+     */
+    public static function getModuleQuerySpecs(): array {
+        return [
+            'purchase_billing' => [
+                'title'            => 'Purchase Billing',
+                'group'            => 'PURCHASE',
+                'icon'             => 'bi-receipt',
+                'module_code'      => 'purchase_billing',
+                'description'      => 'Purchase bills, supplier invoices, ordered quantities, tax & net payable totals.',
+                'table'            => 'purchase_bills',
+                'date_col'         => 'bill_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'purchase_stocks' => [
+                'title'            => 'Purchase Stocks',
+                'group'            => 'PURCHASE',
+                'icon'             => 'bi-boxes',
+                'module_code'      => 'purchase_stocks',
+                'description'      => 'Procured line items, ordered quantities, unit rates & tax breakdowns.',
+                'table'            => 'purchase_bill_items',
+                'date_col'         => 'pb.bill_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'fabric_rolls' => [
+                'title'            => 'Fabric Rolls & Specs',
+                'group'            => 'PURCHASE',
+                'icon'             => 'bi-layers-half',
+                'module_code'      => 'purchase_stocks',
+                'description'      => 'Fabric roll specifications, weights, remaining allocated quantities & valuations.',
+                'table'            => 'fabric_roll_specs',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => true,
+                'supports_variant' => false,
+            ],
+            'catalog_mapping' => [
+                'title'            => 'Catalog Hierarchy',
+                'group'            => 'PURCHASE',
+                'icon'             => 'bi-diagram-3-fill',
+                'module_code'      => 'catalog_mapping',
+                'description'      => 'Catalog hierarchy mappings, selected sizes, colors & variants.',
+                'table'            => 'catalog_mappings',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => true,
+                'supports_variant' => true,
+            ],
+            'product_adding' => [
+                'title'            => 'Product & Variants Catalog',
+                'group'            => 'PURCHASE',
+                'icon'             => 'bi-plus-square-dotted',
+                'module_code'      => 'product_adding',
+                'description'      => 'Product variants, product codes, sizes, MRP, cost & selling prices.',
+                'table'            => 'variants',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => true,
+                'supports_variant' => true,
+            ],
+            'catalog_program' => [
+                'title'            => 'Production Programs',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-journal-bookmark',
+                'module_code'      => 'catalog_program',
+                'description'      => 'Production programs, planned quantities, allocated rolls, target dates & statuses.',
+                'table'            => 'production_programs',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'cutting_wastage' => [
+                'title'            => 'Cutting & Wastage',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-scissors',
+                'module_code'      => 'cutting_wastage',
+                'description'      => 'Cutting logs, roll weight, cut pieces, wastage & variant-wise cut breakdown.',
+                'table'            => 'cutting_logs',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'cutting_outwards' => [
+                'title'            => 'Cutting Outwards',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-truck',
+                'module_code'      => 'cutting_wastage',
+                'description'      => 'Cutting-linked outward transfers to stitching units and destination concerns.',
+                'table'            => 'outwards',
+                'date_col'         => 'outward_date',
+                'is_datetime'      => false,
+                'unit_col'         => 'production_unit_id',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'stitching_wastage' => [
+                'title'            => 'Stitching & Wastage',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-layers',
+                'module_code'      => 'stitching_wastage',
+                'description'      => 'Stitching batches, tailor assignments, cut/stitched pieces & wastage.',
+                'table'            => 'stitching_logs',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'qc_stocks' => [
+                'title'            => 'QC Inspections',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-shield-check',
+                'module_code'      => 'qc_stocks',
+                'description'      => 'QC inspections: inspected, passed, rework & rejected piece counts.',
+                'table'            => 'qc_inspections',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'label_generation' => [
+                'title'            => 'QR & Label Generations',
+                'group'            => 'PRODUCTION',
+                'icon'             => 'bi-qr-code',
+                'module_code'      => 'label_generation',
+                'description'      => 'Item-level QR/label jobs with variant SKU, payload, creation & expiry dates.',
+                'table'            => 'label_jobs',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'inward' => [
+                'title'            => 'Goods Inward',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-box-arrow-in-down',
+                'module_code'      => 'inward',
+                'description'      => 'Warehouse & factory receipts with inwarded, accepted, rejected & remaining quantities.',
+                'table'            => 'inwards',
+                'date_col'         => 'inward_date',
+                'is_datetime'      => false,
+                'unit_col'         => 'production_unit_id',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'stocks' => [
+                'title'            => 'Live Stock Balances',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-boxes',
+                'module_code'      => 'stocks',
+                'description'      => 'Current live on-hand stock balances by variant, location & valuation (snapshot as of export time).',
+                'table'            => 'stocks',
+                'date_col'         => 'updated_at',
+                'is_datetime'      => true,
+                'unit_col'         => 'location',
+                'is_snapshot'      => true,
+                'supports_variant' => true,
+            ],
+            'stock_ledger' => [
+                'title'            => 'Stock Ledger',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-journal-text',
+                'module_code'      => 'stocks',
+                'description'      => 'Chronological stock movement ledger (qty in, qty out, unit cost & reference module).',
+                'table'            => 'stock_ledger',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => 'location',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'concern_damage' => [
+                'title'            => 'Concern Damages',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-x-octagon',
+                'module_code'      => 'concern_damage',
+                'description'      => 'Quarantined concern damaged pieces, severity, resolution & loss valuation.',
+                'table'            => 'concern_damages',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'warehouse_damage' => [
+                'title'            => 'Warehouse Damages',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-exclamation-triangle',
+                'module_code'      => 'concern_damage',
+                'description'      => 'Warehouse-level damaged stock records, severity & resolution tracking.',
+                'table'            => 'warehouse_damages',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'shop_damage' => [
+                'title'            => 'Shop Damages',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-shop-window',
+                'module_code'      => 'concern_damage',
+                'description'      => 'Retail shop damaged stock records, severity & loss valuation.',
+                'table'            => 'shop_damages',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'purchase_damage' => [
+                'title'            => 'Purchase Damages',
+                'group'            => 'STOCK',
+                'icon'             => 'bi-shield-exclamation',
+                'module_code'      => 'purchase_billing',
+                'description'      => 'Supplier/purchase damage records and quarantine actions.',
+                'table'            => 'purchase_damages',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'return_exchange' => [
+                'title'            => 'Returns & Exchanges',
+                'group'            => 'SHOP',
+                'icon'             => 'bi-arrow-left-right',
+                'module_code'      => 'return_exchange',
+                'description'      => 'Customer returns, exchanges, returned/exchange quantities & reasons.',
+                'table'            => 'returns_exchanges',
+                'date_col'         => 'return_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'billing' => [
+                'title'            => 'Standard Billing (POS / B2B)',
+                'group'            => 'SHOP',
+                'icon'             => 'bi-calculator',
+                'module_code'      => 'billing',
+                'description'      => 'Standard POS & B2B sales invoices (excluding Direct Bills), sold qty, discounts & GST.',
+                'table'            => 'sales_invoices',
+                'date_col'         => 'invoice_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'direct_billing' => [
+                'title'            => 'Direct Billing',
+                'group'            => 'SHOP',
+                'icon'             => 'bi-receipt-cutoff',
+                'module_code'      => 'billing',
+                'description'      => 'Direct Bills (is_direct_bill = 1) strictly separated from standard POS/B2B billing.',
+                'table'            => 'sales_invoices',
+                'date_col'         => 'invoice_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'coupons' => [
+                'title'            => 'POS Coupons',
+                'group'            => 'SHOP',
+                'icon'             => 'bi-ticket-perforated',
+                'module_code'      => 'coupons',
+                'description'      => 'POS discount coupons, discount values, usage limits, expiry & status.',
+                'table'            => 'pos_coupons',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => false,
+            ],
+            'request' => [
+                'title'            => 'Stock Requests',
+                'group'            => 'SALES',
+                'icon'             => 'bi-file-earmark-text',
+                'module_code'      => 'request',
+                'description'      => 'Stock transfer requests with requested, dispatched, received, shortage & remaining quantities.',
+                'table'            => 'production_stock_requests',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'outward' => [
+                'title'            => 'Outward Dispatches',
+                'group'            => 'SALES',
+                'icon'             => 'bi-box-arrow-up-right',
+                'module_code'      => 'outward',
+                'description'      => 'Inter-concern & warehouse dispatches, boxes, dispatched quantities & vehicles.',
+                'table'            => 'outwards',
+                'date_col'         => 'outward_date',
+                'is_datetime'      => false,
+                'unit_col'         => 'production_unit_id',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'dispatch' => [
+                'title'            => 'Logistics & Dispatches',
+                'group'            => 'SALES',
+                'icon'             => 'bi-send',
+                'module_code'      => 'dispatch',
+                'description'      => 'Transporter dispatches, LR/tracking numbers, vehicles & delivery statuses.',
+                'table'            => 'dispatches',
+                'date_col'         => 'dispatch_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
+            'wastage_sales' => [
+                'title'            => 'Wastage Sales',
+                'group'            => 'FINANCE',
+                'icon'             => 'bi-recycle',
+                'module_code'      => 'cutting_wastage',
+                'description'      => 'Cutting & stitching wastage sales, buyer details, weights & realizations.',
+                'table'            => 'cutting_wastage_sales',
+                'date_col'         => 'sale_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => false,
+            ],
+            'expense' => [
+                'title'            => 'Expenses',
+                'group'            => 'FINANCE',
+                'icon'             => 'bi-wallet2',
+                'module_code'      => 'expense',
+                'description'      => 'Operating expense entries by category, payee & payment mode.',
+                'table'            => 'expenses',
+                'date_col'         => 'expense_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => false,
+            ],
+            'cash_flow' => [
+                'title'            => 'Cash Flow',
+                'group'            => 'FINANCE',
+                'icon'             => 'bi-cash-coin',
+                'module_code'      => 'cash_flow',
+                'description'      => 'Cash & bank transactions across inflows, outflows & reference modules.',
+                'table'            => 'cash_transactions',
+                'date_col'         => 'txn_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => false,
+            ],
+            'admin_concerns' => [
+                'title'             => 'Concern Management',
+                'group'             => 'SUPER ADMIN',
+                'icon'              => 'bi-buildings',
+                'module_code'       => 'admin_concerns',
+                'description'       => 'Business concerns directory, GSTIN, contact info, active units & status (snapshot).',
+                'table'             => 'concerns',
+                'date_col'          => 'created_at',
+                'is_datetime'       => true,
+                'unit_col'          => null,
+                'is_snapshot'       => true,
+                'supports_variant'  => false,
+                'is_super_admin_only' => true,
+            ],
+            'admin_assets' => [
+                'title'            => 'Assets Register',
+                'group'            => 'ADMINISTRATION',
+                'icon'             => 'bi-building-gear',
+                'module_code'      => 'admin_assets',
+                'description'      => 'Fixed assets register, purchase cost, current value & location (asset_maintenance table not present in schema).',
+                'table'            => 'assets',
+                'date_col'         => 'purchase_date',
+                'is_datetime'      => false,
+                'unit_col'         => null,
+                'is_snapshot'      => true,
+                'supports_variant' => false,
+            ],
+            'staff' => [
+                'title'            => 'Staff Directory',
+                'group'            => 'STAFF',
+                'icon'             => 'bi-people-fill',
+                'module_code'      => 'staff',
+                'description'      => 'Staff directory, designations, departments & salary details (snapshot).',
+                'table'            => 'staff',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => true,
+                'supports_variant' => false,
+            ],
+        ];
+    }
+
     /**
      * Resolve user scope, concerns, warehouses/units, and enabled concern modules.
      */
-    public static function resolveContext(array $requestedConcernIds = []): array {
+    public static function resolveContext(array $requestedConcernIds = [], array $requestedUnitIds = []): array {
         $isSuperAdmin = Auth::isSuperAdmin();
         $userCid = Auth::concernId();
 
@@ -19,11 +436,10 @@ class ExportCenterService {
             : DB::fetchAll("SELECT id, code, name, gstin, address, status FROM concerns ORDER BY name ASC");
 
         $allowedIds = array_map(static fn($c) => (int)$c['id'], $allConcerns);
-        $concernIds = array_values(array_unique(array_filter(
-            array_map('intval', $requestedConcernIds),
-            static fn($id) => $id > 0 && in_array($id, $allowedIds, true)
-        )));
+        $requestedConcernIds = array_values(array_unique(array_filter(array_map('intval', $requestedConcernIds))));
+        $unauthorizedConcerns = array_values(array_diff($requestedConcernIds, $allowedIds));
 
+        $concernIds = array_values(array_intersect($requestedConcernIds, $allowedIds));
         if (!$isSuperAdmin) {
             $concernIds = $userCid ? [$userCid] : [];
         }
@@ -58,6 +474,11 @@ class ExportCenterService {
             );
         }
 
+        $allowedUnitIds = array_map(static fn($w) => (int)$w['id'], $warehouses);
+        $requestedUnitIds = array_values(array_unique(array_filter(array_map('intval', $requestedUnitIds))));
+        $unauthorizedUnits = array_values(array_diff($requestedUnitIds, $allowedUnitIds));
+        $unitIds = array_values(array_intersect($requestedUnitIds, $allowedUnitIds));
+
         // Enabled concern module codes for selected concerns (or user's concern)
         $enabledCodes = [];
         $targetCids = !empty($concernIds) ? $concernIds : ($userCid ? [$userCid] : $allowedIds);
@@ -86,19 +507,36 @@ class ExportCenterService {
         }
 
         return [
-            'is_super_admin'  => $isSuperAdmin,
-            'concerns'        => $allConcerns,
-            'concern_ids'     => $concernIds,
-            'active_concern'  => $activeConcern,
-            'warehouses'      => $warehouses,
-            'enabled_codes'   => $enabledCodes,
+            'is_super_admin'        => $isSuperAdmin,
+            'concerns'              => $allConcerns,
+            'allowed_concern_ids'   => $allowedIds,
+            'concern_ids'           => $concernIds,
+            'unauthorized_concerns' => $unauthorizedConcerns,
+            'active_concern'        => $activeConcern,
+            'warehouses'            => $warehouses,
+            'allowed_unit_ids'      => $allowedUnitIds,
+            'unit_ids'              => $unitIds,
+            'unauthorized_units'    => $unauthorizedUnits,
+            'enabled_codes'         => $enabledCodes,
         ];
     }
 
     /**
-     * Resolve date range from Month-Wise or Custom Date Range selection.
+     * Validate YYYY-MM-DD calendar date strictly.
      */
-    public static function resolveDatePeriod(string $mode, int $month, int $year, string $fromDate, string $toDate): array {
+    public static function isValidDate(string $date): bool {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return false;
+        }
+        $dt = \DateTime::createFromFormat('Y-m-d', $date);
+        return $dt !== false && $dt->format('Y-m-d') === $date;
+    }
+
+    /**
+     * Resolve date range from Month-Wise or Custom Date Range selection.
+     * Throws InvalidArgumentException on invalid custom dates when $strict is true.
+     */
+    public static function resolveDatePeriod(string $mode, int $month, int $year, string $fromDate, string $toDate, bool $strict = false): array {
         $mode = ($mode === 'custom') ? 'custom' : 'month';
         if ($mode === 'month') {
             $month = max(1, min(12, $month ?: (int)date('n')));
@@ -115,11 +553,23 @@ class ExportCenterService {
             ];
         }
 
-        $start = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate) ? $fromDate : date('Y-m-01');
-        $end = preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate) ? $toDate : date('Y-m-d');
-        if ($start > $end) {
-            [$start, $end] = [$end, $start];
+        if ($strict) {
+            if (!self::isValidDate($fromDate) || !self::isValidDate($toDate)) {
+                throw new \InvalidArgumentException('Invalid date format. Expected YYYY-MM-DD.');
+            }
+            if ($fromDate > $toDate) {
+                throw new \InvalidArgumentException('From Date cannot be greater than To Date.');
+            }
+            $start = $fromDate;
+            $end = $toDate;
+        } else {
+            $start = self::isValidDate($fromDate) ? $fromDate : date('Y-m-01');
+            $end = self::isValidDate($toDate) ? $toDate : date('Y-m-d');
+            if ($start > $end) {
+                [$start, $end] = [$end, $start];
+            }
         }
+
         return [
             'mode'       => 'custom',
             'month'      => (int)date('n', strtotime($start)),
@@ -131,160 +581,133 @@ class ExportCenterService {
     }
 
     /**
-     * Query-backed metadata for each panel module code in the `modules` table.
+     * Validate an export or preview request (Phase 1).
      */
-    private static function getModuleQuerySpecs(): array {
+    public static function validateExportRequest(array $input, bool $requireModules = true): array {
+        $errors = [];
+        $format = strtolower(trim((string)($input['format'] ?? 'csv')));
+        if (!in_array($format, self::VALID_FORMATS, true)) {
+            $errors[] = 'Invalid export format. Allowed: CSV, XLS, PRINT.';
+        }
+
+        $detailLevel = strtoupper(trim((string)($input['detail_level'] ?? 'SUMMARY')));
+        if (!in_array($detailLevel, self::VALID_DETAIL_LEVELS, true)) {
+            $errors[] = 'Invalid detail level. Allowed: SUMMARY, DETAILED, VARIANT.';
+        }
+
+        $periodMode = trim((string)($input['period_mode'] ?? 'month'));
+        $month = (int)($input['month'] ?? date('n'));
+        $year = (int)($input['year'] ?? date('Y'));
+        $fromDate = trim((string)($input['from_date'] ?? date('Y-m-01')));
+        $toDate = trim((string)($input['to_date'] ?? date('Y-m-d')));
+
+        $dateRange = null;
+        try {
+            $dateRange = self::resolveDatePeriod($periodMode, $month, $year, $fromDate, $toDate, true);
+        } catch (\InvalidArgumentException $e) {
+            $errors[] = $e->getMessage();
+            $dateRange = self::resolveDatePeriod('month', (int)date('n'), (int)date('Y'), date('Y-m-01'), date('Y-m-d'), false);
+        }
+
+        $requestedCids = array_values(array_unique(array_filter(array_map('intval', (array)($input['concern_ids'] ?? [])))));
+        $requestedUnitIds = array_values(array_unique(array_filter(array_map('intval', (array)($input['unit_ids'] ?? [])))));
+        $ctx = self::resolveContext($requestedCids, $requestedUnitIds);
+
+        if (!empty($ctx['unauthorized_concerns'])) {
+            $errors[] = 'Unauthorized or invalid business concern selected.';
+        }
+        if (!empty($ctx['unauthorized_units'])) {
+            $errors[] = 'Unauthorized or invalid warehouse/production unit selected.';
+        }
+
+        $requestedModules = array_values(array_unique(array_filter(array_map('trim', (array)($input['modules'] ?? [])))));
+        if ($requireModules && empty($requestedModules)) {
+            $errors[] = 'Please select at least one data module to export.';
+        }
+
+        $allowedMap = self::getFlatModuleMap($ctx['concern_ids'], true);
+        $invalidModules = array_values(array_diff($requestedModules, array_keys($allowedMap)));
+        if (!empty($invalidModules)) {
+            $errors[] = 'One or more selected modules are not enabled or permitted for your scope: ' . implode(', ', $invalidModules);
+        }
+
+        $validAttrKeys = array_keys(self::getVariantAttributeOptions());
+        $requestedAttrs = array_values(array_unique(array_filter(array_map('trim', (array)($input['variant_attrs'] ?? [])))));
+        $selectedAttrs = array_values(array_intersect($requestedAttrs, $validAttrKeys));
+
         return [
-            'purchase_billing' => [
-                'description' => 'Purchase bills, supplier invoices, tax & net payable totals.',
-                'table' => 'purchase_bills', 'date_col' => 'bill_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'purchase_stocks' => [
-                'description' => 'Procured line items, quantities, unit rates & tax breakdowns.',
-                'table' => 'purchase_bill_items', 'date_col' => 'pb.bill_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'catalog_mapping' => [
-                'description' => 'Catalog hierarchy mappings, selected sizes, colors & variants.',
-                'table' => 'catalog_mappings', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'product_adding' => [
-                'description' => 'Product variants, product codes, sizes, MRP & selling prices.',
-                'table' => 'variants', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'catalog_program' => [
-                'description' => 'Production programs, planned quantities, target dates & statuses.',
-                'table' => 'production_programs', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'cutting_wastage' => [
-                'description' => 'Cutting logs, roll weight, cut pieces, wastage & cost per piece.',
-                'table' => 'cutting_logs', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'stitching_wastage' => [
-                'description' => 'Stitching batches, tailor assignments, stitched pieces & variance.',
-                'table' => 'stitching_logs', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'qc_stocks' => [
-                'description' => 'QC inspections: inspected, passed, rework & rejected piece counts.',
-                'table' => 'qc_inspections', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'inward' => [
-                'description' => 'Warehouse & factory receipts, GRN numbers, vehicle & status.',
-                'table' => 'inwards', 'date_col' => 'inward_date', 'is_datetime' => false, 'unit_col' => 'production_unit_id',
-            ],
-            'stocks' => [
-                'description' => 'Current live stock balances by variant, location & valuation.',
-                'table' => 'stocks', 'date_col' => 'updated_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'concern_damage' => [
-                'description' => 'Quarantined damaged pieces, severity, resolution & loss valuation.',
-                'table' => 'concern_damages', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'return_exchange' => [
-                'description' => 'Customer returns, exchanges, returned quantities & reasons.',
-                'table' => 'returns_exchanges', 'date_col' => 'return_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'billing' => [
-                'description' => 'POS & B2B sales invoices, discounts, GST tax & net totals.',
-                'table' => 'sales_invoices', 'date_col' => 'invoice_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'request' => [
-                'description' => 'Stock transfer requests, requested/dispatched/received quantities.',
-                'table' => 'production_stock_requests', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'coupons' => [
-                'description' => 'POS discount coupons, discount values, usage limits, expiry & status.',
-                'table' => 'pos_coupons', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
-            'outward' => [
-                'description' => 'Inter-concern & warehouse dispatches, boxes, vehicles & status.',
-                'table' => 'outwards', 'date_col' => 'outward_date', 'is_datetime' => false, 'unit_col' => 'production_unit_id',
-            ],
-            'expense' => [
-                'description' => 'Operating expense entries by category, payee & payment mode.',
-                'table' => 'expenses', 'date_col' => 'expense_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'cash_flow' => [
-                'description' => 'Cash & bank transactions across inflows, outflows & modules.',
-                'table' => 'cash_transactions', 'date_col' => 'txn_date', 'is_datetime' => false, 'unit_col' => null,
-            ],
-            'staff' => [
-                'description' => 'Staff directory, designations, departments & salary details.',
-                'table' => 'staff', 'date_col' => 'created_at', 'is_datetime' => true, 'unit_col' => null,
-            ],
+            'valid'        => empty($errors),
+            'errors'       => $errors,
+            'format'       => $format,
+            'detail_level' => $detailLevel,
+            'date_range'   => $dateRange,
+            'ctx'          => $ctx,
+            'modules'      => array_values(array_intersect($requestedModules, array_keys($allowedMap))),
+            'variant_attrs'=> $selectedAttrs,
         ];
     }
 
     /**
-     * Dynamically load operational panel modules from `modules` + `concern_modules`.
+     * Dynamically load operational panel modules from the single source of truth,
+     * filtered by concern enablement and user permissions.
      */
-    public static function getModuleDefinitions(array $concernIds = []): array {
+    public static function getModuleDefinitions(array $concernIds = [], bool $enforcePermissions = false): array {
         $specs = self::getModuleQuerySpecs();
-        $supportedCodes = array_keys($specs);
-        $phCodes = implode(',', array_fill(0, count($supportedCodes), '?'));
 
+        // Determine enabled module codes from concern_modules when concerns are scoped
+        $enabledCodes = null;
         if (!empty($concernIds)) {
             $phCids = implode(',', array_fill(0, count($concernIds), '?'));
             $rows = DB::fetchAll(
-                "SELECT DISTINCT m.code, m.name, m.icon, m.group_name, m.sort_order, m.id
-                 FROM modules m
-                 JOIN concern_modules cm ON cm.module_id = m.id
-                 WHERE cm.enabled = 1
-                   AND cm.concern_id IN ($phCids)
-                   AND m.code IN ($phCodes)
-                 ORDER BY m.sort_order ASC, m.id ASC",
-                array_merge($concernIds, $supportedCodes)
+                "SELECT DISTINCT m.code
+                 FROM concern_modules cm
+                 JOIN modules m ON cm.module_id = m.id
+                 WHERE cm.enabled = 1 AND cm.concern_id IN ($phCids)",
+                $concernIds
             );
-        } else {
-            $rows = DB::fetchAll(
-                "SELECT m.code, m.name, m.icon, m.group_name, m.sort_order, m.id
-                 FROM modules m
-                 WHERE m.code IN ($phCodes)
-                 ORDER BY m.sort_order ASC, m.id ASC",
-                $supportedCodes
-            );
+            $enabledCodes = array_column($rows, 'code');
         }
 
+        $isSuperAdmin = Auth::isSuperAdmin();
         $grouped = [];
-        foreach ($rows as $row) {
-            $code = $row['code'];
-            $spec = $specs[$code];
-            $group = strtoupper(trim((string)($row['group_name'] ?: 'Modules')));
-            $grouped[$group][] = [
-                'key'         => $code,
-                'title'       => $row['name'],
-                'description' => $spec['description'],
-                'icon'        => $row['icon'] ?: 'bi-grid',
-                'module_code' => $code,
-                'table'       => $spec['table'],
-                'date_col'    => $spec['date_col'],
-                'is_datetime' => $spec['is_datetime'],
-                'unit_col'    => $spec['unit_col'],
-            ];
-            if ($code === 'request') {
-                $cSpec = $specs['coupons'];
-                $grouped[$group][] = [
-                    'key'         => 'coupons',
-                    'title'       => 'Coupons',
-                    'description' => $cSpec['description'],
-                    'icon'        => 'bi-ticket-perforated',
-                    'module_code' => 'coupons',
-                    'table'       => $cSpec['table'],
-                    'date_col'    => $cSpec['date_col'],
-                    'is_datetime' => $cSpec['is_datetime'],
-                    'unit_col'    => $cSpec['unit_col'],
-                ];
+
+        foreach ($specs as $key => $spec) {
+            if (!empty($spec['is_super_admin_only']) && !$isSuperAdmin) {
+                continue;
             }
+            $modCode = $spec['module_code'];
+            if (empty($spec['is_super_admin_only']) && $enabledCodes !== null && !in_array($modCode, $enabledCodes, true)) {
+                continue;
+            }
+            if ($enforcePermissions && !$isSuperAdmin && !Auth::can($modCode, 'view')) {
+                continue;
+            }
+
+            $group = strtoupper($spec['group']);
+            $grouped[$group][] = [
+                'key'              => $key,
+                'title'            => $spec['title'],
+                'description'      => $spec['description'],
+                'icon'             => $spec['icon'],
+                'module_code'      => $modCode,
+                'table'            => $spec['table'],
+                'date_col'         => $spec['date_col'],
+                'is_datetime'      => $spec['is_datetime'],
+                'unit_col'         => $spec['unit_col'],
+                'is_snapshot'      => $spec['is_snapshot'],
+                'supports_variant' => $spec['supports_variant'],
+            ];
         }
 
         return $grouped;
     }
 
     /**
-     * Flat map of module code => definition.
+     * Flat map of module key => definition.
      */
-    public static function getFlatModuleMap(array $concernIds = []): array {
+    public static function getFlatModuleMap(array $concernIds = [], bool $enforcePermissions = false): array {
         $map = [];
-        foreach (self::getModuleDefinitions($concernIds) as $items) {
+        foreach (self::getModuleDefinitions($concernIds, $enforcePermissions) as $items) {
             foreach ($items as $item) {
                 $map[$item['key']] = $item;
             }
@@ -297,15 +720,16 @@ class ExportCenterService {
      */
     private static function buildWhere(
         string $concernCol,
-        string $dateCol,
+        ?string $dateCol,
         bool $isDatetime,
         string $startDate,
         string $endDate,
         array $concernIds,
         ?string $unitCol = null,
-        array $unitIds = []
+        array $unitIds = [],
+        array $extraWhere = []
     ): array {
-        $where = [];
+        $where = $extraWhere;
         $params = [];
 
         if (!empty($concernIds)) {
@@ -315,63 +739,70 @@ class ExportCenterService {
         }
 
         if ($unitCol !== null && !empty($unitIds)) {
-            $ph = implode(',', array_fill(0, count($unitIds), '?'));
-            $where[] = "$unitCol IN ($ph)";
-            array_push($params, ...$unitIds);
+            if ($unitCol === 'location') {
+                $unitLocations = self::resolveUnitLocations($unitIds);
+                if (!empty($unitLocations)) {
+                    $ph = implode(',', array_fill(0, count($unitLocations), '?'));
+                    $where[] = "location IN ($ph)";
+                    array_push($params, ...$unitLocations);
+                } else {
+                    $where[] = '1 = 0';
+                }
+            } else {
+                $ph = implode(',', array_fill(0, count($unitIds), '?'));
+                $where[] = "$unitCol IN ($ph)";
+                array_push($params, ...$unitIds);
+            }
         }
 
-        if ($isDatetime) {
-            $where[] = "$dateCol >= ? AND $dateCol < DATE_ADD(?, INTERVAL 1 DAY)";
-            $params[] = $startDate . ' 00:00:00';
-            $params[] = $endDate;
-        } else {
-            $where[] = "$dateCol >= ? AND $dateCol <= ?";
-            $params[] = $startDate;
-            $params[] = $endDate;
+        if ($dateCol !== null) {
+            if ($isDatetime) {
+                $where[] = "$dateCol >= ? AND $dateCol < DATE_ADD(?, INTERVAL 1 DAY)";
+                $params[] = $startDate . ' 00:00:00';
+                $params[] = $endDate;
+            } else {
+                $where[] = "$dateCol >= ? AND $dateCol <= ?";
+                $params[] = $startDate;
+                $params[] = $endDate;
+            }
         }
 
-        return ['WHERE ' . implode(' AND ', $where), $params];
+        $sql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+        return [$sql, $params];
     }
 
     /**
-     * Compute live record counts per active panel module.
+     * Resolve location/name strings for selected production_units for location-based stock matching.
      */
-    public static function getModuleCounts(string $startDate, string $endDate, array $concernIds, array $unitIds = []): array {
-        $counts = [];
-        foreach (self::getFlatModuleMap($concernIds) as $key => $def) {
-            try {
-                if ($key === 'purchase_stocks') {
-                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
-                    $counts[$key] = (int)DB::fetchValue(
-                        "SELECT COUNT(*) FROM purchase_bill_items pbi JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id $w",
-                        $p
-                    );
-                } elseif ($key === 'stocks') {
-                    $w = '';
-                    $p = [];
-                    if (!empty($concernIds)) {
-                        $ph = implode(',', array_fill(0, count($concernIds), '?'));
-                        $w = "WHERE concern_id IN ($ph)";
-                        $p = $concernIds;
-                    }
-                    $counts[$key] = (int)DB::fetchValue("SELECT COUNT(*) FROM stocks $w", $p);
-                } elseif ($key === 'coupons') {
-                    CouponService::ensureSchema();
-                    [$w, $p] = self::buildWhere('concern_id', 'created_at', true, $startDate, $endDate, $concernIds);
-                    $counts[$key] = (int)DB::fetchValue("SELECT COUNT(*) FROM pos_coupons $w", $p);
-                } else {
-                    [$w, $p] = self::buildWhere(
-                        'concern_id',
-                        $def['date_col'],
-                        (bool)$def['is_datetime'],
-                        $startDate,
-                        $endDate,
-                        $concernIds,
-                        $def['unit_col'],
-                        $unitIds
-                    );
-                    $counts[$key] = (int)DB::fetchValue("SELECT COUNT(*) FROM `{$def['table']}` $w", $p);
+    private static function resolveUnitLocations(array $unitIds): array {
+        if (empty($unitIds)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($unitIds), '?'));
+        $rows = DB::fetchAll("SELECT name, location, code FROM production_units WHERE id IN ($ph)", $unitIds);
+        $locs = [];
+        foreach ($rows as $r) {
+            foreach (['name', 'location', 'code'] as $k) {
+                $v = trim((string)($r[$k] ?? ''));
+                if ($v !== '') {
+                    $locs[] = $v;
                 }
+            }
+        }
+        return array_values(array_unique($locs));
+    }
+
+    /**
+     * Compute live record counts per active panel module aligned with fetchModuleDataset().
+     */
+    public static function getModuleCounts(string $startDate, string $endDate, array $concernIds, array $unitIds = [], string $detailLevel = 'SUMMARY'): array {
+        $counts = [];
+        $detailLevel = strtoupper(trim($detailLevel));
+        foreach (self::getFlatModuleMap($concernIds, true) as $key => $def) {
+            try {
+                // Use the exact same dataset query logic (wrapped in COUNT or row count) for guaranteed alignment
+                $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
+                $counts[$key] = count($ds['rows']);
             } catch (\Throwable $e) {
                 $counts[$key] = 0;
             }
@@ -380,227 +811,976 @@ class ExportCenterService {
     }
 
     /**
-     * Fetch dataset headers & rows for a single panel module code.
+     * Fetch dataset headers & rows for a single module at SUMMARY, DETAILED, or VARIANT level.
      */
-    public static function fetchModuleDataset(string $key, string $startDate, string $endDate, array $concernIds, array $unitIds = []): array {
+    public static function fetchModuleDataset(
+        string $key,
+        string $startDate,
+        string $endDate,
+        array $concernIds,
+        array $unitIds = [],
+        string $detailLevel = 'SUMMARY'
+    ): array {
         $map = self::getFlatModuleMap();
         if (!isset($map[$key])) {
-            return ['title' => $key, 'headers' => [], 'rows' => []];
+            return ['key' => $key, 'title' => $key, 'detail_level' => $detailLevel, 'is_snapshot' => false, 'grain' => 'Record', 'note' => '', 'headers' => [], 'rows' => []];
         }
         $def = $map[$key];
+        $detailLevel = in_array(strtoupper($detailLevel), self::VALID_DETAIL_LEVELS, true) ? strtoupper($detailLevel) : 'SUMMARY';
+        $isSnapshot = !empty($def['is_snapshot']);
+        $snapshotNote = $isSnapshot ? ('Current live snapshot as of ' . date('d M Y, h:i A')) : '';
+        $variantNote = ($detailLevel === 'VARIANT' && empty($def['supports_variant']))
+            ? 'Variant breakdown not applicable for this module; showing record-level data.'
+            : '';
+
+        $headers = [];
+        $rows = [];
+        $grain = $detailLevel;
 
         switch ($key) {
             case 'purchase_billing':
-                [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT pb.bill_no, pb.bill_date, c.name AS concern, s.name AS supplier, pb.total_amount, pb.tax_amount, pb.net_amount, pb.payment_status
-                     FROM purchase_bills pb
-                     LEFT JOIN concerns c ON pb.concern_id = c.id
-                     LEFT JOIN suppliers s ON pb.supplier_id = s.id
-                     $w ORDER BY pb.bill_date DESC, pb.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Subtotal', 'Tax', 'Net Amount', 'Payment Status'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Purchase Bill (pre-aggregated items)';
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Line Items', 'Ordered Qty', 'Subtotal', 'Tax', 'Net Amount', 'Paid Amount', 'Payment Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pb.bill_no, pb.bill_date, c.name AS concern, s.name AS supplier,
+                                COALESCE(agg.line_items, 0) AS line_items,
+                                COALESCE(agg.ordered_qty, 0) AS ordered_qty,
+                                pb.total_amount, pb.tax_amount, pb.net_amount, pb.paid_amount, pb.payment_status
+                         FROM purchase_bills pb
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         LEFT JOIN suppliers s ON pb.supplier_id = s.id
+                         LEFT JOIN (
+                             SELECT purchase_bill_id, COUNT(*) AS line_items, SUM(qty) AS ordered_qty
+                             FROM purchase_bill_items
+                             GROUP BY purchase_bill_id
+                         ) agg ON agg.purchase_bill_id = pb.id
+                         $w ORDER BY pb.bill_date DESC, pb.id DESC",
+                        $p
+                    );
+                } elseif ($detailLevel === 'DETAILED') {
+                    $grain = 'One row per Purchase Bill Line Item';
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Section', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Unit', 'Unit Price', 'Tax', 'Total Price', 'Inward Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pb.bill_no, pb.bill_date, c.name AS concern, s.name AS supplier,
+                                pbi.section_type, pbi.item_name, pbi.design_name, pbi.color,
+                                pbi.qty, pbi.unit, pbi.unit_price, pbi.tax_amount, pbi.total_price, pbi.inward_status
+                         FROM purchase_bill_items pbi
+                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         LEFT JOIN suppliers s ON pb.supplier_id = s.id
+                         $w ORDER BY pb.bill_date DESC, pbi.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Purchase Quantities';
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    $headers = ['Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Ordered Qty', 'Total Value'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, COALESCE(v.product_code, pbi.item_code, '-') AS product_code,
+                                COALESCE(v.name, pbi.item_name) AS variant_name, COALESCE(v.size, '-') AS size,
+                                COALESCE(pbi.color, '-') AS color, SUM(pbi.qty) AS ordered_qty, SUM(pbi.total_price) AS total_value
+                         FROM purchase_bill_items pbi
+                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                         LEFT JOIN variants v ON pbi.variant_id = v.id
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         $w
+                         GROUP BY pb.concern_id, COALESCE(v.product_code, pbi.item_code, '-'), COALESCE(v.name, pbi.item_name), COALESCE(v.size, '-'), COALESCE(pbi.color, '-')
+                         ORDER BY ordered_qty DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'purchase_stocks':
                 [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT pb.bill_no, pb.bill_date, c.name AS concern, pbi.item_name, pbi.qty, pbi.unit_price, pbi.tax_amount, pbi.total_price
-                     FROM purchase_bill_items pbi
-                     JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
-                     LEFT JOIN concerns c ON pb.concern_id = c.id
-                     $w ORDER BY pb.bill_date DESC, pbi.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Bill No', 'Bill Date', 'Concern', 'Item Name', 'Qty', 'Unit Price', 'Tax', 'Total Price'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Aggregated by Item / Design / Color';
+                    $headers = ['Concern', 'Item Code', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Net Weight', 'Total Value'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, COALESCE(pbi.item_code, '-') AS item_code, pbi.item_name,
+                                COALESCE(pbi.design_name, '-') AS design_name, COALESCE(pbi.color, '-') AS color,
+                                SUM(pbi.qty) AS ordered_qty, SUM(pbi.net_weight) AS net_weight, SUM(pbi.total_price) AS total_value
+                         FROM purchase_bill_items pbi
+                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         $w
+                         GROUP BY pb.concern_id, pbi.item_code, pbi.item_name, pbi.design_name, pbi.color
+                         ORDER BY total_value DESC",
+                        $p
+                    );
+                } elseif ($detailLevel === 'DETAILED') {
+                    $grain = 'One row per Procured Line Item';
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Section', 'Item Code', 'Item Name', 'Color', 'Ordered Qty', 'Net Weight', 'Unit Price', 'MRP', 'Selling Price', 'Total Price', 'Inward Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pb.bill_no, pb.bill_date, c.name AS concern, pbi.section_type, pbi.item_code, pbi.item_name,
+                                pbi.color, pbi.qty, pbi.net_weight, pbi.unit_price, pbi.mrp, pbi.selling_price, pbi.total_price, pbi.inward_status
+                         FROM purchase_bill_items pbi
+                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         $w ORDER BY pb.bill_date DESC, pbi.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Procured Stock';
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Ordered Qty', 'Unit Price', 'Total Price'];
+                    $rows = DB::fetchAll(
+                        "SELECT pb.bill_no, pb.bill_date, c.name AS concern, COALESCE(v.product_code, pbi.item_code) AS product_code,
+                                COALESCE(v.name, pbi.item_name) AS variant_name, COALESCE(v.size, '-') AS size,
+                                pbi.color, pbi.qty, pbi.unit_price, pbi.total_price
+                         FROM purchase_bill_items pbi
+                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                         LEFT JOIN variants v ON pbi.variant_id = v.id
+                         LEFT JOIN concerns c ON pb.concern_id = c.id
+                         $w ORDER BY pb.bill_date DESC, pbi.id DESC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'fabric_rolls':
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Live Snapshot per Fabric Roll Spec';
+                    [$w, $p] = self::buildWhere('frs.concern_id', null, false, $startDate, $endDate, $concernIds);
+                    $headers = ['Concern', 'Color', 'Design Name', 'HSN', 'Roll Qty', 'Net Weight', 'Unit', 'Last Unit Price', 'Total Value', 'Bills Count', 'Last Bill No', 'Last Supplier'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, frs.color, frs.design_name, frs.hsn_code, frs.qty, frs.net_weight,
+                                frs.unit, frs.last_unit_price, frs.total_value, frs.bills_count, frs.last_bill_no, frs.last_supplier_name
+                         FROM fabric_roll_specs frs
+                         LEFT JOIN concerns c ON frs.concern_id = c.id
+                         $w ORDER BY c.name ASC, frs.design_name ASC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Program Roll Allocations';
+                    [$w, $p] = self::buildWhere('pr.concern_id', 'pr.created_at', true, $startDate, $endDate, $concernIds);
+                    $headers = ['Program No', 'Concern', 'Roll Tag', 'Fabric Name', 'Color', 'Total Roll Qty', 'Allocated Qty', 'Remaining Qty', 'Roll Weight', 'Target Pieces', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT pp.program_no, c.name AS concern, pr.roll_piece_tag, pr.fabric_name, pr.color,
+                                pr.total_roll_qty, pr.allocated_qty, (pr.total_roll_qty - pr.allocated_qty) AS remaining_qty,
+                                pr.roll_weight, pr.target_pieces, pr.created_at
+                         FROM program_rolls pr
+                         LEFT JOIN production_programs pp ON pr.program_id = pp.id
+                         LEFT JOIN concerns c ON pr.concern_id = c.id
+                         $w ORDER BY pr.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'catalog_mapping':
-                [$w, $p] = self::buildWhere('cm.concern_id', 'cm.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT cm.id, c.name AS concern, cat.name AS catalog_name, v.product_code, cm.selected_sizes, cm.selected_color, cm.status, cm.created_at
-                     FROM catalog_mappings cm
-                     LEFT JOIN concerns c ON cm.concern_id = c.id
-                     LEFT JOIN catalogs cat ON cm.catalog_id = cat.id
-                     LEFT JOIN variants v ON cm.variant_id = v.id
-                     $w ORDER BY cm.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['ID', 'Concern', 'Catalog', 'Product Code', 'Sizes', 'Color', 'Status', 'Created At'], 'rows' => $rows];
+                [$w, $p] = self::buildWhere('cm.concern_id', null, true, $startDate, $endDate, $concernIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Snapshot grouped by Catalog';
+                    $headers = ['Concern', 'Catalog Code', 'Catalog Name', 'Style Code', 'Mapped Variants', 'Active Count'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, cat.code, cat.name AS catalog_name, cat.style_code,
+                                COUNT(cm.id) AS mapped_variants,
+                                SUM(CASE WHEN cm.status = 'active' THEN 1 ELSE 0 END) AS active_count
+                         FROM catalog_mappings cm
+                         LEFT JOIN concerns c ON cm.concern_id = c.id
+                         LEFT JOIN catalogs cat ON cm.catalog_id = cat.id
+                         $w GROUP BY cm.concern_id, cat.id, cat.code, cat.name, cat.style_code
+                         ORDER BY cat.name ASC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Snapshot per Catalog Mapping & Variant';
+                    $headers = ['ID', 'Concern', 'Catalog', 'Product Code', 'Variant Name', 'Size', 'Selected Sizes', 'Color', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT cm.id, c.name AS concern, cat.name AS catalog_name, v.product_code, v.name AS variant_name,
+                                v.size, cm.selected_sizes, cm.selected_color, cm.status, cm.created_at
+                         FROM catalog_mappings cm
+                         LEFT JOIN concerns c ON cm.concern_id = c.id
+                         LEFT JOIN catalogs cat ON cm.catalog_id = cat.id
+                         LEFT JOIN variants v ON cm.variant_id = v.id
+                         $w ORDER BY cm.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'product_adding':
-                [$w, $p] = self::buildWhere('v.concern_id', 'v.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT v.product_code, v.name, c.name AS concern, v.size, v.weight, v.mrp, v.price, v.created_at
-                     FROM variants v LEFT JOIN concerns c ON v.concern_id = c.id $w ORDER BY v.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Product Code', 'Variant Name', 'Concern', 'Size', 'Weight', 'MRP', 'Selling Price', 'Created At'], 'rows' => $rows];
+                [$w, $p] = self::buildWhere('v.concern_id', null, true, $startDate, $endDate, $concernIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Snapshot grouped by Catalog';
+                    $headers = ['Concern', 'Catalog', 'Variants Count', 'Avg Selling Price', 'Min Price', 'Max Price'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, COALESCE(cat.name, 'Uncategorized') AS catalog_name,
+                                COUNT(v.id) AS variant_count, ROUND(AVG(v.price), 2) AS avg_price,
+                                MIN(v.price) AS min_price, MAX(v.price) AS max_price
+                         FROM variants v
+                         LEFT JOIN concerns c ON v.concern_id = c.id
+                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         $w GROUP BY v.concern_id, COALESCE(cat.name, 'Uncategorized')
+                         ORDER BY variant_count DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Snapshot per Product Variant';
+                    $headers = ['Product Code', 'Variant Name', 'Concern', 'Catalog', 'Brand', 'Size', 'Weight', 'Cost Price', 'MRP', 'Selling Price', 'Creation Date', 'Expiry Date', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT v.product_code, v.name, c.name AS concern, cat.name AS catalog_name, b.name AS brand_name,
+                                v.size, v.weight, v.cost_price, v.mrp, v.price, v.creation_date, v.expiry_date, v.status
+                         FROM variants v
+                         LEFT JOIN concerns c ON v.concern_id = c.id
+                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         LEFT JOIN brands b ON v.brand_id = b.id
+                         $w ORDER BY v.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'catalog_program':
                 [$w, $p] = self::buildWhere('pp.concern_id', 'pp.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT pp.program_no, pp.program_name, c.name AS concern, pp.planned_qty, pp.status, pp.created_at
-                     FROM production_programs pp LEFT JOIN concerns c ON pp.concern_id = c.id $w ORDER BY pp.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Program No', 'Program Name', 'Concern', 'Planned Qty', 'Status', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Production Program (pre-aggregated rolls)';
+                    $headers = ['Program No', 'Program Name', 'Concern', 'Planner', 'Planned Qty', 'Rolls Count', 'Allocated Roll Qty', 'Start Date', 'Target Date', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pp.program_no, pp.program_name, c.name AS concern, pp.planner_name, pp.planned_qty,
+                                COALESCE(pr.rolls_count, 0) AS rolls_count, COALESCE(pr.allocated_qty, 0) AS allocated_qty,
+                                pp.start_date, pp.target_date, pp.status
+                         FROM production_programs pp
+                         LEFT JOIN concerns c ON pp.concern_id = c.id
+                         LEFT JOIN (
+                             SELECT program_id, COUNT(*) AS rolls_count, SUM(allocated_qty) AS allocated_qty
+                             FROM program_rolls GROUP BY program_id
+                         ) pr ON pr.program_id = pp.id
+                         $w ORDER BY pp.id DESC",
+                        $p
+                    );
+                } elseif ($detailLevel === 'DETAILED') {
+                    $grain = 'Program Roll Allocations';
+                    $headers = ['Program No', 'Program Name', 'Concern', 'Planned Qty', 'Roll Tag', 'Fabric Name', 'Color', 'Allocated Qty', 'Target Pieces', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pp.program_no, pp.program_name, c.name AS concern, pp.planned_qty,
+                                pr.roll_piece_tag, pr.fabric_name, pr.color, pr.allocated_qty, pr.target_pieces, pp.status
+                         FROM production_programs pp
+                         LEFT JOIN program_rolls pr ON pr.program_id = pp.id
+                         LEFT JOIN concerns c ON pp.concern_id = c.id
+                         $w ORDER BY pp.id DESC, pr.id ASC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Program Target Variant Breakdown';
+                    $headers = ['Program No', 'Program Name', 'Concern', 'Catalog', 'Target Product Code', 'Target Variant', 'Size', 'Planned Qty', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT pp.program_no, pp.program_name, c.name AS concern, cat.name AS catalog_name,
+                                v.product_code, v.name AS variant_name, v.size, pp.planned_qty, pp.status
+                         FROM production_programs pp
+                         LEFT JOIN concerns c ON pp.concern_id = c.id
+                         LEFT JOIN catalogs cat ON pp.catalog_id = cat.id
+                         LEFT JOIN variants v ON pp.target_variant_id = v.id
+                         $w ORDER BY pp.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'cutting_wastage':
                 [$w, $p] = self::buildWhere('cl.concern_id', 'cl.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT cl.log_no, cl.batch_no, cl.cutting_name, c.name AS concern, cl.cutting_master_name, cl.total_roll_weight, cl.cut_pieces, cl.wastage_qty, cl.fabric_cost_per_piece, cl.status, cl.created_at
-                     FROM cutting_logs cl LEFT JOIN concerns c ON cl.concern_id = c.id $w ORDER BY cl.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Log No', 'Batch No', 'Cutting Name', 'Concern', 'Master', 'Roll Wt (kg)', 'Cut Pcs', 'Wastage', 'Cost/Pc', 'Status', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Cutting Log';
+                    $headers = ['Log No', 'Batch No', 'Cutting Name', 'Concern', 'Master', 'Roll Wt (kg)', 'Consumed Qty', 'Cut Pcs', 'Wastage Qty', 'Sold Wastage', 'Cost/Pc', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT cl.log_no, cl.batch_no, cl.cutting_name, c.name AS concern, cl.cutting_master_name,
+                                cl.total_roll_weight, cl.consumed_qty, cl.cut_pieces, cl.wastage_qty, cl.sold_wastage_qty,
+                                cl.fabric_cost_per_piece, cl.status, cl.created_at
+                         FROM cutting_logs cl LEFT JOIN concerns c ON cl.concern_id = c.id $w ORDER BY cl.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Cutting Items';
+                    $headers = ['Log No', 'Batch No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Cut Pieces', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT cl.log_no, cl.batch_no, c.name AS concern, COALESCE(v.product_code, ci.product_code) AS product_code,
+                                COALESCE(v.name, ci.variant_name) AS variant_name, COALESCE(v.size, ci.size) AS size,
+                                ci.cut_pieces, cl.status, ci.created_at
+                         FROM cutting_items ci
+                         JOIN cutting_logs cl ON ci.cutting_id = cl.id
+                         LEFT JOIN variants v ON ci.variant_id = v.id
+                         LEFT JOIN concerns c ON cl.concern_id = c.id
+                         $w ORDER BY cl.id DESC, ci.id ASC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'cutting_outwards':
+                [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds, ['o.cutting_id IS NOT NULL']);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Cutting Outward (pre-aggregated items)';
+                    $headers = ['Outward No', 'Date', 'Concern', 'Cutting Log', 'Warehouse', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT o.outward_no, o.outward_date, c.name AS concern, cl.log_no AS cutting_log,
+                                o.warehouse_name, o.total_boxes, COALESCE(oi.total_qty, 0) AS dispatched_qty, o.vehicle_number, o.status
+                         FROM outwards o
+                         LEFT JOIN cutting_logs cl ON o.cutting_id = cl.id
+                         LEFT JOIN concerns c ON o.concern_id = c.id
+                         LEFT JOIN (SELECT outward_id, SUM(qty) AS total_qty FROM outward_items GROUP BY outward_id) oi ON oi.outward_id = o.id
+                         $w ORDER BY o.outward_date DESC, o.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Cutting Outward Items';
+                    $headers = ['Outward No', 'Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Dispatched Qty', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT o.outward_no, o.outward_date, c.name AS concern, v.product_code, v.name AS variant_name,
+                                v.size, oi.qty AS dispatched_qty, o.status
+                         FROM outward_items oi
+                         JOIN outwards o ON oi.outward_id = o.id
+                         LEFT JOIN variants v ON oi.variant_id = v.id
+                         LEFT JOIN concerns c ON o.concern_id = c.id
+                         $w ORDER BY o.outward_date DESC, oi.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'stitching_wastage':
                 [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT sl.log_no, sl.batch_no, sl.stitching_name, c.name AS concern, sl.tailor_name, sl.cut_pieces, sl.stitched_pieces, sl.wastage_pieces, sl.status, sl.created_at
-                     FROM stitching_logs sl LEFT JOIN concerns c ON sl.concern_id = c.id $w ORDER BY sl.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Log No', 'Batch No', 'Stitching Name', 'Concern', 'Tailor', 'Cut Pcs', 'Stitched Pcs', 'Wastage Pcs', 'Status', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Stitching Log';
+                    $headers = ['Log No', 'Batch No', 'Stitching Name', 'Concern', 'Tailor', 'Cut Pcs', 'Stitched Pcs', 'Wastage Pcs', 'Sold Wastage', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT sl.log_no, sl.batch_no, sl.stitching_name, c.name AS concern, sl.tailor_name,
+                                sl.cut_pieces, sl.stitched_pieces, sl.wastage_pieces, sl.sold_wastage_qty, sl.status, sl.created_at
+                         FROM stitching_logs sl LEFT JOIN concerns c ON sl.concern_id = c.id $w ORDER BY sl.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Stitching Items';
+                    $headers = ['Log No', 'Batch No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Cut Qty', 'Stitched Qty', 'Inward Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT sl.log_no, sl.batch_no, c.name AS concern, COALESCE(v.product_code, si.product_code) AS product_code,
+                                COALESCE(v.name, si.variant_name) AS variant_name, COALESCE(v.size, si.size) AS size,
+                                si.color, si.cut_qty, si.stitching_qty, si.inward_status, si.created_at
+                         FROM stitching_items si
+                         JOIN stitching_logs sl ON si.stitching_id = sl.id
+                         LEFT JOIN variants v ON si.variant_id = v.id
+                         LEFT JOIN concerns c ON sl.concern_id = c.id
+                         $w ORDER BY sl.id DESC, si.id ASC",
+                        $p
+                    );
+                }
+                break;
 
             case 'qc_stocks':
                 [$w, $p] = self::buildWhere('qc.concern_id', 'qc.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT qc.qc_no, qc.batch_no, c.name AS concern, qc.inspected_qty, qc.passed_qty, qc.rework_qty, qc.rejected_qty, qc.location, qc.status, qc.created_at
-                     FROM qc_inspections qc LEFT JOIN concerns c ON qc.concern_id = c.id $w ORDER BY qc.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['QC No', 'Batch No', 'Concern', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Location', 'Status', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per QC Inspection';
+                    $headers = ['QC No', 'Batch No', 'Concern', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Location', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT qc.qc_no, qc.batch_no, c.name AS concern, qc.inspected_qty, qc.passed_qty, qc.rework_qty, qc.rejected_qty, qc.location, qc.status, qc.created_at
+                         FROM qc_inspections qc LEFT JOIN concerns c ON qc.concern_id = c.id $w ORDER BY qc.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise QC Inspection Items';
+                    $headers = ['QC No', 'Batch No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT qc.qc_no, qc.batch_no, c.name AS concern, COALESCE(v.product_code, qci.product_code) AS product_code,
+                                COALESCE(v.name, qci.variant_name) AS variant_name, COALESCE(v.size, qci.size) AS size,
+                                qci.color, qci.inspected_qty, qci.passed_qty, qci.rework_qty, qci.rejected_qty, qc.status
+                         FROM qc_inspection_items qci
+                         JOIN qc_inspections qc ON qci.qc_id = qc.id
+                         LEFT JOIN variants v ON qci.variant_id = v.id
+                         LEFT JOIN concerns c ON qc.concern_id = c.id
+                         $w ORDER BY qc.id DESC, qci.id ASC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'label_generation':
+                [$w, $p] = self::buildWhere('lj.concern_id', 'lj.created_at', true, $startDate, $endDate, $concernIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Label/QR Job';
+                    $headers = ['Job ID', 'Concern', 'Label Type', 'Source Module', 'Item Code', 'Item Title', 'Qty', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT lj.id, c.name AS concern, lj.label_type, lj.source_module, lj.item_code, lj.item_title, lj.qty, lj.created_at
+                         FROM label_jobs lj LEFT JOIN concerns c ON lj.concern_id = c.id $w ORDER BY lj.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Item-level QR/Label Rows with Variant & Dates';
+                    $headers = ['Job ID', 'Concern', 'Label Type', 'Source Module', 'Product Code', 'Variant Name', 'Size', 'QR Payload', 'Qty', 'Purchased/Creation Date', 'Expiry Date', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT lj.id, c.name AS concern, lj.label_type, lj.source_module,
+                                COALESCE(v.product_code, lj.item_code) AS product_code,
+                                COALESCE(v.name, lj.item_title) AS variant_name,
+                                COALESCE(v.size, '-') AS size,
+                                lj.qr_payload, lj.qty, v.creation_date AS purchased_date, v.expiry_date, lj.created_at
+                         FROM label_jobs lj
+                         LEFT JOIN variants v ON lj.variant_id = v.id
+                         LEFT JOIN concerns c ON lj.concern_id = c.id
+                         $w ORDER BY lj.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'inward':
                 [$w, $p] = self::buildWhere('i.concern_id', 'i.inward_date', false, $startDate, $endDate, $concernIds, 'i.production_unit_id', $unitIds);
-                $rows = DB::fetchAll(
-                    "SELECT i.inward_no, i.grn_number, i.inward_date, c.name AS concern, i.inward_type, i.location, i.vehicle_number, i.status
-                     FROM inwards i LEFT JOIN concerns c ON i.concern_id = c.id $w ORDER BY i.inward_date DESC, i.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Inward No', 'GRN', 'Date', 'Concern', 'Type', 'Location', 'Vehicle', 'Status'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Inward Receipt (pre-aggregated items)';
+                    $headers = ['Inward No', 'GRN', 'Date', 'Concern', 'Type', 'Location', 'Inwarded Qty', 'Accepted Qty', 'Rejected Qty', 'Remaining Qty', 'Vehicle', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT i.inward_no, i.grn_number, i.inward_date, c.name AS concern, i.inward_type, i.location,
+                                COALESCE(agg.qty, 0) AS inwarded_qty, COALESCE(agg.accepted_qty, 0) AS accepted_qty,
+                                COALESCE(agg.rejected_qty, 0) AS rejected_qty,
+                                (COALESCE(agg.qty, 0) - COALESCE(agg.accepted_qty, 0) - COALESCE(agg.rejected_qty, 0)) AS remaining_qty,
+                                i.vehicle_number, i.status
+                         FROM inwards i
+                         LEFT JOIN concerns c ON i.concern_id = c.id
+                         LEFT JOIN (
+                             SELECT inward_id, SUM(qty) AS qty, SUM(accepted_qty) AS accepted_qty, SUM(rejected_qty) AS rejected_qty
+                             FROM inward_items GROUP BY inward_id
+                         ) agg ON agg.inward_id = i.id
+                         $w ORDER BY i.inward_date DESC, i.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Inward Receipt Items';
+                    $headers = ['Inward No', 'GRN', 'Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Inwarded Qty', 'Accepted Qty', 'Rejected Qty', 'Remaining Qty', 'Unit Cost', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT i.inward_no, i.grn_number, i.inward_date, c.name AS concern, v.product_code, v.name AS variant_name,
+                                v.size, ii.qty AS inwarded_qty, ii.accepted_qty, ii.rejected_qty,
+                                (ii.qty - ii.accepted_qty - ii.rejected_qty) AS remaining_qty, ii.unit_cost, i.status
+                         FROM inward_items ii
+                         JOIN inwards i ON ii.inward_id = i.id
+                         LEFT JOIN variants v ON ii.variant_id = v.id
+                         LEFT JOIN concerns c ON i.concern_id = c.id
+                         $w ORDER BY i.inward_date DESC, ii.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'stocks':
-                $w = '';
-                $p = [];
-                if (!empty($concernIds)) {
-                    $ph = implode(',', array_fill(0, count($concernIds), '?'));
-                    $w = "WHERE s.concern_id IN ($ph)";
-                    $p = $concernIds;
+                [$w, $p] = self::buildWhere('s.concern_id', null, true, $startDate, $endDate, $concernIds, 'location', $unitIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Live Snapshot grouped by Concern & Location';
+                    $headers = ['Concern', 'Location', 'Variant SKUs', 'On-Hand Qty', 'Stock Valuation'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, s.location, COUNT(DISTINCT s.variant_id) AS sku_count,
+                                SUM(s.qty) AS on_hand_qty, ROUND(SUM(s.qty * v.price), 2) AS stock_value
+                         FROM stocks s
+                         JOIN variants v ON s.variant_id = v.id
+                         LEFT JOIN concerns c ON s.concern_id = c.id
+                         $w GROUP BY s.concern_id, s.location ORDER BY c.name ASC, s.location ASC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Live Snapshot per Variant & Location';
+                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Brand', 'Size', 'Concern', 'Location', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
+                    $rows = DB::fetchAll(
+                        "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name, b.name AS brand_name, v.size,
+                                c.name AS concern, s.location, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
+                                ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
+                         FROM stocks s
+                         JOIN variants v ON s.variant_id = v.id
+                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         LEFT JOIN brands b ON v.brand_id = b.id
+                         LEFT JOIN concerns c ON s.concern_id = c.id
+                         $w ORDER BY c.name ASC, v.name ASC, s.location ASC",
+                        $p
+                    );
                 }
-                $rows = DB::fetchAll(
-                    "SELECT v.product_code, v.name AS variant_name, c.name AS concern, s.location, s.qty, v.price, ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
-                     FROM stocks s
-                     JOIN variants v ON s.variant_id = v.id
-                     LEFT JOIN concerns c ON s.concern_id = c.id
-                     $w ORDER BY c.name ASC, v.name ASC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Product Code', 'Variant', 'Concern', 'Location', 'Qty', 'Selling Price', 'Valuation', 'Updated At'], 'rows' => $rows];
+                break;
+
+            case 'stock_ledger':
+                [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds, 'location', $unitIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'Aggregated Movements by Reference Module & Location';
+                    $headers = ['Concern', 'Location', 'Ref Module', 'Entries', 'Total Qty In', 'Total Qty Out', 'Net Change'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, sl.location, sl.ref_module, COUNT(*) AS entries,
+                                SUM(sl.qty_in) AS total_in, SUM(sl.qty_out) AS total_out, SUM(sl.qty_in - sl.qty_out) AS net_change
+                         FROM stock_ledger sl LEFT JOIN concerns c ON sl.concern_id = c.id
+                         $w GROUP BY sl.concern_id, sl.location, sl.ref_module ORDER BY c.name ASC, sl.ref_module ASC",
+                        $p
+                    );
+                } else {
+                    $grain = 'One row per Stock Ledger Entry';
+                    $headers = ['Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Location', 'Qty In', 'Qty Out', 'Unit Cost', 'Selling Price', 'Ref Module', 'Ref ID', 'Note'];
+                    $rows = DB::fetchAll(
+                        "SELECT sl.created_at, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                                sl.location, sl.qty_in, sl.qty_out, sl.unit_cost, sl.selling_price, sl.ref_module, sl.ref_id, sl.note
+                         FROM stock_ledger sl
+                         LEFT JOIN variants v ON sl.variant_id = v.id
+                         LEFT JOIN concerns c ON sl.concern_id = c.id
+                         $w ORDER BY sl.id DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'concern_damage':
                 [$w, $p] = self::buildWhere('cd.concern_id', 'cd.created_at', true, $startDate, $endDate, $concernIds);
+                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Concern Damage Record' : 'Variant-wise Concern Damage';
+                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Reason', 'Created At'];
                 $rows = DB::fetchAll(
-                    "SELECT cd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, cd.qty, cd.severity, cd.status, cd.loss_amount, cd.reason, cd.created_at
+                    "SELECT cd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                            cd.qty, cd.severity, cd.status, cd.loss_amount, cd.reason, cd.created_at
                      FROM concern_damages cd
                      LEFT JOIN concerns c ON cd.concern_id = c.id
                      LEFT JOIN variants v ON cd.variant_id = v.id
                      $w ORDER BY cd.id DESC",
                     $p
                 );
-                return ['title' => $def['title'], 'headers' => ['Damage No', 'Concern', 'Code', 'Variant', 'Qty', 'Severity', 'Status', 'Loss Amount', 'Reason', 'Created At'], 'rows' => $rows];
+                break;
+
+            case 'warehouse_damage':
+                [$w, $p] = self::buildWhere('wd.concern_id', 'wd.created_at', true, $startDate, $endDate, $concernIds);
+                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Warehouse Damage' : 'Variant-wise Warehouse Damage';
+                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Severity', 'Status', 'Loss Amount', 'Created At'];
+                $rows = DB::fetchAll(
+                    "SELECT wd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                            wd.qty, wd.location, wd.severity, wd.status, wd.loss_amount, wd.created_at
+                     FROM warehouse_damages wd
+                     LEFT JOIN concerns c ON wd.concern_id = c.id
+                     LEFT JOIN variants v ON wd.variant_id = v.id
+                     $w ORDER BY wd.id DESC",
+                    $p
+                );
+                break;
+
+            case 'shop_damage':
+                [$w, $p] = self::buildWhere('sd.concern_id', 'sd.created_at', true, $startDate, $endDate, $concernIds);
+                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Shop Damage' : 'Variant-wise Shop Damage';
+                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Severity', 'Status', 'Loss Amount', 'Created At'];
+                $rows = DB::fetchAll(
+                    "SELECT sd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                            sd.qty, sd.location, sd.severity, sd.status, sd.loss_amount, sd.created_at
+                     FROM shop_damages sd
+                     LEFT JOIN concerns c ON sd.concern_id = c.id
+                     LEFT JOIN variants v ON sd.variant_id = v.id
+                     $w ORDER BY sd.id DESC",
+                    $p
+                );
+                break;
+
+            case 'purchase_damage':
+                [$w, $p] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
+                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Purchase Damage' : 'Variant-wise Purchase Damage';
+                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Reason', 'Action Taken', 'Created At'];
+                $rows = DB::fetchAll(
+                    "SELECT pd.damage_no, c.name AS concern, s.name AS supplier, v.product_code, v.name AS variant_name, v.size,
+                            pd.qty, pd.location, pd.reason, pd.action_taken, pd.created_at
+                     FROM purchase_damages pd
+                     LEFT JOIN concerns c ON pd.concern_id = c.id
+                     LEFT JOIN suppliers s ON pd.supplier_id = s.id
+                     LEFT JOIN variants v ON pd.variant_id = v.id
+                     $w ORDER BY pd.id DESC",
+                    $p
+                );
+                break;
 
             case 'return_exchange':
                 [$w, $p] = self::buildWhere('re.concern_id', 're.return_date', false, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT re.return_no, re.return_date, c.name AS concern, re.type, re.returned_qty, re.exchange_qty, re.reason, re.created_at
-                     FROM returns_exchanges re LEFT JOIN concerns c ON re.concern_id = c.id $w ORDER BY re.return_date DESC, re.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Return No', 'Date', 'Concern', 'Type', 'Returned Qty', 'Exchange Qty', 'Reason', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Return/Exchange Header';
+                    $headers = ['Return No', 'Date', 'Concern', 'Type', 'Returned Qty', 'Exchange Qty', 'Reason', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT re.return_no, re.return_date, c.name AS concern, re.type, re.returned_qty, re.exchange_qty, re.reason, re.created_at
+                         FROM returns_exchanges re LEFT JOIN concerns c ON re.concern_id = c.id $w ORDER BY re.return_date DESC, re.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Return & Exchange Items';
+                    $headers = ['Return No', 'Date', 'Concern', 'Direction', 'Product Code', 'Variant Name', 'Size', 'Qty', 'Unit Price', 'Total Amount', 'Condition', 'Restock Action'];
+                    $rows = DB::fetchAll(
+                        "SELECT re.return_no, re.return_date, c.name AS concern, rei.direction, v.product_code, v.name AS variant_name,
+                                v.size, rei.qty, rei.unit_price, rei.total_amount, rei.condition_state, rei.restock_action
+                         FROM return_exchange_items rei
+                         JOIN returns_exchanges re ON rei.return_id = re.id
+                         LEFT JOIN variants v ON rei.variant_id = v.id
+                         LEFT JOIN concerns c ON re.concern_id = c.id
+                         $w ORDER BY re.return_date DESC, rei.id DESC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'billing':
+            case 'direct_billing':
+                $isDirect = ($key === 'direct_billing') ? 1 : 0;
+                [$w, $p] = self::buildWhere('si.concern_id', 'si.invoice_date', false, $startDate, $endDate, $concernIds, null, [], ["si.is_direct_bill = $isDirect"]);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Invoice (pre-aggregated sold qty)';
+                    $headers = ['Invoice No', 'Date', 'Concern', 'Bill Type', 'Channel', 'Payment Method', 'Sold Qty', 'Subtotal', 'Discount', 'Tax', 'Net Amount', 'Paid Amount'];
+                    $rows = DB::fetchAll(
+                        "SELECT si.invoice_no, si.invoice_date, c.name AS concern,
+                                IF(si.is_direct_bill = 1, 'DIRECT', 'STANDARD') AS invoice_type,
+                                si.customer_channel, si.payment_method, COALESCE(agg.sold_qty, 0) AS sold_qty,
+                                si.total_amount, si.discount_amount, si.tax_amount, si.net_amount, si.paid_amount
+                         FROM sales_invoices si
+                         LEFT JOIN concerns c ON si.concern_id = c.id
+                         LEFT JOIN (SELECT sales_invoice_id, SUM(qty) AS sold_qty FROM sales_invoice_items GROUP BY sales_invoice_id) agg ON agg.sales_invoice_id = si.id
+                         $w ORDER BY si.invoice_date DESC, si.id DESC",
+                        $p
+                    );
+                } elseif ($detailLevel === 'DETAILED') {
+                    $grain = 'One row per Invoice Line Item';
+                    $headers = ['Invoice No', 'Date', 'Concern', 'Channel', 'Product Code', 'Variant Name', 'Size', 'Sold Qty', 'Unit Price', 'GST Amount', 'Total Price'];
+                    $rows = DB::fetchAll(
+                        "SELECT si.invoice_no, si.invoice_date, c.name AS concern, si.customer_channel,
+                                v.product_code, v.name AS variant_name, v.size, sii.qty AS sold_qty,
+                                sii.unit_price, sii.gst_amount, sii.total_price
+                         FROM sales_invoice_items sii
+                         JOIN sales_invoices si ON sii.sales_invoice_id = si.id
+                         LEFT JOIN variants v ON sii.variant_id = v.id
+                         LEFT JOIN concerns c ON si.concern_id = c.id
+                         $w ORDER BY si.invoice_date DESC, sii.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Sold Quantities';
+                    $headers = ['Concern', 'Product Code', 'Variant Name', 'Size', 'Sold Qty', 'Total Tax', 'Total Sales'];
+                    $rows = DB::fetchAll(
+                        "SELECT c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                                SUM(sii.qty) AS sold_qty, SUM(sii.gst_amount) AS total_tax, SUM(sii.total_price) AS total_sales
+                         FROM sales_invoice_items sii
+                         JOIN sales_invoices si ON sii.sales_invoice_id = si.id
+                         LEFT JOIN variants v ON sii.variant_id = v.id
+                         LEFT JOIN concerns c ON si.concern_id = c.id
+                         $w GROUP BY si.concern_id, v.id, v.product_code, v.name, v.size
+                         ORDER BY sold_qty DESC",
+                        $p
+                    );
+                }
+                break;
 
             case 'coupons':
                 CouponService::ensureSchema();
                 [$w, $p] = self::buildWhere('pc.concern_id', 'pc.created_at', true, $startDate, $endDate, $concernIds);
+                $grain = 'One row per Coupon';
+                $headers = ['Coupon Code', 'Title', 'Concern', 'Discount Type', 'Discount Value', 'Min Redemption', 'Max Uses', 'Used Count', 'Expires At', 'Status', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT pc.code, pc.title, c.name AS concern, pc.discount_type, pc.discount_value, pc.min_redemption_amount, pc.max_uses, pc.used_count, pc.expires_at, pc.status, pc.created_at
                      FROM pos_coupons pc LEFT JOIN concerns c ON pc.concern_id = c.id $w ORDER BY pc.id DESC",
                     $p
                 );
-                return ['title' => $def['title'], 'headers' => ['Coupon Code', 'Title', 'Concern', 'Discount Type', 'Discount Value', 'Min Redemption', 'Max Uses', 'Used Count', 'Expires At', 'Status', 'Created At'], 'rows' => $rows];
-
-            case 'billing':
-                [$w, $p] = self::buildWhere('si.concern_id', 'si.invoice_date', false, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT si.invoice_no, si.invoice_date, c.name AS concern, IF(si.is_direct_bill = 1, 'DIRECT', 'STANDARD') AS invoice_type, si.customer_channel, si.payment_method, si.total_amount, si.discount_amount, si.tax_amount, si.net_amount
-                     FROM sales_invoices si LEFT JOIN concerns c ON si.concern_id = c.id $w ORDER BY si.invoice_date DESC, si.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Invoice No', 'Date', 'Concern', 'Type', 'Channel', 'Payment Method', 'Subtotal', 'Discount', 'Tax', 'Net Amount'], 'rows' => $rows];
+                break;
 
             case 'request':
                 [$w, $p] = self::buildWhere('psr.concern_id', 'psr.created_at', true, $startDate, $endDate, $concernIds);
-                $rows = DB::fetchAll(
-                    "SELECT psr.request_no, c.name AS concern, psr.request_type, psr.requested_qty, psr.dispatched_qty, psr.received_qty, psr.status, psr.created_at
-                     FROM production_stock_requests psr LEFT JOIN concerns c ON psr.concern_id = c.id $w ORDER BY psr.id DESC",
-                    $p
-                );
-                return ['title' => $def['title'], 'headers' => ['Request No', 'Concern', 'Type', 'Requested Qty', 'Dispatched Qty', 'Received Qty', 'Status', 'Created At'], 'rows' => $rows];
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Stock Request';
+                    $headers = ['Request No', 'Concern', 'Type', 'Requested Qty', 'Dispatched Qty', 'In Transit', 'Received Qty', 'Shortage Qty', 'Remaining Qty', 'Status', 'Created At'];
+                    $rows = DB::fetchAll(
+                        "SELECT psr.request_no, c.name AS concern, psr.request_type, psr.requested_qty, psr.dispatched_qty,
+                                psr.in_transit_qty, psr.received_qty, psr.shortage_qty,
+                                GREATEST(0, psr.requested_qty - psr.received_qty) AS remaining_qty,
+                                psr.status, psr.created_at
+                         FROM production_stock_requests psr LEFT JOIN concerns c ON psr.concern_id = c.id $w ORDER BY psr.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Stock Request Items';
+                    $headers = ['Request No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Requested Qty', 'Dispatched Qty', 'Received Qty', 'Shortage Qty', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT psr.request_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                                psri.requested_qty, psri.dispatched_qty, psri.received_qty, psri.shortage_qty, psri.status
+                         FROM production_stock_request_items psri
+                         JOIN production_stock_requests psr ON psri.request_id = psr.id
+                         LEFT JOIN variants v ON psri.variant_id = v.id
+                         LEFT JOIN concerns c ON psr.concern_id = c.id
+                         $w ORDER BY psr.id DESC, psri.id ASC",
+                        $p
+                    );
+                }
+                break;
 
             case 'outward':
                 [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds);
+                if ($detailLevel === 'SUMMARY') {
+                    $grain = 'One row per Outward Dispatch (pre-aggregated items)';
+                    $headers = ['Outward No', 'Date', 'Concern', 'Transfer Type', 'Warehouse', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT o.outward_no, o.outward_date, c.name AS concern, o.transfer_type, o.warehouse_name, o.total_boxes,
+                                COALESCE(agg.dispatched_qty, 0) AS dispatched_qty, o.vehicle_number, o.status
+                         FROM outwards o
+                         LEFT JOIN concerns c ON o.concern_id = c.id
+                         LEFT JOIN (SELECT outward_id, SUM(qty) AS dispatched_qty FROM outward_items GROUP BY outward_id) agg ON agg.outward_id = o.id
+                         $w ORDER BY o.outward_date DESC, o.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Outward Items';
+                    $headers = ['Outward No', 'Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Dispatched Qty', 'Warehouse', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT o.outward_no, o.outward_date, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
+                                oi.qty AS dispatched_qty, o.warehouse_name, o.status
+                         FROM outward_items oi
+                         JOIN outwards o ON oi.outward_id = o.id
+                         LEFT JOIN variants v ON oi.variant_id = v.id
+                         LEFT JOIN concerns c ON o.concern_id = c.id
+                         $w ORDER BY o.outward_date DESC, oi.id DESC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'dispatch':
+                [$w, $p] = self::buildWhere('d.concern_id', 'd.dispatch_date', false, $startDate, $endDate, $concernIds);
+                if ($detailLevel === 'SUMMARY' || $detailLevel === 'DETAILED') {
+                    $grain = 'One row per Logistics Dispatch';
+                    $headers = ['Dispatch No', 'Dispatch Date', 'Concern', 'Outward No', 'Transporter', 'Vehicle No', 'Tracking No', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT d.dispatch_no, d.dispatch_date, c.name AS concern, o.outward_no, d.transporter_name, d.vehicle_no, d.tracking_no, d.status
+                         FROM dispatches d
+                         LEFT JOIN outwards o ON d.outward_id = o.id
+                         LEFT JOIN concerns c ON d.concern_id = c.id
+                         $w ORDER BY d.dispatch_date DESC, d.id DESC",
+                        $p
+                    );
+                } else {
+                    $grain = 'Variant-wise Dispatched Items';
+                    $headers = ['Dispatch No', 'Dispatch Date', 'Concern', 'Outward No', 'Product Code', 'Variant Name', 'Size', 'Dispatched Qty', 'Status'];
+                    $rows = DB::fetchAll(
+                        "SELECT d.dispatch_no, d.dispatch_date, c.name AS concern, o.outward_no, v.product_code, v.name AS variant_name, v.size,
+                                oi.qty AS dispatched_qty, d.status
+                         FROM dispatches d
+                         JOIN outwards o ON d.outward_id = o.id
+                         JOIN outward_items oi ON oi.outward_id = o.id
+                         LEFT JOIN variants v ON oi.variant_id = v.id
+                         LEFT JOIN concerns c ON d.concern_id = c.id
+                         $w ORDER BY d.dispatch_date DESC, d.id DESC",
+                        $p
+                    );
+                }
+                break;
+
+            case 'wastage_sales':
+                [$w1, $p1] = self::buildWhere('cws.concern_id', 'cws.sale_date', false, $startDate, $endDate, $concernIds);
+                [$w2, $p2] = self::buildWhere('sws.concern_id', 'sws.sale_date', false, $startDate, $endDate, $concernIds);
+                $grain = 'Cutting & Stitching Wastage Sales';
+                $headers = ['Source', 'Sale No', 'Sale Date', 'Concern', 'Buyer', 'Category', 'Quantity/Weight', 'Selling Rate', 'Total Price', 'Received', 'Payment Status'];
                 $rows = DB::fetchAll(
-                    "SELECT o.outward_no, o.outward_date, c.name AS concern, o.transfer_type, o.warehouse_name, o.total_boxes, o.vehicle_number, o.status
-                     FROM outwards o LEFT JOIN concerns c ON o.concern_id = c.id $w ORDER BY o.outward_date DESC, o.id DESC",
-                    $p
+                    "SELECT 'Cutting' AS source, cws.sale_no, cws.sale_date, c.name AS concern, cws.buyer_name, cws.wastage_category,
+                            cws.wastage_weight AS qty_or_wt, cws.selling_rate, cws.total_price, cws.amount_received, cws.payment_status
+                     FROM cutting_wastage_sales cws LEFT JOIN concerns c ON cws.concern_id = c.id $w1
+                     UNION ALL
+                     SELECT 'Stitching' AS source, sws.sale_no, sws.sale_date, c.name AS concern, sws.buyer_name, sws.wastage_category,
+                            sws.quantity AS qty_or_wt, sws.selling_rate, sws.total_price, sws.amount_received, sws.payment_status
+                     FROM stitching_wastage_sales sws LEFT JOIN concerns c ON sws.concern_id = c.id $w2
+                     ORDER BY sale_date DESC",
+                    array_merge($p1, $p2)
                 );
-                return ['title' => $def['title'], 'headers' => ['Outward No', 'Date', 'Concern', 'Transfer Type', 'Warehouse', 'Boxes', 'Vehicle', 'Status'], 'rows' => $rows];
+                break;
 
             case 'expense':
                 [$w, $p] = self::buildWhere('e.concern_id', 'e.expense_date', false, $startDate, $endDate, $concernIds);
+                $grain = 'One row per Expense Entry';
+                $headers = ['Expense No', 'Date', 'Concern', 'Category', 'Paid To', 'Payment Mode', 'Amount', 'Description'];
                 $rows = DB::fetchAll(
                     "SELECT e.expense_no, e.expense_date, c.name AS concern, COALESCE(e.category, 'General') AS category, e.paid_to, e.payment_mode, e.amount, e.description
-                     FROM expenses e
-                     LEFT JOIN concerns c ON e.concern_id = c.id
-                     $w ORDER BY e.expense_date DESC, e.id DESC",
+                     FROM expenses e LEFT JOIN concerns c ON e.concern_id = c.id $w ORDER BY e.expense_date DESC, e.id DESC",
                     $p
                 );
-                return ['title' => $def['title'], 'headers' => ['Expense No', 'Date', 'Concern', 'Category', 'Paid To', 'Payment Mode', 'Amount', 'Description'], 'rows' => $rows];
+                break;
 
             case 'cash_flow':
                 [$w, $p] = self::buildWhere('ct.concern_id', 'ct.txn_date', false, $startDate, $endDate, $concernIds);
+                $grain = 'One row per Cash Transaction';
+                $headers = ['Date', 'Concern', 'Type', 'Amount', 'Module', 'Description', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT ct.txn_date, c.name AS concern, ct.type, ct.amount, ct.ref_module, ct.description, ct.created_at
                      FROM cash_transactions ct LEFT JOIN concerns c ON ct.concern_id = c.id $w ORDER BY ct.txn_date DESC, ct.id DESC",
                     $p
                 );
-                return ['title' => $def['title'], 'headers' => ['Date', 'Concern', 'Type', 'Amount', 'Module', 'Description', 'Created At'], 'rows' => $rows];
+                break;
+
+            case 'admin_concerns':
+                [$w, $p] = self::buildWhere('c.id', null, true, $startDate, $endDate, $concernIds);
+                $grain = 'Live Snapshot per Business Concern';
+                $headers = ['Code', 'Concern Name', 'GSTIN', 'Phone', 'Email', 'Address', 'Active Units', 'Users', 'Status', 'Created At'];
+                $rows = DB::fetchAll(
+                    "SELECT c.code, c.name, c.gstin, c.phone, c.email, c.address,
+                            COALESCE(pu.unit_count, 0) AS active_units,
+                            COALESCE(u.user_count, 0) AS users_count,
+                            c.status, c.created_at
+                     FROM concerns c
+                     LEFT JOIN (SELECT concern_id, COUNT(*) AS unit_count FROM production_units WHERE is_active = 1 GROUP BY concern_id) pu ON pu.concern_id = c.id
+                     LEFT JOIN (SELECT concern_id, COUNT(*) AS user_count FROM users WHERE concern_id IS NOT NULL GROUP BY concern_id) u ON u.concern_id = c.id
+                     $w ORDER BY c.name ASC",
+                    $p
+                );
+                break;
+
+            case 'admin_assets':
+                [$w, $p] = self::buildWhere('a.concern_id', null, false, $startDate, $endDate, $concernIds);
+                $grain = 'Live Snapshot per Asset';
+                $headers = ['Asset Code', 'Asset Name', 'Concern', 'Category', 'Purchase Date', 'Purchase Cost', 'Current Value', 'Location', 'Status'];
+                $rows = DB::fetchAll(
+                    "SELECT a.asset_code, a.name, c.name AS concern, a.category, a.purchase_date, a.purchase_cost, a.current_value, a.location, a.status
+                     FROM assets a LEFT JOIN concerns c ON a.concern_id = c.id $w ORDER BY a.asset_code ASC",
+                    $p
+                );
+                break;
 
             case 'staff':
-                [$w, $p] = self::buildWhere('st.concern_id', 'st.created_at', true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('st.concern_id', null, true, $startDate, $endDate, $concernIds);
+                $grain = 'Live Snapshot per Staff Member';
+                $headers = ['Staff Code', 'Name', 'Concern', 'Designation', 'Department', 'Phone', 'Salary Type', 'Base Salary', 'Status'];
                 $rows = DB::fetchAll(
                     "SELECT st.staff_code, st.name, c.name AS concern, st.designation, st.department, st.phone, st.salary_type, st.base_salary, st.status
                      FROM staff st LEFT JOIN concerns c ON st.concern_id = c.id $w ORDER BY st.name ASC",
                     $p
                 );
-                return ['title' => $def['title'], 'headers' => ['Staff Code', 'Name', 'Concern', 'Designation', 'Department', 'Phone', 'Salary Type', 'Base Salary', 'Status'], 'rows' => $rows];
+                break;
         }
 
-        return ['title' => $def['title'], 'headers' => [], 'rows' => []];
+        return [
+            'key'          => $key,
+            'title'        => $def['title'],
+            'detail_level' => $detailLevel,
+            'is_snapshot'  => $isSnapshot,
+            'grain'        => $grain,
+            'note'         => trim($snapshotNote . ($snapshotNote && $variantNote ? ' | ' : '') . $variantNote),
+            'headers'      => $headers,
+            'rows'         => $rows,
+        ];
     }
 
     /**
-     * Stream a consolidated multi-module UTF-8 BOM CSV or styled Excel (.xls) download.
+     * Selectable column/attribute groups for Variant-wise and custom column exports.
      */
-    public static function streamExport(array $moduleKeys, string $startDate, string $endDate, array $concernIds, array $unitIds, string $format = 'csv'): void {
-        $filenameBase = 'Data_Export_Center_' . $startDate . '_to_' . $endDate;
-        $datasets = [];
-        foreach ($moduleKeys as $key) {
-            $datasets[] = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds);
-        }
+    public static function getVariantAttributeOptions(): array {
+        return [
+            'doc_ref'       => ['label' => 'Document / Batch / Concern', 'icon' => 'bi-hash'],
+            'product_code'  => ['label' => 'Product Code / SKU', 'icon' => 'bi-upc-scan'],
+            'variant_name'  => ['label' => 'Variant / Item Name', 'icon' => 'bi-tag'],
+            'size'          => ['label' => 'Size', 'icon' => 'bi-rulers'],
+            'color'         => ['label' => 'Color', 'icon' => 'bi-palette'],
+            'catalog_brand' => ['label' => 'Catalog / Brand / Design', 'icon' => 'bi-diagram-3'],
+            'weight'        => ['label' => 'Weight', 'icon' => 'bi-speedometer2'],
+            'cost_price'    => ['label' => 'Cost / Unit Price', 'icon' => 'bi-cash'],
+            'selling_price' => ['label' => 'Selling Price', 'icon' => 'bi-currency-rupee'],
+            'mrp'           => ['label' => 'MRP', 'icon' => 'bi-tags'],
+            'quantities'    => ['label' => 'Quantities (Stock/Cut/Sold/etc.)', 'icon' => 'bi-123'],
+            'valuation'     => ['label' => 'Amounts / Tax / Valuation', 'icon' => 'bi-calculator'],
+            'dates_status'  => ['label' => 'Dates / Location / Status', 'icon' => 'bi-calendar-check'],
+        ];
+    }
 
-        // Resolve scope label
+    /**
+     * Map any dataset column header to its attribute group key.
+     */
+    public static function classifyHeaderAttribute(string $header): string {
+        $h = strtolower(trim($header));
+        if (preg_match('/^(product code|target product code|item code|code|sku|coupon code|asset code|staff code)$/', $h)) {
+            return 'product_code';
+        }
+        if (preg_match('/(variant|item name|target variant|title|asset name|program name|cutting name|stitching name|^name$)/', $h)) {
+            return 'variant_name';
+        }
+        if (preg_match('/(^size$|selected sizes)/', $h)) {
+            return 'size';
+        }
+        if (str_contains($h, 'color')) {
+            return 'color';
+        }
+        if (preg_match('/(catalog|brand|design|style code|category|department|designation)/', $h)) {
+            return 'catalog_brand';
+        }
+        if (preg_match('/(weight|\bwt\b)/', $h)) {
+            return 'weight';
+        }
+        if (preg_match('/(^mrp$)/', $h)) {
+            return 'mrp';
+        }
+        if (preg_match('/(cost price|unit price|unit cost|cost\/pc|last unit price|selling rate|base salary)/', $h)) {
+            return 'cost_price';
+        }
+        if (preg_match('/(selling price|avg selling price|min price|max price)/', $h)) {
+            return 'selling_price';
+        }
+        if (preg_match('/(qty|quantity|pieces|pcs|inspected|passed|rework|rejected|in transit|boxes|count|skus|entries|rolls count|used count|max uses)/', $h)) {
+            return 'quantities';
+        }
+        if (preg_match('/(amount|total|valuation|value|subtotal|tax|gst|discount|loss|received|min redemption|current value|purchase cost)/', $h)) {
+            return 'valuation';
+        }
+        if (preg_match('/(date|created at|updated at|expires at|status|location|warehouse|severity|condition|restock|reason|action|qr payload|note|description)/', $h)) {
+            return 'dates_status';
+        }
+        return 'doc_ref';
+    }
+
+    /**
+     * Filter a dataset's headers & rows to only include columns belonging to $selectedAttrs.
+     */
+    public static function applyColumnFilter(array $dataset, array $selectedAttrs): array {
+        if (empty($selectedAttrs) || empty($dataset['headers'])) {
+            return $dataset;
+        }
+        $keepIndexes = [];
+        $newHeaders = [];
+        foreach ($dataset['headers'] as $idx => $hdr) {
+            $attrKey = self::classifyHeaderAttribute((string)$hdr);
+            if (in_array($attrKey, $selectedAttrs, true)) {
+                $keepIndexes[] = $idx;
+                $newHeaders[] = $hdr;
+            }
+        }
+        if (empty($keepIndexes)) {
+            return [
+                'key'          => $dataset['key'] ?? '',
+                'title'        => $dataset['title'] ?? '',
+                'detail_level' => $dataset['detail_level'] ?? 'SUMMARY',
+                'is_snapshot'  => $dataset['is_snapshot'] ?? false,
+                'grain'        => $dataset['grain'] ?? '',
+                'note'         => trim(($dataset['note'] ? $dataset['note'] . ' | ' : '') . 'None of the selected attribute columns apply to this module.'),
+                'headers'      => [],
+                'rows'         => [],
+            ];
+        }
+        $newRows = [];
+        foreach ($dataset['rows'] as $row) {
+            $vals = array_values($row);
+            $filtered = [];
+            foreach ($keepIndexes as $idx) {
+                $filtered[] = $vals[$idx] ?? '';
+            }
+            $newRows[] = $filtered;
+        }
+        $dataset['headers'] = $newHeaders;
+        $dataset['rows'] = $newRows;
+        return $dataset;
+    }
+
+    /**
+     * Formula-injection-safe CSV cell escaping + unformatted numeric decimals (Phase 4).
+     */
+    public static function sanitizeCsvCell($value): string {
+        if ($value === null) {
+            return '';
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string)$value;
+        }
+        $str = (string)$value;
+        // Keep pure numeric strings unformatted (no ₹ or commas) for spreadsheet math
+        if (preg_match('/^[+-]?\d+(?:\.\d+)?$/', trim($str))) {
+            return trim($str);
+        }
+        // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
+    /**
+     * Build scope metadata for export headers & print view.
+     */
+    public static function buildScopeMetadata(string $startDate, string $endDate, array $concernIds, array $unitIds, string $detailLevel): array {
         $scopeLabel = 'All Business Concerns (Consolidated)';
         if (!empty($concernIds)) {
             $ph = implode(',', array_fill(0, count($concernIds), '?'));
@@ -609,12 +1789,74 @@ class ExportCenterService {
                 $scopeLabel = implode(', ', array_map(static fn($c) => $c['name'] . ' (' . $c['code'] . ')', $cRows));
             }
         }
-        $generatedBy = Auth::user()['name'] ?? 'System User';
+
+        $unitLabel = 'All Warehouses / Units';
+        if (!empty($unitIds)) {
+            $ph = implode(',', array_fill(0, count($unitIds), '?'));
+            $uRows = DB::fetchAll("SELECT name, code FROM production_units WHERE id IN ($ph) ORDER BY name ASC", $unitIds);
+            if (!empty($uRows)) {
+                $unitLabel = implode(', ', array_map(static fn($u) => $u['name'] . ' (' . $u['code'] . ')', $uRows));
+            }
+        }
+
+        return [
+            'scope'        => $scopeLabel,
+            'warehouses'   => $unitLabel,
+            'period'       => date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate)),
+            'period_raw'   => $startDate . ' to ' . $endDate,
+            'detail_level' => strtoupper($detailLevel),
+            'generated_by' => Auth::user()['name'] ?? 'System User',
+            'generated_at' => date('d M Y, h:i A'),
+        ];
+    }
+
+    /**
+     * Stream a consolidated multi-module UTF-8 BOM CSV, Excel (.xls), or Printable HTML view.
+     */
+    public static function streamExport(
+        array $moduleKeys,
+        string $startDate,
+        string $endDate,
+        array $concernIds,
+        array $unitIds,
+        string $format = 'csv',
+        string $detailLevel = 'SUMMARY',
+        array $selectedAttrs = []
+    ): void {
+        $format = strtolower(trim($format));
+        $detailLevel = strtoupper(trim($detailLevel));
+        $filenameBase = 'Data_Export_Center_' . $detailLevel . '_' . $startDate . '_to_' . $endDate;
+
+        $datasets = [];
+        $totalRows = 0;
+        foreach ($moduleKeys as $key) {
+            $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
+            if (!empty($selectedAttrs)) {
+                $ds = self::applyColumnFilter($ds, $selectedAttrs);
+            }
+            $totalRows += count($ds['rows']);
+            $datasets[] = $ds;
+        }
+
+        $meta = self::buildScopeMetadata($startDate, $endDate, $concernIds, $unitIds, $detailLevel);
+
+        if ($format === 'print') {
+            $oversized = $totalRows > self::PRINT_MAX_ROWS;
+            $printDatasets = $datasets;
+            $printMeta = $meta;
+            $printTotalRows = $totalRows;
+            $printMaxRows = self::PRINT_MAX_ROWS;
+            $printOversized = $oversized;
+            require dirname(__DIR__) . '/views/export_center/print.php';
+            exit;
+        }
 
         if ($format === 'xls') {
-            header('Content-Type: application/vnd.ms-excel; charset=utf-8');
-            header('Content-Disposition: attachment; filename="' . $filenameBase . '.xls"');
-            header('Cache-Control: max-age=0');
+            if (!headers_sent()) {
+                header('Content-Type: application/vnd.ms-excel; charset=utf-8');
+                header('Content-Disposition: attachment; filename="' . $filenameBase . '.xls"');
+                header('Cache-Control: max-age=0');
+            }
             echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">';
             echo '<style>
                 body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #1e293b; }
@@ -622,29 +1864,37 @@ class ExportCenterService {
                 .sub { font-size: 10pt; color: #64748b; }
                 .meta-lbl { font-weight: bold; color: #334155; width: 140px; }
                 .sec-hdr { font-size: 12pt; font-weight: bold; color: #1e3a8a; background: #eff6ff; padding: 6px; border: 1px solid #bfdbfe; }
+                .sec-note { font-size: 9.5pt; color: #475569; background: #f8fafc; padding: 4px 6px; border: 1px solid #e2e8f0; }
                 th { background: #1d4ed8; color: #ffffff; font-weight: bold; border: 1px solid #1e40af; padding: 6px 8px; text-align: left; }
                 td { border: 1px solid #cbd5e1; padding: 5px 8px; }
                 .alt { background: #f8fafc; }
                 .empty { color: #64748b; font-style: italic; }
             </style></head><body>';
             echo '<table><tr><td colspan="6" class="title" style="border:none;">Data Export Center - Consolidated Modules Report</td></tr>';
-            echo '<tr><td colspan="6" class="sub" style="border:none;">Generated on ' . htmlspecialchars(date('d M Y, h:i A')) . '</td></tr>';
-            echo '<tr><td class="meta-lbl" style="border:none;">Scope:</td><td colspan="5" style="border:none;">' . htmlspecialchars($scopeLabel) . '</td></tr>';
-            echo '<tr><td class="meta-lbl" style="border:none;">Period Scope:</td><td colspan="5" style="border:none;">' . htmlspecialchars(date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate))) . '</td></tr>';
-            echo '<tr><td class="meta-lbl" style="border:none;">Generated By:</td><td colspan="5" style="border:none;">' . htmlspecialchars($generatedBy) . '</td></tr></table><br>';
+            echo '<tr><td colspan="6" class="sub" style="border:none;">Generated on ' . htmlspecialchars($meta['generated_at']) . '</td></tr>';
+            echo '<tr><td class="meta-lbl" style="border:none;">Scope:</td><td colspan="5" style="border:none;">' . htmlspecialchars($meta['scope']) . '</td></tr>';
+            echo '<tr><td class="meta-lbl" style="border:none;">Warehouses:</td><td colspan="5" style="border:none;">' . htmlspecialchars($meta['warehouses']) . '</td></tr>';
+            echo '<tr><td class="meta-lbl" style="border:none;">Period Scope:</td><td colspan="5" style="border:none;">' . htmlspecialchars($meta['period']) . '</td></tr>';
+            echo '<tr><td class="meta-lbl" style="border:none;">Detail Level:</td><td colspan="5" style="border:none;">' . htmlspecialchars($meta['detail_level']) . '</td></tr>';
+            echo '<tr><td class="meta-lbl" style="border:none;">Generated By:</td><td colspan="5" style="border:none;">' . htmlspecialchars($meta['generated_by']) . '</td></tr></table><br>';
 
             foreach ($datasets as $ds) {
                 $colSpan = max(1, count($ds['headers']));
                 echo '<table cellspacing="0" cellpadding="4">';
-                echo '<tr><td colspan="' . $colSpan . '" class="sec-hdr">' . htmlspecialchars($ds['title']) . ' (' . count($ds['rows']) . ' records)</td></tr>';
-                if (empty($ds['rows'])) {
-                    echo '<tr><td colspan="' . $colSpan . '" class="empty">No records found for selected filters.</td></tr>';
-                } else {
+                echo '<tr><td colspan="' . $colSpan . '" class="sec-hdr">' . htmlspecialchars($ds['title']) . ' (' . count($ds['rows']) . ' records &bull; ' . htmlspecialchars($ds['grain']) . ')</td></tr>';
+                if (!empty($ds['note'])) {
+                    echo '<tr><td colspan="' . $colSpan . '" class="sec-note">' . htmlspecialchars($ds['note']) . '</td></tr>';
+                }
+                if (!empty($ds['headers'])) {
                     echo '<tr>';
                     foreach ($ds['headers'] as $h) {
                         echo '<th>' . htmlspecialchars((string)$h) . '</th>';
                     }
                     echo '</tr>';
+                }
+                if (empty($ds['rows'])) {
+                    echo '<tr><td colspan="' . $colSpan . '" class="empty">No records found for selected filters.</td></tr>';
+                } else {
                     foreach ($ds['rows'] as $idx => $row) {
                         $cls = ($idx % 2 === 1) ? ' class="alt"' : '';
                         echo '<tr' . $cls . '>';
@@ -660,20 +1910,27 @@ class ExportCenterService {
             exit;
         }
 
-        // Default: UTF-8 BOM CSV
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filenameBase . '.csv"');
+        // Default: UTF-8 BOM CSV with unformatted numeric decimals & formula-injection protection
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $filenameBase . '.csv"');
+        }
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['Data Export Center - Consolidated Modules Report']);
-        fputcsv($out, ['Scope', $scopeLabel]);
-        fputcsv($out, ['Period', $startDate . ' to ' . $endDate]);
-        fputcsv($out, ['Generated By', $generatedBy]);
-        fputcsv($out, ['Generated At', date('d M Y, h:i A')]);
+        fputcsv($out, ['Scope', self::sanitizeCsvCell($meta['scope'])]);
+        fputcsv($out, ['Warehouses', self::sanitizeCsvCell($meta['warehouses'])]);
+        fputcsv($out, ['Period', $meta['period_raw']]);
+        fputcsv($out, ['Detail Level', $meta['detail_level']]);
+        fputcsv($out, ['Generated By', self::sanitizeCsvCell($meta['generated_by'])]);
+        fputcsv($out, ['Generated At', $meta['generated_at']]);
         fputcsv($out, []);
 
         foreach ($datasets as $ds) {
-            fputcsv($out, ['=== ' . strtoupper($ds['title']) . ' (' . count($ds['rows']) . ' records) ===']);
+            fputcsv($out, ['=== ' . strtoupper($ds['title']) . ' (' . count($ds['rows']) . ' records | Grain: ' . $ds['grain'] . ') ===']);
+            if (!empty($ds['note'])) {
+                fputcsv($out, ['Note', self::sanitizeCsvCell($ds['note'])]);
+            }
             if (!empty($ds['headers'])) {
                 fputcsv($out, $ds['headers']);
             }
@@ -681,12 +1938,11 @@ class ExportCenterService {
                 fputcsv($out, ['No records found for selected filters.']);
             } else {
                 foreach ($ds['rows'] as $row) {
-                    $formattedRow = [];
-                    foreach (array_values($row) as $columnIndex => $cell) {
-                        $header = (string)($ds['headers'][$columnIndex] ?? '');
-                        $formattedRow[] = \App\Core\MoneyFormatter::formatExportCell($cell, $header);
+                    $csvRow = [];
+                    foreach (array_values($row) as $cell) {
+                        $csvRow[] = self::sanitizeCsvCell($cell);
                     }
-                    fputcsv($out, $formattedRow);
+                    fputcsv($out, $csvRow);
                 }
             }
             fputcsv($out, []);
