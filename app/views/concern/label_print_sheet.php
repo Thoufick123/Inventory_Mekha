@@ -323,14 +323,14 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         .pa-label-concern-header {
             text-align: center;
-            font-size: 0.72rem;
+            font-size: 0.64rem;
             font-weight: 700;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.06em;
             color: #475569;
             text-transform: uppercase;
-            padding-bottom: 6px;
+            padding-bottom: 5px;
             border-bottom: 1px solid #e2e8f0;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -339,9 +339,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 14px;
+            gap: 10px;
             flex: 1;
-            padding: 2px 0 8px;
+            padding: 2px 0 6px;
             border-bottom: 1px solid #e2e8f0;
         }
         .pa-label-qr-col {
@@ -352,26 +352,26 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         .pa-label-qr-frame {
             border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 4px;
+            border-radius: 5px;
+            padding: 2px;
             background: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
         }
         .pa-label-qr-frame .label-qr-box {
-            width: 72px;
-            height: 72px;
+            width: 56px;
+            height: 56px;
         }
         .pa-label-qr-frame .label-qr-box img,
         .pa-label-qr-frame .label-qr-box canvas {
-            width: 72px !important;
-            height: 72px !important;
+            width: 56px !important;
+            height: 56px !important;
         }
         .pa-label-code-text {
-            margin-top: 4px;
+            margin-top: 3px;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.72rem;
+            font-size: 0.64rem;
             font-weight: 700;
             color: #0f172a;
             letter-spacing: 0.02em;
@@ -385,7 +385,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             flex: 1;
         }
         .pa-label-brand {
-            font-size: 0.85rem;
+            font-size: 0.74rem;
             font-weight: 800;
             color: #881337;
             text-transform: uppercase;
@@ -397,37 +397,37 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             print-color-adjust: exact !important;
         }
         .pa-label-product {
-            font-size: 0.78rem;
+            font-size: 0.68rem;
             font-weight: 600;
             color: #1e293b;
             text-transform: uppercase;
-            line-height: 1.25;
+            line-height: 1.2;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         .pa-label-attrs {
-            font-size: 0.78rem;
+            font-size: 0.68rem;
             font-weight: 700;
             color: #0f172a;
             text-transform: uppercase;
-            line-height: 1.25;
+            line-height: 1.2;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         .pa-label-mrp {
-            font-size: 0.75rem;
+            font-size: 0.66rem;
             color: #64748b;
             text-decoration: line-through;
-            line-height: 1.25;
+            line-height: 1.2;
             margin-top: 2px;
         }
         .pa-label-disc {
-            font-size: 0.86rem;
+            font-size: 0.74rem;
             font-weight: 800;
             color: #15803d;
-            line-height: 1.25;
+            line-height: 1.2;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
         }
@@ -707,9 +707,13 @@ if (!empty($multiLabels)) {
                     $paBrandTag = strtoupper($cParts[0] ?? 'GRM');
                 }
                 $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
-                $paAttrLine = $isPurchaseFinishedGoodsLabel
+                $paDateRaw = trim((string)($lbl['bill_date'] ?? $lbl['purchase_date'] ?? $lbl['created_at'] ?? $lbl['date'] ?? ''));
+                $paDateTs = $paDateRaw !== '' ? strtotime($paDateRaw) : false;
+                $paMonthYear = $paDateTs ? date('my', $paDateTs) : date('my');
+                $paAttrLine = ($isPurchaseFinishedGoodsLabel
                     ? strtoupper(trim((string)$vSize)) . ' / ' . strtoupper(trim((string)$l2Val))
-                    : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : '');
+                    : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : ''))
+                    . ' ' . $paMonthYear;
                 $paMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
                 $paSellVal = (float)($lbl['price'] ?? $pVal);
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
@@ -993,11 +997,11 @@ document.addEventListener('DOMContentLoaded', function() {
         if (code) {
             new QRCode(el, {
                 text: code,
-                width: 80,
-                height: 80,
+                width: 56,
+                height: 56,
                 colorDark : "#000000",
                 colorLight : "#ffffff",
-                correctLevel : QRCode.CorrectLevel.M
+                correctLevel : QRCode.CorrectLevel.L
             });
         }
     });
