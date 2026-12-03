@@ -2190,6 +2190,7 @@ class AdminController extends Controller {
     }
 
     public function exportAssets(): void {
+        \App\Services\AssetTransferSchema::ensure();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
         $singleDate = $_GET['single_date'] ?? null;
@@ -2212,6 +2213,12 @@ class AdminController extends Controller {
         if ($exportCid) {
             $whereClauses[] = "a.concern_id = ?";
             $params[] = $exportCid;
+            $whereClauses[] = "NOT EXISTS (
+                SELECT 1
+                FROM outward_asset_items pending_oai
+                LEFT JOIN inward_asset_items pending_iai ON pending_iai.outward_asset_item_id = pending_oai.id
+                WHERE pending_oai.asset_id = a.id AND pending_iai.id IS NULL
+            )";
         } elseif (!Auth::isSuperAdmin()) {
             $whereClauses[] = "1 = 0";
         }

@@ -1,13 +1,16 @@
 <?php
-// Group operational modules to match concern provisioning hierarchy
-$groupOrder = ['Purchase', 'Production', 'Stock', 'Sales', 'Shop', 'Finance', 'Staff'];
+// Group operational modules to match concern provisioning hierarchy & sidebar order
+$groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
 $groupedModules = [];
 foreach ($modules as $m) {
-    if ($m['code'] === 'cash') continue; // Unified under 'Cash & Cash Flow' (cash_flow)
+    if (in_array($m['code'], ['cash', 'expense'], true)) continue;
     if ($m['group_name'] === 'Super Admin') continue;
     if ($m['code'] === 'concern_dashboard' || $m['group_name'] === 'Dashboard') continue;
     if ($m['code'] === 'variants' || $m['group_name'] === 'Masters') continue;
-    if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'], true)) continue;
+    if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
+    if ($m['code'] === 'catalog_mapping') {
+        $m['name'] = 'Catalog Management';
+    }
     $grp = $m['group_name'] ?: 'General';
     $groupedModules[$grp][] = $m;
 }
@@ -17,6 +20,10 @@ foreach (array_keys($groupedModules) as $grpKey) {
         $groupOrder[] = $grpKey;
     }
 }
+foreach ($groupedModules as &$grpMods) {
+    usort($grpMods, static fn($a, $b) => ((int)($a['sort_order'] ?? 0)) <=> ((int)($b['sort_order'] ?? 0)));
+}
+unset($grpMods);
 ?>
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-end mb-4">

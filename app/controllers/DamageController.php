@@ -1204,7 +1204,13 @@ class DamageController extends Controller {
             $params[] = $dateScope['end_date'];
         }
         \App\Services\ExportService::applySearchFilter($where, $params, ['cd.damage_no', 'v.name', 'v.product_code', 'cd.reason', 'cd.location']);
-        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'cd.status');
+        $reqStatus = strtoupper(trim((string)($_GET['status'] ?? '')));
+        if (in_array($reqStatus, ['LOGGED', 'INSPECTED', 'RESOLVED', 'CANCELLED'], true)) {
+            $where[] = "COALESCE(cd.status, 'LOGGED') = ?";
+            $params[] = $reqStatus;
+        } else {
+            $where[] = "NOT (COALESCE(cd.status, 'LOGGED') = 'RESOLVED' AND COALESCE(cd.resolution_reason, '') LIKE 'Outwarded under %')";
+        }
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

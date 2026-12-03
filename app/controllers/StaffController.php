@@ -151,7 +151,7 @@ class StaffController extends Controller {
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
 
             // Purge obsolete modules
-            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles', 'admin_reports'];
+            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'];
             foreach ($obsoleteCodes as $obsCode) {
                 $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
                 if ($obsMod) {
@@ -161,6 +161,16 @@ class StaffController extends Controller {
                     DB::query("DELETE FROM concern_modules WHERE module_id = ?", [$obsId]);
                     DB::query("DELETE FROM modules WHERE id = ?", [$obsId]);
                 }
+            }
+
+            // Ensure all current master modules exist in modules table
+            foreach (\App\Core\ModuleRegistry::masterModules() as $mm) {
+                DB::query(
+                    "INSERT INTO modules (code, name, icon, sort_order, group_name, is_super_admin_only)
+                     VALUES (?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE name = VALUES(name), icon = VALUES(icon), sort_order = VALUES(sort_order), group_name = VALUES(group_name), is_super_admin_only = VALUES(is_super_admin_only)",
+                    [$mm['code'], $mm['name'], $mm['icon'], $mm['sort_order'], $mm['group_name'], $mm['is_super_admin_only']]
+                );
             }
 
             // Self-heal: link staff to user accounts where matching by email/phone
@@ -372,25 +382,36 @@ class StaffController extends Controller {
 
     private function buildStaffModuleMatrixContext(): array {
         $modules = DB::fetchAll(
-            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash' ORDER BY group_name ASC, sort_order ASC, id ASC"
+            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
         );
-        $groupOrder = ['Purchase', 'Production', 'Stock', 'Sales', 'Shop', 'Finance', 'Staff'];
+        $groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
         $groupedModules = [];
-        foreach ($modules as $m) {
-            if ($m['code'] === 'cash') continue;
+        foreach ($modules as &$m) {
+            if (in_array($m['code'], ['cash', 'expense'], true)) continue;
             if (($m['group_name'] ?? '') === 'Super Admin') continue;
             if ($m['code'] === 'concern_dashboard' || ($m['group_name'] ?? '') === 'Dashboard') continue;
             if ($m['code'] === 'variants' || ($m['group_name'] ?? '') === 'Masters') continue;
-            if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'], true)) continue;
+            if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
+            if ($m['code'] === 'catalog_mapping') {
+                $m['name'] = 'Catalog Management';
+            }
             $grp = $m['group_name'] ?: 'General';
             $groupedModules[$grp][] = $m;
         }
+        unset($m);
 
-        foreach (array_keys($groupedModules) as $grpKey) {
-            if (!in_array($grpKey, $groupOrder, true)) {
-                $groupOrder[] = $grpKey;
+        $orderedGrouped = [];
+        foreach ($groupOrder as $grpKey) {
+            if (!empty($groupedModules[$grpKey])) {
+                $orderedGrouped[$grpKey] = $groupedModules[$grpKey];
+                unset($groupedModules[$grpKey]);
             }
         }
+        foreach ($groupedModules as $grpKey => $grpMods) {
+            $groupOrder[] = $grpKey;
+            $orderedGrouped[$grpKey] = $grpMods;
+        }
+        $groupedModules = $orderedGrouped;
 
         $concernModules = [];
         $cmRows = DB::fetchAll("SELECT concern_id, module_id FROM concern_modules WHERE enabled = 1");
@@ -452,9 +473,9 @@ class StaffController extends Controller {
              ORDER BY r.name ASC, r.id ASC"
         );
 
-        // Operational modules matching sidebar (Images 1 & 2)
+        // Operational modules matching sidebar & concern provisioning
         $modules = DB::fetchAll(
-            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND code != 'cash' ORDER BY group_name ASC, sort_order ASC, id ASC"
+            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
         );
 
         // Concern enabled modules mapping
@@ -1929,23 +1950,7 @@ class StaffController extends Controller {
             $selectedCid = (int)$allConcerns[0]['id'];
         }
 
-        // Fetch only operational concern modules (exclude super_admin_only, dashboard, cash, obsolete)
-        $modules = DB::fetchAll(
-            "SELECT * FROM modules 
-             WHERE is_super_admin_only = 0 
-               AND code != 'cash' 
-               AND code != 'concern_dashboard' 
-               AND code NOT IN ('label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles')
-               AND (group_name IS NULL OR group_name != 'Dashboard')
-             ORDER BY group_name ASC, sort_order ASC, id ASC"
-        );
-
-        // Fetch enabled concern_modules mapping
-        $concernModules = [];
-        $cmRows = DB::fetchAll("SELECT concern_id, module_id FROM concern_modules WHERE enabled = 1");
-        foreach ($cmRows as $cm) {
-            $concernModules[(int)$cm['concern_id']][] = (int)$cm['module_id'];
-        }
+        $matrixCtx = $this->buildStaffModuleMatrixContext();
         
         $oldInput = $_SESSION['_old_input'] ?? [];
         unset($_SESSION['_old_input']);
@@ -1956,8 +1961,10 @@ class StaffController extends Controller {
             'currentSubModule' => 'roles',
             'allConcerns'      => $allConcerns,
             'selectedCid'      => $selectedCid,
-            'concernModules'   => $concernModules,
-            'modules'          => $modules,
+            'concernModules'   => $matrixCtx['concernModules'],
+            'modules'          => $matrixCtx['modules'],
+            'groupedModules'   => $matrixCtx['groupedModules'],
+            'groupOrder'       => $matrixCtx['groupOrder'],
             'oldInput'         => $oldInput,
         ]);
     }

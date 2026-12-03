@@ -203,12 +203,15 @@
                         </thead>
                         <tbody>
                             <?php 
-                            $grouped = [];
-                            foreach ($modules as $m) {
-                                if ($m['code'] === 'cash') continue;
-                                if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'], true)) continue;
-                                $grp = $m['group_name'] ?: 'General';
-                                $grouped[$grp][] = $m;
+                            $grouped = $groupedModules ?? [];
+                            if (empty($grouped)) {
+                                foreach ($modules as $m) {
+                                    if (in_array($m['code'], ['cash', 'expense'], true)) continue;
+                                    if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
+                                    if ($m['code'] === 'catalog_mapping') $m['name'] = 'Catalog Management';
+                                    $grp = $m['group_name'] ?: 'General';
+                                    $grouped[$grp][] = $m;
+                                }
                             }
                             ?>
                             <?php foreach ($grouped as $groupName => $grpMods): $grpHash = md5($groupName); ?>

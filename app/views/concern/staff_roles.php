@@ -10,14 +10,36 @@ foreach ($staffMembers as $s) {
 }
 $totalRoles = count($allRoles);
 
-// Group modules by category
+// Group modules by category matching concern provisioning & sidebar order
+$groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
 $groupedModules = [];
 foreach ($modules as $m) {
-    if ($m['code'] === 'cash') continue; // Unified under 'Cash & Cash Flow'
-    if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'], true)) continue;
+    if (in_array($m['code'], ['cash', 'expense'], true)) continue;
+    if (($m['group_name'] ?? '') === 'Super Admin') continue;
+    if ($m['code'] === 'concern_dashboard' || ($m['group_name'] ?? '') === 'Dashboard') continue;
+    if ($m['code'] === 'variants' || ($m['group_name'] ?? '') === 'Masters') continue;
+    if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
+    if ($m['code'] === 'catalog_mapping') {
+        $m['name'] = 'Catalog Management';
+    }
     $grp = $m['group_name'] ?: 'General';
     $groupedModules[$grp][] = $m;
 }
+$orderedGrouped = [];
+foreach ($groupOrder as $grpKey) {
+    if (!empty($groupedModules[$grpKey])) {
+        $orderedGrouped[$grpKey] = $groupedModules[$grpKey];
+        unset($groupedModules[$grpKey]);
+    }
+}
+foreach ($groupedModules as $grpKey => $grpMods) {
+    $orderedGrouped[$grpKey] = $grpMods;
+}
+foreach ($orderedGrouped as &$grpMods) {
+    usort($grpMods, static fn($a, $b) => ((int)($a['sort_order'] ?? 0)) <=> ((int)($b['sort_order'] ?? 0)));
+}
+unset($grpMods);
+$groupedModules = $orderedGrouped;
 
 $activeTab = $activeTab ?? 'staff';
 ?>
