@@ -18,7 +18,7 @@ $headFontPx = round(((float)($cfg['heading_font_px'] ?? 8)) * $fontScale / 100, 
 $bodyFontPx = round(((float)($cfg['body_font_px'] ?? 8)) * $fontScale / 100, 1);
 $lineHeight = (float)($cfg['line_height'] ?? 1.15);
 $vAlign = (string)($cfg['vertical_align'] ?? 'top');
-$vAlignCss = $vAlign === 'center' ? 'middle' : ($vAlign === 'bottom' ? 'bottom' : 'top');
+$justifyCss = $vAlign === 'center' ? 'center' : ($vAlign === 'bottom' ? 'flex-end' : 'flex-start');
 $rot = (int)($cfg['content_rotation'] ?? 0);
 $borderCss = !empty($cfg['show_border']) ? '1px solid #000' : 'none';
 $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll') === 'roll');
@@ -77,8 +77,10 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
             flex: 0 0 <?= $w ?>mm;
             border: 1px dashed #94a3b8;
             padding: <?= $padMm ?>mm;
-            display: table;
-            table-layout: fixed;
+            display: flex;
+            flex-direction: column;
+            justify-content: <?= $justifyCss ?>;
+            position: relative;
             overflow: hidden;
             page-break-inside: avoid;
             break-inside: avoid;
@@ -87,8 +89,7 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
             <?php endif; ?>
         }
         .sticker-content {
-            display: table-cell;
-            vertical-align: <?= $vAlignCss ?>;
+            display: block;
             position: relative;
             left: <?= (float)$cfg['offset_x_mm'] ?>mm;
             top: <?= (float)$cfg['offset_y_mm'] ?>mm;
@@ -117,7 +118,7 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                 break-after: auto;
             }
             <?php endif; ?>
-            .sticker { height: <?= $cH > 0 ? 'auto' : 'auto' ?> !important; max-height: <?= $h ?>mm !important; border: <?= $borderCss ?> !important; }
+            .sticker { height: <?= max(10, $h - 1.5) ?>mm !important; max-height: <?= $h ?>mm !important; border: <?= $borderCss ?> !important; }
         }
     </style>
 </head>
