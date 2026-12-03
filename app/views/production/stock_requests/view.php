@@ -2,7 +2,7 @@
 $canEditRequest   = $canEditRequest ?? \App\Core\Auth::can('request', 'edit');
 $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete');
 $reqStatusUpper   = strtoupper((string)($request['status'] ?? 'PENDING'));
-$isEditableReq    = $reqStatusUpper === 'PENDING' && (float)($request['dispatched_qty'] ?? 0) <= 0 && (float)($request['in_transit_qty'] ?? 0) <= 0;
+$isEditableReq    = !in_array($reqStatusUpper, ['DISPATCHED', 'IN_TRANSIT', 'RECEIVED', 'SHORTAGE'], true) && (float)($request['dispatched_qty'] ?? 0) <= 0 && (float)($request['in_transit_qty'] ?? 0) <= 0;
 $isCancellableReq = !in_array($reqStatusUpper, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
 $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) && (float)($request['in_transit_qty'] ?? 0) <= 0;
 ?>

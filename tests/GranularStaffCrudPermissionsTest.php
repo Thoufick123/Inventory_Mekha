@@ -525,7 +525,8 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($reqRecvEditHtml, 'onclick="openReplyModal('), "[stock_requests/index.php] Reply button IS VISIBLE for edit-only staff");
         $this->assert(str_contains($reqRecvEditHtml, 'id="modalReplyRequest"'), "[stock_requests/index.php] Reply modal IS RENDERED for edit-only staff");
         $reqSendEditHtml = $this->renderStockRequestIndexSample('send');
-        $this->assert(str_contains($reqSendEditHtml, '/production/stock-requests/edit/'), "[stock_requests/index.php] Edit pending button IS VISIBLE for edit-only staff");
+        $this->assert(str_contains($reqSendEditHtml, '/production/stock-requests/edit/101'), "[stock_requests/index.php] Edit button IS VISIBLE on pending row for edit-only staff");
+        $this->assert(str_contains($reqSendEditHtml, '/production/stock-requests/edit/102'), "[stock_requests/index.php] Edit button IS VISIBLE on cancelled row for edit-only staff");
         $this->assert(!str_contains($reqSendEditHtml, '/production/stock-requests/cancel'), "[stock_requests/index.php] Cancel action is HIDDEN for edit-only staff");
         $this->assert(!str_contains($reqSendEditHtml, '/production/stock-requests/delete'), "[stock_requests/index.php] Delete action is HIDDEN for edit-only staff");
         $reqDetailEditHtml = $this->renderStockRequestViewSample('PENDING');

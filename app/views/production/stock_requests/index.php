@@ -222,11 +222,33 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         <span class="badge <?= $badgeClass ?> px-2 py-1"><?= htmlspecialchars($displayStatus) ?></span>
                                     </td>
                                     <td class="text-end">
+                                        <?php
+                                            $recvStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
+                                            $isSourceOwner = empty($selectedCid) || (int)($req['source_concern_id'] ?: ($req['concern_id'] ?? 0)) === (int)$selectedCid;
+                                            $canEditRecvRow = $canEditRequest
+                                                && $isSourceOwner
+                                                && !in_array($recvStatus, ['DISPATCHED', 'IN_TRANSIT', 'RECEIVED', 'SHORTAGE'], true)
+                                                && (float)($req['dispatched_qty'] ?? 0) <= 0
+                                                && (float)($req['in_transit_qty'] ?? 0) <= 0;
+                                            $canCancelRecvRow = $canDeleteRequest
+                                                && $isSourceOwner
+                                                && !in_array($recvStatus, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
+                                            $canDeleteClosedRecvRow = $canDeleteRequest
+                                                && $isSourceOwner
+                                                && in_array($recvStatus, ['CANCELLED', 'REJECTED'], true)
+                                                && (float)($req['in_transit_qty'] ?? 0) <= 0;
+                                        ?>
                                         <div class="d-inline-flex gap-1 align-items-center">
                                             <?php if ($canViewRequest): ?>
                                                 <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
                                                    class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
                                                     <i class="bi bi-eye me-1"></i> View
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($canEditRecvRow): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-primary fw-semibold" title="Edit requisition">
+                                                    <i class="bi bi-pencil me-1"></i> Edit
                                                 </a>
                                             <?php endif; ?>
                                             <?php if ($hasReplied): ?>
@@ -239,6 +261,28 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                                         title="Reply / Add Staff Notes">
                                                     <i class="bi bi-reply me-1"></i> Reply
                                                 </button>
+                                            <?php endif; ?>
+                                            <?php if ($canCancelRecvRow): ?>
+                                                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>"
+                                                      onsubmit="return confirm('Delete this requisition? It will be marked cancelled, and any in-transit stock will be returned to the source.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                                                    <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
+                                                    <input type="hidden" name="cancel_reason" value="Deleted from Receive Section">
+                                                    <input type="hidden" name="redirect_tab" value="receive">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold" title="Cancel requisition">
+                                                        <i class="bi bi-trash me-1"></i> Cancel
+                                                    </button>
+                                                </form>
+                                            <?php elseif ($canDeleteClosedRecvRow): ?>
+                                                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/delete') ?>"
+                                                      onsubmit="return confirm('Permanently delete this cancelled or rejected requisition? This cannot be undone.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                                                    <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
+                                                    <input type="hidden" name="redirect_tab" value="receive">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold" title="Permanently delete requisition">
+                                                        <i class="bi bi-trash me-1"></i> Delete
+                                                    </button>
+                                                </form>
                                             <?php endif; ?>
                                         </div>
                                     </td>
@@ -304,9 +348,10 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
                                 $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
                                 $canEditRow = $canEditRequest
-                                    && $requestStatus === 'PENDING'
+                                    && !in_array($requestStatus, ['DISPATCHED', 'IN_TRANSIT', 'RECEIVED', 'SHORTAGE'], true)
                                     && (float)($req['dispatched_qty'] ?? 0) <= 0
                                     && (float)($req['in_transit_qty'] ?? 0) <= 0;
+                                $isEditLocked = $canEditRequest && !$canEditRow;
                                 $canCancelRow = $canDeleteRequest
                                     && !in_array($requestStatus, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
                                 $canDeleteClosedRow = $canDeleteRequest
@@ -373,18 +418,22 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         <span class="badge <?= $requestBadgeClass ?> px-2 py-1"><?= htmlspecialchars($requestStatus) ?></span>
                                     </td>
                                     <td class="text-end">
-                                        <div class="d-inline-flex gap-1">
+                                        <div class="d-inline-flex gap-1 align-items-center">
                                             <?php if ($canViewRequest): ?>
                                                 <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
-                                                   class="btn btn-sm btn-outline-secondary" title="View requisition">
-                                                    <i class="bi bi-eye"></i>
+                                                   class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
+                                                    <i class="bi bi-eye me-1"></i> View
                                                 </a>
                                             <?php endif; ?>
                                             <?php if ($canEditRow): ?>
                                                 <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$req['id']) ?>"
-                                                   class="btn btn-sm btn-outline-primary" title="Edit pending requisition">
-                                                    <i class="bi bi-pencil"></i>
+                                                   class="btn btn-sm btn-outline-primary fw-semibold" title="Edit requisition">
+                                                    <i class="bi bi-pencil me-1"></i> Edit
                                                 </a>
+                                            <?php elseif ($isEditLocked): ?>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Locked: stock already dispatched or received">
+                                                    <i class="bi bi-pencil me-1"></i> Edit
+                                                </button>
                                             <?php endif; ?>
                                             <?php if ($canCancelRow): ?>
                                                 <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>"
@@ -393,8 +442,8 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                                     <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
                                                     <input type="hidden" name="cancel_reason" value="Deleted from Send Section">
                                                     <input type="hidden" name="redirect_tab" value="send">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Cancel / delete requisition">
-                                                        <i class="bi bi-trash"></i>
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold" title="Cancel / delete requisition">
+                                                        <i class="bi bi-trash me-1"></i> Cancel
                                                     </button>
                                                 </form>
                                             <?php elseif ($canDeleteClosedRow): ?>
@@ -403,8 +452,8 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
                                                     <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
                                                     <input type="hidden" name="redirect_tab" value="send">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Permanently delete requisition">
-                                                        <i class="bi bi-trash"></i>
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold" title="Permanently delete requisition">
+                                                        <i class="bi bi-trash me-1"></i> Delete
                                                     </button>
                                                 </form>
                                             <?php endif; ?>
