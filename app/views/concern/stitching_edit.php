@@ -419,6 +419,44 @@ document.addEventListener('DOMContentLoaded', function () {
             stitchQtyInput.addEventListener('input', updateRowWeight);
             perPcWtInput.addEventListener('input', updateRowWeight);
             rowTotalWtInput.addEventListener('input', recalculateTotals);
+
+            const purchaseCostInput = tr.querySelector('.input-purchase-cost');
+            const basePriceInput = tr.querySelector('.input-base-price');
+            const discPriceInput = tr.querySelector('.input-disc-price');
+
+            function validateRowPricesImmediate() {
+                const costVal = purchaseCostInput && purchaseCostInput.value.trim() !== '' ? Number(purchaseCostInput.value) : 0;
+                const baseVal = basePriceInput && basePriceInput.value.trim() !== '' ? Number(basePriceInput.value) : NaN;
+                const discVal = discPriceInput && discPriceInput.value.trim() !== '' ? Number(discPriceInput.value) : NaN;
+
+                [purchaseCostInput, basePriceInput, discPriceInput].forEach(el => {
+                    if (el) el.classList.remove('is-invalid');
+                });
+
+                if (purchaseCostInput && costVal < 0) {
+                    purchaseCostInput.classList.add('is-invalid');
+                }
+                if (!isNaN(baseVal) && !isNaN(discVal) && baseVal <= discVal) {
+                    basePriceInput.classList.add('is-invalid');
+                    discPriceInput.classList.add('is-invalid');
+                }
+                if (costVal > 0) {
+                    if (!isNaN(discVal) && costVal >= discVal) {
+                        if (purchaseCostInput) purchaseCostInput.classList.add('is-invalid');
+                        if (discPriceInput) discPriceInput.classList.add('is-invalid');
+                    }
+                    if (!isNaN(baseVal) && costVal >= baseVal) {
+                        if (purchaseCostInput) purchaseCostInput.classList.add('is-invalid');
+                        if (basePriceInput) basePriceInput.classList.add('is-invalid');
+                    }
+                }
+            }
+
+            [purchaseCostInput, basePriceInput, discPriceInput].forEach(el => {
+                if (!el) return;
+                el.addEventListener('blur', validateRowPricesImmediate);
+                el.addEventListener('change', validateRowPricesImmediate);
+            });
         });
     }
 

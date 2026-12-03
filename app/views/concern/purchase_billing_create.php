@@ -3563,9 +3563,9 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
                 <input type="number" step="0.01" min="0" max="100" name="${prefix}[catalog_gst_rate]" class="form-control fg-variant-gst-rate" value="" placeholder="—" readonly aria-label="GST rate from HSN code">
                 <span class="input-group-text">%</span>
             </div></td>
-            <td data-label="Purchase Cost (₹)"><input type="number" step="0.01" min="0" name="${prefix}[purchase_cost]" class="form-control form-control-sm fg-variant-purchase-cost" placeholder="0.00" oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
-            <td data-label="MRP (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[mrp]" class="form-control form-control-sm fg-variant-mrp" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})"></td>
-            <td data-label="Selling price (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[selling_price]" class="form-control form-control-sm fg-variant-selling" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
+            <td data-label="Purchase Cost (₹)"><input type="number" step="0.01" min="0" name="${prefix}[purchase_cost]" class="form-control form-control-sm fg-variant-purchase-cost" placeholder="0.00" oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()" onblur="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)" onchange="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)"><div class="invalid-feedback small"></div></td>
+            <td data-label="MRP (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[mrp]" class="form-control form-control-sm fg-variant-mrp" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})" onblur="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)" onchange="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)"><div class="invalid-feedback small"></div></td>
+            <td data-label="Selling price (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[selling_price]" class="form-control form-control-sm fg-variant-selling" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()" onblur="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)" onchange="updateProductAddingVariantRow(${cardId}, ${rowIndex}, true)"><div class="invalid-feedback small"></div></td>
             <td data-label="Actions" class="text-center"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove variant" onclick="removeFinishedVariantRow(${cardId}, ${rowIndex})"><i class="bi bi-trash3"></i></button></td>
         </tr>`;
 }
@@ -4174,7 +4174,7 @@ function removeFinishedVariantRow(fgId, rowIndex) {
     syncFinishedTable();
 }
 
-function updateProductAddingVariantRow(fgId, rowIndex) {
+function updateProductAddingVariantRow(fgId, rowIndex, showFeedback = false) {
     const card = document.getElementById('finishedCard_' + fgId);
     const row = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     if (!card || !row) return;
@@ -4189,27 +4189,41 @@ function updateProductAddingVariantRow(fgId, rowIndex) {
     const purchaseCost = parseFloat(purchaseCostInput?.value) || 0;
     const selling = parseFloat(sellingInput?.value) || 0;
     const mrp = parseFloat(mrpInput?.value) || 0;
-    purchaseCostInput?.setCustomValidity(
-        purchaseCost < 0
-            ? 'Purchase cost cannot be negative.'
-            : (purchaseCost > 0 && ((selling > 0 && purchaseCost >= selling) || (mrp > 0 && purchaseCost >= mrp))
-                ? 'Purchase cost must be lower than Selling Price and MRP.'
-                : '')
-    );
-    sellingInput?.setCustomValidity(
-        (mrp > 0 && selling >= mrp)
-            ? 'Selling price must be lower than MRP.'
-            : (purchaseCost > 0 && selling > 0 && purchaseCost >= selling
-                ? 'Selling price must be greater than Purchase Cost.'
-                : '')
-    );
-    mrpInput?.setCustomValidity(
-        (selling > 0 && mrp <= selling)
-            ? 'MRP must be greater than selling price.'
-            : (purchaseCost > 0 && mrp > 0 && mrp <= purchaseCost
-                ? 'MRP must be greater than Purchase Cost.'
-                : '')
-    );
+
+    const costMsg = purchaseCost < 0
+        ? 'Purchase cost cannot be negative.'
+        : (purchaseCost > 0 && ((selling > 0 && purchaseCost >= selling) || (mrp > 0 && purchaseCost >= mrp))
+            ? 'Purchase Cost must be < Selling Price and < MRP.'
+            : '');
+    const sellingMsg = (mrp > 0 && selling > 0 && selling >= mrp)
+        ? 'Selling Price must be < MRP.'
+        : (purchaseCost > 0 && selling > 0 && purchaseCost >= selling
+            ? 'Selling Price must be > Purchase Cost.'
+            : '');
+    const mrpMsg = (selling > 0 && mrp > 0 && mrp <= selling)
+        ? 'MRP must be > Selling Price.'
+        : (purchaseCost > 0 && mrp > 0 && mrp <= purchaseCost
+            ? 'MRP must be > Purchase Cost.'
+            : '');
+
+    purchaseCostInput?.setCustomValidity(costMsg);
+    sellingInput?.setCustomValidity(sellingMsg);
+    mrpInput?.setCustomValidity(mrpMsg);
+
+    const syncInvalidUi = (inputEl, msg) => {
+        if (!inputEl) return;
+        const fb = inputEl.parentElement?.querySelector('.invalid-feedback');
+        if (msg !== '' && (showFeedback || inputEl.classList.contains('is-invalid'))) {
+            inputEl.classList.add('is-invalid');
+            if (fb) fb.textContent = msg;
+        } else if (msg === '') {
+            inputEl.classList.remove('is-invalid');
+            if (fb) fb.textContent = '';
+        }
+    };
+    syncInvalidUi(purchaseCostInput, costMsg);
+    syncInvalidUi(sellingInput, sellingMsg);
+    syncInvalidUi(mrpInput, mrpMsg);
     const profit = row.querySelector('.fg-variant-profit');
     if (profit) {
         const value = selling;
