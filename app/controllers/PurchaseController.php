@@ -2470,7 +2470,8 @@ class PurchaseController extends Controller
             $this->redirect($editBillUrl);
             return;
         }
-        if ($this->supplierInvoiceNumberExists($cid, $supplierId, $supplierInvoiceNo, $billId)) {
+        $billSourceModule = trim((string) ($bill['source_module'] ?? '')) ?: 'purchase_billing';
+        if ($this->supplierInvoiceNumberExists($cid, $supplierId, $supplierInvoiceNo, $billId, $billSourceModule)) {
             $this->flash('error', 'This supplier invoice number has already been recorded for the selected supplier.');
             $this->redirect($editBillUrl);
             return;

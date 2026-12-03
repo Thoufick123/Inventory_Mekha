@@ -150,6 +150,58 @@ class DamageController extends Controller {
         ]);
     }
 
+    public function edit(): void {
+        ModuleGuard::enforce('concern_damage', 'edit');
+        $id = (int)($_GET['id'] ?? 0);
+        $cid = $this->requestConcernId();
+        $dmg = DB::fetch(
+            "SELECT cd.*, v.product_code, v.name AS variant_name, v.size, v.price, v.cost_price,
+                    COALESCE(cat.name, 'General') AS category_name,
+                    con.name AS concern_name
+             FROM concern_damages cd
+             JOIN variants v ON v.id = cd.variant_id
+             LEFT JOIN categories cat ON cat.id = v.category_id
+             LEFT JOIN concerns con ON con.id = cd.concern_id
+             WHERE cd.id = ?" . ($cid ? " AND cd.concern_id = ?" : ""),
+            $cid ? [$id, $cid] : [$id]
+        );
+        if (!$dmg || !in_array(strtoupper((string)$dmg['status']), ['LOGGED', 'INSPECTED'], true)) {
+            $this->flash('error', 'Damage record not found or cannot be edited.');
+            $this->redirect('/m/concern_damage');
+            return;
+        }
+        $liveAvailable = (float)(DB::fetchValue(
+            "SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ? LIMIT 1",
+            [(int)$dmg['concern_id'], (int)$dmg['variant_id'], (string)$dmg['location']]
+        ) ?: 0);
+        $unitPrice = (float)($dmg['price'] ?: $dmg['cost_price'] ?: 0);
+        $editItem = [
+            'variant_id' => (int)$dmg['variant_id'],
+            'tag_code' => (string)($dmg['product_code'] ?: ('#' . $dmg['variant_id'])),
+            'category_name' => (string)($dmg['category_name'] ?? 'General'),
+            'variant_name' => (string)$dmg['variant_name'],
+            'size' => (string)($dmg['size'] ?? ''),
+            'available_qty' => $liveAvailable + (float)$dmg['qty'],
+            'qty' => (float)$dmg['qty'],
+            'reason' => (string)$dmg['reason'],
+            'unit_price' => $unitPrice,
+            'photo_url' => !empty($dmg['photo_url']) ? CloudinaryService::url((string)$dmg['photo_url']) : '',
+        ];
+        $locations = $this->getAvailableLocations((int)$dmg['concern_id']);
+        if (!in_array((string)$dmg['location'], $locations, true)) {
+            $locations[] = (string)$dmg['location'];
+        }
+        $this->render('concern/concern_damage_entry', [
+            'pageTitle' => 'Edit Concern Damage',
+            'currentModule' => 'concern_damage',
+            'selectedCid' => (int)$dmg['concern_id'],
+            'concernName' => (string)($dmg['concern_name'] ?? ''),
+            'locations' => $locations,
+            'editDamage' => $dmg,
+            'editItem' => $editItem,
+        ]);
+    }
+
     public function outward(): void {
         ModuleGuard::enforce('concern_damage', 'add');
         $this->ensureDamageOutwardSchema();
@@ -827,6 +879,7 @@ class DamageController extends Controller {
     }
 
     public function update(): void {
+        ModuleGuard::enforce('concern_damage', 'edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $dmg = DB::fetch("SELECT * FROM concern_damages WHERE id = ?", [$id]);
@@ -835,23 +888,46 @@ class DamageController extends Controller {
             $this->redirect('/m/concern_damage');
         }
 
+        $scannedRaw = $_POST['scanned_items'] ?? '';
+        $scannedItems = is_string($scannedRaw) && $scannedRaw !== '' ? json_decode($scannedRaw, true) : null;
+        $firstItem = is_array($scannedItems) && !empty($scannedItems[0]) && is_array($scannedItems[0]) ? $scannedItems[0] : null;
+
         $location = trim($_POST['location'] ?? $dmg['location']);
-        $reason   = trim($_POST['reason'] ?? $dmg['reason']);
-        $newQty   = (float)($_POST['qty'] ?? $dmg['qty']);
+        $reason   = trim((string)($firstItem['reason'] ?? ($_POST['reason'] ?? $dmg['reason'])));
+        $newQty   = (float)($firstItem['qty'] ?? ($_POST['qty'] ?? $dmg['qty']));
+
+        $photoUrl = $dmg['photo_url'] ?? null;
+        try {
+            $uploadedImage = $this->getDamageImageUpload('concern_damage_images', (int)$dmg['variant_id']);
+            if ($uploadedImage) {
+                $photoUrl = CloudinaryService::uploadImageToCloudinary($uploadedImage, 'concern-damage');
+            }
+        } catch (\Throwable $e) {
+            $this->flash('error', 'Failed to upload damage image: ' . $e->getMessage());
+            $this->redirect('/m/concern_damage/edit?id=' . $id);
+            return;
+        }
 
         DB::beginTransaction();
         try {
             $diff = $newQty - (float)$dmg['qty'];
-            if ($diff != 0) {
-                // If diff > 0, deduct more stock. If diff < 0, return stock.
-                if ($diff > 0) {
-                    StockService::move($dmg['concern_id'], $dmg['variant_id'], $location, 0.00, $diff, 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Additional deduction", Auth::id());
+            if (abs($diff) > 0.00001) {
+                $damagedLoc = rtrim($location, ':DAMAGED') . ':DAMAGED';
+                if (str_ends_with($location, ':DAMAGED')) {
+                    $damagedLoc = $location;
                 } else {
-                    StockService::move($dmg['concern_id'], $dmg['variant_id'], $location, abs($diff), 0.00, 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Restored partial stock", Auth::id());
+                    $damagedLoc = $location . ':DAMAGED';
+                }
+                if ($diff > 0) {
+                    StockService::move((int)$dmg['concern_id'], (int)$dmg['variant_id'], $location, 0.00, $diff, 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Additional deduction", Auth::id());
+                    StockService::move((int)$dmg['concern_id'], (int)$dmg['variant_id'], $damagedLoc, $diff, 0.00, 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Additional quarantine", Auth::id());
+                } else {
+                    StockService::move((int)$dmg['concern_id'], (int)$dmg['variant_id'], $damagedLoc, 0.00, abs($diff), 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Reduced quarantine", Auth::id());
+                    StockService::move((int)$dmg['concern_id'], (int)$dmg['variant_id'], $location, abs($diff), 0.00, 'Concern Damage', $id, "Updated Damage [{$dmg['damage_no']}]: Restored partial stock", Auth::id());
                 }
             }
 
-            DB::query("UPDATE concern_damages SET qty = ?, location = ?, reason = ? WHERE id = ?", [$newQty, $location, $reason, $id]);
+            DB::query("UPDATE concern_damages SET qty = ?, location = ?, reason = ?, photo_url = ? WHERE id = ?", [$newQty, $location, $reason, $photoUrl, $id]);
             DB::commit();
             $this->flash('success', "Internal damage '{$dmg['damage_no']}' updated successfully.");
         } catch (Exception $e) {

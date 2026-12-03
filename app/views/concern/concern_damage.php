@@ -158,9 +158,16 @@
                             <tr>
                                 <td><span class="badge bg-danger-subtle text-danger border border-danger-subtle font-monospace"><?= htmlspecialchars($d['damage_no']) ?></span></td>
                                 <td>
-                                    <div class="text-truncate" style="max-width: 195px;" title="<?= htmlspecialchars($d['variant_name'] . ' | ' . $displayProductCode . ' • ' . ($d['size'] ?: 'Standard')) ?>">
-                                        <span class="fw-semibold text-dark"><?= htmlspecialchars($d['variant_name']) ?></span>
-                                        <span class="text-muted small font-monospace ms-1">(<?= htmlspecialchars($displayProductCode) ?>)</span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <?php if (!empty($d['photo_url_resolved'])): ?>
+                                            <a href="<?= htmlspecialchars($d['photo_url_resolved'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image">
+                                                <img src="<?= htmlspecialchars($d['photo_url_resolved'], ENT_QUOTES, 'UTF-8') ?>" alt="Damage" class="rounded border" style="width: 30px; height: 30px; object-fit: cover;">
+                                            </a>
+                                        <?php endif; ?>
+                                        <div class="text-truncate" style="max-width: 195px;" title="<?= htmlspecialchars($d['variant_name'] . ' | ' . $displayProductCode . ' • ' . ($d['size'] ?: 'Standard')) ?>">
+                                            <span class="fw-semibold text-dark"><?= htmlspecialchars($d['variant_name']) ?></span>
+                                            <span class="text-muted small font-monospace ms-1">(<?= htmlspecialchars($displayProductCode) ?>)</span>
+                                        </div>
                                     </div>
                                 </td>
                                 <td>
@@ -189,9 +196,9 @@
                                                     <i class="bi bi-arrow-repeat"></i>
                                                 </button>
                                             <?php endif; ?>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick='openEditConcernDamageModal(<?= json_encode($d, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit reason">
+                                            <a href="<?= \App\Core\Controller::url('/m/concern_damage/edit?id=' . (int)$d['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit damage case">
                                                 <i class="bi bi-pencil"></i>
-                                            </button>
+                                            </a>
                                         <?php endif; ?>
                                         <?php if ($canDeleteDamage && in_array($rowStatus, ['LOGGED', 'INSPECTED'], true)): ?>
                                             <form action="<?= \App\Core\Controller::url('/m/concern_damage/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Cancel this case and return its units to available stock?');">

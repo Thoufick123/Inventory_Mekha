@@ -227,13 +227,18 @@ class WarehouseService {
             if ($dQty > 0) {
                 if ($isDamageTransfer) {
                     $transferReason = "Transferred damaged stock from concern #{$outward['concern_id']} via outward {$outward['outward_no']}";
+                    $transferPhotoUrl = DB::fetchValue(
+                        "SELECT damage_photo_url FROM outward_items WHERE outward_id = ? AND variant_id = ? AND damage_photo_url IS NOT NULL AND TRIM(damage_photo_url) <> '' LIMIT 1",
+                        [$outwardId, $srcVarId]
+                    ) ?: ($outward['damage_photo_url'] ?? null);
                     DamageService::recordTransferredDamage(
                         $destConcernId,
                         $targetVarId,
                         $inwardId,
                         $dQty,
                         $transferReason,
-                        $userId
+                        $userId,
+                        is_string($transferPhotoUrl) ? $transferPhotoUrl : null
                     );
                 } else {
                     DamageService::recordInwardDamage(

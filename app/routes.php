@@ -223,6 +223,7 @@ $router->post('/m/purchase_damage/delete', [PurchaseController::class, 'deleteDa
 // Concern Damage
 $router->get('/m/concern_damage', [DamageController::class, 'index'], 'concern_damage', 'view');
 $router->get('/m/concern_damage/new', [DamageController::class, 'entry'], 'concern_damage', 'add');
+$router->get('/m/concern_damage/edit', [DamageController::class, 'edit'], 'concern_damage', 'edit');
 $router->get('/m/concern_damage/outward', [DamageController::class, 'outward'], 'concern_damage', 'add');
 $router->get('/m/concern_damage/export', [DamageController::class, 'exportConcernDamage'], 'concern_damage', 'export');
 $router->post('/m/concern_damage/scan', [DamageController::class, 'scan'], 'concern_damage', 'add');
