@@ -76,6 +76,8 @@ class DamageController extends Controller {
         if (in_array($status, ['LOGGED', 'INSPECTED', 'RESOLVED', 'CANCELLED'], true)) {
             $sql .= " AND COALESCE(cd.status, 'LOGGED') = ?";
             $params[] = $status;
+        } else {
+            $sql .= " AND NOT (COALESCE(cd.status, 'LOGGED') = 'RESOLVED' AND COALESCE(cd.resolution_reason, '') LIKE 'Outwarded under %')";
         }
         if ($sourceType === 'purchase') {
             $sql .= " AND origin.ref_module IN ('Purchase Inward', 'Purchase Inward Item')";
@@ -468,6 +470,42 @@ class DamageController extends Controller {
                     $outwardId,
                     "Damaged stock in transit under {$outwardNo}"
                 );
+
+                // Mark or reduce matching open concern_damages records for this concern & variant
+                $toConsume = $requestedQty;
+                $openDamageRows = DB::fetchAll(
+                    "SELECT id, qty FROM concern_damages
+                     WHERE concern_id = ? AND variant_id = ?
+                       AND COALESCE(status, 'LOGGED') IN ('LOGGED', 'INSPECTED')
+                       AND qty > 0
+                     ORDER BY id ASC
+                     FOR UPDATE",
+                    [$concernId, $variantId]
+                );
+                foreach ($openDamageRows as $openDmg) {
+                    if ($toConsume <= 0.00001) {
+                        break;
+                    }
+                    $openQty = (float)$openDmg['qty'];
+                    if ($openQty <= $toConsume + 0.00001) {
+                        DB::query(
+                            "UPDATE concern_damages
+                             SET status = 'RESOLVED',
+                                 resolution_reason = ?,
+                                 resolved_by = ?,
+                                 resolved_at = NOW()
+                             WHERE id = ?",
+                            ["Outwarded under {$outwardNo} to {$destination['name']}", Auth::id(), (int)$openDmg['id']]
+                        );
+                        $toConsume -= $openQty;
+                    } else {
+                        DB::query(
+                            "UPDATE concern_damages SET qty = ? WHERE id = ?",
+                            [round($openQty - $toConsume, 2), (int)$openDmg['id']]
+                        );
+                        $toConsume = 0.0;
+                    }
+                }
             }
 
             DB::commit();

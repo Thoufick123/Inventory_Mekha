@@ -743,15 +743,17 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 38%;">
+                            <col style="width: 30%;">
+                            <col style="width: 12%;">
                             <col style="width: 8%;">
-                            <col style="width: 18%;">
-                            <col style="width: 18%;">
-                            <col style="width: 18%;">
+                            <col style="width: 16%;">
+                            <col style="width: 17%;">
+                            <col style="width: 17%;">
                         </colgroup>
                         <thead>
                             <tr class="text-muted border-bottom">
                                 <th>Item</th>
+                                <th class="text-center">HSN</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">MRP<br>Price</th>
                                 <th class="text-end">Selling<br>Price</th>
@@ -764,12 +766,12 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
                                         <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
-                                        <small class="d-block">HSN: <?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></small>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
-                                            <small class="d-block">Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                         <?php endif; ?>
                                         <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                     </td>
+                                    <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
@@ -882,6 +884,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <tr>
                             <th>#</th>
                             <th>Item Description</th>
+                            <th>HSN</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
                             <th class="number">Selling Price</th>
@@ -894,14 +897,14 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                 <td><?= $index + 1 ?></td>
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
-                                    <small>HSN: <?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></small>
                                     <?php if (!empty($it['scanned_code_display'])): ?>
-                                        <small>Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                        <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                     <?php endif; ?>
                                     <?php if (!empty($it['batch_no'])): ?>
                                         <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
                                     <?php endif; ?>
                                 </td>
+                                <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                 <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
                                 <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
