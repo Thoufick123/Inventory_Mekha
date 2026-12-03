@@ -126,6 +126,7 @@
                     <tr>
                         <th>Case</th>
                         <th>Product &amp; Variant</th>
+                        <th>Product Code</th>
                         <th>Source &amp; Origin Batch</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Loss / Valuation</th>
@@ -136,7 +137,7 @@
                 </thead>
                 <tbody>
                     <?php if (empty($damages)): ?>
-                        <tr><td colspan="8" class="text-center py-5 text-muted">No damage or rework records match these filters.</td></tr>
+                        <tr><td colspan="9" class="text-center py-5 text-muted">No damage or rework records match these filters.</td></tr>
                     <?php else: ?>
                         <?php foreach ($damages as $d):
                             $d['photo_url_resolved'] = \App\Services\CloudinaryService::url($d['photo_url'] ?? null);
@@ -152,6 +153,7 @@
                             $unitPrice = (float)($d['unit_price'] ?: $d['mrp']);
                             $lossValue = (float)($d['loss_amount'] ?? 0) > 0 ? (float)$d['loss_amount'] : (float)$d['qty'] * $unitPrice;
                             $displayProductCode = \App\Services\QrService::formatBrandVariantCode((int)($d['variant_id'] ?? 0)) ?: (string)($d['product_code'] ?? '');
+                            $d['display_product_code'] = $displayProductCode;
                             $srcRef = !empty($d['origin_ref_id']) ? 'Batch / Ref #' . (int)$d['origin_ref_id'] : 'Concern stock';
                             $reasonStr = (string)($d['reason'] ?: 'No damage reason recorded');
                         ?>
@@ -166,9 +168,11 @@
                                         <?php endif; ?>
                                         <div class="text-truncate" style="max-width: 195px;" title="<?= htmlspecialchars($d['variant_name'] . ' | ' . $displayProductCode . ' • ' . ($d['size'] ?: 'Standard')) ?>">
                                             <span class="fw-semibold text-dark"><?= htmlspecialchars($d['variant_name']) ?></span>
-                                            <span class="text-muted small font-monospace ms-1">(<?= htmlspecialchars($displayProductCode) ?>)</span>
                                         </div>
                                     </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($displayProductCode ?: '-') ?></span>
                                 </td>
                                 <td>
                                     <div class="text-truncate" style="max-width: 185px;" title="<?= htmlspecialchars($sourceLabel . ' | ' . $srcRef . ' | ' . $reasonStr) ?>">
@@ -263,7 +267,7 @@
             <div class="modal-body">
                 <dl class="row small mb-0">
                     <dt class="col-5 text-muted">Product</dt><dd class="col-7 fw-semibold" id="view_cdamage_variant">-</dd>
-                    <dt class="col-5 text-muted">SKU</dt><dd class="col-7 font-monospace" id="view_cdamage_sku">-</dd>
+                    <dt class="col-5 text-muted">Product Code</dt><dd class="col-7 font-monospace" id="view_cdamage_sku">-</dd>
                     <dt class="col-5 text-muted">Location</dt><dd class="col-7" id="view_cdamage_loc">-</dd>
                     <dt class="col-5 text-muted">Quantity</dt><dd class="col-7 text-danger fw-bold" id="view_cdamage_qty">-</dd>
                     <dt class="col-5 text-muted">Logged by</dt><dd class="col-7" id="view_cdamage_user">-</dd>
@@ -330,7 +334,7 @@ function openViewConcernDamageModal(d) {
     if (!d) return;
     document.getElementById('view_cdamage_no').textContent = d.damage_no || '';
     document.getElementById('view_cdamage_variant').textContent = d.variant_name || '-';
-    document.getElementById('view_cdamage_sku').textContent = d.product_code || '-';
+    document.getElementById('view_cdamage_sku').textContent = d.display_product_code || d.product_code || '-';
     document.getElementById('view_cdamage_loc').textContent = d.location || '-';
     document.getElementById('view_cdamage_qty').textContent = `${Number(d.qty || 0).toLocaleString('en-IN')} pcs`;
     document.getElementById('view_cdamage_user').textContent = d.user_name || 'Staff';
