@@ -1,17 +1,10 @@
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-        <ul class="nav nav-pills bg-light p-1 rounded-3 border d-inline-flex mb-0" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link py-1 px-3 rounded-2 fw-semibold small <?= (($activeTab ?? 'purchases') === 'purchases') ? 'active shadow-sm' : 'text-secondary' ?>" id="tab-purchases-btn" data-bs-toggle="pill" data-bs-target="#tab-purchases" type="button" role="tab">
-                    <i class="bi bi-receipt me-1"></i> Product Purchases (<?= count($bills) ?>)
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link py-1 px-3 rounded-2 fw-semibold small <?= (($activeTab ?? 'purchases') === 'hierarchy') ? 'active shadow-sm' : 'text-secondary' ?>" id="tab-pa-hierarchy-btn" data-bs-toggle="pill" data-bs-target="#tab-pa-hierarchy" type="button" role="tab">
-                    <i class="bi bi-diagram-3 me-1"></i> 3-Tier Hierarchy &amp; Attributes
-                </button>
-            </li>
-        </ul>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-2 fw-semibold">
+                <i class="bi bi-receipt me-1"></i> Product Purchases (<?= count($bills) ?>)
+            </span>
+        </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
             <?php
             $exportUrl = \App\Core\Controller::url('/m/product_adding/export');
@@ -41,9 +34,6 @@
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
-
-    <div class="tab-content">
-        <div class="tab-pane fade <?= (($activeTab ?? 'purchases') === 'purchases') ? 'show active' : '' ?>" id="tab-purchases" role="tabpanel">
 
     <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
         <div class="col">
@@ -249,17 +239,6 @@
                     <?php endif; ?>
                 </tbody>
             </table>
-        </div>
-    </div>
-        </div><!-- /#tab-purchases -->
-
-        <div class="tab-pane fade <?= (($activeTab ?? 'purchases') === 'hierarchy') ? 'show active' : '' ?>" id="tab-pa-hierarchy" role="tabpanel">
-            <?php
-                $hierarchyPermissionModule = 'product_adding';
-                $hierarchyReturnUrl = '/m/product_adding?tab=hierarchy';
-                $hierarchyRoutePrefix = '/m/product_adding';
-                require __DIR__ . '/partials/hierarchy_attributes_hsn.php';
-            ?>
         </div>
     </div>
 </div>

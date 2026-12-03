@@ -40,7 +40,7 @@ class AdminController extends Controller {
             );
         }
 
-        $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles', 'admin_reports'];
+        $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'];
         foreach ($obsoleteCodes as $obsCode) {
             $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
             if ($obsMod) {
@@ -163,7 +163,7 @@ class AdminController extends Controller {
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
 
             // Purge obsolete modules
-            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'];
+            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles'];
             foreach ($obsoleteCodes as $obsCode) {
                 $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
                 if ($obsMod) {
