@@ -443,8 +443,14 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 padding: 0 !important;
                 margin: 0 !important;
             }
-            .print-toolbar {
+            .sidebar, .top-navbar, .mobile-overlay, .print-toolbar {
                 display: none !important;
+            }
+            .main-content, .content-wrapper, .container-fluid {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
             }
             .label-grid {
                 max-width: 100% !important;
