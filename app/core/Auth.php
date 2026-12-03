@@ -16,6 +16,15 @@ class Auth {
             // Link unlinked staff to user accounts by email or phone
             DB::query("UPDATE staff s JOIN users u ON (s.email = u.email AND s.email != '') OR (s.phone = u.phone AND s.phone != '') SET s.user_id = u.id WHERE s.user_id IS NULL");
 
+            $rpCols = array_column(DB::fetchAll("DESCRIBE `role_permissions`"), 'Field');
+            if (!in_array('can_edit_price', $rpCols, true)) {
+                DB::query("ALTER TABLE `role_permissions` ADD COLUMN `can_edit_price` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_delete`");
+            }
+            $upCols = array_column(DB::fetchAll("DESCRIBE `user_permissions`"), 'Field');
+            if (!in_array('can_edit_price', $upCols, true)) {
+                DB::query("ALTER TABLE `user_permissions` ADD COLUMN `can_edit_price` TINYINT(1) DEFAULT NULL AFTER `can_delete`");
+            }
+
             // 1. Ensure all master modules from ModuleRegistry exist in modules table
             foreach (ModuleRegistry::masterModules() as $mod) {
                 DB::query(
@@ -371,15 +380,34 @@ class Auth {
         return true;
     }
 
+    private static function hasEditPricePermissionColumns(): bool {
+        static $hasCols = false;
+        if ($hasCols) {
+            return true;
+        }
+        try {
+            $rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions` LIKE 'can_edit_price'"), 'Field');
+            $upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions` LIKE 'can_edit_price'"), 'Field');
+            $hasCols = in_array('can_edit_price', $rpCols, true) && in_array('can_edit_price', $upCols, true);
+        } catch (\Throwable $e) {
+            $hasCols = false;
+        }
+        return $hasCols;
+    }
+
     /**
      * Load role defaults and user-specific granular overrides
      */
     public static function loadPermissions(int $userId, int $roleId): void {
+        $hasEditPriceCols = self::hasEditPricePermissionColumns();
+        $rpEditPriceSelect = $hasEditPriceCols ? ', rp.can_edit_price' : '';
+        $upEditPriceSelect = $hasEditPriceCols ? ', MAX(up.can_edit_price) AS can_edit_price' : '';
+
         // 1. Role-level permissions (defaults)
         $roleMap = [];
         if ($roleId > 0) {
             $perms = DB::fetchAll(
-                "SELECT m.code, rp.can_view, rp.can_add, rp.can_edit, rp.can_delete 
+                "SELECT m.code, rp.can_view, rp.can_add, rp.can_edit, rp.can_delete{$rpEditPriceSelect} 
                  FROM role_permissions rp
                  JOIN modules m ON rp.module_id = m.id
                  WHERE rp.role_id = ?",
@@ -387,10 +415,11 @@ class Auth {
             );
             foreach ($perms as $p) {
                 $roleMap[$p['code']] = [
-                    'view'   => (bool)$p['can_view'],
-                    'add'    => (bool)$p['can_add'],
-                    'edit'   => (bool)$p['can_edit'],
-                    'delete' => (bool)$p['can_delete'],
+                    'view'       => (bool)$p['can_view'],
+                    'add'        => (bool)$p['can_add'],
+                    'edit'       => (bool)$p['can_edit'],
+                    'delete'     => (bool)$p['can_delete'],
+                    'edit_price' => !empty($p['can_edit_price']),
                 ];
             }
         }
@@ -401,10 +430,11 @@ class Auth {
         if (empty($roleMap) && (stripos($roleName, 'Administrator') !== false || stripos($roleName, 'Admin') !== false)) {
             foreach (ModuleRegistry::concernCodes() as $moduleCode) {
                 $roleMap[$moduleCode] = [
-                    'view'   => true,
-                    'add'    => true,
-                    'edit'   => true,
-                    'delete' => true,
+                    'view'       => true,
+                    'add'        => true,
+                    'edit'       => true,
+                    'delete'     => true,
+                    'edit_price' => false,
                 ];
             }
         }
@@ -421,7 +451,7 @@ class Auth {
             if ($hasConcernCol && $cid > 0) {
                 $globalPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id IS NULL
@@ -430,7 +460,7 @@ class Auth {
                 );
                 $concernPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id = ?
@@ -441,7 +471,7 @@ class Auth {
             } elseif ($hasConcernCol) {
                 $userPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id IS NULL
@@ -451,7 +481,7 @@ class Auth {
             } else {
                 $userPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ?
@@ -469,7 +499,7 @@ class Auth {
                 if (!empty($userPhone)) {
                     $userPerms = DB::fetchAll(
                         "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                                MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                                MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                          FROM user_permissions up
                          JOIN users u ON up.user_id = u.id
                          JOIN modules m ON up.module_id = m.id
@@ -481,10 +511,15 @@ class Auth {
                     // Self-heal: persist mirrored permissions to user_permissions immediately
                     if (!empty($userPerms)) {
                         try {
+                            $upSyncCols = $hasEditPriceCols
+                                ? 'user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price'
+                                : 'user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete';
+                            $upSyncSel = $hasEditPriceCols
+                                ? '?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add), MAX(up.can_edit), MAX(up.can_delete), MAX(up.can_edit_price)'
+                                : '?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add), MAX(up.can_edit), MAX(up.can_delete)';
                             $stmtSync = DB::pdo()->prepare(
-                                "INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                                 SELECT ?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add),
-                                        MAX(up.can_edit), MAX(up.can_delete)
+                                "INSERT IGNORE INTO user_permissions ({$upSyncCols})
+                                 SELECT {$upSyncSel}
                                  FROM user_permissions up
                                  JOIN users u ON up.user_id = u.id
                                  WHERE u.phone = ? AND u.id != ?"
@@ -498,10 +533,11 @@ class Auth {
 
             foreach ($userPerms as $up) {
                 $userMap[$up['code']] = [
-                    'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
-                    'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
-                    'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
-                    'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'view'       => $up['can_view'] === null ? null : (int)$up['can_view'],
+                    'add'        => $up['can_add'] === null ? null : (int)$up['can_add'],
+                    'edit'       => $up['can_edit'] === null ? null : (int)$up['can_edit'],
+                    'delete'     => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'edit_price' => !isset($up['can_edit_price']) || $up['can_edit_price'] === null ? null : (int)$up['can_edit_price'],
                 ];
                 if ($up['code'] === 'cash_flow') {
                     $userMap['cash'] = $userMap['cash_flow'];
@@ -793,6 +829,10 @@ class Auth {
         } elseif ($act === 'export') {
             // View-only users cannot export data. Exporting requires create (add) or edit permissions.
             return self::can($moduleCode, 'add') || self::can($moduleCode, 'edit');
+        } elseif ($act === 'edit_price') {
+            if (!self::can($moduleCode, 'view')) {
+                return false;
+            }
         }
 
         // 1. Check user-specific granular overrides

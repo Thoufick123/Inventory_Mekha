@@ -44,6 +44,7 @@ class StaffController extends Controller {
                 `can_add` TINYINT(1) NOT NULL DEFAULT 0,
                 `can_edit` TINYINT(1) NOT NULL DEFAULT 0,
                 `can_delete` TINYINT(1) NOT NULL DEFAULT 0,
+                `can_edit_price` TINYINT(1) DEFAULT NULL,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY `uk_user_concern_module` (`user_id`, `concern_id`, `module_id`),
                 INDEX `idx_up_user` (`user_id`),
@@ -54,6 +55,13 @@ class StaffController extends Controller {
             $upCols = array_column(DB::fetchAll("DESCRIBE `user_permissions`"), 'Field');
             if (!in_array('concern_id', $upCols)) {
                 DB::query("ALTER TABLE `user_permissions` ADD COLUMN `concern_id` INT NULL AFTER `user_id`");
+            }
+            if (!in_array('can_edit_price', $upCols, true)) {
+                DB::query("ALTER TABLE `user_permissions` ADD COLUMN `can_edit_price` TINYINT(1) DEFAULT NULL AFTER `can_delete`");
+            }
+            $rpCols = array_column(DB::fetchAll("DESCRIBE `role_permissions`"), 'Field');
+            if (!in_array('can_edit_price', $rpCols, true)) {
+                DB::query("ALTER TABLE `role_permissions` ADD COLUMN `can_edit_price` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_delete`");
             }
 
             $indexRows = DB::fetchAll("SHOW INDEX FROM `user_permissions`");
@@ -162,8 +170,8 @@ class StaffController extends Controller {
 
             // Self-heal: ensure user permissions are mirrored to all authorized user concerns
             try {
-                DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                           SELECT up.user_id, uc.concern_id, up.module_id, up.can_view, up.can_add, up.can_edit, up.can_delete
+                DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                           SELECT up.user_id, uc.concern_id, up.module_id, up.can_view, up.can_add, up.can_edit, up.can_delete, up.can_edit_price
                            FROM user_permissions up
                            JOIN user_concerns uc ON up.user_id = uc.user_id
                            WHERE up.concern_id IS NULL");
@@ -171,8 +179,8 @@ class StaffController extends Controller {
 
             // Self-heal: mirror permissions between multiple staff accounts belonging to the same person (matching phone number)
             try {
-                DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                           SELECT u2.id, up.concern_id, up.module_id, up.can_view, up.can_add, up.can_edit, up.can_delete
+                DB::query("INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                           SELECT u2.id, up.concern_id, up.module_id, up.can_view, up.can_add, up.can_edit, up.can_delete, up.can_edit_price
                            FROM user_permissions up
                            JOIN users u1 ON up.user_id = u1.id
                            JOIN users u2 ON (u1.phone = u2.phone AND u1.phone != '' AND u1.phone IS NOT NULL)
@@ -259,16 +267,17 @@ class StaffController extends Controller {
         $allRolePerms = [];
         $rolePermissionRows = DB::fetchAll(
             "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
              FROM role_permissions
              GROUP BY role_id, module_id"
         );
         foreach ($rolePermissionRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
-                'view' => (int)$rp['can_view'],
-                'add' => (int)$rp['can_add'],
-                'edit' => (int)$rp['can_edit'],
-                'delete' => (int)$rp['can_delete'],
+                'view'       => (int)$rp['can_view'],
+                'add'        => (int)$rp['can_add'],
+                'edit'       => (int)$rp['can_edit'],
+                'delete'     => (int)$rp['can_delete'],
+                'edit_price' => (int)($rp['can_edit_price'] ?? 0),
             ];
         }
         $allDepartments = DB::fetchAll("SELECT DISTINCT department FROM staff WHERE department IS NOT NULL AND department != '' ORDER BY department ASC");
@@ -459,16 +468,17 @@ class StaffController extends Controller {
         $allRolePerms = [];
         $rpRows = DB::fetchAll(
             "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
              FROM role_permissions
              GROUP BY role_id, module_id"
         );
         foreach ($rpRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
-                'view'   => (int)$rp['can_view'],
-                'add'    => (int)$rp['can_add'],
-                'edit'   => (int)$rp['can_edit'],
-                'delete' => (int)$rp['can_delete'],
+                'view'       => (int)$rp['can_view'],
+                'add'        => (int)$rp['can_add'],
+                'edit'       => (int)$rp['can_edit'],
+                'delete'     => (int)$rp['can_delete'],
+                'edit_price' => (int)($rp['can_edit_price'] ?? 0),
             ];
         }
 
@@ -556,7 +566,7 @@ class StaffController extends Controller {
                     
                     // Provision default unchecked rights (strict deny) for active concern modules
                     $stmtRolePerm = DB::pdo()->prepare(
-                        "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete) VALUES (?, ?, 0, 0, 0, 0)"
+                        "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price) VALUES (?, ?, 0, 0, 0, 0, 0)"
                     );
                     $availMods = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND code != 'cash'");
                     foreach ($availMods as $am) {
@@ -1350,10 +1360,11 @@ class StaffController extends Controller {
             $rpRows = DB::fetchAll("SELECT * FROM role_permissions WHERE role_id = ?", [$selectedRoleId]);
             foreach ($rpRows as $rp) {
                 $matrixPerms[$rp['module_id']] = [
-                    'can_view'   => (int)$rp['can_view'],
-                    'can_add'    => (int)$rp['can_add'],
-                    'can_edit'   => (int)$rp['can_edit'],
-                    'can_delete' => (int)$rp['can_delete'],
+                    'can_view'       => (int)$rp['can_view'],
+                    'can_add'        => (int)$rp['can_add'],
+                    'can_edit'       => (int)$rp['can_edit'],
+                    'can_delete'     => (int)$rp['can_delete'],
+                    'can_edit_price' => (int)($rp['can_edit_price'] ?? 0),
                 ];
             }
         }
@@ -1362,16 +1373,17 @@ class StaffController extends Controller {
         $allRolePerms = [];
         $rpAllRows = DB::fetchAll(
             "SELECT role_id, module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                    MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
              FROM role_permissions
              GROUP BY role_id, module_id"
         );
         foreach ($rpAllRows as $rp) {
             $allRolePerms[(int)$rp['role_id']][(int)$rp['module_id']] = [
-                'view'   => (int)$rp['can_view'],
-                'add'    => (int)$rp['can_add'],
-                'edit'   => (int)$rp['can_edit'],
-                'delete' => (int)$rp['can_delete'],
+                'view'       => (int)$rp['can_view'],
+                'add'        => (int)$rp['can_add'],
+                'edit'       => (int)$rp['can_edit'],
+                'delete'     => (int)$rp['can_delete'],
+                'edit_price' => (int)($rp['can_edit_price'] ?? 0),
             ];
         }
 
@@ -1580,7 +1592,7 @@ class StaffController extends Controller {
             $rolePerms = [];
             $rpRows = DB::fetchAll(
                 "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
                  FROM role_permissions
                  WHERE role_id = ?
                  GROUP BY module_id",
@@ -1588,10 +1600,11 @@ class StaffController extends Controller {
             );
             foreach ($rpRows as $rp) {
                 $rolePerms[(int)$rp['module_id']] = [
-                    'view'   => (int)$rp['can_view'],
-                    'add'    => (int)$rp['can_add'],
-                    'edit'   => (int)$rp['can_edit'],
-                    'delete' => (int)$rp['can_delete'],
+                    'view'       => (int)$rp['can_view'],
+                    'add'        => (int)$rp['can_add'],
+                    'edit'       => (int)$rp['can_edit'],
+                    'delete'     => (int)$rp['can_delete'],
+                    'edit_price' => (int)($rp['can_edit_price'] ?? 0),
                 ];
             }
 
@@ -1602,7 +1615,7 @@ class StaffController extends Controller {
             $overrideQuery = static function (string $scopeClause, array $params): array {
                 return DB::fetchAll(
                     "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                            MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                            MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
                      FROM user_permissions
                      WHERE user_id = ? {$scopeClause}
                      GROUP BY module_id",
@@ -1614,20 +1627,22 @@ class StaffController extends Controller {
                 : $overrideQuery('', [$userId]);
             foreach ($globalRows as $up) {
                 $userOverrides[(int)$up['module_id']] = [
-                    'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
-                    'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
-                    'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
-                    'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'view'       => $up['can_view'] === null ? null : (int)$up['can_view'],
+                    'add'        => $up['can_add'] === null ? null : (int)$up['can_add'],
+                    'edit'       => $up['can_edit'] === null ? null : (int)$up['can_edit'],
+                    'delete'     => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'edit_price' => !isset($up['can_edit_price']) || $up['can_edit_price'] === null ? null : (int)$up['can_edit_price'],
                 ];
             }
             if ($hasConcernCol && $staffCid > 0) {
                 $concernRows = $overrideQuery("AND concern_id = ?", [$userId, $staffCid]);
                 foreach ($concernRows as $up) {
                     $userOverrides[(int)$up['module_id']] = [
-                        'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
-                        'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
-                        'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
-                        'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                        'view'       => $up['can_view'] === null ? null : (int)$up['can_view'],
+                        'add'        => $up['can_add'] === null ? null : (int)$up['can_add'],
+                        'edit'       => $up['can_edit'] === null ? null : (int)$up['can_edit'],
+                        'delete'     => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                        'edit_price' => !isset($up['can_edit_price']) || $up['can_edit_price'] === null ? null : (int)$up['can_edit_price'],
                     ];
                 }
             }
@@ -1637,10 +1652,10 @@ class StaffController extends Controller {
             $effective = [];
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
-                $r = $rolePerms[$mid] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0];
-                $u = $userOverrides[$mid] ?? ['view' => null, 'add' => null, 'edit' => null, 'delete' => null];
+                $r = $rolePerms[$mid] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'edit_price' => 0];
+                $u = $userOverrides[$mid] ?? ['view' => null, 'add' => null, 'edit' => null, 'delete' => null, 'edit_price' => null];
 
-                $actions = ['view', 'add', 'edit', 'delete'];
+                $actions = ['view', 'add', 'edit', 'delete', 'edit_price'];
                 $eff = [];
                 foreach ($actions as $act) {
                     if (isset($u[$act]) && $u[$act] !== null) {
@@ -1656,11 +1671,12 @@ class StaffController extends Controller {
                     }
                 }
 
-                // Enforce CRUD hierarchy: without view permission, add/edit/delete cannot be granted
+                // Enforce CRUD hierarchy: without view permission, add/edit/delete/edit_price cannot be granted
                 if (empty($eff['view']['allowed'])) {
                     $eff['add']['allowed'] = false;
                     $eff['edit']['allowed'] = false;
                     $eff['delete']['allowed'] = false;
+                    $eff['edit_price']['allowed'] = false;
                 }
 
                 $effective[$mid] = $eff;
@@ -1795,7 +1811,7 @@ class StaffController extends Controller {
         if ($roleId) {
             $rows = DB::fetchAll(
                 "SELECT module_id, MAX(can_view) AS can_view, MAX(can_add) AS can_add,
-                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete
+                        MAX(can_edit) AS can_edit, MAX(can_delete) AS can_delete, MAX(can_edit_price) AS can_edit_price
                  FROM role_permissions
                  WHERE role_id = ?
                  GROUP BY module_id",
@@ -1803,10 +1819,11 @@ class StaffController extends Controller {
             );
             foreach ($rows as $r) {
                 $perms[(int)$r['module_id']] = [
-                    'view'   => (int)$r['can_view'],
-                    'add'    => (int)$r['can_add'],
-                    'edit'   => (int)$r['can_edit'],
-                    'delete' => (int)$r['can_delete'],
+                    'view'       => (int)$r['can_view'],
+                    'add'        => (int)$r['can_add'],
+                    'edit'       => (int)$r['can_edit'],
+                    'delete'     => (int)$r['can_delete'],
+                    'edit_price' => (int)($r['can_edit_price'] ?? 0),
                 ];
             }
         }
@@ -1840,26 +1857,27 @@ class StaffController extends Controller {
 
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
-                 VALUES (?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete), can_edit_price = VALUES(can_edit_price)"
             );
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
                 if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
-                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                    $canView = $canAdd = $canEdit = $canDelete = $canEditPrice = 0;
                 } else {
                     $canView = !empty($permissions[$mid]['view']) ? 1 : 0;
                     $canAdd = !empty($permissions[$mid]['add']) ? 1 : 0;
                     $canEdit = !empty($permissions[$mid]['edit']) ? 1 : 0;
                     $canDelete = !empty($permissions[$mid]['delete']) ? 1 : 0;
+                    $canEditPrice = !empty($permissions[$mid]['edit_price']) ? 1 : 0;
                     if (!$canView) {
-                        $canAdd = $canEdit = $canDelete = 0;
+                        $canAdd = $canEdit = $canDelete = $canEditPrice = 0;
                     }
                 }
 
-                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
+                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete, $canEditPrice]);
             }
 
             $roleName = ($roleRow['name'] ?? '') ?: "Role #{$roleId}";
@@ -1980,27 +1998,29 @@ class StaffController extends Controller {
 
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
-                 VALUES (?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete), can_edit_price = VALUES(can_edit_price)"
             );
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
                 if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
-                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                    $canView = $canAdd = $canEdit = $canDelete = $canEditPrice = 0;
                 } else {
                     $canView = !empty($perms[$mid]['view']) ? 1 : 0;
                     $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
                     $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
                     $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
+                    $canEditPrice = !empty($perms[$mid]['edit_price']) ? 1 : 0;
                     if (!$canView) {
                         $canAdd = 0;
                         $canEdit = 0;
                         $canDelete = 0;
+                        $canEditPrice = 0;
                     }
                 }
-                $stmt->execute([$newRoleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
+                $stmt->execute([$newRoleId, $mid, $canView, $canAdd, $canEdit, $canDelete, $canEditPrice]);
             }
 
             AuditLog::record(
@@ -2071,27 +2091,29 @@ class StaffController extends Controller {
 
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash'");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
-                 VALUES (?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete), can_edit_price = VALUES(can_edit_price)"
             );
 
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
                 if ($allowedConcernMods !== null && !isset($allowedConcernMods[$mid])) {
-                    $canView = $canAdd = $canEdit = $canDelete = 0;
+                    $canView = $canAdd = $canEdit = $canDelete = $canEditPrice = 0;
                 } else {
                     $canView = !empty($perms[$mid]['view']) ? 1 : 0;
                     $canAdd = !empty($perms[$mid]['add']) ? 1 : 0;
                     $canEdit = !empty($perms[$mid]['edit']) ? 1 : 0;
                     $canDelete = !empty($perms[$mid]['delete']) ? 1 : 0;
+                    $canEditPrice = !empty($perms[$mid]['edit_price']) ? 1 : 0;
                     if (!$canView) {
                         $canAdd = 0;
                         $canEdit = 0;
                         $canDelete = 0;
+                        $canEditPrice = 0;
                     }
                 }
-                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete]);
+                $stmt->execute([$roleId, $mid, $canView, $canAdd, $canEdit, $canDelete, $canEditPrice]);
             }
 
             AuditLog::record(
@@ -2206,9 +2228,9 @@ class StaffController extends Controller {
             // Default all modules to unchecked (0, 0, 0, 0)
             $modules = DB::fetchAll("SELECT id FROM modules WHERE is_super_admin_only = 0");
             $stmt = DB::pdo()->prepare(
-                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete)
-                 VALUES (?, ?, 0, 0, 0, 0)
-                 ON DUPLICATE KEY UPDATE can_view = 0, can_add = 0, can_edit = 0, can_delete = 0"
+                "INSERT INTO role_permissions (role_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+                 VALUES (?, ?, 0, 0, 0, 0, 0)
+                 ON DUPLICATE KEY UPDATE can_view = 0, can_add = 0, can_edit = 0, can_delete = 0, can_edit_price = 0"
             );
             foreach ($modules as $m) {
                 $stmt->execute([$newRoleId, (int)$m['id']]);
@@ -2244,9 +2266,9 @@ class StaffController extends Controller {
         }
 
         $stmtUp = DB::pdo()->prepare(
-            "INSERT INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete)"
+            "INSERT INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete), can_edit_price = VALUES(can_edit_price)"
         );
 
         $allMods = DB::fetchAll("SELECT id, code, group_name FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin'");
@@ -2266,7 +2288,7 @@ class StaffController extends Controller {
         $normalizedPerms = [];
         if (!empty($postedPerms)) {
             $firstKey = array_key_first($postedPerms);
-            if (isset($postedPerms[$firstKey]['view']) || isset($postedPerms[$firstKey]['add']) || isset($postedPerms[$firstKey]['edit']) || isset($postedPerms[$firstKey]['delete'])) {
+            if (isset($postedPerms[$firstKey]['view']) || isset($postedPerms[$firstKey]['add']) || isset($postedPerms[$firstKey]['edit']) || isset($postedPerms[$firstKey]['delete']) || isset($postedPerms[$firstKey]['edit_price'])) {
                 $normalizedPerms = $postedPerms;
             } elseif (is_array($postedPerms[$firstKey])) {
                 $normalizedPerms = $postedPerms[$firstKey];
@@ -2302,19 +2324,20 @@ class StaffController extends Controller {
 
         $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId): array {
             if ($dashModId && $mid === $dashModId) {
-                return [1, 0, 0, 0];
+                return [1, 0, 0, 0, 0];
             }
             if ($allowedConcernSet !== null && !isset($allowedConcernSet[$mid])) {
-                return [0, 0, 0, 0];
+                return [0, 0, 0, 0, 0];
             }
             $v = !empty($rawPerm['view']) && $rawPerm['view'] != '0' ? 1 : 0;
             $a = !empty($rawPerm['add']) && $rawPerm['add'] != '0' ? 1 : 0;
             $e = !empty($rawPerm['edit']) && $rawPerm['edit'] != '0' ? 1 : 0;
             $d = !empty($rawPerm['delete']) && $rawPerm['delete'] != '0' ? 1 : 0;
+            $ep = !empty($rawPerm['edit_price']) && $rawPerm['edit_price'] != '0' ? 1 : 0;
             if (!$v) {
-                $a = $e = $d = 0;
+                $a = $e = $d = $ep = 0;
             }
-            return [$v, $a, $e, $d];
+            return [$v, $a, $e, $d, $ep];
         };
 
         // Compute whether user has any operational add/edit access for concern_dashboard alignment
@@ -2324,7 +2347,7 @@ class StaffController extends Controller {
         foreach ($allMods as $m) {
             $mid = (int)$m['id'];
             if ($dashModId && $mid === $dashModId) continue;
-            [, $a, $e, ] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
+            [, $a, $e, , ] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
             if ($a) $hasAnyAdd = true;
             if ($e) $hasAnyEdit = true;
         }
@@ -2337,10 +2360,11 @@ class StaffController extends Controller {
                 $a = $hasAnyAdd ? 1 : 0;
                 $e = $hasAnyEdit ? 1 : 0;
                 $d = 0;
+                $ep = 0;
             } else {
-                [$v, $a, $e, $d] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
+                [$v, $a, $e, $d, $ep] = $clampPerm($mid, $normalizedPerms[$mid] ?? [], $fallbackConcernSet);
             }
-            $stmtUp->execute([$userId, null, $mid, $v, $a, $e, $d]);
+            $stmtUp->execute([$userId, null, $mid, $v, $a, $e, $d, $ep]);
         }
 
         // 2. Insert concern-specific rows for each authorized concern
@@ -2359,10 +2383,11 @@ class StaffController extends Controller {
                     $a = $hasAnyAdd ? 1 : 0;
                     $e = $hasAnyEdit ? 1 : 0;
                     $d = 0;
+                    $ep = 0;
                 } else {
-                    [$v, $a, $e, $d] = $clampPerm($mid, $concernPerms[$mid] ?? [], $allowedSet);
+                    [$v, $a, $e, $d, $ep] = $clampPerm($mid, $concernPerms[$mid] ?? [], $allowedSet);
                 }
-                $stmtUp->execute([$userId, $authCid, $mid, $v, $a, $e, $d]);
+                $stmtUp->execute([$userId, $authCid, $mid, $v, $a, $e, $d, $ep]);
             }
         }
     }

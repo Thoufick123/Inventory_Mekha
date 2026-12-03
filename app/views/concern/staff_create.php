@@ -388,6 +388,19 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                                         <i class="bi <?= htmlspecialchars($m['icon'] ?: 'bi-app') ?> text-primary fs-6"></i>
                                                         <span class="fw-semibold text-dark" style="font-size: 0.84rem;"><?= htmlspecialchars($m['name']) ?></span>
                                                     </div>
+                                                    <?php if (($m['code'] ?? '') === 'billing'): ?>
+                                                        <div class="mt-1.5 pt-1 border-top border-light-subtle">
+                                                            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                                <input class="form-check-input matrix-perm-check matrix-perm-edit-price matrix-row-<?= $mid ?>"
+                                                                       type="checkbox" role="switch" value="1" id="m_edit_price_<?= $mid ?>"
+                                                                       onchange="onPermCheckboxChange(<?= $mid ?>, 'edit_price', this.checked)"
+                                                                       style="cursor: pointer;">
+                                                                <label class="form-check-label small fw-semibold text-primary" for="m_edit_price_<?= $mid ?>" style="font-size: 0.74rem; cursor: pointer;">
+                                                                    Billed Price Edit in POS Billing
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <!-- View -->
                                                 <td class="text-center perm-matrix-col-view">
@@ -533,11 +546,13 @@ function saveActiveTabPerms() {
     }
     const allowed = window.concernModules[window.activeConcernId] || [];
     allowed.forEach(mid => {
+        const epCb = document.getElementById('m_edit_price_' + mid);
         window.concernPerms[window.activeConcernId][mid] = {
             view: document.getElementById('m_view_' + mid)?.checked ? 1 : 0,
             add: document.getElementById('m_add_' + mid)?.checked ? 1 : 0,
             edit: document.getElementById('m_edit_' + mid)?.checked ? 1 : 0,
             delete: document.getElementById('m_delete_' + mid)?.checked ? 1 : 0,
+            edit_price: epCb && epCb.checked ? 1 : 0,
         };
     });
 }
@@ -590,7 +605,7 @@ function applyConcernView(cid) {
     const perms = window.concernPerms[cid] || {};
     allowed.forEach(mid => {
         const p = perms[mid] || {};
-        const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_' };
+        const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_', edit_price: 'm_edit_price_' };
         Object.keys(map).forEach(act => {
             const cb = document.getElementById(map[act] + mid);
             if (!cb) return;
@@ -616,14 +631,17 @@ function onPermCheckboxChange(mid, act, checked) {
     const aCb = document.getElementById('m_add_' + mid);
     const eCb = document.getElementById('m_edit_' + mid);
     const dCb = document.getElementById('m_delete_' + mid);
+    const epCb = document.getElementById('m_edit_price_' + mid);
 
     if (act === 'view' && !checked) {
         if (aCb) aCb.checked = false;
         if (eCb) eCb.checked = false;
         if (dCb) dCb.checked = false;
+        if (epCb) epCb.checked = false;
         window.concernPerms[window.activeConcernId][mid]['add'] = 0;
         window.concernPerms[window.activeConcernId][mid]['edit'] = 0;
         window.concernPerms[window.activeConcernId][mid]['delete'] = 0;
+        window.concernPerms[window.activeConcernId][mid]['edit_price'] = 0;
     } else if (act !== 'view' && checked) {
         if (vCb) vCb.checked = true;
         window.concernPerms[window.activeConcernId][mid]['view'] = 1;
@@ -648,8 +666,9 @@ function populateConcernPermsFromRole(cid, roleId) {
             view: isPermissionEnabled(rp, 'view') ? 1 : 0,
             add: isPermissionEnabled(rp, 'add') ? 1 : 0,
             edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
-            delete: isPermissionEnabled(rp, 'delete') ? 1 : 0
-        } : { view: 0, add: 0, edit: 0, delete: 0 };
+            delete: isPermissionEnabled(rp, 'delete') ? 1 : 0,
+            edit_price: isPermissionEnabled(rp, 'edit_price') ? 1 : 0
+        } : { view: 0, add: 0, edit: 0, delete: 0, edit_price: 0 };
     });
 }
 
@@ -719,12 +738,15 @@ function toggleHeaderColumn(action, checked) {
                     const aCb = document.getElementById('m_add_' + mid);
                     const eCb = document.getElementById('m_edit_' + mid);
                     const dCb = document.getElementById('m_delete_' + mid);
+                    const epCb = document.getElementById('m_edit_price_' + mid);
                     if (aCb) aCb.checked = false;
                     if (eCb) eCb.checked = false;
                     if (dCb) dCb.checked = false;
+                    if (epCb) epCb.checked = false;
                     window.concernPerms[window.activeConcernId][mid]['add'] = 0;
                     window.concernPerms[window.activeConcernId][mid]['edit'] = 0;
                     window.concernPerms[window.activeConcernId][mid]['delete'] = 0;
+                    window.concernPerms[window.activeConcernId][mid]['edit_price'] = 0;
                 } else if (action !== 'view' && checked) {
                     const vCb = document.getElementById('m_view_' + mid);
                     if (vCb && !vCb.disabled) {
@@ -801,6 +823,7 @@ function onRoleChangedInCreate(roleId) {
                 add: isPermissionEnabled(rp, 'add') ? 1 : 0,
                 edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
                 delete: isPermissionEnabled(rp, 'delete') ? 1 : 0,
+                edit_price: isPermissionEnabled(rp, 'edit_price') ? 1 : 0,
             };
         });
         applyConcernView(window.activeConcernId);
@@ -816,13 +839,17 @@ function setAllMatrixPerms(checked) {
     document.querySelectorAll('.matrix-perm-check').forEach(cb => {
         const row = cb.closest('tr');
         if (row && row.style.display !== 'none' && !cb.disabled) {
+            if (cb.classList.contains('matrix-perm-edit-price') && checked) {
+                return; // Billed Price Edit is opt-in and only enabled explicitly
+            }
             cb.checked = checked;
             const mid = parseInt(row.getAttribute('data-mid'));
             if (mid && allowed.includes(mid)) {
                 if (!window.concernPerms[window.activeConcernId]) window.concernPerms[window.activeConcernId] = {};
                 if (!window.concernPerms[window.activeConcernId][mid]) window.concernPerms[window.activeConcernId][mid] = {};
-                ['view', 'add', 'edit', 'delete'].forEach(act => {
-                    if (cb.classList.contains('matrix-perm-' + act)) {
+                ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
+                    const cls = act === 'edit_price' ? 'matrix-perm-edit-price' : ('matrix-perm-' + act);
+                    if (cb.classList.contains(cls)) {
                         window.concernPerms[window.activeConcernId][mid][act] = checked ? 1 : 0;
                     }
                 });
@@ -847,8 +874,9 @@ function setAllMatrixReadOnly() {
             if (mid && allowed.includes(mid)) {
                 if (!window.concernPerms[window.activeConcernId]) window.concernPerms[window.activeConcernId] = {};
                 if (!window.concernPerms[window.activeConcernId][mid]) window.concernPerms[window.activeConcernId][mid] = {};
-                ['view', 'add', 'edit', 'delete'].forEach(act => {
-                    if (cb.classList.contains('matrix-perm-' + act)) {
+                ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
+                    const cls = act === 'edit_price' ? 'matrix-perm-edit-price' : ('matrix-perm-' + act);
+                    if (cb.classList.contains(cls)) {
                         window.concernPerms[window.activeConcernId][mid][act] = (act === 'view') ? 1 : 0;
                     }
                 });
@@ -1021,7 +1049,7 @@ function preparePermsOnSubmit() {
         const perms = window.concernPerms[cid] || {};
         allowed.forEach(mid => {
             const p = perms[mid] || {};
-            ['view', 'add', 'edit', 'delete'].forEach(act => {
+            ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
                 if (isPermissionEnabled(p, act)) {
                     const input = document.createElement('input');
                     input.type = 'hidden';

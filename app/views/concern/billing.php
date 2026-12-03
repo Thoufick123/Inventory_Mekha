@@ -11,6 +11,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     $key = strtolower(trim((string)$method));
     return $posPaymentMethodLabels[$key] ?? strtoupper(str_replace('_', ' ', $key));
 };
+$canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edit_price');
 ?>
 <div class="container-fluid px-0">
     <!-- Top Breadcrumb & Page Header (Exact Replica of Image 1) -->
@@ -1964,6 +1965,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // 4. Render Cart Function
+    const canEditBilledPrice = <?= $canEditBilledPrice ? 'true' : 'false' ?>;
+
     function calculateLineAmounts(item) {
         const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
         const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'exclude';
@@ -2080,15 +2083,17 @@ document.addEventListener('DOMContentLoaded', function() {
                         <span class="badge bg-light text-primary border">${line.gstRate}%</span>
                     </td>
                     <td>
-                        <input type="number" min="0" step="1" class="form-control form-control-sm text-end font-monospace item-discount-input" 
-                               value="${discount.toFixed(0)}" data-index="${index}" style="width: 100%; max-width: 48px; min-width: 0; font-size: 0.75rem; padding: 0.15rem 0.2rem;">
+                        <input type="number" min="0" step="1" class="form-control form-control-sm text-end font-monospace item-discount-input${(!canEditBilledPrice || item.is_complementary) ? ' bg-light text-muted' : ''}" 
+                               value="${discount.toFixed(0)}" data-index="${index}" aria-label="Discount for ${escapeHtml(item.name)}"
+                               ${(!canEditBilledPrice || item.is_complementary) ? 'readonly tabindex="-1" title="Price / discount editing requires Billed Price Edit permission"' : ''}
+                               style="width: 100%; max-width: 48px; min-width: 0; font-size: 0.75rem; padding: 0.15rem 0.2rem;">
                     </td>
                     <td>
                         <div class="input-group input-group-sm justify-content-end" style="width: 100%; min-width: 0; flex-wrap: nowrap;">
-                            <span class="input-group-text bg-light px-1.5 flex-shrink-0" style="font-size: 0.72rem; white-space: nowrap;">₹</span>
-                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-end font-monospace fw-bold text-dark item-billed-price-input"
+                            <span class="input-group-text bg-light px-1.5 flex-shrink-0" style="font-size: 0.72rem; white-space: nowrap;">${(!canEditBilledPrice && !item.is_complementary) ? '<i class="bi bi-lock-fill text-muted me-0.5" title="Billed price locked"></i>' : ''}₹</span>
+                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-end font-monospace fw-bold item-billed-price-input${(!canEditBilledPrice || item.is_complementary) ? ' bg-light text-muted' : ' text-dark'}"
                                    value="${line.billedAmount.toFixed(2)}" data-index="${index}" aria-label="Billed price for ${escapeHtml(item.name)}"
-                                   style="width: 1%; flex: 1 1 0; min-width: 0; font-size: 0.72rem; padding: 0.15rem 0.2rem;" ${item.is_complementary ? 'readonly' : ''}>
+                                   style="width: 1%; flex: 1 1 0; min-width: 0; font-size: 0.72rem; padding: 0.15rem 0.2rem;" ${(item.is_complementary || !canEditBilledPrice) ? 'readonly tabindex="-1" title="Billed price editing requires Billed Price Edit permission"' : ''}>
                         </div>
                     </td>
                     <td class="text-center">
@@ -2112,6 +2117,11 @@ document.addEventListener('DOMContentLoaded', function() {
             // Attach discount change listeners
             document.querySelectorAll('.item-discount-input').forEach(input => {
                 input.addEventListener('change', function() {
+                    if (!canEditBilledPrice) {
+                        renderCart();
+                        showPosInlineError('You do not have permission to edit billed prices or discounts in POS Billing.');
+                        return;
+                    }
                     const idx = parseInt(this.getAttribute('data-index'));
                     const qty = Math.max(1, parseInt(cart[idx].qty, 10) || 1);
                     const unitPrice = cart[idx].custom_unit_price !== undefined ? (parseFloat(cart[idx].custom_unit_price) || 0) : (parseFloat(cart[idx].price) || 0);
@@ -2125,6 +2135,11 @@ document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.item-billed-price-input').forEach(input => {
                 input.addEventListener('change', function() {
                     const idx = parseInt(this.getAttribute('data-index'));
+                    if (!canEditBilledPrice) {
+                        renderCart();
+                        showPosInlineError('You do not have permission to edit billed prices in POS Billing.');
+                        return;
+                    }
                     if (cart[idx].is_complementary) {
                         this.value = '0.00';
                         return;

@@ -235,6 +235,16 @@
                                                 </div>
                                                 <span class="fw-semibold text-dark" style="font-size: 0.84rem;"><?= htmlspecialchars($m['name']) ?></span>
                                             </div>
+                                            <?php if (($m['code'] ?? '') === 'billing'): ?>
+                                                <div class="mt-1.5 pt-1 border-top border-light-subtle">
+                                                    <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                        <input type="checkbox" role="switch" name="perms[<?= $mid ?>][edit_price]" value="1" id="role_create_edit_price_<?= $mid ?>" class="form-check-input matrix-check-edit-price" onchange="onPermChanged(<?= $mid ?>)" style="cursor: pointer;">
+                                                        <label class="form-check-label small fw-semibold text-primary" for="role_create_edit_price_<?= $mid ?>" style="font-size: 0.74rem; cursor: pointer;">
+                                                            Billed Price Edit in POS Billing
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="text-center">
                                             <input type="checkbox" name="perms[<?= $mid ?>][view]" value="1" class="form-check-input matrix-check matrix-check-view perm-cell-<?= $mid ?>" onchange="onPermChanged(<?= $mid ?>)">
@@ -404,12 +414,14 @@ function onPermChanged(mid) {
         const aCb = row.querySelector('.matrix-check-create');
         const eCb = row.querySelector('.matrix-check-edit');
         const dCb = row.querySelector('.matrix-check-delete');
+        const epCb = row.querySelector('.matrix-check-edit-price');
         
         if (vCb && !vCb.checked) {
             if (aCb) aCb.checked = false;
             if (eCb) eCb.checked = false;
             if (dCb) dCb.checked = false;
-        } else if ((aCb?.checked || eCb?.checked || dCb?.checked) && vCb) {
+            if (epCb) epCb.checked = false;
+        } else if ((aCb?.checked || eCb?.checked || dCb?.checked || epCb?.checked) && vCb) {
             vCb.checked = true;
         }
     }
