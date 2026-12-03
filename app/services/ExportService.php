@@ -332,6 +332,7 @@ class ExportService {
             <title><?= htmlspecialchars($title) ?> - Printable PDF Report</title>
             <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
             <style>
                 @page {
                     size: A4 landscape;
@@ -374,15 +375,20 @@ class ExportService {
                     text-transform: uppercase;
                     letter-spacing: 0.03em;
                     padding: 7px 8px !important;
-                    overflow-wrap: anywhere;
-                    word-break: break-word;
                 }
                 table.pdf-report-table td {
                     padding: 6px 8px !important;
                     font-size: 11px;
                     border-color: #e2e8f0 !important;
-                    overflow-wrap: anywhere;
-                    word-break: break-word;
+                }
+                .pdf-exporting .no-print {
+                    display: none !important;
+                }
+                .pdf-exporting .pdf-container {
+                    box-shadow: none !important;
+                    margin: 0 !important;
+                    padding: 10px 14px !important;
+                    max-width: 100% !important;
                 }
                 @media print {
                     html, body {
@@ -411,8 +417,7 @@ class ExportService {
                     }
                     table.pdf-report-table {
                         width: 100% !important;
-                        max-width: 100% !important;
-                        table-layout: fixed !important;
+                        table-layout: auto !important;
                     }
                     table.pdf-report-table thead {
                         display: table-header-group !important;
@@ -426,11 +431,11 @@ class ExportService {
                     }
                     table.pdf-report-table th {
                         font-size: 9px !important;
-                        padding: 5px 5px !important;
+                        padding: 5px 6px !important;
                     }
                     table.pdf-report-table td {
                         font-size: 9.5px !important;
-                        padding: 4px 5px !important;
+                        padding: 4px 6px !important;
                     }
                 }
             </style>
@@ -450,8 +455,11 @@ class ExportService {
                         <button type="button" class="btn btn-sm btn-light fw-bold px-3 shadow-xs" onclick="handleReportBack()" title="Back to Previous Page">
                             <i class="bi bi-arrow-left me-1"></i> Back
                         </button>
-                        <button type="button" class="btn btn-sm btn-primary fw-bold px-4 shadow-xs" onclick="window.print()" style="background: #4f46e5; border:none;">
-                            <i class="bi bi-printer me-1"></i> Save as PDF / Print
+                        <button type="button" class="btn btn-sm btn-outline-light fw-semibold px-3" onclick="window.print()">
+                            <i class="bi bi-printer me-1"></i> Print
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold px-4 shadow-xs" id="btnDownloadExactPdf" onclick="downloadExactPdf()" style="background: #4f46e5; border:none;">
+                            <i class="bi bi-download me-1"></i> Save as PDF
                         </button>
                     </div>
                 </div>
@@ -528,6 +536,48 @@ class ExportService {
             </div>
 
             <script>
+                function downloadExactPdf() {
+                    const container = document.querySelector('.pdf-container');
+                    const btn = document.getElementById('btnDownloadExactPdf');
+                    if (typeof html2pdf === 'undefined' || !container) {
+                        window.print();
+                        return;
+                    }
+                    const origHtml = btn ? btn.innerHTML : '';
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating PDF...';
+                    }
+                    document.body.classList.add('pdf-exporting');
+                    const safeName = <?= json_encode(preg_replace('/[^A-Za-z0-9_-]+/', '_', strtolower($title)) . '_' . date('Ymd_His') . '.pdf') ?>;
+                    html2pdf()
+                        .set({
+                            margin: [8, 8, 8, 8],
+                            filename: safeName,
+                            image: { type: 'jpeg', quality: 0.98 },
+                            html2canvas: { scale: 2, useCORS: true, logging: false },
+                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                        })
+                        .from(container)
+                        .save()
+                        .then(function() {
+                            document.body.classList.remove('pdf-exporting');
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = origHtml;
+                            }
+                        })
+                        .catch(function() {
+                            document.body.classList.remove('pdf-exporting');
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = origHtml;
+                            }
+                            window.print();
+                        });
+                }
+
                 function handleReportBack() {
                     const fallbackTarget = <?= json_encode($returnUrl, JSON_UNESCAPED_SLASHES) ?>;
 
