@@ -87,7 +87,7 @@ class GranularStaffCrudPermissionsTest {
         $this->userId = (int)DB::lastInsertId();
 
         // Resolve and enable test modules
-        $targetModules = ['customers', 'stocks', 'catalog_mapping', 'qc_stocks', 'cutting_wastage', 'suppliers', 'expense', 'billing', 'return_exchange'];
+        $targetModules = ['customers', 'stocks', 'catalog_mapping', 'qc_stocks', 'cutting_wastage', 'suppliers', 'expense', 'billing', 'return_exchange', 'request'];
         foreach ($targetModules as $code) {
             $m = DB::fetch("SELECT id FROM modules WHERE code = ?", [$code]);
             if ($m) {
@@ -259,6 +259,22 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($billViewHtml, '/m/billing/create?print_id='), "[billing_overview.php] Print bill button IS VISIBLE for view-only staff");
         $this->assert(!str_contains($billViewHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for view-only staff");
         $this->assert(!str_contains($billViewHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for view-only staff");
+
+        // F. Stock Requests Views (Receive & Send & Detail)
+        $this->applyPermissions('request', 1, 0, 0, 0);
+        $reqRecvViewHtml = $this->renderStockRequestIndexSample('receive');
+        $this->assert(str_contains($reqRecvViewHtml, '/production/stock-requests/view/'), "[stock_requests/index.php] Receive View button IS VISIBLE for view-only staff");
+        $this->assert(!str_contains($reqRecvViewHtml, 'data-bs-target="#modalIndentStock"'), "[stock_requests/index.php] New Indent button is HIDDEN for view-only staff");
+        $this->assert(!str_contains($reqRecvViewHtml, 'id="modalReplyRequest"'), "[stock_requests/index.php] Reply modal is HIDDEN for view-only staff");
+        $this->assert(!str_contains($reqRecvViewHtml, 'onclick="openReplyModal('), "[stock_requests/index.php] Reply button is HIDDEN for view-only staff");
+        $reqSendViewHtml = $this->renderStockRequestIndexSample('send');
+        $this->assert(str_contains($reqSendViewHtml, '/production/stock-requests/view/'), "[stock_requests/index.php] Send View button IS VISIBLE for view-only staff");
+        $this->assert(!str_contains($reqSendViewHtml, '/production/stock-requests/edit/'), "[stock_requests/index.php] Send Edit button is HIDDEN for view-only staff");
+        $this->assert(!str_contains($reqSendViewHtml, '/production/stock-requests/cancel'), "[stock_requests/index.php] Send Cancel action is HIDDEN for view-only staff");
+        $this->assert(!str_contains($reqSendViewHtml, '/production/stock-requests/delete'), "[stock_requests/index.php] Send Delete action is HIDDEN for view-only staff");
+        $reqDetailViewHtml = $this->renderStockRequestViewSample('PENDING');
+        $this->assert(!str_contains($reqDetailViewHtml, '/production/stock-requests/reply'), "[stock_requests/view.php] Staff Reply card is HIDDEN for view-only staff");
+        $this->assert(!str_contains($reqDetailViewHtml, 'id="modalCancelRequest"'), "[stock_requests/view.php] Cancel modal is HIDDEN for view-only staff");
     }
 
     // =========================================================================
@@ -362,6 +378,15 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($billCreateHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for create-only staff");
         $this->assert(!str_contains($billCreateHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for create-only staff");
         $this->assert(!str_contains($billCreateHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for create-only staff");
+
+        // F. Stock Requests Views
+        $this->applyPermissions('request', 1, 1, 0, 0);
+        $reqCreateHtml = $this->renderStockRequestIndexSample('send');
+        $this->assert(str_contains($reqCreateHtml, 'data-bs-target="#modalIndentStock"'), "[stock_requests/index.php] New Indent button IS VISIBLE for create-only staff");
+        $this->assert(str_contains($reqCreateHtml, 'id="modalIndentStock"'), "[stock_requests/index.php] Indent Stock modal IS RENDERED for create-only staff");
+        $this->assert(!str_contains($reqCreateHtml, '/production/stock-requests/edit/'), "[stock_requests/index.php] Edit button is HIDDEN for create-only staff");
+        $this->assert(!str_contains($reqCreateHtml, '/production/stock-requests/cancel'), "[stock_requests/index.php] Cancel action is HIDDEN for create-only staff");
+        $this->assert(!str_contains($reqCreateHtml, '/production/stock-requests/delete'), "[stock_requests/index.php] Delete action is HIDDEN for create-only staff");
     }
 
     // =========================================================================
@@ -492,6 +517,21 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($billEditHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for edit-only staff");
         $this->assert(str_contains($billEditHtml, '?edit_id='), "[billing_overview.php] Edit invoice button IS VISIBLE for edit-only staff");
         $this->assert(!str_contains($billEditHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for edit-only staff");
+
+        // G. Stock Requests Views
+        $this->applyPermissions('request', 1, 0, 1, 0);
+        $reqRecvEditHtml = $this->renderStockRequestIndexSample('receive');
+        $this->assert(!str_contains($reqRecvEditHtml, 'data-bs-target="#modalIndentStock"'), "[stock_requests/index.php] New Indent CTA is HIDDEN for edit-only staff");
+        $this->assert(str_contains($reqRecvEditHtml, 'onclick="openReplyModal('), "[stock_requests/index.php] Reply button IS VISIBLE for edit-only staff");
+        $this->assert(str_contains($reqRecvEditHtml, 'id="modalReplyRequest"'), "[stock_requests/index.php] Reply modal IS RENDERED for edit-only staff");
+        $reqSendEditHtml = $this->renderStockRequestIndexSample('send');
+        $this->assert(str_contains($reqSendEditHtml, '/production/stock-requests/edit/'), "[stock_requests/index.php] Edit pending button IS VISIBLE for edit-only staff");
+        $this->assert(!str_contains($reqSendEditHtml, '/production/stock-requests/cancel'), "[stock_requests/index.php] Cancel action is HIDDEN for edit-only staff");
+        $this->assert(!str_contains($reqSendEditHtml, '/production/stock-requests/delete'), "[stock_requests/index.php] Delete action is HIDDEN for edit-only staff");
+        $reqDetailEditHtml = $this->renderStockRequestViewSample('PENDING');
+        $this->assert(str_contains($reqDetailEditHtml, '/production/stock-requests/edit/'), "[stock_requests/view.php] Edit link IS VISIBLE for edit-only staff");
+        $this->assert(str_contains($reqDetailEditHtml, '/production/stock-requests/reply'), "[stock_requests/view.php] Staff Reply card IS VISIBLE for edit-only staff");
+        $this->assert(!str_contains($reqDetailEditHtml, 'id="modalCancelRequest"'), "[stock_requests/view.php] Cancel modal is HIDDEN for edit-only staff");
     }
 
     // =========================================================================
@@ -569,6 +609,19 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($billDeleteHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for delete-only staff");
         $this->assert(!str_contains($billDeleteHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for delete-only staff");
         $this->assert(str_contains($billDeleteHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action IS VISIBLE for delete-only staff");
+
+        // F. Stock Requests Views
+        $this->applyPermissions('request', 1, 0, 0, 1);
+        $reqDeleteHtml = $this->renderStockRequestIndexSample('send');
+        $this->assert(!str_contains($reqDeleteHtml, 'data-bs-target="#modalIndentStock"'), "[stock_requests/index.php] New Indent button is HIDDEN for delete-only staff");
+        $this->assert(!str_contains($reqDeleteHtml, '/production/stock-requests/edit/'), "[stock_requests/index.php] Edit button is HIDDEN for delete-only staff");
+        $this->assert(str_contains($reqDeleteHtml, '/production/stock-requests/cancel'), "[stock_requests/index.php] Cancel action IS VISIBLE on pending rows for delete-only staff");
+        $this->assert(str_contains($reqDeleteHtml, '/production/stock-requests/delete'), "[stock_requests/index.php] Permanent Delete action IS VISIBLE on cancelled rows for delete-only staff");
+        $reqDetailCancelHtml = $this->renderStockRequestViewSample('PENDING');
+        $this->assert(str_contains($reqDetailCancelHtml, 'id="modalCancelRequest"'), "[stock_requests/view.php] Cancel modal IS RENDERED for delete-only staff");
+        $this->assert(!str_contains($reqDetailCancelHtml, '/production/stock-requests/reply'), "[stock_requests/view.php] Staff Reply card is HIDDEN for delete-only staff");
+        $reqDetailClosedHtml = $this->renderStockRequestViewSample('CANCELLED');
+        $this->assert(str_contains($reqDetailClosedHtml, '/production/stock-requests/delete'), "[stock_requests/view.php] Permanent Delete button IS VISIBLE on cancelled detail view for delete-only staff");
     }
 
     // =========================================================================
@@ -721,6 +774,22 @@ class GranularStaffCrudPermissionsTest {
             'POST /m/expense/store'                              => ['expense', 'add'],
             'POST /m/expense/update'                             => ['expense', 'edit'],
             'POST /m/expense/delete'                             => ['expense', 'delete'],
+
+            // Stock Requests & Inter-Concern Movement
+            'GET /production/stock-requests'                     => ['request', 'view'],
+            'GET /production/stock-requests/export'              => ['request', 'export'],
+            'GET /production/stock-requests/create'              => ['request', 'add'],
+            'GET /production/stock-requests/edit/{id}'           => ['request', 'edit'],
+            'POST /production/stock-requests/store'              => ['request', 'add'],
+            'POST /production/stock-requests/update'             => ['request', 'edit'],
+            'GET /production/stock-requests/view/{id}'           => ['request', 'view'],
+            'POST /production/stock-requests/reply'              => ['request', 'edit'],
+            'POST /production/stock-requests/send'               => ['request', 'edit'],
+            'POST /production/stock-requests/receive'            => ['request', 'edit'],
+            'POST /production/stock-requests/reject'             => ['request', 'edit'],
+            'POST /production/stock-requests/cancel'             => ['request', 'delete'],
+            'POST /production/stock-requests/delete'             => ['request', 'delete'],
+            'GET /production/stock-requests/print/{id}'          => ['request', 'view'],
         ];
 
         foreach ($expectedGuards as $routeSignature => [$expectedModule, $expectedPerm]) {
@@ -784,6 +853,97 @@ class GranularStaffCrudPermissionsTest {
             'totalPages' => 1,
             'totalInvoices' => 1,
             'hasFilters' => false,
+        ]);
+    }
+
+    private function renderStockRequestIndexSample(string $activeTab = 'send'): string {
+        $pendingRow = [
+            'id' => 101,
+            'request_no' => 'REQ-2026-0101',
+            'priority' => 'NORMAL',
+            'status' => 'PENDING',
+            'source_concern_name' => 'GRM GARMENTS',
+            'destination_concern_name' => 'MEEYAZH THREADS',
+            'creator_name' => 'Staff User',
+            'created_at' => date('Y-m-d H:i:s'),
+            'requested_qty' => 12,
+            'dispatched_qty' => 0,
+            'in_transit_qty' => 0,
+            'received_qty' => 0,
+            'notes' => 'Pending replenishment',
+            'items' => [['variant_name' => 'cotton', 'product_code' => 'CTN-S', 'requested_qty' => 12, 'size' => 's', 'live_available' => 58]],
+            'reply_audits' => [],
+        ];
+        $cancelledRow = [
+            'id' => 102,
+            'request_no' => 'REQ-2026-0001',
+            'priority' => 'NORMAL',
+            'status' => 'CANCELLED',
+            'source_concern_name' => 'GRM GARMENTS',
+            'destination_concern_name' => 'MEEYAZH THREADS',
+            'creator_name' => 'Master Super Admin',
+            'created_at' => date('Y-m-d H:i:s'),
+            'requested_qty' => 12,
+            'dispatched_qty' => 0,
+            'in_transit_qty' => 0,
+            'received_qty' => 0,
+            'notes' => '',
+            'items' => [['variant_name' => 'cotton', 'product_code' => 'CTN-S', 'requested_qty' => 12, 'size' => 's', 'live_available' => 58]],
+            'reply_audits' => [],
+        ];
+
+        return $this->renderViewHtml('production/stock_requests/index.php', [
+            'activeTab' => $activeTab,
+            'receivedRequests' => [$pendingRow],
+            'sentRequests' => [$pendingRow, $cancelledRow],
+            'requests' => $activeTab === 'send' ? [$pendingRow, $cancelledRow] : [$pendingRow],
+            'concerns' => [['id' => 2, 'name' => 'MEEYAZH THREADS', 'code' => 'CON-MT']],
+            'variants' => [['id' => 1, 'name' => 'cotton', 'product_code' => 'CTN-S', 'size' => 's']],
+            'concernStocksMap' => [],
+            'sourceStocksMap' => [],
+            'sourceCid' => $this->concernId,
+            'search' => '',
+            'status' => '',
+            'fromDate' => '',
+            'toDate' => '',
+            'selectedCid' => $this->concernId,
+            'editRequest' => null,
+            'editRequestItems' => [],
+        ]);
+    }
+
+    private function renderStockRequestViewSample(string $status = 'PENDING'): string {
+        return $this->renderViewHtml('production/stock_requests/view.php', [
+            'request' => [
+                'id' => 101,
+                'request_no' => 'REQ-2026-0101',
+                'status' => $status,
+                'creator_name' => 'Staff User',
+                'created_at' => date('Y-m-d H:i:s'),
+                'source_concern_name' => 'GRM GARMENTS',
+                'destination_concern_name' => 'MEEYAZH THREADS',
+                'from_location_type' => 'WAREHOUSE',
+                'from_location_id' => 1,
+                'to_location_type' => 'SHOP',
+                'to_location_id' => 1,
+                'priority' => 'NORMAL',
+                'expected_date' => date('Y-m-d'),
+                'notes' => 'Replenishment note',
+                'dispatched_qty' => 0,
+                'in_transit_qty' => 0,
+                'received_qty' => 0,
+                'dispatch_challan_no' => '',
+            ],
+            'items' => [[
+                'product_code' => 'CTN-S',
+                'variant_name' => 'cotton',
+                'size' => 's',
+                'live_source_available' => 58,
+                'dispatched_qty' => 0,
+                'received_qty' => 0,
+                'shortage_qty' => 0,
+            ]],
+            'audits' => [],
         ]);
     }
 

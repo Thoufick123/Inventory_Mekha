@@ -436,6 +436,7 @@ class SalesController extends Controller {
     }
 
     public function updateRequest(): void {
+        ModuleGuard::enforce('request', 'edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -463,6 +464,7 @@ class SalesController extends Controller {
     }
 
     public function deleteRequest(): void {
+        ModuleGuard::enforce('request', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -4065,6 +4067,7 @@ class SalesController extends Controller {
     }
 
     public function exportRequests(): void {
+        ModuleGuard::enforce('request', 'export');
         $cid = Auth::concernId();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
