@@ -351,7 +351,7 @@
                     if ($m['code'] === 'cutting_wastage') $href = \App\Core\Controller::url('/production/cutting');
                     if ($m['code'] === 'stitching_wastage') $href = \App\Core\Controller::url('/production/stitching');
                     if ($m['code'] === 'qc_stocks') $href = \App\Core\Controller::url('/production/qc');
-                    if ($m['code'] === 'return_exchange') $href = \App\Core\Controller::url('/production/returns');
+                    if ($m['code'] === 'return_exchange') $href = \App\Core\Controller::url('/m/return_exchange');
                     if ($m['code'] === 'request') $href = \App\Core\Controller::url('/production/stock-requests');
                     if ($m['code'] === 'outward') $href = \App\Core\Controller::url('/production/outward');
 

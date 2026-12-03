@@ -682,7 +682,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
 <!-- ======================================================== -->
 <?php if ($printInvoice): ?>
 <div class="modal fade show d-block" id="modalPrintReceipt" tabindex="-1" style="background: rgba(0,0,0,0.65);" aria-modal="true" role="dialog">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px; width: calc(100% - 1rem); margin: 0.5rem auto;">
         <div class="modal-content border-0 shadow-lg p-3 bg-white" style="border-radius: 16px;">
             <div class="modal-header border-0 pb-1">
                 <span class="badge <?= !empty($printInvoice['voided_at']) ? 'bg-danger' : 'bg-success' ?> text-uppercase fw-bold">
@@ -693,7 +693,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
             </div>
 
             <!-- Printable Receipt Area -->
-            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area">
+            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto;">
                 <div class="text-center pb-2 border-bottom">
                     <?php if (!empty($printInvoice['concern_logo'])): ?>
                         <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 6px;">
@@ -741,14 +741,14 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 </div>
 
                 <div class="py-2 border-bottom">
-                    <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
+                    <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 30%;">
+                            <col style="width: 29%;">
                             <col style="width: 12%;">
                             <col style="width: 8%;">
                             <col style="width: 16%;">
                             <col style="width: 17%;">
-                            <col style="width: 17%;">
+                            <col style="width: 18%;">
                         </colgroup>
                         <thead>
                             <tr class="text-muted border-bottom">
@@ -776,9 +776,9 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                     </td>
                                     <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
-                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
-                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
-                                    <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
+                                    <td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
+                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                    <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -3062,14 +3062,14 @@ function printReceiptArea(format) {
             .a4-invoice-discount{font-size:9pt;color:#444}
             .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:45px;padding-top:10px}
             .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
-        : `@page{size:80mm auto;margin:2mm}
+        : `@page{size:80mm auto;margin:1mm 3mm 1mm 1mm}
             html,body{width:100%;margin:0;padding:0;font-family:monospace;color:#111}
-            #thermal_receipt_print_area{width:100%;max-width:72mm;margin:0;padding:1mm!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:10px!important;overflow-wrap:anywhere}
-            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important}
-            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:3px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}
+            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:1mm 2mm 1mm 0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:9.5px!important;overflow-wrap:anywhere}
+            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8px!important}
+            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2.5px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}
             #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1}
-            #thermal_receipt_print_area .d-flex{gap:6px;flex-wrap:wrap}
-            #thermal_receipt_print_area h5{font-size:14px}`;
+            #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}
+            #thermal_receipt_print_area h5{font-size:13px}`;
 
     printWindow.document.open();
     printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');

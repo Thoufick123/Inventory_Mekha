@@ -212,6 +212,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                         <th class="text-center px-2">COLOR</th>
                         <th class="text-end px-2">OUTWARD</th>
                         <th class="text-end px-2">CREDITED</th>
+                        <th class="text-end px-2">INWARD DMG</th>
                         <th class="text-end px-2">LEFT</th>
                         <th class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">VERIFIED QTY</th>
                         <th class="text-center px-2">DAMAGED QTY</th>
@@ -252,6 +253,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                         <td class="text-center px-2"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><?= htmlspecialchars((string)($it['color'] ?? '') ?: '—') ?></span></td>
                         <td class="text-end fw-bold text-dark px-2"><?= number_format($it['dispatched_qty']) ?> pcs</td>
                         <td class="text-end text-success fw-semibold px-2"><?= number_format($it['credited_qty']) ?> pcs</td>
+                        <td class="text-end <?= (int)($it['damaged_qty'] ?? 0) > 0 ? 'text-danger fw-semibold' : 'text-muted' ?> px-2"><?= number_format((int)($it['damaged_qty'] ?? 0)) ?> pcs</td>
                         <td class="text-end text-muted font-monospace px-2"><?= number_format($it['remaining_qty']) ?> pcs</td>
                         <td class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">
                             <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
@@ -260,8 +262,14 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                             <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
                         </td>
                         <td class="text-center px-2">
-                            <span class="badge bg-danger text-white px-2 py-1 font-monospace diff-badge me-1" style="font-size: 0.68rem;">-<?= (int)$it['remaining_qty'] ?> pcs</span>
-                            <span class="badge border border-danger text-danger bg-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">SHORT (<?= (int)$it['remaining_qty'] ?>)</span>
+                            <?php $rowRem = (int)($it['remaining_qty'] ?? 0); ?>
+                            <?php if ($rowRem <= 0): ?>
+                                <span class="badge bg-success text-white px-2 py-1 font-monospace diff-badge me-1" style="font-size: 0.68rem;">0 pcs</span>
+                                <span class="badge bg-success text-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">MATCHED</span>
+                            <?php else: ?>
+                                <span class="badge bg-danger text-white px-2 py-1 font-monospace diff-badge me-1" style="font-size: 0.68rem;">-<?= $rowRem ?> pcs</span>
+                                <span class="badge border border-danger text-danger bg-white px-2 py-1 fw-semibold status-badge" style="font-size: 0.68rem;">SHORT (<?= $rowRem ?>)</span>
+                            <?php endif; ?>
                         </td>
                         <td class="text-center px-2">
                             <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" onclick="openPieceModal(<?= (int)$outward['id'] ?>, <?= (int)$it['variant_id'] ?>)" title="View Individual Piece QR Codes">
@@ -287,7 +295,8 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
             <input type="hidden" name="damage_reason" id="submitDamageReason" value="Transit handling defects">
             <input type="hidden" name="move_to_labels" id="submitMoveToLabels" value="0">
 
-            <button type="submit" onclick="document.getElementById('submitMoveToLabels').value='0'" class="btn btn-success btn-lg w-100 fw-bold shadow py-3 d-flex align-items-center justify-content-center gap-2 text-uppercase" id="btnSubmitStock" style="letter-spacing: 0.03em;">
+            <?php $totalRemainingOnLoad = array_sum(array_map(static fn($it) => max(0, (int)($it['remaining_qty'] ?? 0)), $items ?? [])); ?>
+            <button type="submit" onclick="document.getElementById('submitMoveToLabels').value='0'" class="btn btn-success btn-lg w-100 fw-bold shadow py-3 d-flex align-items-center justify-content-center gap-2 text-uppercase" id="btnSubmitStock" style="letter-spacing: 0.03em;" <?= $totalRemainingOnLoad <= 0 ? 'disabled' : '' ?>>
                 <i class="bi bi-box-arrow-in-down fs-4"></i>
                 <?= $isDamageTransfer ? 'Receive Damaged Stock' : 'Add to Stock' ?> (+<span id="btnIncrementalQty">0</span> pcs) to <?= htmlspecialchars($outward['dest_warehouse_name']) ?>
             </button>
@@ -774,6 +783,12 @@ function recalculateTotals() {
     document.getElementById('bannerCreditedText').textContent = isDamageTransfer ? damageReceivedTotal : newVerifiedTotal;
     document.getElementById('bannerPendingText').textContent = newPendingTotal;
     document.getElementById('bannerPendingBadge').textContent = `${newPendingTotal} pcs pending`;
+
+    const submitBtn = document.getElementById('btnSubmitStock');
+    if (submitBtn && !inwardConfirmed) {
+        const remainingBeforeSubmit = Math.max(0, totalDispatchedConst - (totalCreditedConst + totalDamagedConst));
+        submitBtn.disabled = remainingBeforeSubmit <= 0 || newPendingTotal < 0;
+    }
 }
 
 // Validate Submission
@@ -1101,4 +1116,8 @@ function escapeHtml(value) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
     });
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    recalculateTotals();
+});
 </script>

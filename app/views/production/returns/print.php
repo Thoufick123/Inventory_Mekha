@@ -52,32 +52,50 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
         .invoice-summary .settlement th, .invoice-summary .settlement td { font-weight: 700; border-top: 2px solid #334155; }
         .reason { margin-top: 16px; border: 1px solid #cbd5e1; padding: 9px; }
         .signature-row { display: flex; justify-content: space-between; margin-top: 42px; padding-top: 10px; border-top: 1px dashed #64748b; font-size: 9pt; }
-        .pos { width: 100%; max-width: 72mm; margin: 0 auto; padding: 3mm 1.5mm; font: 9pt/1.35 "Courier New", monospace; }
-        .pos-header { text-align: center; border-bottom: 1px dashed #111; padding-bottom: 8px; }
-        .pos-header img { max-width: 36mm; max-height: 16mm; object-fit: contain; }
-        .pos-header h1 { font: bold 13pt Arial, sans-serif; margin: 3px 0; }
-        .pos-title { font-weight: bold; margin-top: 5px; }
-        .pos-meta { border-bottom: 1px dashed #111; padding: 7px 0; }
-        .pos-meta div { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
-        .pos-customer { margin-top: 5px; }
-        .pos-items { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 7px 0; }
-        .pos-items th, .pos-items td { padding: 3px 2px; border-bottom: 1px dashed #777; vertical-align: top; overflow-wrap: anywhere; }
-        .pos-items th { text-align: left; }
-        .pos-items .number { text-align: right; white-space: nowrap; }
-        .pos-item-name { display: block; font-weight: bold; overflow-wrap: anywhere; }
-        .pos-item-detail { display: block; font-size: 8pt; overflow-wrap: anywhere; }
-        .pos-item-label { display: inline-block; max-width: 100%; margin-bottom: 2px; padding: 1px 3px; border: 1px solid #111; font-size: 7pt; font-weight: bold; }
-        .pos-summary { border-top: 1px dashed #111; padding-top: 6px; }
-        .pos-summary div { display: flex; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
-        .pos-settlement { font-weight: bold; border-top: 1px solid #111; margin-top: 5px; padding-top: 5px; }
-        .pos-reason { border-top: 1px dashed #111; margin-top: 7px; padding-top: 6px; overflow-wrap: anywhere; }
-        .pos-footer { text-align: center; border-top: 1px dashed #111; margin-top: 8px; padding-top: 7px; }
+        .pos { width: 100%; max-width: 72mm; margin: 12px auto; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-family: monospace; font-size: 11px; color: #111827; overflow-wrap: anywhere; }
+        .pos h5 { font-size: 14px; margin: 0 0 2px; }
+        .pos table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+        .pos th, .pos td { padding: 3px 1px; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+        .pos hr { border: 0; border-top: 1px solid #bbb; margin: 4px 0; }
+        .pos .w-100 { width: 100%; }
+        .pos .d-block { display: block; }
+        .pos .d-flex { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+        .pos .justify-content-between { justify-content: space-between; }
+        .pos .text-center { text-align: center; }
+        .pos .text-end { text-align: right; }
+        .pos .fw-bold, .pos .fw-semibold { font-weight: 700; }
+        .pos .text-dark { color: #111827; }
+        .pos .text-muted { color: #555; }
+        .pos .text-danger { color: #b91c1c; }
+        .pos .text-success { color: #047857; }
+        .pos .text-primary { color: #1d4ed8; }
+        .pos .border-bottom { border-bottom: 1px solid #ccc; }
+        .pos .border-top { border-top: 1px solid #ccc; }
+        .pos .border { border: 1px solid #ccc; }
+        .pos .border-danger { border-color: #b91c1c; }
+        .pos .rounded { border-radius: 4px; }
+        .pos .px-2 { padding-left: 6px; padding-right: 6px; }
+        .pos .py-1 { padding-top: 3px; padding-bottom: 3px; }
+        .pos .py-2 { padding-top: 6px; padding-bottom: 6px; }
+        .pos .pt-2 { padding-top: 6px; }
+        .pos .pb-2 { padding-bottom: 6px; }
+        .pos .mt-1 { margin-top: 4px; }
+        .pos .mt-2 { margin-top: 8px; }
+        .pos .mb-0 { margin-bottom: 0; }
+        .pos .mb-1 { margin-bottom: 4px; }
+        .pos .my-1 { margin-top: 4px; margin-bottom: 4px; }
+        .pos .fs-6 { font-size: 12px; }
+        .pos .font-monospace { font-family: monospace; }
         @media print {
             .no-print { display: none !important; }
             <?php if ($isPosFormat): ?>
-            @page { size: 80mm auto; margin: 2mm; }
-            html, body { width: 100% !important; margin: 0 !important; padding: 0 !important; }
-            .pos { width: 100% !important; max-width: 72mm !important; margin: 0 !important; padding: 1.5mm !important; }
+            @page { size: 80mm auto; margin: 1mm 3mm 1mm 1mm; }
+            html, body { width: 100% !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+            .pos { width: 100% !important; max-width: 66mm !important; margin: 0 !important; padding: 1mm 2mm 1mm 0 !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; font-size: 9.5px !important; }
+            .pos table { font-size: 8px !important; }
+            .pos .thermal-receipt-items th, .pos .thermal-receipt-items td { padding: 2.5px 1px !important; white-space: normal !important; }
+            .pos .thermal-receipt-items th { line-height: 1.1; }
+            .pos h5 { font-size: 13px !important; }
             <?php else: ?>
             @page { size: A4 portrait; margin: 10mm; }
             <?php endif; ?>
@@ -93,67 +111,30 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
     </div>
 
     <?php if ($isPosFormat): ?>
-        <main class="pos">
-            <header class="pos-header">
-                <?php if (!empty($return['concern_logo'])): ?>
-                    <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($return['concern_logo'])) ?>" alt="<?= htmlspecialchars($return['concern_name'] ?? 'Logo') ?>">
-                <?php endif; ?>
-                <h1><?= htmlspecialchars($return['concern_name'] ?? 'GRM Inventory') ?></h1>
-                <?php if (!empty($return['concern_address'])): ?><div><?= nl2br(htmlspecialchars($return['concern_address'])) ?></div><?php endif; ?>
-                <?php if (!empty($return['concern_phone'])): ?><div>Phone: <?= htmlspecialchars($return['concern_phone']) ?></div><?php endif; ?>
-                <?php if (!empty($return['concern_gstin'])): ?><div>GSTIN: <?= htmlspecialchars($return['concern_gstin']) ?></div><?php endif; ?>
-                <div class="pos-title">RETURN / EXCHANGE</div>
-                <div><?= htmlspecialchars($return['status']) ?></div>
-            </header>
-            <section class="pos-meta">
-                <div><strong>RMA No:</strong><span><?= htmlspecialchars($return['return_no']) ?></span></div>
-                <div><strong>Date:</strong><span><?= htmlspecialchars($return['return_date']) ?></span></div>
-                <?php if (!empty($return['invoice_no'])): ?>
-                    <div><strong>Invoice:</strong><span><?= htmlspecialchars($return['invoice_no']) ?></span></div>
-                <?php endif; ?>
-                <div class="pos-customer"><strong>Customer:</strong></div>
-                <div><span><?= htmlspecialchars($return['customer_name'] ?: 'Retail Walk-in') ?></span></div>
-                <div><span><?= htmlspecialchars($return['customer_phone'] ?: '-') ?></span></div>
-            </section>
-            <table class="pos-items">
-                <colgroup>
-                    <col style="width: 58%;">
-                    <col style="width: 16%;">
-                    <col style="width: 26%;">
-                </colgroup>
-                <thead><tr><th>Item</th><th class="number">Qty</th><th class="number">Amt</th></tr></thead>
-                <tbody>
-                    <?php foreach ($items as $item): ?>
-                        <tr>
-                            <td>
-                                <?php $isReturned = ($item['direction'] ?? '') === 'IN'; ?>
-                                <span class="pos-item-label"><?= $isReturned ? 'RETURNED PRODUCT' : 'NEW PRODUCT / REPLACEMENT' ?></span>
-                                <span class="pos-item-name"><?= htmlspecialchars($item['variant_name']) ?></span>
-                                <span class="pos-item-detail">Product Code: <?= htmlspecialchars($item['product_code']) ?></span>
-                                <span class="pos-item-detail">Size: <?= htmlspecialchars($item['size'] ?: 'Standard') ?> · Rate ₹<?= number_format((float)$item['unit_price'], 2) ?></span>
-                                <?php if ($isReturned): ?>
-                                    <span class="pos-item-detail">Condition: <?= htmlspecialchars($item['condition_state'] ?: 'Good') ?> · Action: <?= htmlspecialchars($item['restock_action'] ?: 'Received') ?></span>
-                                <?php endif; ?>
-                                <?php if (!empty($item['scanned_code_display'])): ?>
-                                    <span class="pos-item-detail">Scanned codes: <?= htmlspecialchars($item['scanned_code_display']) ?></span>
-                                <?php endif; ?>
-                            </td>
-                            <td class="number"><?= number_format((float)$item['qty'], 2) ?></td>
-                            <td class="number">₹<?= number_format((float)$item['total_amount'], 2) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-            <section class="pos-summary">
-                <div><span>Returned Items:</span><span>₹<?= number_format($returnTotal, 2) ?></span></div>
-                <div><span>Exchange Items:</span><span>₹<?= number_format($exchangeTotal, 2) ?></span></div>
-                <div><span>Settlement:</span><span><?= htmlspecialchars($return['settlement_mode'] ?: 'Credit Note') ?></span></div>
-                <div class="pos-settlement"><span><?= htmlspecialchars($settlementLabel) ?>:</span><span>₹<?= number_format($settlementAmount, 2) ?></span></div>
-            </section>
-            <?php if (!empty($return['reason'])): ?>
-                <div class="pos-reason"><strong>Reason:</strong> <?= nl2br(htmlspecialchars($return['reason'])) ?></div>
-            <?php endif; ?>
-            <footer class="pos-footer">Thank you</footer>
+        <?php
+        $posPaymentMethodLabel = static function (?string $method): string {
+            $methodKey = strtolower(trim((string)$method));
+            return match ($methodKey) {
+                'cash' => 'CASH',
+                'upi' => 'UPI',
+                'card' => 'CARD / POS',
+                'cash_upi', 'cash + upi' => 'CASH + UPI',
+                'credit' => 'CREDIT',
+                default => strtoupper(str_replace('_', ' ', $methodKey ?: 'CASH')),
+            };
+        };
+        $printReturn = $return;
+        $headerSource = !empty($printInvoice) ? $printInvoice : $printReturn;
+        $inItems = array_values(array_filter($items, static fn($it) => ($it['direction'] ?? '') === 'IN'));
+        $outItems = array_values(array_filter($items, static fn($it) => ($it['direction'] ?? '') !== 'IN'));
+        $totalInVal = $returnTotal;
+        $totalOutVal = $exchangeTotal;
+        $refundAmount = (float)($printReturn['refund_amount'] ?? 0);
+        $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
+        $isCancelledReturn = strtoupper((string)($printReturn['status'] ?? '')) === 'CANCELLED';
+        ?>
+        <main class="pos" id="thermal_return_receipt_print_area">
+            <?php include __DIR__ . '/../../concern/partials/thermal_return_receipt.php'; ?>
         </main>
     <?php else: ?>
         <main class="invoice">
