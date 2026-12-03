@@ -16,6 +16,15 @@ class Auth {
             // Link unlinked staff to user accounts by email or phone
             DB::query("UPDATE staff s JOIN users u ON (s.email = u.email AND s.email != '') OR (s.phone = u.phone AND s.phone != '') SET s.user_id = u.id WHERE s.user_id IS NULL");
 
+            $rpCols = array_column(DB::fetchAll("DESCRIBE `role_permissions`"), 'Field');
+            if (!in_array('can_edit_price', $rpCols, true)) {
+                DB::query("ALTER TABLE `role_permissions` ADD COLUMN `can_edit_price` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_delete`");
+            }
+            $upCols = array_column(DB::fetchAll("DESCRIBE `user_permissions`"), 'Field');
+            if (!in_array('can_edit_price', $upCols, true)) {
+                DB::query("ALTER TABLE `user_permissions` ADD COLUMN `can_edit_price` TINYINT(1) DEFAULT NULL AFTER `can_delete`");
+            }
+
             // 1. Ensure all master modules from ModuleRegistry exist in modules table
             foreach (ModuleRegistry::masterModules() as $mod) {
                 DB::query(
@@ -371,15 +380,34 @@ class Auth {
         return true;
     }
 
+    private static function hasEditPricePermissionColumns(): bool {
+        static $hasCols = false;
+        if ($hasCols) {
+            return true;
+        }
+        try {
+            $rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions` LIKE 'can_edit_price'"), 'Field');
+            $upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions` LIKE 'can_edit_price'"), 'Field');
+            $hasCols = in_array('can_edit_price', $rpCols, true) && in_array('can_edit_price', $upCols, true);
+        } catch (\Throwable $e) {
+            $hasCols = false;
+        }
+        return $hasCols;
+    }
+
     /**
      * Load role defaults and user-specific granular overrides
      */
     public static function loadPermissions(int $userId, int $roleId): void {
+        $hasEditPriceCols = self::hasEditPricePermissionColumns();
+        $rpEditPriceSelect = $hasEditPriceCols ? ', rp.can_edit_price' : '';
+        $upEditPriceSelect = $hasEditPriceCols ? ', MAX(up.can_edit_price) AS can_edit_price' : '';
+
         // 1. Role-level permissions (defaults)
         $roleMap = [];
         if ($roleId > 0) {
             $perms = DB::fetchAll(
-                "SELECT m.code, rp.can_view, rp.can_add, rp.can_edit, rp.can_delete 
+                "SELECT m.code, rp.can_view, rp.can_add, rp.can_edit, rp.can_delete{$rpEditPriceSelect} 
                  FROM role_permissions rp
                  JOIN modules m ON rp.module_id = m.id
                  WHERE rp.role_id = ?",
@@ -387,10 +415,11 @@ class Auth {
             );
             foreach ($perms as $p) {
                 $roleMap[$p['code']] = [
-                    'view'   => (bool)$p['can_view'],
-                    'add'    => (bool)$p['can_add'],
-                    'edit'   => (bool)$p['can_edit'],
-                    'delete' => (bool)$p['can_delete'],
+                    'view'       => (bool)$p['can_view'],
+                    'add'        => (bool)$p['can_add'],
+                    'edit'       => (bool)$p['can_edit'],
+                    'delete'     => (bool)$p['can_delete'],
+                    'edit_price' => !empty($p['can_edit_price']),
                 ];
             }
         }
@@ -401,10 +430,11 @@ class Auth {
         if (empty($roleMap) && (stripos($roleName, 'Administrator') !== false || stripos($roleName, 'Admin') !== false)) {
             foreach (ModuleRegistry::concernCodes() as $moduleCode) {
                 $roleMap[$moduleCode] = [
-                    'view'   => true,
-                    'add'    => true,
-                    'edit'   => true,
-                    'delete' => true,
+                    'view'       => true,
+                    'add'        => true,
+                    'edit'       => true,
+                    'delete'     => true,
+                    'edit_price' => false,
                 ];
             }
         }
@@ -421,7 +451,7 @@ class Auth {
             if ($hasConcernCol && $cid > 0) {
                 $globalPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id IS NULL
@@ -430,7 +460,7 @@ class Auth {
                 );
                 $concernPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id = ?
@@ -441,7 +471,7 @@ class Auth {
             } elseif ($hasConcernCol) {
                 $userPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ? AND up.concern_id IS NULL
@@ -451,7 +481,7 @@ class Auth {
             } else {
                 $userPerms = DB::fetchAll(
                     "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                            MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                      FROM user_permissions up
                      JOIN modules m ON up.module_id = m.id
                      WHERE up.user_id = ?
@@ -469,7 +499,7 @@ class Auth {
                 if (!empty($userPhone)) {
                     $userPerms = DB::fetchAll(
                         "SELECT m.code, MAX(up.can_view) AS can_view, MAX(up.can_add) AS can_add,
-                                MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete
+                                MAX(up.can_edit) AS can_edit, MAX(up.can_delete) AS can_delete{$upEditPriceSelect}
                          FROM user_permissions up
                          JOIN users u ON up.user_id = u.id
                          JOIN modules m ON up.module_id = m.id
@@ -481,10 +511,15 @@ class Auth {
                     // Self-heal: persist mirrored permissions to user_permissions immediately
                     if (!empty($userPerms)) {
                         try {
+                            $upSyncCols = $hasEditPriceCols
+                                ? 'user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete, can_edit_price'
+                                : 'user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete';
+                            $upSyncSel = $hasEditPriceCols
+                                ? '?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add), MAX(up.can_edit), MAX(up.can_delete), MAX(up.can_edit_price)'
+                                : '?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add), MAX(up.can_edit), MAX(up.can_delete)';
                             $stmtSync = DB::pdo()->prepare(
-                                "INSERT IGNORE INTO user_permissions (user_id, concern_id, module_id, can_view, can_add, can_edit, can_delete)
-                                 SELECT ?, up.concern_id, up.module_id, MAX(up.can_view), MAX(up.can_add),
-                                        MAX(up.can_edit), MAX(up.can_delete)
+                                "INSERT IGNORE INTO user_permissions ({$upSyncCols})
+                                 SELECT {$upSyncSel}
                                  FROM user_permissions up
                                  JOIN users u ON up.user_id = u.id
                                  WHERE u.phone = ? AND u.id != ?"
@@ -498,10 +533,11 @@ class Auth {
 
             foreach ($userPerms as $up) {
                 $userMap[$up['code']] = [
-                    'view'   => $up['can_view'] === null ? null : (int)$up['can_view'],
-                    'add'    => $up['can_add'] === null ? null : (int)$up['can_add'],
-                    'edit'   => $up['can_edit'] === null ? null : (int)$up['can_edit'],
-                    'delete' => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'view'       => $up['can_view'] === null ? null : (int)$up['can_view'],
+                    'add'        => $up['can_add'] === null ? null : (int)$up['can_add'],
+                    'edit'       => $up['can_edit'] === null ? null : (int)$up['can_edit'],
+                    'delete'     => $up['can_delete'] === null ? null : (int)$up['can_delete'],
+                    'edit_price' => !isset($up['can_edit_price']) || $up['can_edit_price'] === null ? null : (int)$up['can_edit_price'],
                 ];
                 if ($up['code'] === 'cash_flow') {
                     $userMap['cash'] = $userMap['cash_flow'];
@@ -522,32 +558,89 @@ class Auth {
         return null;
     }
 
+    private static function hasUsersEmployeeIdColumn(): bool {
+        static $hasCol = false;
+        if ($hasCol) {
+            return true;
+        }
+        try {
+            $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users` LIKE 'employee_id'"), 'Field');
+            $hasCol = in_array('employee_id', $cols, true);
+        } catch (\Throwable $e) {
+            $hasCol = false;
+        }
+        return $hasCol;
+    }
+
     public static function login(string $email, string $password): bool {
         self::startSession();
 
-        $email = trim($email);
-        if (strtolower($email) === 'root') {
-            $email = 'superadmin';
+        $identifier = trim($email);
+        if ($identifier === '' || $password === '') {
+            return false;
         }
-        
-        $sql = "SELECT u.*, r.name AS role_name, c.name AS concern_name, c.code AS concern_code, c.status AS concern_status, c.logo AS concern_logo
+        if (strtolower($identifier) === 'root') {
+            $identifier = 'superadmin';
+        }
+
+        $hasEmpCol = self::hasUsersEmployeeIdColumn();
+        $empSelect = $hasEmpCol ? 'u.employee_id,' : 'NULL AS employee_id,';
+
+        $whereParts = [
+            "LOWER(u.email) = LOWER(?)",
+            "u.email = CONCAT(?, '@invento.com')",
+            "u.name = ?",
+            "LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER(?)",
+        ];
+        $params = [$identifier, $identifier, $identifier, $identifier];
+
+        if ($hasEmpCol) {
+            $whereParts[] = "LOWER(TRIM(COALESCE(u.employee_id, ''))) = LOWER(?)";
+            $params[] = $identifier;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $identifier);
+        if ($digits !== '' && preg_match('/^[+\d\s\-().]+$/', $identifier) === 1 && strlen($digits) >= 10) {
+            $last10 = substr($digits, -10);
+            $normUserPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(u.phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '')";
+            $normStaffPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(s.phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '')";
+            $whereParts[] = "(u.phone = ? OR s.phone = ? OR (CHAR_LENGTH({$normUserPhone}) >= 10 AND RIGHT({$normUserPhone}, 10) = ?) OR (CHAR_LENGTH({$normStaffPhone}) >= 10 AND RIGHT({$normStaffPhone}, 10) = ?))";
+            $params[] = $identifier;
+            $params[] = $identifier;
+            $params[] = $last10;
+            $params[] = $last10;
+        }
+
+        $sql = "SELECT u.*, {$empSelect} s.staff_code,
+                       r.name AS role_name, c.name AS concern_name, c.code AS concern_code, c.status AS concern_status, c.logo AS concern_logo
                 FROM users u
                 LEFT JOIN roles r ON u.role_id = r.id
                 LEFT JOIN concerns c ON u.concern_id = c.id
-                WHERE (u.email = ? OR u.email = CONCAT(?, '@invento.com') OR u.name = ?) AND u.status = 'active'
-                LIMIT 1";
-        
-        $user = DB::fetch($sql, [$email, $email, $email]);
+                LEFT JOIN staff s ON s.user_id = u.id
+                WHERE (" . implode(' OR ', $whereParts) . ") AND u.status = 'active'
+                ORDER BY (LOWER(u.email) = LOWER(?)) DESC,
+                         (" . ($hasEmpCol ? "LOWER(TRIM(COALESCE(u.employee_id, ''))) = LOWER(?)" : "0") . ") DESC,
+                         (LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER(?)) DESC,
+                         u.id ASC";
+        $params[] = $identifier;
+        if ($hasEmpCol) {
+            $params[] = $identifier;
+        }
+        $params[] = $identifier;
+
+        $candidates = DB::fetchAll($sql, $params);
+        $user = null;
+        foreach ($candidates as $candidate) {
+            // If user belongs to a concern, ensure concern is active
+            if ($candidate['concern_id'] !== null && ($candidate['concern_status'] ?? '') !== 'active') {
+                continue;
+            }
+            if (password_verify($password, (string)($candidate['password_hash'] ?? ''))) {
+                $user = $candidate;
+                break;
+            }
+        }
         if (!$user) {
-            return false;
-        }
-
-        if (!password_verify($password, $user['password_hash'])) {
-            return false;
-        }
-
-        // If user belongs to a concern, ensure concern is active
-        if ($user['concern_id'] !== null && $user['concern_status'] !== 'active') {
             return false;
         }
 
@@ -558,6 +651,7 @@ class Auth {
 
         $_SESSION['user'] = [
             'id'           => (int)$user['id'],
+            'employee_id'  => $user['employee_id'] ?? ($user['staff_code'] ?? null),
             'name'         => $user['name'],
             'email'        => $user['email'],
             'concern_id'   => $user['concern_id'] !== null ? (int)$user['concern_id'] : null,
@@ -735,6 +829,10 @@ class Auth {
         } elseif ($act === 'export') {
             // View-only users cannot export data. Exporting requires create (add) or edit permissions.
             return self::can($moduleCode, 'add') || self::can($moduleCode, 'edit');
+        } elseif ($act === 'edit_price') {
+            if (!self::can($moduleCode, 'view')) {
+                return false;
+            }
         }
 
         // 1. Check user-specific granular overrides

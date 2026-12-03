@@ -1335,8 +1335,9 @@ class SalesController extends Controller {
             'printItems'       => $printItems,
             'customerChannels' => $customerChannels,
             'activeCoupons'    => $activeCoupons,
-            'editInvoice'      => $editInvoice,
-            'editData'         => $editData,
+            'editInvoice'       => $editInvoice,
+            'editData'          => $editData,
+            'canEditBilledPrice'=> Auth::can('billing', 'edit_price'),
         ]);
     }
 
@@ -1886,6 +1887,7 @@ class SalesController extends Controller {
     public function completePosSale(): void {
         $editingInvoiceId = is_scalar($_POST['invoice_id'] ?? null) ? (int)$_POST['invoice_id'] : 0;
         ModuleGuard::enforce('billing', $editingInvoiceId > 0 ? 'edit' : 'add');
+        $canEditBilledPrice = Auth::can('billing', 'edit_price');
         $terminalPath = $editingInvoiceId > 0
             ? '/m/billing/create?edit_id=' . $editingInvoiceId
             : '/m/billing/create';
@@ -2237,9 +2239,24 @@ class SalesController extends Controller {
                     && $complementaryMode !== 'billed'
                     && (!array_key_exists('is_complementary', $item) || !empty($item['is_complementary']));
                 $mrpPrice = $this->resolvePosVariantMrp($variant);
-                $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
-                    ? (float)$item['custom_unit_price']
-                    : (float)$variant['price'];
+                if (!$canEditBilledPrice && !$isComplementary) {
+                    if (
+                        isset($item['custom_unit_price'])
+                        && is_numeric($item['custom_unit_price'])
+                        && abs((float)$item['custom_unit_price'] - (float)$variant['price']) > 0.009
+                    ) {
+                        throw new \RuntimeException('You do not have permission to edit billed prices in POS Billing.');
+                    }
+                    if ($itemDiscount > 0.009) {
+                        throw new \RuntimeException('You do not have permission to edit item prices or discounts in POS Billing.');
+                    }
+                    $unitPrice = (float)$variant['price'];
+                    $itemDiscount = 0.0;
+                } else {
+                    $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
+                        ? (float)$item['custom_unit_price']
+                        : (float)$variant['price'];
+                }
                 $productionBatchId = (int)($item['batch_id'] ?? 0);
                 if ($productionBatchId > 0) {
                     $batch = DB::fetch(

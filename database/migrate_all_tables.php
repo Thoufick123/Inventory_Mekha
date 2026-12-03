@@ -1112,6 +1112,40 @@ if (!in_array('edit_reason', $frsoCols, true)) {
     echo "  . `edit_reason` already exists on `fabric_roll_spec_overrides`\n";
 }
 
+// 32. USERS.EMPLOYEE_ID & BACKFILL FROM STAFF.STAFF_CODE
+echo "\n32. Checking `users.employee_id`...\n";
+$userCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users`"), 'Field');
+if (!in_array('employee_id', $userCols, true)) {
+    DB::query("ALTER TABLE `users` ADD COLUMN `employee_id` VARCHAR(50) NULL DEFAULT NULL AFTER `name`");
+    echo "  + Added `employee_id` to `users`\n";
+} else {
+    echo "  . `employee_id` already exists on `users`\n";
+}
+$userIdx = array_column(DB::fetchAll("SHOW INDEX FROM `users`"), 'Key_name');
+if (!in_array('idx_users_employee_id', $userIdx, true)) {
+    DB::query("ALTER TABLE `users` ADD INDEX `idx_users_employee_id` (`employee_id`)");
+    echo "  + Added `idx_users_employee_id` index on `users`\n";
+}
+DB::query("UPDATE `users` u INNER JOIN `staff` s ON s.user_id = u.id SET u.employee_id = s.staff_code WHERE (u.employee_id IS NULL OR u.employee_id = '') AND s.staff_code IS NOT NULL AND s.staff_code != ''");
+echo "  + Backfilled `users.employee_id` from linked staff codes\n";
+
+// 33. POS BILLED PRICE EDIT PERMISSION (`can_edit_price`)
+echo "\n33. Checking `can_edit_price` on `role_permissions` and `user_permissions`...\n";
+$rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions`"), 'Field');
+if (!in_array('can_edit_price', $rpCols, true)) {
+    DB::query("ALTER TABLE `role_permissions` ADD COLUMN `can_edit_price` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_delete`");
+    echo "  + Added `can_edit_price` to `role_permissions`\n";
+} else {
+    echo "  . `can_edit_price` already exists on `role_permissions`\n";
+}
+$upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions`"), 'Field');
+if (!in_array('can_edit_price', $upCols, true)) {
+    DB::query("ALTER TABLE `user_permissions` ADD COLUMN `can_edit_price` TINYINT(1) DEFAULT NULL AFTER `can_delete`");
+    echo "  + Added `can_edit_price` to `user_permissions`\n";
+} else {
+    echo "  . `can_edit_price` already exists on `user_permissions`\n";
+}
+
 echo "\n========================================================\n";
 echo "SUCCESS: All tables in local DB migrated successfully!\n";
 echo "========================================================\n";
