@@ -1252,8 +1252,10 @@ class StockController extends Controller {
             }
             VariantLabelPriceSnapshotService::preservePrintedVariantPrices($concernId, $variantId);
 
-            $costPrice = (float)$currentVariant['cost_price'];
-            if (!($costPrice < $price && $price < $mrp)) {
+            $costPrice = isset($_POST['cost_price']) && $_POST['cost_price'] !== ''
+                ? round((float)$_POST['cost_price'], 2)
+                : (float)$currentVariant['cost_price'];
+            if ($costPrice < 0 || !($costPrice < $price && $price < $mrp)) {
                 throw new \InvalidArgumentException('Prices must follow: Cost Price < Selling Price < MRP.');
             }
 
@@ -1269,10 +1271,10 @@ class StockController extends Controller {
 
             DB::query(
                 "UPDATE variants
-                 SET weight = ?, weight_unit = ?, price = ?, mrp = ?, attributes = ?
+                 SET weight = ?, weight_unit = ?, cost_price = ?, price = ?, mrp = ?, attributes = ?
                  WHERE id = ? AND concern_id = ?",
                 [
-                    $weight, $weightUnit, $price, $mrp, json_encode($attributes),
+                    $weight, $weightUnit, $costPrice, $price, $mrp, json_encode($attributes),
                     $variantId, $concernId
                 ]
             );

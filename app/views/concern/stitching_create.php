@@ -180,6 +180,12 @@
                             <div style="width: 110px;">
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">₹</span>
+                                    <input type="number" step="0.01" min="0" id="bulkPurchaseCost" class="form-control" placeholder="Cost ₹">
+                                </div>
+                            </div>
+                            <div style="width: 110px;">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">₹</span>
                                     <input type="number" step="0.01" id="bulkBasePrice" class="form-control" placeholder="Base ₹">
                                 </div>
                             </div>
@@ -218,6 +224,7 @@
                                         <th class="text-center py-2.5" style="width: 120px;">Stitching Qty (Pcs) <span class="text-danger">*</span></th>
                                         <th class="text-center py-2.5" style="width: 110px;">Per Pc Wt (kg) <span class="text-danger">*</span></th>
                                         <th class="text-center py-2.5" style="width: 110px;">Total Wt (kg) <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2.5" style="width: 125px;">Purchase Cost (₹)</th>
                                         <th class="text-center py-2.5" style="width: 125px;">Base Price (₹) <span class="text-danger">*</span></th>
                                         <th class="text-center pe-3 py-2.5" style="width: 125px;">Discount Price (₹) <span class="text-danger">*</span></th>
                                     </tr>
@@ -467,6 +474,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="invalid-feedback">Required</div>
                 </td>
                 <td class="text-center py-2">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">₹</span>
+                        <input type="number" step="0.01" min="0" name="items[${idx}][purchase_cost]" 
+                               class="form-control form-control-sm text-end input-purchase-cost" 
+                               value="${parseFloat(it.purchase_cost || it.cost_price || 0).toFixed(2)}" placeholder="0.00">
+                    </div>
+                </td>
+                <td class="text-center py-2">
                     <div class="input-group input-group-sm has-validation">
                         <span class="input-group-text">₹</span>
                         <input type="number" step="0.01" name="items[${idx}][base_price]" 
@@ -551,11 +566,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // Apply Bulk Pricing to Table
     btnApplyBulkPricing.addEventListener('click', function () {
         const targetCatalogId = bulkCatalogSelect.value;
+        const costVal = parseFloat(document.getElementById('bulkPurchaseCost').value);
         const baseVal = parseFloat(document.getElementById('bulkBasePrice').value);
         const discVal = parseFloat(document.getElementById('bulkDiscPrice').value);
 
-        if (isNaN(baseVal) && isNaN(discVal)) {
-            alert('Please enter a Base Price or Discount Price.');
+        if (isNaN(costVal) && isNaN(baseVal) && isNaN(discVal)) {
+            alert('Please enter a Purchase Cost, Base Price, or Discount Price.');
             return;
         }
 
@@ -563,6 +579,9 @@ document.addEventListener('DOMContentLoaded', function () {
         let matchedCount = 0;
         rows.forEach(tr => {
             if (!targetCatalogId || tr.dataset.catalogId === targetCatalogId) {
+                if (!isNaN(costVal) && tr.querySelector('.input-purchase-cost')) {
+                    tr.querySelector('.input-purchase-cost').value = Math.max(0, costVal).toFixed(2);
+                }
                 if (!isNaN(baseVal)) {
                     tr.querySelector('.input-base-price').value = baseVal.toFixed(2);
                 }

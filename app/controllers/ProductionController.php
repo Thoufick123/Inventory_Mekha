@@ -4682,6 +4682,7 @@ class ProductionController extends Controller {
                 stitching_qty INT NOT NULL DEFAULT 0,
                 per_pc_weight DECIMAL(8,3) DEFAULT 0.000,
                 total_weight DECIMAL(12,2) DEFAULT 0.00,
+                purchase_cost DECIMAL(12,2) DEFAULT 0.00,
                 base_price DECIMAL(12,2) DEFAULT 0.00,
                 discount_price DECIMAL(12,2) DEFAULT 0.00,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -4714,6 +4715,11 @@ class ProductionController extends Controller {
                 KEY idx_sws_stitching (stitching_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             ");
+
+            $siCols = array_column(DB::fetchAll("DESCRIBE stitching_items"), 'Field');
+            if (!in_array('purchase_cost', $siCols, true)) {
+                DB::query("ALTER TABLE stitching_items ADD COLUMN purchase_cost DECIMAL(12,2) DEFAULT 0.00 AFTER total_weight");
+            }
         } catch (Exception $e) {
             // Silently handled
         }
@@ -5352,6 +5358,7 @@ class ProductionController extends Controller {
                 $stitchQ = (int)($it['stitching_qty'] ?? 0);
                 $perPcWt = (float)($it['per_pc_weight'] ?? 0.000);
                 $totalRowWt = (float)($it['total_weight'] ?? round($stitchQ * $perPcWt, 2));
+                $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                 $basePrice = (float)($it['base_price'] ?? 0.00);
                 $discPrice = (float)($it['discount_price'] ?? 0.00);
 
@@ -5372,6 +5379,7 @@ class ProductionController extends Controller {
                         'stitching_qty'   => $stitchQ,
                         'per_pc_weight'   => $perPcWt,
                         'total_weight'    => $totalRowWt,
+                        'purchase_cost'   => $purchaseCost,
                         'base_price'      => $basePrice,
                         'discount_price'  => $discPrice,
                     ];
@@ -5433,12 +5441,12 @@ class ProductionController extends Controller {
                         stitching_id, cutting_item_id, catalog_id, variant_id,
                         size, color, product_code, variant_name,
                         cut_qty, stitching_qty, per_pc_weight, total_weight,
-                        base_price, discount_price, created_at
+                        purchase_cost, base_price, discount_price, created_at
                     ) VALUES (
                         ?, ?, ?, ?,
                         ?, ?, ?, ?,
                         ?, ?, ?, ?,
-                        ?, ?, NOW()
+                        ?, ?, ?, NOW()
                     )",
                     [
                         $stitchingId,
@@ -5453,6 +5461,7 @@ class ProductionController extends Controller {
                         $item['stitching_qty'],
                         $item['per_pc_weight'],
                         $item['total_weight'],
+                        $item['purchase_cost'],
                         $item['base_price'],
                         $item['discount_price']
                     ]
@@ -5460,13 +5469,15 @@ class ProductionController extends Controller {
 
                 // Update prices in variants table if variant exists and prices provided
                 if ($item['variant_id']) {
-                    if ($item['base_price'] > 0 || $item['discount_price'] > 0) {
+                    if ($item['purchase_cost'] > 0 || $item['base_price'] > 0 || $item['discount_price'] > 0) {
                         DB::query(
                             "UPDATE variants 
-                             SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                             SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
+                                 mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
                                  price = CASE WHEN ? > 0 THEN ? ELSE price END
                              WHERE id = ?",
                             [
+                                $item['purchase_cost'], $item['purchase_cost'],
                                 $item['base_price'], $item['base_price'],
                                 $item['discount_price'], $item['discount_price'],
                                 $item['variant_id']
@@ -5535,9 +5546,11 @@ class ProductionController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT si.*, 
-                    c.name AS catalog_name, c.style_code AS catalog_code
+                    c.name AS catalog_name, c.style_code AS catalog_code,
+                    v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
+             LEFT JOIN variants v ON si.variant_id = v.id
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5650,6 +5663,7 @@ class ProductionController extends Controller {
                     $cutQ       = (int)($it['cut_qty'] ?? 0);
                     $perPcWt    = (float)($it['per_pc_weight'] ?? 0.000);
                     $totalRowWt = (float)($it['total_weight'] ?? round($stitchQ * $perPcWt, 2));
+                    $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                     $basePrice  = (float)($it['base_price'] ?? 0.00);
                     $discPrice  = (float)($it['discount_price'] ?? 0.00);
 
@@ -5660,21 +5674,22 @@ class ProductionController extends Controller {
                     DB::query(
                         "UPDATE stitching_items 
                          SET stitching_qty = ?, per_pc_weight = ?, total_weight = ?,
-                             base_price = ?, discount_price = ?
+                             purchase_cost = ?, base_price = ?, discount_price = ?
                          WHERE id = ? AND stitching_id = ?",
-                        [$stitchQ, $perPcWt, $totalRowWt, $basePrice, $discPrice, $itemId, $id]
+                        [$stitchQ, $perPcWt, $totalRowWt, $purchaseCost, $basePrice, $discPrice, $itemId, $id]
                     );
 
                     // Update variant prices if variant_id present
                     $existingItem = DB::fetch("SELECT variant_id FROM stitching_items WHERE id = ?", [$itemId]);
                     if ($existingItem && $existingItem['variant_id']) {
-                        if ($basePrice > 0 || $discPrice > 0) {
+                        if ($purchaseCost > 0 || $basePrice > 0 || $discPrice > 0) {
                             DB::query(
                                 "UPDATE variants 
-                                 SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                                 SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
+                                     mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
                                      price = CASE WHEN ? > 0 THEN ? ELSE price END
                                  WHERE id = ?",
-                                [$basePrice, $basePrice, $discPrice, $discPrice, $existingItem['variant_id']]
+                                [$purchaseCost, $purchaseCost, $basePrice, $basePrice, $discPrice, $discPrice, $existingItem['variant_id']]
                             );
                         }
                     }
@@ -5749,9 +5764,11 @@ class ProductionController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT si.*, 
-                    c.name AS catalog_name, c.style_code AS catalog_code
+                    c.name AS catalog_name, c.style_code AS catalog_code,
+                    v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
+             LEFT JOIN variants v ON si.variant_id = v.id
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]

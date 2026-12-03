@@ -730,6 +730,10 @@
                                 <strong id="detailWeight" class="text-dark">-</strong>
                             </div>
                             <div class="col-sm-6 col-md-4">
+                                <span class="text-muted d-block">Purchase Cost</span>
+                                <strong id="detailCostPrice" class="text-dark">-</strong>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
                                 <span class="text-muted d-block">Selling Price</span>
                                 <strong id="detailSellingPrice" class="text-dark text-success">-</strong>
                             </div>
@@ -899,14 +903,21 @@
                     <!-- 3. Pricing -->
                     <h6 class="fw-bold text-dark mb-3 border-bottom pb-1"><i class="bi bi-cash-stack me-1 text-primary"></i> 3. Pricing</h6>
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditCostPrice">Purchase Cost (₹)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">₹</span>
+                                <input type="number" class="form-control" id="stockEditCostPrice" name="cost_price" step="0.01" min="0" max="9999999999.99" placeholder="0.00">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditPrice">Selling Price (₹) *</label>
                             <div class="input-group">
                                 <span class="input-group-text">₹</span>
                                 <input type="number" class="form-control" id="stockEditPrice" name="price" step="0.01" min="0" max="9999999999.99" required placeholder="0.00">
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold small text-muted" for="stockEditMrp">Selling MRP (₹)</label>
                             <div class="input-group">
                                 <span class="input-group-text">₹</span>
@@ -915,7 +926,7 @@
                         </div>
                         <div class="col-12">
                             <div id="stockEditPriceValidation" class="small text-danger" aria-live="polite"></div>
-                            <small class="form-text text-muted">Selling Price must be less than MRP.</small>
+                            <small class="form-text text-muted">Prices must follow: Purchase Cost &lt; Selling Price &lt; MRP.</small>
                         </div>
                     </div>
 
@@ -1525,6 +1536,7 @@ if (quickDownloadBtn) {
 
 // Edit Details Modal Handler
 const stockEditForm = document.querySelector('#stockEditModal form');
+const stockEditCostPrice = document.getElementById('stockEditCostPrice');
 const stockEditSellingPrice = document.getElementById('stockEditPrice');
 const stockEditMrp = document.getElementById('stockEditMrp');
 const stockEditPriceValidation = document.getElementById('stockEditPriceValidation');
@@ -1536,16 +1548,26 @@ const stockEditSubmit = document.getElementById('stockEditSubmit');
 function validateStockEditPrices() {
     if (!stockEditSellingPrice || !stockEditMrp) return true;
 
-    [stockEditSellingPrice, stockEditMrp].forEach(input => input.setCustomValidity(''));
+    [stockEditCostPrice, stockEditSellingPrice, stockEditMrp].forEach(input => {
+        if (input) input.setCustomValidity('');
+    });
+    const costPrice = stockEditCostPrice && stockEditCostPrice.value !== '' ? stockEditCostPrice.valueAsNumber : 0;
     const sellingPrice = stockEditSellingPrice.valueAsNumber;
     const mrp = stockEditMrp.valueAsNumber;
-    if (![sellingPrice, mrp].every(Number.isFinite)) {
+    if (![costPrice, sellingPrice, mrp].every(Number.isFinite)) {
         if (stockEditPriceValidation) stockEditPriceValidation.textContent = '';
         return true;
     }
 
     let message = '';
-    if (mrp <= 0 || sellingPrice >= mrp) {
+    if (costPrice < 0) {
+        message = 'Purchase Cost cannot be negative.';
+        if (stockEditCostPrice) stockEditCostPrice.setCustomValidity(message);
+    } else if (costPrice >= sellingPrice) {
+        message = 'Purchase Cost must be less than Selling Price.';
+        if (stockEditCostPrice) stockEditCostPrice.setCustomValidity(message);
+        stockEditSellingPrice.setCustomValidity('Selling Price must be greater than Purchase Cost.');
+    } else if (mrp <= 0 || sellingPrice >= mrp) {
         message = 'Selling Price must be less than MRP.';
         stockEditSellingPrice.setCustomValidity(message);
         stockEditMrp.setCustomValidity('MRP must be greater than Selling Price.');
@@ -1554,7 +1576,7 @@ function validateStockEditPrices() {
     return message === '';
 }
 
-[stockEditSellingPrice, stockEditMrp].forEach(input => {
+[stockEditCostPrice, stockEditSellingPrice, stockEditMrp].forEach(input => {
     if (input) input.addEventListener('input', validateStockEditPrices);
 });
 if (stockEditForm) {
@@ -1602,8 +1624,10 @@ function applyStockEditInvoice(invoice, variant) {
 }
 
 function applyStockEditVariant(variant) {
+    const costPrice = Number(variant.cost_price) || 0;
     const price = Number(variant.price) || 0;
     const mrp = Number(variant.mrp) || 0;
+    if (stockEditCostPrice) stockEditCostPrice.value = costPrice.toFixed(2);
     stockEditSellingPrice.value = price.toFixed(2);
     stockEditMrp.value = mrp.toFixed(2);
     validateStockEditPrices();
@@ -1618,6 +1642,7 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             gst_rate: d.gstRate || '',
             weight: d.weight || '0',
             weight_unit: d.weightUnit || 'kg',
+            cost_price: d.costPrice || '0.00',
             price: d.price || '0.00',
             mrp: d.mrp || '0.00',
             qty: d.quantity || '0'
@@ -1746,6 +1771,7 @@ document.querySelectorAll('[data-stock-edit]').forEach(button => {
             document.getElementById('stockEditGstRate').value = d.gstRate || '';
             document.getElementById('stockEditWeight').value = baselineVariant.weight;
             document.getElementById('stockEditWeightUnit').value = baselineVariant.weight_unit;
+            if (stockEditCostPrice) stockEditCostPrice.value = baselineVariant.cost_price;
             document.getElementById('stockEditPrice').value = baselineVariant.price;
             document.getElementById('stockEditMrp').value = baselineVariant.mrp;
             document.getElementById('stockEditQuantity').value = baselineVariant.qty;

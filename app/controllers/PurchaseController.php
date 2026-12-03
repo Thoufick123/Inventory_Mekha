@@ -539,6 +539,7 @@ class PurchaseController extends Controller
                     COALESCE(v.category_id, c.category_id) AS resolved_category_id,
                     COALESCE(v.subcategory_id, c.subcategory_id) AS resolved_subcategory_id,
                     COALESCE(v.sub_sub_category_id, c.sub_sub_category_id) AS resolved_sub_sub_category_id,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -874,6 +875,7 @@ class PurchaseController extends Controller
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -940,6 +942,7 @@ class PurchaseController extends Controller
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -1570,6 +1573,9 @@ class PurchaseController extends Controller
                     $color = '';
                     $mrp = (float) ($f['mrp'] ?? 0);
                     $sellingPrice = (float) ($f['selling_price'] ?? 0);
+                    $purchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== ''
+                        ? max(0.0, (float) $f['purchase_cost'])
+                        : 0.0;
                     $catalogGstRate = (float) ($f['catalog_gst_rate'] ?? 0);
 
                     $catalogDraft = null;
@@ -1648,6 +1654,7 @@ class PurchaseController extends Controller
                             'igst',
                             'mrp',
                             'selling_price',
+                            'purchase_cost',
                             'weight',
                             'catalog_style_name',
                             'variant_name',
@@ -1747,6 +1754,7 @@ class PurchaseController extends Controller
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => $mrp,
                         'selling_price' => $sellingPrice,
+                        'purchase_cost' => $purchaseCost,
                     ];
                 }
             }
@@ -1836,7 +1844,9 @@ class PurchaseController extends Controller
                     $mappedProduct = $this->createProductAddingCatalogVariant(
                         $cid,
                         $item['catalog_draft'],
-                        (float) $item['unit_price'],
+                        (!empty($item['purchase_cost']) && (float) $item['purchase_cost'] > 0)
+                            ? (float) $item['purchase_cost']
+                            : (float) $item['unit_price'],
                         $catalogCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
@@ -2779,6 +2789,7 @@ class PurchaseController extends Controller
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => (float) ($f['mrp'] ?? 0),
                         'selling_price' => (float) ($f['selling_price'] ?? 0),
+                        'purchase_cost' => isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0,
                     ];
                 }
             }
@@ -2879,6 +2890,13 @@ class PurchaseController extends Controller
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
 
             foreach ($itemsToInsert as $item) {
+                $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
+                if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] > 0) {
+                    DB::query(
+                        'UPDATE variants SET cost_price = ? WHERE id = ? AND concern_id = ?',
+                        [(float) $item['purchase_cost'], $variantIdForCost, $cid]
+                    );
+                }
                 $itemBillItemId = (int) ($item['bill_item_id'] ?? 0);
                 $itemKey = ($item['section_type'] ?? '') . '|' . (int) ($item['variant_id'] ?? 0) . '|' . trim((string) ($item['item_code'] ?? '')) . '|' . trim((string) ($item['item_name'] ?? ''));
                 $itemInwardStatus = ($itemBillItemId > 0 && isset($completedItemIds[$itemBillItemId])) || isset($completedItemKeys[$itemKey])

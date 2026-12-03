@@ -3563,6 +3563,7 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
                 <input type="number" step="0.01" min="0" max="100" name="${prefix}[catalog_gst_rate]" class="form-control fg-variant-gst-rate" value="" placeholder="—" readonly aria-label="GST rate from HSN code">
                 <span class="input-group-text">%</span>
             </div></td>
+            <td data-label="Purchase Cost (₹)"><input type="number" step="0.01" min="0" name="${prefix}[purchase_cost]" class="form-control form-control-sm fg-variant-purchase-cost" placeholder="0.00" oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
             <td data-label="MRP (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[mrp]" class="form-control form-control-sm fg-variant-mrp" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})"></td>
             <td data-label="Selling price (₹)"><input type="number" step="0.01" min="0.01" name="${prefix}[selling_price]" class="form-control form-control-sm fg-variant-selling" required oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex}); syncFinishedTable()"></td>
             <td data-label="Actions" class="text-center"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove variant" onclick="removeFinishedVariantRow(${cardId}, ${rowIndex})"><i class="bi bi-trash3"></i></button></td>
@@ -3845,6 +3846,10 @@ function buildProductAddingFields(id) {
                         <input id="fgQuickGst_${id}" type="number" min="0" max="100" step="0.01" class="form-control form-control-sm" data-quick-fill-gst-preview readonly aria-label="GST rate from selected HSN" placeholder="Auto">
                     </div>
                     <div>
+                        <label class="fg-quick-fill-label" for="fgQuickPurchaseCost_${id}">Purchase Cost (₹)</label>
+                        <input id="fgQuickPurchaseCost_${id}" type="number" min="0" step="0.01" class="form-control form-control-sm" data-quick-fill-field="purchase_cost" placeholder="Cost...">
+                    </div>
+                    <div>
                         <label class="fg-quick-fill-label" for="fgQuickMrp_${id}">MRP (₹)</label>
                         <input id="fgQuickMrp_${id}" type="number" min="0.01" step="0.01" class="form-control form-control-sm" data-quick-fill-field="mrp" placeholder="MRP...">
                     </div>
@@ -3870,6 +3875,7 @@ function buildProductAddingFields(id) {
                             <th>QTY *</th>
                             <th>HSN CODE</th>
                             <th>GST %</th>
+                            <th>PURCHASE COST (₹)</th>
                             <th>MRP (₹) *</th>
                             <th>SELLING PRICE (₹) *</th>
                             <th>ACTIONS</th>
@@ -4055,6 +4061,7 @@ function applyProductAddingQuickFill(fgId) {
     const quantityValue = field('quantity');
     const weightValue = field('weight');
     const hsnValue = field('hsn');
+    const purchaseCostValue = field('purchase_cost');
     const mrpValue = field('mrp');
     const sellingValue = field('selling');
     let quantities = [];
@@ -4080,6 +4087,10 @@ function applyProductAddingQuickFill(fgId) {
 
     if (weightValue !== '' && (!Number.isFinite(Number(weightValue)) || Number(weightValue) < 0)) {
         alert('Enter a valid non-negative weight.');
+        return;
+    }
+    if (purchaseCostValue !== '' && (!Number.isFinite(Number(purchaseCostValue)) || Number(purchaseCostValue) < 0)) {
+        alert('Enter a valid non-negative purchase cost.');
         return;
     }
     const hasPricingInput = sellingValue !== '' || mrpValue !== '';
@@ -4133,6 +4144,10 @@ function applyProductAddingQuickFill(fgId) {
             hsn.value = hsnValue;
             resolveHsnInputMetadata(hsn);
             onFinishedVariantHsnChange(fgId, parseInt(row.dataset.rowIndex, 10));
+        }
+        if (purchaseCostValue !== '') {
+            const pcInput = row.querySelector('.fg-variant-purchase-cost');
+            if (pcInput) pcInput.value = purchaseCostValue;
         }
         if (mrpValue !== '') row.querySelector('.fg-variant-mrp').value = mrpValue;
         if (sellingValue !== '') row.querySelector('.fg-variant-selling').value = sellingValue;
@@ -6335,6 +6350,7 @@ function loadInitialData() {
                     const hsnInput = row.querySelector('.fg-variant-hsn');
                     if (hsnInput) setHsnInputMetadata(hsnInput, hsnInput.value);
                     setValue('.fg-variant-gst-rate', item.gst_rate || '');
+                    setValue('.fg-variant-purchase-cost', item.purchase_cost || item.variant_cost_price || item.cost_price || '');
                     setValue('.fg-variant-mrp', item.mrp || item.variant_mrp || '');
                     setValue('.fg-variant-selling', item.selling_price || item.variant_selling_price || item.unit_price || '');
                     setValue('.fg-variant-bill-item-id', item.id);
