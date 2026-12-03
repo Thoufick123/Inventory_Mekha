@@ -281,6 +281,7 @@ $router->post('/m/billing/channels/delete', [SalesController::class, 'deleteCust
 $router->get('/api/pos/variant-lookup', [SalesController::class, 'variantLookup'], 'billing', 'view');
 $router->get('/api/pos/customer-lookup', [SalesController::class, 'customerLookup'], 'billing', 'view');
 $router->get('/api/pos/production-batches', [SalesController::class, 'productionBatchLookup'], 'billing', 'view');
+$router->get('/api/pos/invoice-details', [SalesController::class, 'invoiceDetails'], 'billing', 'view');
 $router->get('/api/pos/coupons', [CouponController::class, 'apiActive'], 'billing', 'view');
 $router->get('/m/billing/coupon-print', [CouponController::class, 'printCoupon'], 'billing', 'view');
 

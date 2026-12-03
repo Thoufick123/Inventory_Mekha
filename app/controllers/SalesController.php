@@ -797,7 +797,7 @@ class SalesController extends Controller {
             (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count,
             (
                 EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
-                OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id)
+                OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
                 OR EXISTS(SELECT 1 FROM returns_exchanges re WHERE re.sales_invoice_id = si.id)
             ) AS mutation_blocked
              FROM sales_invoices si
@@ -840,13 +840,107 @@ class SalesController extends Controller {
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
             'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
+            'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
+            'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
+            'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
+            'canDeleteBill' => Auth::isSuperAdmin() || Auth::can('billing', 'delete'),
+        ]);
+    }
+
+    public function invoiceDetails(): void {
+        ModuleGuard::enforce('billing', 'view');
+        \App\Services\SalesInvoiceSchema::ensure();
+
+        $invoiceId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$invoiceId || $invoiceId < 1) {
+            $this->renderJson(['success' => false, 'message' => 'Invalid invoice ID.'], 400);
+            return;
+        }
+
+        $sessionConcernId = !Auth::isSuperAdmin() ? Auth::concernId() : null;
+        $whereSql = 'WHERE si.id = ?';
+        $params = [$invoiceId];
+        if ($sessionConcernId) {
+            $whereSql .= ' AND si.concern_id = ?';
+            $params[] = $sessionConcernId;
+        }
+
+        $invoice = DB::fetch(
+            "SELECT si.*,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                    COALESCE(si.billing_company_email, c.email) AS customer_email,
+                    COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
+                    COALESCE(si.billing_company_address, c.address) AS customer_address,
+                    con.name AS concern_name,
+                    con.code AS concern_code,
+                    u.name AS created_by_name,
+                    vu.name AS voided_by_name,
+                    (
+                        EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
+                        OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
+                        OR EXISTS(SELECT 1 FROM returns_exchanges re WHERE re.sales_invoice_id = si.id)
+                    ) AS mutation_blocked
+             FROM sales_invoices si
+             JOIN customers c ON c.id = si.customer_id
+             LEFT JOIN concerns con ON con.id = si.concern_id
+             LEFT JOIN users u ON u.id = si.created_by
+             LEFT JOIN users vu ON vu.id = si.voided_by
+             {$whereSql}
+             LIMIT 1",
+            $params
+        );
+
+        if (!$invoice) {
+            $this->renderJson(['success' => false, 'message' => 'POS invoice not found.'], 404);
+            return;
+        }
+
+        $items = DB::fetchAll(
+            "SELECT sii.*, v.product_code, v.size,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name,
+                    b.batch_no,
+                    COALESCE(sii.gst_amount,
+                        CASE WHEN si.total_amount > 0
+                            THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                            ELSE 0
+                        END
+                    ) AS line_gst_amount
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN variants v ON v.id = sii.variant_id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN batches b ON b.id = sii.production_batch_id
+             WHERE sii.sales_invoice_id = ?
+             ORDER BY sii.id ASC",
+            [$invoiceId]
+        );
+
+        foreach ($items as &$item) {
+            $scanned = json_decode((string)($item['scanned_codes'] ?? ''), true);
+            $item['scanned_code_list'] = is_array($scanned) ? array_values(array_filter(array_map('strval', $scanned))) : [];
+        }
+        unset($item);
+
+        $this->renderJson([
+            'success' => true,
+            'invoice' => $invoice,
+            'items' => $items,
         ]);
     }
 
     // POS billing terminal (Shop module).
     public function billing(): void {
         $editInvoiceId = is_scalar($_GET['edit_id'] ?? null) ? (int)$_GET['edit_id'] : 0;
-        ModuleGuard::enforce('billing', $editInvoiceId > 0 ? 'edit' : 'add');
+        $printId = !empty($_GET['print_id']) ? (int)$_GET['print_id'] : 0;
+        if ($editInvoiceId > 0) {
+            ModuleGuard::enforce('billing', 'edit');
+        } elseif ($printId > 0) {
+            ModuleGuard::enforce('billing', 'view');
+        } else {
+            ModuleGuard::enforce('billing', 'add');
+        }
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
         if ($cid && !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
@@ -917,8 +1011,13 @@ class SalesController extends Controller {
         // Print preview if requested
         $printInvoice = null;
         $printItems = [];
-        $printId = !empty($_GET['print_id']) ? (int)$_GET['print_id'] : 0;
         if ($printId > 0) {
+            $printWhere = 'WHERE si.id = ?';
+            $printParams = [$printId];
+            if (!Auth::isSuperAdmin() && Auth::concernId()) {
+                $printWhere .= ' AND si.concern_id = ?';
+                $printParams[] = Auth::concernId();
+            }
             $printInvoice = DB::fetch(
                 "SELECT si.*,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
@@ -930,8 +1029,8 @@ class SalesController extends Controller {
                  FROM sales_invoices si
                  JOIN customers c ON si.customer_id = c.id
                  LEFT JOIN concerns con ON si.concern_id = con.id
-                 WHERE si.id = ?",
-                [$printId]
+                 {$printWhere}",
+                $printParams
             );
             if ($printInvoice) {
                 $printItems = DB::fetchAll(
@@ -2408,7 +2507,7 @@ class SalesController extends Controller {
         if (DB::fetchValue("SELECT id FROM outwards WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])) {
             return 'This invoice is linked to an outward record and cannot be edited or voided.';
         }
-        if (DB::fetchValue("SELECT id FROM production_returns WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])
+        if (DB::fetchValue("SELECT id FROM production_returns WHERE sales_invoice_id = ? AND concern_id = ? AND status <> 'CANCELLED' LIMIT 1", [$invoiceId, $concernId])
             || DB::fetchValue("SELECT id FROM returns_exchanges WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])) {
             return 'This invoice has return or exchange activity and cannot be edited or voided.';
         }

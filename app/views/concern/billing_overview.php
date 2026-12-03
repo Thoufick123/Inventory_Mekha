@@ -34,6 +34,10 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
     $key = strtolower(trim((string)$method));
     return $paymentMethodLabels[$key] ?? strtoupper(str_replace('_', ' ', $key));
 };
+$canViewBill = isset($canViewBill) ? (bool)$canViewBill : \App\Core\Auth::can('billing', 'view');
+$canCreateBill = isset($canCreateBill) ? (bool)$canCreateBill : \App\Core\Auth::can('billing', 'add');
+$canEditBill = isset($canEditBill) ? (bool)$canEditBill : \App\Core\Auth::can('billing', 'edit');
+$canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::can('billing', 'delete');
 ?>
 
 <style>
@@ -76,7 +80,7 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
                 <i class="bi bi-people me-1"></i> Customer Details
             </a>
             <?php endif; ?>
-            <?php if (\App\Core\Auth::can('billing', 'add')): ?>
+            <?php if ($canCreateBill): ?>
             <a href="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary px-4 py-2 fw-semibold">
                 <i class="bi bi-plus-lg me-1"></i> Create Bill
             </a>
@@ -285,29 +289,47 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
                                 <td><span class="badge bg-primary-subtle text-primary text-uppercase"><?= htmlspecialchars($formatPaymentMethod($invoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td><span class="badge bg-<?= $statusClass ?>-subtle text-<?= $statusClass ?> text-uppercase"><?= $isVoided ? 'Voided' : htmlspecialchars($paymentStatus, ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td class="text-end pe-3 text-nowrap">
-                                    <?php if (!$isVoided && $isCompanyBill && (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('outward', 'create'))): ?>
-                                        <a href="<?= htmlspecialchars(\App\Core\Controller::url('/production/outward?pos_invoice_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success me-1" title="Send Company Bill to Outward">
-                                            <i class="bi bi-truck"></i><span class="d-none d-lg-inline ms-1">Outward</span>
-                                        </a>
-                                    <?php endif; ?>
-                                    <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?print_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-primary" title="Open and print bill">
-                                        <i class="bi bi-printer"></i><span class="d-none d-lg-inline ms-1">Print</span>
-                                    </a>
-                                    <?php if (!$isVoided && empty($invoice['mutation_blocked']) && \App\Core\Auth::can('billing', 'edit')): ?>
-                                        <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?edit_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-warning ms-1" title="Edit invoice">
-                                            <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
-                                        </a>
-                                    <?php endif; ?>
-                                    <?php if (!$isVoided && empty($invoice['mutation_blocked']) && \App\Core\Auth::can('billing', 'delete')): ?>
-                                        <form method="POST" action="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/void'), ENT_QUOTES, 'UTF-8') ?>" class="d-inline" onsubmit="return confirm('Void this invoice? It will remain in history, and stock, cash, and coupon usage will be reversed.');">
-                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Csrf::token(), ENT_QUOTES, 'UTF-8') ?>">
-                                            <input type="hidden" name="invoice_id" value="<?= (int)$invoice['id'] ?>">
-                                            <input type="hidden" name="void_reason" value="Voided from POS billing overview">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Void invoice">
-                                                <i class="bi bi-x-circle"></i><span class="d-none d-lg-inline ms-1">Void</span>
+                                    <div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1">
+                                        <?php if (!$isVoided && $isCompanyBill && (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('outward', 'create'))): ?>
+                                            <a href="<?= htmlspecialchars(\App\Core\Controller::url('/production/outward?pos_invoice_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success" title="Send Company Bill to Outward">
+                                                <i class="bi bi-truck"></i><span class="d-none d-lg-inline ms-1">Outward</span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($canViewBill): ?>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-info"
+                                                    data-pos-view-bill
+                                                    data-invoice-id="<?= (int)$invoice['id'] ?>"
+                                                    data-invoice-no="<?= htmlspecialchars($invoice['invoice_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalViewPosInvoice"
+                                                    title="View bill details">
+                                                <i class="bi bi-eye"></i><span class="d-none d-lg-inline ms-1">View</span>
                                             </button>
-                                        </form>
-                                    <?php endif; ?>
+                                            <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?print_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-primary" title="Open and print bill">
+                                                <i class="bi bi-printer"></i><span class="d-none d-lg-inline ms-1">Print</span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if (!$isVoided && empty($invoice['mutation_blocked']) && $canEditBill): ?>
+                                            <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?edit_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-warning" title="Edit invoice">
+                                                <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if (!$isVoided && empty($invoice['mutation_blocked']) && $canDeleteBill): ?>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    data-pos-void-bill
+                                                    data-invoice-id="<?= (int)$invoice['id'] ?>"
+                                                    data-invoice-no="<?= htmlspecialchars($invoice['invoice_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-customer-name="<?= htmlspecialchars($invoice['customer_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-net-amount="₹<?= number_format((float)$invoice['net_amount'], 2) ?>"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalVoidPosInvoice"
+                                                    title="Void / Delete invoice">
+                                                <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -358,3 +380,253 @@ $formatPaymentMethod = static function ($method) use ($paymentMethodLabels): str
     min-width: 0;
 }
 </style>
+
+<?php if ($canViewBill): ?>
+<div class="modal fade" id="modalViewPosInvoice" tabindex="-1" aria-labelledby="modalViewPosInvoiceLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-light border-bottom">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="modalViewPosInvoiceLabel">
+                        <i class="bi bi-receipt-cutoff text-primary me-2"></i>POS Invoice Details
+                    </h5>
+                    <small class="text-muted" id="viewPosInvoiceSubtitle">Loading invoice details...</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4" id="viewPosInvoiceBody">
+                <div class="text-center text-muted py-4">Loading invoice details...</div>
+            </div>
+            <div class="modal-footer bg-light border-top">
+                <a href="#" class="btn btn-outline-primary d-none" id="viewPosInvoicePrintLink">
+                    <i class="bi bi-printer me-1"></i> Print Invoice
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($canDeleteBill): ?>
+<div class="modal fade" id="modalVoidPosInvoice" tabindex="-1" aria-labelledby="modalVoidPosInvoiceLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/void'), ENT_QUOTES, 'UTF-8') ?>" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Csrf::token(), ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="invoice_id" id="voidPosInvoiceId" value="">
+            <div class="modal-header bg-danger text-white">
+                <h6 class="modal-title fw-bold mb-0" id="modalVoidPosInvoiceLabel">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Void POS Invoice
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="small text-muted mb-3">
+                    Voiding keeps the invoice in history and reverses its deducted stock, cash collection, and coupon usage.
+                </p>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-bordered mb-0 small">
+                        <tbody>
+                            <tr>
+                                <th class="bg-light w-35">Bill No.</th>
+                                <td class="fw-bold font-monospace" id="voidPosInvoiceNo">-</td>
+                            </tr>
+                            <tr>
+                                <th class="bg-light">Bill To</th>
+                                <td id="voidPosCustomerName">-</td>
+                            </tr>
+                            <tr>
+                                <th class="bg-light">Net Total</th>
+                                <td class="fw-bold text-danger" id="voidPosNetAmount">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mb-0">
+                    <label for="voidPosReasonInput" class="form-label small fw-semibold">Void Reason <span class="text-danger">*</span></label>
+                    <input type="text" name="void_reason" id="voidPosReasonInput" class="form-control form-control-sm" maxlength="255" required value="Voided from POS billing overview">
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-trash me-1"></i>Confirm Void</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+(function () {
+    const viewBody = document.getElementById('viewPosInvoiceBody');
+    const viewSubtitle = document.getElementById('viewPosInvoiceSubtitle');
+    const viewPrintLink = document.getElementById('viewPosInvoicePrintLink');
+    const detailsBaseUrl = <?= json_encode(\App\Core\Controller::url('/api/pos/invoice-details')) ?>;
+    const printBaseUrl = <?= json_encode(\App\Core\Controller::url('/m/billing/create?print_id=')) ?>;
+
+    function esc(value) {
+        const div = document.createElement('div');
+        div.textContent = value == null ? '' : String(value);
+        return div.innerHTML;
+    }
+
+    function money(value) {
+        return '₹' + Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    document.querySelectorAll('[data-pos-view-bill]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const invoiceId = btn.dataset.invoiceId || '';
+            const invoiceNo = btn.dataset.invoiceNo || '';
+            if (viewSubtitle) viewSubtitle.textContent = invoiceNo ? ('Bill ' + invoiceNo) : 'Loading invoice details...';
+            if (viewBody) viewBody.innerHTML = '<div class="text-center text-muted py-4">Loading invoice details...</div>';
+            if (viewPrintLink) {
+                viewPrintLink.classList.add('d-none');
+                viewPrintLink.href = '#';
+            }
+            if (!invoiceId) return;
+
+            fetch(detailsBaseUrl + '?id=' + encodeURIComponent(invoiceId))
+                .then(res => res.json())
+                .then(data => {
+                    if (!data || !data.success || !data.invoice) {
+                        if (viewBody) {
+                            viewBody.innerHTML = '<div class="alert alert-danger mb-0">' + esc(data?.message || 'Unable to load invoice details.') + '</div>';
+                        }
+                        return;
+                    }
+                    const inv = data.invoice;
+                    const items = Array.isArray(data.items) ? data.items : [];
+                    const isVoided = Boolean(inv.voided_at);
+                    const statusText = isVoided ? 'VOIDED' : String(inv.payment_status || 'unpaid').toUpperCase();
+                    const statusBadge = isVoided ? 'bg-danger' : (String(inv.payment_status).toLowerCase() === 'paid' ? 'bg-success' : 'bg-warning text-dark');
+
+                    if (viewSubtitle) {
+                        viewSubtitle.textContent = (inv.invoice_no || '') + ' · ' + (inv.invoice_date || '') + (inv.concern_name ? ' · ' + inv.concern_name : '');
+                    }
+                    if (viewPrintLink) {
+                        viewPrintLink.href = printBaseUrl + encodeURIComponent(inv.id);
+                        viewPrintLink.classList.remove('d-none');
+                    }
+
+                    const itemRowsHtml = items.length ? items.map((it, idx) => `
+                        <tr>
+                            <td>${idx + 1}</td>
+                            <td>
+                                <div class="fw-semibold text-dark">${esc(it.item_name || it.variant_name || '-')}</div>
+                                ${it.size ? `<small class="text-muted">Size: ${esc(it.size)}</small>` : ''}
+                            </td>
+                            <td class="font-monospace small">${esc(it.product_code || '-')}</td>
+                            <td class="small">${esc(it.batch_no || '-')}</td>
+                            <td class="text-center">${Number(it.qty || 0)}</td>
+                            <td class="text-end">${money(it.mrp_price ?? it.unit_price)}</td>
+                            <td class="text-end">${money(it.unit_price)}</td>
+                            <td class="text-end">${money(it.line_gst_amount)}</td>
+                            <td class="text-end fw-semibold">${money(Number(it.total_price || 0) + Number(it.line_gst_amount || 0))}</td>
+                        </tr>
+                    `).join('') : '<tr><td colspan="9" class="text-center text-muted py-3">No invoice items found.</td></tr>';
+
+                    const couponDiscount = Math.max(0, Number(inv.coupon_discount_amount || 0));
+                    const itemDiscount = Math.max(0, Number(inv.discount_amount || 0) - couponDiscount);
+
+                    if (viewBody) {
+                        viewBody.innerHTML = `
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm table-bordered mb-0 small">
+                                    <tbody>
+                                        <tr>
+                                            <th class="bg-light" style="width:16%;">Bill No.</th>
+                                            <td class="fw-bold font-monospace">${esc(inv.invoice_no)}</td>
+                                            <th class="bg-light" style="width:16%;">Date</th>
+                                            <td>${esc(inv.invoice_date)}</td>
+                                            <th class="bg-light" style="width:16%;">Status</th>
+                                            <td><span class="badge ${statusBadge}">${esc(statusText)}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th class="bg-light">Bill To</th>
+                                            <td class="fw-semibold">${esc(inv.customer_name || '-')}</td>
+                                            <th class="bg-light">Phone</th>
+                                            <td>${esc(inv.customer_phone || '-')}</td>
+                                            <th class="bg-light">Payment</th>
+                                            <td class="text-uppercase">${esc(inv.payment_method || '-')}</td>
+                                        </tr>
+                                        <tr>
+                                            <th class="bg-light">Channel</th>
+                                            <td>${esc(inv.customer_channel || 'Direct Customer')}</td>
+                                            <th class="bg-light">GSTIN</th>
+                                            <td>${esc(inv.customer_gstin || '-')}</td>
+                                            <th class="bg-light">Created By</th>
+                                            <td>${esc(inv.created_by_name || '-')}</td>
+                                        </tr>
+                                        ${isVoided ? `
+                                        <tr>
+                                            <th class="bg-danger-subtle text-danger">Voided At</th>
+                                            <td class="text-danger">${esc(inv.voided_at)}</td>
+                                            <th class="bg-danger-subtle text-danger">Voided By</th>
+                                            <td class="text-danger">${esc(inv.voided_by_name || '-')}</td>
+                                            <th class="bg-danger-subtle text-danger">Reason</th>
+                                            <td class="text-danger">${esc(inv.void_reason || '-')}</td>
+                                        </tr>` : ''}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm table-bordered table-hover align-middle mb-0 billing-table-format">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>Product</th>
+                                            <th>Code</th>
+                                            <th>Batch</th>
+                                            <th class="text-center">Qty</th>
+                                            <th class="text-end">MRP</th>
+                                            <th class="text-end">Rate</th>
+                                            <th class="text-end">GST</th>
+                                            <th class="text-end">Line Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${itemRowsHtml}</tbody>
+                                </table>
+                            </div>
+                            <div class="row justify-content-end">
+                                <div class="col-md-6 col-lg-5">
+                                    <table class="table table-sm table-bordered mb-0 small">
+                                        <tbody>
+                                            <tr><th class="bg-light">Taxable Subtotal</th><td class="text-end">${money(inv.total_amount)}</td></tr>
+                                            <tr><th class="bg-light">Item Discount</th><td class="text-end">-${money(itemDiscount)}</td></tr>
+                                            <tr><th class="bg-light">Coupon ${inv.applied_coupon_code ? '(' + esc(inv.applied_coupon_code) + ')' : ''}</th><td class="text-end">-${money(couponDiscount)}</td></tr>
+                                            <tr><th class="bg-light">Tax / GST</th><td class="text-end">${money(inv.tax_amount)}</td></tr>
+                                            <tr><th class="bg-light">Shipping</th><td class="text-end">${money(inv.shipping_amount)}</td></tr>
+                                            <tr><th class="bg-light fw-bold">Net Amount</th><td class="text-end fw-bold text-primary">${money(inv.net_amount)}</td></tr>
+                                            <tr><th class="bg-light">Paid Amount</th><td class="text-end fw-semibold text-success">${money(inv.paid_amount)}</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        `;
+                    }
+                })
+                .catch(err => {
+                    if (viewBody) {
+                        viewBody.innerHTML = '<div class="alert alert-danger mb-0">' + esc(err?.message || 'Unable to load invoice details.') + '</div>';
+                    }
+                });
+        });
+    });
+
+    document.querySelectorAll('[data-pos-void-bill]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idInput = document.getElementById('voidPosInvoiceId');
+            const noEl = document.getElementById('voidPosInvoiceNo');
+            const custEl = document.getElementById('voidPosCustomerName');
+            const netEl = document.getElementById('voidPosNetAmount');
+            const reasonEl = document.getElementById('voidPosReasonInput');
+            if (idInput) idInput.value = btn.dataset.invoiceId || '';
+            if (noEl) noEl.textContent = btn.dataset.invoiceNo || '-';
+            if (custEl) custEl.textContent = btn.dataset.customerName || '-';
+            if (netEl) netEl.textContent = btn.dataset.netAmount || '-';
+            if (reasonEl) reasonEl.value = 'Voided from POS billing overview';
+        });
+    });
+})();
+</script>
