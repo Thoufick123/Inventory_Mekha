@@ -16,9 +16,23 @@ $cfgCH = (float)($printerCfg['content_height_mm'] ?? 0);
 $cfgFontScale = (int)$printerCfg['font_scale'];
 $cfgHeadFontPx = round(((float)($printerCfg['heading_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
 $cfgBodyFontPx = round(((float)($printerCfg['body_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
+$cfgCodeFontPx = round(((float)($printerCfg['code_font_px'] ?? 7.5)) * $cfgFontScale / 100, 1);
+$cfgHeadGapPx = (int)($printerCfg['header_body_gap_px'] ?? 1);
 $cfgLineH = (float)($printerCfg['line_height'] ?? 1.15);
+$cfgWrapText = !isset($printerCfg['wrap_long_text']) || !empty($printerCfg['wrap_long_text']);
+$cfgShowHeader = !isset($printerCfg['show_header']) || !empty($printerCfg['show_header']);
+$cfgShowQrFrame = !isset($printerCfg['show_qr_frame']) || !empty($printerCfg['show_qr_frame']);
+$cfgShowCodeUnderQr = !isset($printerCfg['show_code_under_qr']) || !empty($printerCfg['show_code_under_qr']);
+$cfgShowBrand = !isset($printerCfg['show_brand']) || !empty($printerCfg['show_brand']);
+$cfgShowProductName = !isset($printerCfg['show_product_name']) || !empty($printerCfg['show_product_name']);
+$cfgShowAttrs = !isset($printerCfg['show_attributes']) || !empty($printerCfg['show_attributes']);
+$cfgShowMrp = !isset($printerCfg['show_mrp']) || !empty($printerCfg['show_mrp']);
+$cfgShowDisc = !isset($printerCfg['show_discount_price']) || !empty($printerCfg['show_discount_price']);
 $cfgVAlign = (string)($printerCfg['vertical_align'] ?? 'top');
 $cfgJustify = $cfgVAlign === 'center' ? 'center' : ($cfgVAlign === 'bottom' ? 'flex-end' : 'flex-start');
+$cfgRowBreak = !empty($printerCfg['row_break_per_row']) && (($printerCfg['paper_mode'] ?? 'roll') === 'roll');
+$cfgOffX = (float)$printerCfg['offset_x_mm'];
+$cfgOffY = (float)$printerCfg['offset_y_mm'];
 $cfgBorderCss = !empty($printerCfg['show_border']) ? '1px solid #000000' : 'none';
 $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '/admin/printer-config' : '/m/printer-config');
 ?>
@@ -66,7 +80,6 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             row-gap: <?= $cfgVGap ?>mm;
             max-width: max-content;
             margin: 0 auto;
-            transform: translate(<?= (float)$printerCfg['offset_x_mm'] ?>mm, <?= (float)$printerCfg['offset_y_mm'] ?>mm);
         }
         .label-grid.configured-mode .label-sticker {
             width: <?= $cfgW ?>mm !important;
@@ -79,6 +92,33 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             font-size: <?= $cfgBodyFontPx ?>px;
             line-height: <?= $cfgLineH ?>;
         }
+        .label-grid.configured-mode .label-sticker > * {
+            position: relative;
+            left: <?= $cfgOffX ?>mm;
+            top: <?= $cfgOffY ?>mm;
+        }
+        .label-grid.configured-mode .pa-label-header,
+        .label-grid.configured-mode .label-header-bar {
+            <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
+            font-size: <?= $cfgHeadFontPx ?>px !important;
+            line-height: <?= $cfgLineH ?> !important;
+            padding-bottom: 1px !important;
+            margin-bottom: <?= $cfgHeadGapPx ?>px !important;
+            <?php if ($cfgWrapText): ?>
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            word-break: break-word !important;
+            <?php endif; ?>
+        }
+        .label-grid.configured-mode .label-divider {
+            <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
+            margin: <?= $cfgHeadGapPx ?>px 0 !important;
+        }
+        .label-grid.configured-mode .pa-label-qr-frame {
+            padding: 1px !important;
+            <?php if (!$cfgShowQrFrame): ?>border: none !important;<?php endif; ?>
+        }
         .label-grid.configured-mode .pa-label-qr-frame .label-qr-box,
         .label-grid.configured-mode .pa-label-qr-frame .label-qr-box img,
         .label-grid.configured-mode .pa-label-qr-frame .label-qr-box canvas,
@@ -90,15 +130,44 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         .label-grid.configured-mode .pa-label-body,
         .label-grid.configured-mode .label-body-content {
+            flex: 0 0 auto !important;
+            justify-content: flex-start !important;
             gap: <?= $cfgQrGap ?>px !important;
             padding: 1px 0 !important;
+            border-bottom: none !important;
             <?php if ($cfgCW > 0): ?>width: <?= $cfgCW ?>mm !important;<?php endif; ?>
             <?php if ($cfgCH > 0): ?>height: <?= $cfgCH ?>mm !important;<?php endif; ?>
         }
+        .label-grid.configured-mode .pa-label-code-text {
+            <?php if (!$cfgShowCodeUnderQr): ?>display: none !important;<?php endif; ?>
+            margin-top: 1px !important;
+            font-size: <?= $cfgCodeFontPx ?>px !important;
+            line-height: <?= $cfgLineH ?> !important;
+        }
         .label-grid.configured-mode .pa-label-brand,
         .label-grid.configured-mode .concern-name-text {
+            <?php if (!$cfgShowBrand): ?>display: none !important;<?php endif; ?>
             font-size: <?= $cfgHeadFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
+            <?php if ($cfgWrapText): ?>
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            word-break: break-word !important;
+            <?php endif; ?>
+            max-width: none !important;
+        }
+        .label-grid.configured-mode .pa-label-product {
+            <?php if (!$cfgShowProductName): ?>display: none !important;<?php endif; ?>
+        }
+        .label-grid.configured-mode .pa-label-attrs {
+            <?php if (!$cfgShowAttrs): ?>display: none !important;<?php endif; ?>
+        }
+        .label-grid.configured-mode .pa-label-mrp {
+            <?php if (!$cfgShowMrp): ?>display: none !important;<?php endif; ?>
+        }
+        .label-grid.configured-mode .pa-label-disc {
+            <?php if (!$cfgShowDisc): ?>display: none !important;<?php endif; ?>
         }
         .label-grid.configured-mode .pa-label-product,
         .label-grid.configured-mode .pa-label-attrs,
@@ -108,6 +177,12 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         .label-grid.configured-mode .detail-val {
             font-size: <?= $cfgBodyFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
+            <?php if ($cfgWrapText): ?>
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            word-break: break-word !important;
+            <?php endif; ?>
         }
         .label-sticker {
             background: #ffffff;
@@ -389,12 +464,24 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 break-inside: avoid;
             }
             .label-grid.configured-mode .label-sticker {
+                height: <?= max(10, $cfgH - 1.5) ?>mm !important;
+                min-height: <?= max(10, $cfgH - 1.5) ?>mm !important;
                 border: <?= $cfgBorderCss ?> !important;
                 border-radius: 0 !important;
                 <?php if ((int)($printerCfg['content_rotation'] ?? 0) !== 0): ?>
                 transform: rotate(<?= (int)$printerCfg['content_rotation'] ?>deg) !important;
                 <?php endif; ?>
             }
+            <?php if ($cfgRowBreak): ?>
+            .label-grid.configured-mode .label-sticker:nth-child(<?= $cfgCols ?>n) {
+                page-break-after: always;
+                break-after: page;
+            }
+            .label-grid.configured-mode .label-sticker:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+            <?php endif; ?>
             .concern-check-icon {
                 background-color: #000000 !important;
                 color: #ffffff !important;

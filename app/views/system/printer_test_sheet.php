@@ -16,7 +16,18 @@ $cH = (float)($cfg['content_height_mm'] ?? 0);
 $fontScale = (int)$cfg['font_scale'];
 $headFontPx = round(((float)($cfg['heading_font_px'] ?? 8)) * $fontScale / 100, 1);
 $bodyFontPx = round(((float)($cfg['body_font_px'] ?? 8)) * $fontScale / 100, 1);
+$codeFontPx = round(((float)($cfg['code_font_px'] ?? 7.5)) * $fontScale / 100, 1);
+$headGapPx = (int)($cfg['header_body_gap_px'] ?? 1);
 $lineHeight = (float)($cfg['line_height'] ?? 1.15);
+$wrapText = !isset($cfg['wrap_long_text']) || !empty($cfg['wrap_long_text']);
+$showHeader = !isset($cfg['show_header']) || !empty($cfg['show_header']);
+$showQrFrame = !isset($cfg['show_qr_frame']) || !empty($cfg['show_qr_frame']);
+$showCode = !isset($cfg['show_code_under_qr']) || !empty($cfg['show_code_under_qr']);
+$showBrand = !isset($cfg['show_brand']) || !empty($cfg['show_brand']);
+$showProd = !isset($cfg['show_product_name']) || !empty($cfg['show_product_name']);
+$showAttrs = !isset($cfg['show_attributes']) || !empty($cfg['show_attributes']);
+$showMrp = !isset($cfg['show_mrp']) || !empty($cfg['show_mrp']);
+$showDisc = !isset($cfg['show_discount_price']) || !empty($cfg['show_discount_price']);
 $vAlign = (string)($cfg['vertical_align'] ?? 'top');
 $justifyCss = $vAlign === 'center' ? 'center' : ($vAlign === 'bottom' ? 'flex-end' : 'flex-start');
 $rot = (int)($cfg['content_rotation'] ?? 0);
@@ -97,11 +108,15 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
             height: <?= $cH > 0 ? ($cH . 'mm') : 'auto' ?>;
             overflow: hidden;
         }
-        .top { font-weight: 800; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: 0.6mm; color: #000; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .mid { display: table; width: 100%; table-layout: fixed; }
-        .qr-box { display: table-cell; width: <?= $qrW ?>px; height: <?= $qrH ?>px; vertical-align: middle; }
+        .top { font-weight: 700; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: <?= $headGapPx ?>px; padding-bottom: 1px; border-bottom: 1px solid #e2e8f0; color: #475569; text-transform: uppercase; <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
+        .mid { display: flex; align-items: center; gap: <?= $qrGap ?>px; }
+        .qr-col { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+        .qr-frame { <?= $showQrFrame ? 'border: 1px solid #cbd5e1; padding: 1px; border-radius: 3px;' : '' ?> }
+        .qr-box { width: <?= $qrW ?>px; height: <?= $qrH ?>px; }
         .qr-box img, .qr-box canvas { width: <?= $qrW ?>px !important; height: <?= $qrH ?>px !important; display: block; }
-        .info { display: table-cell; vertical-align: middle; padding-left: <?= $qrGap ?>px; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
+        .qr-code-txt { font-family: monospace; font-weight: 700; font-size: <?= $codeFontPx ?>px; line-height: <?= $lineHeight ?>; margin-top: 1px; color: #000; }
+        .info { min-width: 0; flex: 1; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
+        .info-line { <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
         @media print {
             body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
             .toolbar { display: none !important; }
@@ -141,13 +156,34 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                 ?>
                     <div class="sticker">
                         <div class="sticker-content">
-                            <div class="top">GRM TEST #<?= $i ?></div>
+                            <?php if ($showHeader): ?>
+                                <div class="top">GRM MATERNITY #<?= $i ?></div>
+                            <?php endif; ?>
                             <div class="mid">
-                                <div class="qr-box" data-code="TEST-<?= $i ?>"></div>
+                                <div class="qr-col">
+                                    <div class="qr-frame">
+                                        <div class="qr-box" data-code="COT-P-PR-<?= $i ?>"></div>
+                                    </div>
+                                    <?php if ($showCode): ?>
+                                        <div class="qr-code-txt">COT-P-PR</div>
+                                    <?php endif; ?>
+                                </div>
                                 <div class="info">
-                                    <div style="font-weight:700;">SKU-00<?= $i ?></div>
-                                    <div>Size: M</div>
-                                    <div style="font-weight:800;">₹799</div>
+                                    <?php if ($showBrand): ?>
+                                        <div class="info-line" style="font-weight:800; color:#881337; font-size:<?= $headFontPx ?>px;">GRM MATERNITY</div>
+                                    <?php endif; ?>
+                                    <?php if ($showProd): ?>
+                                        <div class="info-line" style="font-weight:600;">COTTON ROLL</div>
+                                    <?php endif; ?>
+                                    <?php if ($showAttrs): ?>
+                                        <div class="info-line" style="font-weight:700;">PINK / M</div>
+                                    <?php endif; ?>
+                                    <?php if ($showMrp): ?>
+                                        <div style="color:#64748b; text-decoration:line-through;">MRP: ₹700</div>
+                                    <?php endif; ?>
+                                    <?php if ($showDisc): ?>
+                                        <div style="font-weight:800; color:#15803d;">₹599</div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

@@ -193,12 +193,48 @@ $cfg = $config;
                                 <label class="form-check-label small fw-semibold" for="cfgBorder">Print Sticker Border</label>
                             </div>
                         </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-secondary">Code Font Under QR (px)</label>
+                            <input type="number" step="0.5" min="5" max="20" name="code_font_px" id="cfgCodeFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['code_font_px'] ?? 7.5)) ?>">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-secondary">Header-to-Body Gap (px)</label>
+                            <input type="number" step="1" min="0" max="20" name="header_body_gap_px" id="cfgHeadGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['header_body_gap_px'] ?? 1)) ?>">
+                        </div>
                         <div class="col-md-6 d-flex align-items-end pb-1">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="feed_after_print" value="1" id="cfgFeedAfter" <?= !empty($cfg['feed_after_print']) ? 'checked' : '' ?>>
                                 <label class="form-check-label small fw-semibold" for="cfgFeedAfter">Feed 1 Blank Row After Print (Push Sticker Out to Tear Bar)</label>
                             </div>
                         </div>
+
+                        <div class="col-12"><hr class="my-1"></div>
+                        <div class="col-12">
+                            <div class="small fw-bold text-dark mb-1"><i class="bi bi-toggles text-danger me-1"></i> Sticker Element Visibility &amp; Text Wrapping</div>
+                        </div>
+                        <?php
+                        $visToggles = [
+                            'show_header'         => 'Top Header',
+                            'show_qr_frame'       => 'QR Box Frame',
+                            'show_code_under_qr'  => 'Code Under QR',
+                            'show_brand'          => 'Brand / Title',
+                            'show_product_name'   => 'Product Name',
+                            'show_attributes'     => 'Size / Color / Attrs',
+                            'show_mrp'            => 'MRP Price',
+                            'show_discount_price' => 'Discount / Sale Price',
+                            'wrap_long_text'      => 'Wrap Long Text (No ...)',
+                        ];
+                        foreach ($visToggles as $vKey => $vLabel):
+                            $vId = 'vis_' . $vKey;
+                            $vChecked = !array_key_exists($vKey, $cfg) || !empty($cfg[$vKey]);
+                        ?>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input cfg-live" type="checkbox" name="<?= htmlspecialchars($vKey) ?>" value="1" id="<?= htmlspecialchars($vId) ?>" <?= $vChecked ? 'checked' : '' ?>>
+                                <label class="form-check-label small" for="<?= htmlspecialchars($vId) ?>"><?= htmlspecialchars($vLabel) ?></label>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
                 <div class="card-footer bg-light px-4 py-3 d-flex justify-content-between align-items-center">
@@ -253,10 +289,21 @@ document.addEventListener('DOMContentLoaded', function() {
         const pad = parseFloat(document.getElementById('cfgPad').value) || 0;
         const headFont = parseFloat(document.getElementById('cfgHeadFont').value) || 8;
         const bodyFont = parseFloat(document.getElementById('cfgBodyFont').value) || 8;
+        const codeFont = parseFloat(document.getElementById('cfgCodeFont')?.value || '7.5');
+        const headGap = parseInt(document.getElementById('cfgHeadGap')?.value || '1', 10);
         const lineH = parseFloat(document.getElementById('cfgLineH').value) || 1.15;
         const vAlign = document.getElementById('cfgVAlign')?.value || 'top';
         const fontScale = parseInt(document.getElementById('cfgFont').value || '100', 10);
         const border = document.getElementById('cfgBorder').checked;
+        const showHeader = document.getElementById('vis_show_header')?.checked ?? true;
+        const showQrFrame = document.getElementById('vis_show_qr_frame')?.checked ?? true;
+        const showCode = document.getElementById('vis_show_code_under_qr')?.checked ?? true;
+        const showBrand = document.getElementById('vis_show_brand')?.checked ?? true;
+        const showProd = document.getElementById('vis_show_product_name')?.checked ?? true;
+        const showAttrs = document.getElementById('vis_show_attributes')?.checked ?? true;
+        const showMrp = document.getElementById('vis_show_mrp')?.checked ?? true;
+        const showDisc = document.getElementById('vis_show_discount_price')?.checked ?? true;
+        const wrapText = document.getElementById('vis_wrap_long_text')?.checked ?? true;
 
         const rowW = (cols * w) + ((cols - 1) * hGap) + mLeft + mRight;
         const rowH = h + mTop + mBottom;
@@ -275,6 +322,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const scaledHead = (headFont * fontScale / 100).toFixed(1);
         const scaledBody = (bodyFont * fontScale / 100).toFixed(1);
+        const scaledCode = (codeFont * fontScale / 100).toFixed(1);
+        const wrapCss = wrapText ? 'white-space:normal; word-break:break-word;' : 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
         for (let i = 1; i <= cols; i++) {
             const card = document.createElement('div');
             card.style.width = `${w}mm`;
@@ -290,15 +339,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const innerW = cW > 0 ? `${cW}mm` : '100%';
             const innerH = cH > 0 ? `${cH}mm` : 'auto';
+            const frameCss = showQrFrame ? 'border:1px solid #cbd5e1; padding:1px; border-radius:3px;' : '';
             card.innerHTML = `
                 <div style="width:${innerW}; height:${innerH}; overflow:hidden; position:relative; left:${offX}mm; top:${offY}mm;">
-                    <div style="font-weight:800; font-size:${scaledHead}px; line-height:${lineH}; color:#881337; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:1px;">GRM BRAND #${i}</div>
+                    ${showHeader ? `<div style="font-weight:700; font-size:${scaledHead}px; line-height:${lineH}; color:#475569; border-bottom:1px solid #e2e8f0; padding-bottom:1px; margin-bottom:${headGap}px; ${wrapCss}">GRM MATERNITY #${i}</div>` : ''}
                     <div style="display:flex; align-items:center; gap:${qrGap}px;">
-                        <div style="width:${qrW}px; height:${qrH}px; background:#0f172a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:8px; flex-shrink:0;">QR</div>
-                        <div style="min-width:0; font-size:${scaledBody}px; line-height:${lineH};">
-                            <div style="font-weight:700;">SKU-10${i}</div>
-                            <div>Size: M</div>
-                            <div style="font-weight:800;">₹799</div>
+                        <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
+                            <div style="${frameCss}">
+                                <div style="width:${qrW}px; height:${qrH}px; background:#0f172a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:8px;">QR</div>
+                            </div>
+                            ${showCode ? `<div style="font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:1px;">COT-P-PR</div>` : ''}
+                        </div>
+                        <div style="min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
+                            ${showBrand ? `<div style="font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">GRM MATERNITY</div>` : ''}
+                            ${showProd ? `<div style="font-weight:600; ${wrapCss}">COTTON ROLL</div>` : ''}
+                            ${showAttrs ? `<div style="font-weight:700; ${wrapCss}">PINK / M</div>` : ''}
+                            ${showMrp ? `<div style="color:#64748b; text-decoration:line-through;">MRP: ₹700</div>` : ''}
+                            ${showDisc ? `<div style="font-weight:800; color:#15803d;">₹599</div>` : ''}
                         </div>
                     </div>
                 </div>
