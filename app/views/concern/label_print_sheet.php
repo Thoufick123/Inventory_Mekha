@@ -97,6 +97,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             left: <?= $cfgOffX ?>mm;
             top: <?= $cfgOffY ?>mm;
         }
+        .label-grid.configured-mode .pa-label-concern-header,
         .label-grid.configured-mode .pa-label-header,
         .label-grid.configured-mode .label-header-bar {
             <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
