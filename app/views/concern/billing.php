@@ -13,44 +13,6 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
 };
 ?>
 <div class="container-fluid px-0">
-    <!-- Top Breadcrumb & Page Header (Exact Replica of Image 1) -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <div class="text-secondary small mb-1">
-                <a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a>
-                <span class="mx-1">/</span>
-                <span class="text-muted">Shop</span>
-                <span class="mx-1">/</span>
-                <span class="text-dark fw-semibold">POS Terminal</span>
-            </div>
-            <div class="d-flex align-items-center gap-3 mt-1">
-                <a href="<?= \App\Core\Controller::url('/m/billing') ?>" class="btn btn-light rounded-circle shadow-sm border p-0 d-inline-flex align-items-center justify-content-center" style="width: 38px; height: 38px;" title="Back to POS Bills">
-                    <i class="bi bi-arrow-left fs-6 text-dark"></i>
-                </a>
-                <div style="width: 44px; height: 44px; background: #e0f2fe; color: #0284c7; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.45rem; flex-shrink: 0;">
-                    <i class="bi bi-qr-code"></i>
-                </div>
-                <div>
-                    <h4 class="fw-bold mb-0 text-dark" style="letter-spacing: -0.01em;"><?= !empty($editData) ? 'Edit POS Invoice ' . htmlspecialchars($editData['invoice_no'], ENT_QUOTES, 'UTF-8') : 'POS Billing Terminal' ?></h4>
-                    <small class="text-muted">
-                        <i class="bi bi-shop me-1 text-primary"></i> <?= htmlspecialchars($concernName) ?> &bull; 
-                        <span class="text-dark">Staff:</span> <?= htmlspecialchars($staffName) ?>
-                    </small>
-                </div>
-            </div>
-
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.82rem;">
-                <span style="color: #10b981; font-size: 0.75rem;">●</span> QR Scanner Active
-            </span>
-            <button class="btn btn-outline-secondary btn-sm shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalInvoiceHistory">
-                <i class="bi bi-receipt"></i> Invoices History (<?= count($invoices) ?>)
-            </button>
-        </div>
-    </div>
-
     <!-- Export Intelligence Toolbar -->
     <?php
     $exportTitle = 'Export POS Sales Invoices (Excel & PDF)';
@@ -61,6 +23,13 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     ?>
 
     <!-- Main Terminal Grid (Left: Customer & Coupons, Right: Scanner & Sale Details) -->
+    <style>
+        #pos_billing_form { margin-top: -0.75rem; }
+        #pos_billing_form .card { padding: 0.65rem 0.85rem !important; margin-bottom: 0.5rem !important; }
+        #pos_billing_form .form-control,
+        #pos_billing_form .form-select { padding-top: 0.28rem; padding-bottom: 0.28rem; font-size: 0.84rem; }
+        #pos_billing_form .form-label { margin-bottom: 0.15rem !important; font-size: 0.72rem !important; }
+    </style>
     <form id="pos_billing_form" action="<?= \App\Core\Controller::url(!empty($editData) ? '/m/billing/update' : '/m/billing/complete') ?>" method="POST" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <input type="hidden" name="cart_items_json" id="cart_items_json" value="[]">
@@ -74,14 +43,14 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
         </div>
         <?php endif; ?>
 
-        <div class="row g-3">
+        <div class="row g-2">
             <!-- ============================================== -->
             <!-- LEFT COLUMN: CUSTOMER DETAILS & COUPONS -->
             <!-- ============================================== -->
             <div class="col-lg-5">
                 <!-- Customer & Billed By Card (Image 1) -->
-                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3" style="border: 1px solid #e2e8f0 !important;">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-2" style="border: 1px solid #e2e8f0 !important;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-person-vcard text-primary fs-5"></i>
                             <div>
@@ -99,14 +68,14 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         </div>
                     </div>
 
-                    <div class="row g-3 mb-3 align-items-end">
+                    <div class="row g-2 mb-2 align-items-end">
                         <div class="col-12">
                             <label class="form-label text-secondary small fw-bold mb-1">BILLING FOR</label>
                             <div class="d-flex gap-2" id="billing_party_buttons" role="group" aria-label="Billing party type">
-                                <button type="button" class="btn <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-outline-primary' : 'btn-primary active' ?> flex-fill" data-billing-party="customer">
+                                <button type="button" class="btn btn-sm <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-outline-primary' : 'btn-primary active' ?> flex-fill" data-billing-party="customer">
                                     <i class="bi bi-person me-1"></i> Customer
                                 </button>
-                                <button type="button" class="btn <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-primary active' : 'btn-outline-primary' ?> flex-fill" data-billing-party="company">
+                                <button type="button" class="btn btn-sm <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-primary active' : 'btn-outline-primary' ?> flex-fill" data-billing-party="company">
                                     <i class="bi bi-buildings me-1"></i> Company / Bulk
                                 </button>
                             </div>
@@ -194,7 +163,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
 
                     <!-- Customer details and invoice GST controls -->
                     <div id="customer_contact_fields">
-                    <div class="row g-2 mb-2">
+                    <div class="row g-2 mb-1">
                         <div class="col-12 col-sm-6 position-relative">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-phone text-muted me-1"></i> MOBILE NUMBER *
@@ -209,17 +178,17 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                             </label>
                             <input type="text" name="customer_name" id="cust_name" class="form-control" placeholder="Customer full name *" required style="border-radius: 8px; font-size: 0.88rem;">
                         </div>
-                        <div class="col-12">
+                    </div>
+                    </div>
+
+                    <div class="row g-2 mb-1">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-geo-alt text-muted me-1"></i> CUSTOMER ADDRESS *
                             </label>
                             <input type="text" name="customer_address" id="cust_address" class="form-control" placeholder="Billing address / city *" required style="border-radius: 8px; font-size: 0.88rem;">
                         </div>
-                    </div>
-                    </div>
-
-                    <div class="row g-2 mb-2">
-                        <div class="col-12">
+                        <div class="col-12 col-sm-6">
                             <label for="billed_by_staff" class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-person-badge text-muted me-1"></i> BILLED BY STAFF
                             </label>
@@ -256,7 +225,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     <input type="hidden" name="applied_coupon_id" id="applied_coupon_id" value="">
                     <input type="hidden" name="applied_coupon_mode" id="applied_coupon_mode" value="DIRECT">
                     <div class="row g-2 align-items-end">
-                        <div class="col-12">
+                        <div class="col-12 col-sm-5">
                             <label for="pos_coupon_select" class="form-label small text-muted mb-1 fw-semibold">Select Coupon</label>
                             <select id="pos_coupon_select" class="form-select form-select-sm">
                                 <option value="">-- No Coupon Applied --</option>
@@ -275,13 +244,13 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-12">
+                        <div class="col-12 col-sm-7">
                             <label class="form-label small text-muted mb-1 fw-semibold">Coupon Mode</label>
                             <div class="btn-group btn-group-sm w-100" role="group">
                                 <input type="radio" class="btn-check" name="coupon_mode_radio" id="coupon_mode_direct" value="DIRECT" checked>
-                                <label class="btn btn-outline-primary" for="coupon_mode_direct">Direct Bill Discount</label>
+                                <label class="btn btn-outline-primary text-nowrap" for="coupon_mode_direct">Direct Bill</label>
                                 <input type="radio" class="btn-check" name="coupon_mode_radio" id="coupon_mode_product" value="PRODUCT_BUY">
-                                <label class="btn btn-outline-primary" for="coupon_mode_product">Buy Product w/ Coupon</label>
+                                <label class="btn btn-outline-primary text-nowrap" for="coupon_mode_product">Buy Product</label>
                             </div>
                         </div>
                     </div>
@@ -309,29 +278,29 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         </div>
                     </div>
 
-                    <div class="row row-cols-4 g-2 mb-3">
+                    <div class="row row-cols-4 g-2 mb-2">
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= empty($editData) || $editData['payment_method'] === 'cash' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="cash" aria-pressed="<?= empty($editData) || $editData['payment_method'] === 'cash' ? 'true' : 'false' ?>">
-                                <i class="bi bi-cash-stack fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Cash</span>
+                            <button type="button" class="pay-method-btn <?= empty($editData) || $editData['payment_method'] === 'cash' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="cash" aria-pressed="<?= empty($editData) || $editData['payment_method'] === 'cash' ? 'true' : 'false' ?>">
+                                <i class="bi bi-cash-stack"></i>
+                                <span class="fw-bold small">Cash</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="upi" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'true' : 'false' ?>">
-                                <i class="bi bi-qr-code fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">UPI / QR</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="upi" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'true' : 'false' ?>">
+                                <i class="bi bi-qr-code"></i>
+                                <span class="fw-bold small">UPI / QR</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'card' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="card" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'card' ? 'true' : 'false' ?>">
-                                <i class="bi bi-credit-card fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Card / POS</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'card' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="card" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'card' ? 'true' : 'false' ?>">
+                                <i class="bi bi-credit-card"></i>
+                                <span class="fw-bold small">Card / POS</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'split' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="split" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'split' ? 'true' : 'false' ?>">
-                                <i class="bi bi-pie-chart fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Cash + UPI</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'split' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="split" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'split' ? 'true' : 'false' ?>">
+                                <i class="bi bi-pie-chart"></i>
+                                <span class="fw-bold small">Cash + UPI</span>
                             </button>
                         </div>
                     </div>
@@ -379,9 +348,9 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
             <!-- RIGHT COLUMN: SCANNER, CART & SALE DETAILS -->
             <div class="col-lg-7">
                 <!-- Scan Product QR Code Card -->
-                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3" id="pos_scanner_card" style="border: 1px solid #e2e8f0 !important;">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-2" id="pos_scanner_card" style="border: 1px solid #e2e8f0 !important;">
                     <!-- Header with Title & Scanner Options Buttons -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-upc-scan text-primary fs-5"></i>
                             <h6 class="fw-bold text-dark mb-0">Scan Product QR Code</h6>
@@ -412,7 +381,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     <div id="pos_inline_error" class="alert alert-danger d-none py-2 px-3 mb-2 small" role="alert" aria-live="polite"></div>
 
                     <!-- Scanner Status & Interactive Options Toolbar -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1.5 px-2.5 mb-2 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.75rem;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1 px-2 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.75rem;">
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge rounded-pill bg-white text-dark border px-2 py-1 d-flex align-items-center gap-1 shadow-sm" id="badge_scanner_mode" style="cursor: pointer;" title="Active scan input mode - Click to change">
                                 <i class="bi bi-upc text-primary" id="icon_active_mode"></i> <span id="label_active_mode">Barcode Gun</span>
@@ -426,16 +395,6 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <i class="bi bi-123 text-primary"></i> <span class="badge bg-light text-dark border" id="badge_quick_qty">+1 / Scan</span>
                             </button>
                         </div>
-                    </div>
-
-                    <!-- Subtext below scanner input -->
-                    <div class="d-flex justify-content-between align-items-center small px-1 mb-2">
-                        <span class="text-muted" style="font-size: 0.76rem;">
-                            <i class="bi bi-info-circle me-1"></i> Each scanned piece is added one by one.
-                        </span>
-                        <span class="text-primary fw-semibold" id="scanner_status_text" style="font-size: 0.76rem;">
-                            Ready for next scan...
-                        </span>
                     </div>
                 </div>
 
@@ -510,16 +469,16 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     </table>
 
                     <!-- Cart Empty State (Exact Image 1 Replica) -->
-                    <div id="cart_empty_state" class="py-5 text-center">
-                        <div style="width: 64px; height: 64px; background: #eff6ff; color: #4f46e5; border-radius: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-bottom: 0.75rem;">
+                    <div id="cart_empty_state" class="py-3 text-center">
+                        <div style="width: 44px; height: 44px; background: #eff6ff; color: #4f46e5; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 0.4rem;">
                             <i class="bi bi-bag-plus"></i>
                         </div>
-                        <h5 class="fw-bold text-dark mb-1">Billing Cart is Empty</h5>
+                        <h6 class="fw-bold text-dark mb-1">Billing Cart is Empty</h6>
                         <p class="text-muted small mb-0">Scan a garment QR code or enter its SKU above to start billing.</p>
                     </div>
 
                     <!-- Cart Footer Summary Row (Image 2 Top) -->
-                    <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-2">
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-1">
                         <span class="badge rounded-pill px-3 py-2 fw-semibold" id="badge_items_count" style="background: #e0f2fe; color: #0284c7; font-size: 0.8rem;">
                             <i class="bi bi-boxes me-1"></i> <span id="display_items_count">0</span> Items Scanned
                         </span>
@@ -530,54 +489,50 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     </div>
                 </div>
 
-                <!-- Two Summary Cards (Image 2) -->
-                <div class="row g-3 mb-3">
-                    <!-- GST Inclusive Card -->
-                    <div class="col-md-6">
-                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100" style="border: 1px solid #e2e8f0 !important;">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold text-dark small"><i class="bi bi-receipt text-primary me-1"></i> GST Amount</span>
-                                <span class="badge rounded-pill px-2 py-1 fw-bold" id="badge_gst_incl" style="background: #dcfce7; color: #15803d; font-size: 0.74rem;">Added ₹0.00</span>
+                <!-- Summary Cards + Net Payable in Single Row -->
+                <div class="row g-2 mb-2 align-items-stretch">
+                    <!-- GST Amount Card -->
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm rounded-3 p-2 bg-white h-100 mb-0" style="border: 1px solid #e2e8f0 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-receipt text-primary me-1"></i>GST</span>
+                                <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_gst_incl" style="background: #dcfce7; color: #15803d; font-size: 0.7rem;">Added ₹0.00</span>
                             </div>
-                            <div class="small d-flex justify-content-between text-muted mb-1 font-monospace">
+                            <div class="d-flex justify-content-between text-muted font-monospace" style="font-size: 0.72rem;">
                                 <span>CGST: <strong id="display_cgst" class="text-dark">₹0.00</strong></span>
                                 <span>SGST: <strong id="display_sgst" class="text-dark">₹0.00</strong></span>
                             </div>
-                            <small class="text-muted" style="font-size: 0.74rem;">
-                                <i class="bi bi-info-circle me-1"></i> Auto-calculated from product GST %
-                            </small>
                         </div>
                     </div>
 
                     <!-- Total Discount Given Card -->
-                    <div class="col-md-6">
-                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100" style="border: 1px solid #e2e8f0 !important;">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold text-dark small"><i class="bi bi-tag text-danger me-1"></i> Total Discount Given</span>
-                                <span class="badge rounded-pill px-2 py-1 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.74rem;">-₹0.00</span>
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm rounded-3 p-2 bg-white h-100 mb-0" style="border: 1px solid #e2e8f0 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-tag text-danger me-1"></i>Discount</span>
+                                <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.7rem;">-₹0.00</span>
                             </div>
-                            <div class="small text-muted mb-1">
-                                Total Customer Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
+                            <div class="text-muted" style="font-size: 0.72rem;">
+                                Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
                             </div>
-                            <small class="text-success fw-semibold" style="font-size: 0.74rem;">
-                                <i class="bi bi-check-lg me-1"></i> Discount compared against MRP
-                            </small>
                         </div>
                     </div>
-                </div>
 
-                <!-- Net Payable Amount Dark Banner (Image 2 Middle) -->
-                <div class="p-3 mb-3 d-flex justify-content-between align-items-center shadow-sm" style="background: #0f172a; border-radius: 14px; color: #ffffff;">
-                    <div>
-                        <div class="text-uppercase small fw-bold tracking-wider text-light mb-1" style="letter-spacing: 0.05em; font-size: 0.8rem;">
-                            NET PAYABLE AMOUNT
+                    <!-- Net Payable Amount Card -->
+                    <div class="col-md-4">
+                        <div class="p-2 px-3 d-flex justify-content-between align-items-center shadow-sm h-100" style="background: #0f172a; border-radius: 10px; color: #ffffff;">
+                            <div>
+                                <div class="text-uppercase fw-bold text-light" style="letter-spacing: 0.04em; font-size: 0.68rem;">
+                                    NET PAYABLE
+                                </div>
+                                <div class="text-secondary" style="font-size: 0.65rem;">
+                                    Incl. GST &amp; disc.
+                                </div>
+                            </div>
+                            <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 1.35rem; color: #38bdf8;">
+                                ₹0.00
+                            </div>
                         </div>
-                        <div class="text-secondary small d-flex align-items-center gap-1" style="font-size: 0.76rem;">
-                            <i class="bi bi-shield-check text-info"></i> Includes GST, item discounts & shipping
-                        </div>
-                    </div>
-                    <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 2.2rem; color: #38bdf8;">
-                        ₹0.00
                     </div>
                 </div>
 

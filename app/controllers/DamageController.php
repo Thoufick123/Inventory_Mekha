@@ -185,6 +185,11 @@ class DamageController extends Controller {
                  ORDER BY v.name ASC, v.size ASC",
                 [$cid]
             );
+            foreach ($availableDamagedStocks as &$dmgStock) {
+                $rawPhoto = $this->getExistingDamagePhotoUrl((int)$cid, (int)$dmgStock['variant_id']);
+                $dmgStock['damage_photo_url'] = $rawPhoto ? CloudinaryService::url($rawPhoto) : '';
+            }
+            unset($dmgStock);
         }
 
         $this->render('concern/concern_damage_outward', [
@@ -219,6 +224,7 @@ class DamageController extends Controller {
             if ($availableQty <= 0) {
                 throw new \RuntimeException('This label has no available damaged stock in the selected concern.');
             }
+            $rawPhotoUrl = $this->getExistingDamagePhotoUrl($concernId, (int)$variant['id']);
             $this->renderJson([
                 'success' => true,
                 'item' => [
@@ -229,6 +235,7 @@ class DamageController extends Controller {
                     'category_name' => (string)($variant['category_name'] ?? 'General'),
                     'size' => (string)($variant['size'] ?? ''),
                     'available_qty' => $availableQty,
+                    'damage_photo_url' => $rawPhotoUrl ? CloudinaryService::url($rawPhotoUrl) : '',
                 ],
             ]);
         } catch (\RuntimeException $e) {
@@ -306,7 +313,11 @@ class DamageController extends Controller {
             $damagePhotoUrlsByVariant = [];
             foreach ($quantitiesByVariant as $variantId => $_requestedQty) {
                 $damageImage = $this->getDamageImageUpload('damage_images', (int)$variantId);
-                $damagePhotoUrlsByVariant[$variantId] = CloudinaryService::uploadImageToCloudinary($damageImage, 'damage-outward');
+                if ($damageImage) {
+                    $damagePhotoUrlsByVariant[$variantId] = CloudinaryService::uploadImageToCloudinary($damageImage, 'damage-outward');
+                } else {
+                    $damagePhotoUrlsByVariant[$variantId] = $this->getExistingDamagePhotoUrl($concernId, (int)$variantId);
+                }
             }
             DB::beginTransaction();
             $transactionStarted = true;
@@ -584,6 +595,34 @@ class DamageController extends Controller {
             DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
         }
         self::$damageOutwardSchemaEnsured = true;
+    }
+
+    private function getExistingDamagePhotoUrl(int $concernId, int $variantId): ?string {
+        $photo = DB::fetchValue(
+            "SELECT cd.photo_url
+             FROM concern_damages cd
+             WHERE cd.concern_id = ? AND cd.variant_id = ?
+               AND cd.photo_url IS NOT NULL AND TRIM(cd.photo_url) <> ''
+               AND cd.status != 'CANCELLED'
+             ORDER BY cd.id DESC
+             LIMIT 1",
+            [$concernId, $variantId]
+        );
+        if (is_string($photo) && trim($photo) !== '') {
+            return trim($photo);
+        }
+        $inwardPhoto = DB::fetchValue(
+            "SELECT oi.damage_photo_url
+             FROM outward_items oi
+             JOIN outwards o ON o.id = oi.outward_id
+             WHERE o.destination_concern_id = ? AND o.damage_transfer = 1
+               AND oi.variant_id = ?
+               AND oi.damage_photo_url IS NOT NULL AND TRIM(oi.damage_photo_url) <> ''
+             ORDER BY oi.id DESC
+             LIMIT 1",
+            [$concernId, $variantId]
+        );
+        return (is_string($inwardPhoto) && trim($inwardPhoto) !== '') ? trim($inwardPhoto) : null;
     }
 
     private function getDamageImageUpload(string $fieldName, int $variantId): ?array {

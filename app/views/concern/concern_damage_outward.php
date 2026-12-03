@@ -83,7 +83,8 @@
                                     data-product-code="<?= htmlspecialchars((string)($dmgStock['product_code'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                     data-variant-name="<?= htmlspecialchars((string)($dmgStock['variant_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                     data-size="<?= htmlspecialchars((string)($dmgStock['size'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                                    data-available-qty="<?= (float)$dmgStock['available_qty'] ?>">
+                                    data-available-qty="<?= (float)$dmgStock['available_qty'] ?>"
+                                    data-damage-photo-url="<?= htmlspecialchars((string)($dmgStock['damage_photo_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <?= htmlspecialchars((string)($dmgStock['product_code'] ?: ('#' . $dmgStock['variant_id']))) ?> — <?= htmlspecialchars((string)$dmgStock['variant_name']) ?><?= !empty($dmgStock['size']) ? ' (' . htmlspecialchars((string)$dmgStock['size']) . ')' : '' ?> [<?= number_format((float)$dmgStock['available_qty'], 0) ?> pcs]
                             </option>
                         <?php endforeach; ?>
@@ -109,7 +110,7 @@
                                 <th>Size</th>
                                 <th>Available Damaged Qty</th>
                                 <th style="width: 130px;">Dispatch Qty</th>
-                                <th style="min-width: 220px;">Damage Image (Optional)</th>
+                                <th style="min-width: 150px;">Damage Image</th>
                                 <th class="text-end">Remove</th>
                             </tr>
                         </thead>
@@ -324,22 +325,32 @@ function printDamageOutwardQr() {
             row.appendChild(qtyCell);
             const removeCell = document.createElement('td');
             const imageCell = document.createElement('td');
-            const imageInput = document.createElement('input');
-            imageInput.type = 'file';
-            imageInput.name = `damage_images[${item.variant_id}]`;
-            imageInput.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
-            imageInput.className = 'form-control form-control-sm';
-            imageInput.title = 'Optional; JPG, PNG, or WEBP up to 5 MB';
-            imageInput.setAttribute('aria-label', `Damage image for ${item.variant_name}`);
-            imageInput.addEventListener('change', () => {
-                item.damageImage = imageInput.files && imageInput.files[0] ? imageInput.files[0] : null;
-            });
-            if (item.damageImage) {
-                const transfer = new DataTransfer();
-                transfer.items.add(item.damageImage);
-                imageInput.files = transfer.files;
+            if (item.damage_photo_url) {
+                const link = document.createElement('a');
+                link.href = item.damage_photo_url;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'd-inline-flex align-items-center gap-2 text-decoration-none';
+                link.title = 'View logged damage image';
+                const thumb = document.createElement('img');
+                thumb.src = item.damage_photo_url;
+                thumb.alt = `Damage image for ${item.variant_name}`;
+                thumb.className = 'rounded border';
+                thumb.style.width = '40px';
+                thumb.style.height = '40px';
+                thumb.style.objectFit = 'cover';
+                const label = document.createElement('span');
+                label.className = 'small text-primary fw-semibold';
+                label.textContent = 'View';
+                link.appendChild(thumb);
+                link.appendChild(label);
+                imageCell.appendChild(link);
+            } else {
+                const noImg = document.createElement('span');
+                noImg.className = 'small text-muted';
+                noImg.textContent = 'No image';
+                imageCell.appendChild(noImg);
             }
-            imageCell.appendChild(imageInput);
             row.appendChild(imageCell);
 
             removeCell.className = 'text-end';
@@ -418,7 +429,8 @@ function printDamageOutwardQr() {
                 product_code: opt.dataset.productCode || '',
                 variant_name: opt.dataset.variantName || '',
                 size: opt.dataset.size || '',
-                available_qty: availableQty
+                available_qty: availableQty,
+                damage_photo_url: opt.dataset.damagePhotoUrl || ''
             };
             const existing = queued.get(variantId);
             if (existing) {

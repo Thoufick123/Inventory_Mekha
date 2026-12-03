@@ -438,9 +438,17 @@
                                             </div>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 font-monospace">
-                                                <?= number_format((float)$s['qty'], 0) ?> <?= htmlspecialchars($stockUnit) ?>
-                                            </span>
+                                            <?php $isLowStock = (float)$s['qty'] <= 5; ?>
+                                            <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
+                                                <span class="badge <?= $isLowStock ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' ?> px-2 py-1 font-monospace">
+                                                    <?= number_format((float)$s['qty'], 0) ?> <?= htmlspecialchars($stockUnit) ?>
+                                                </span>
+                                                <?php if ($isLowStock): ?>
+                                                    <span class="badge bg-danger text-white" style="font-size:0.68rem;">
+                                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Low Stock
+                                                    </span>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                         <td class="text-end" title="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) > 0 ? 'MRP ₹' . number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) : '' ?>">
                                             <span class="fw-bold text-success font-monospace">₹<?= number_format((float)($s['resolved_price'] ?? $s['price']), 2) ?></span>
@@ -1017,6 +1025,7 @@ const stockSubSubcategoryOptionValues = collectStockFilterOptions('subSubcategor
 const stockAttributeOptionValues = collectStockAttributeOptions();
 const stockStatusOptionValues = [
     {value: 'in_stock', label: 'In Stock (> 0)'},
+    {value: 'low_stock', label: 'Low Stock (<= 5)'},
     {value: 'complementary', label: 'Complementary'},
 ];
 renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues);
@@ -1088,6 +1097,7 @@ function applyStockFilters() {
         const isComp = row.dataset.complementary === '1';
         const matchesStatus = !statusVal
             || ('in stock (> 0)'.includes(statusVal) && rowQty > 0)
+            || ('low stock (<= 5)'.includes(statusVal) && rowQty <= 5)
             || ('complementary'.includes(statusVal) && isComp);
 
         const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesSubcategory

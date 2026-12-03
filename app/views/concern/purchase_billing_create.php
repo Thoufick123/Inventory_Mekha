@@ -5889,7 +5889,8 @@ function addSimplePurchaseRow(initialData = null) {
     const productType = initialData?.product_type || 'rolls';
     const itemName = initialData?.name || '';
     const qty = initialData?.qty !== undefined && initialData?.qty !== null ? initialData.qty : 1;
-    const price = initialData?.price !== undefined && initialData?.price !== null ? initialData.price : 0;
+    const hasInitialPrice = initialData?.price !== undefined && initialData?.price !== null && Number(initialData.price) > 0;
+    const price = hasInitialPrice ? initialData.price : '';
     const hsn = initialData?.hsn || '';
     const globalTax = getGlobalTaxSettings();
     const taxMode = initialData?.tax_mode || globalTax.taxMode;
@@ -5924,7 +5925,7 @@ function addSimplePurchaseRow(initialData = null) {
             <input type="number" step="1" min="1" class="form-control form-control-sm px-1 text-end simple-input-qty" name="purchase_items[${id}][qty]" value="${qty}" required oninput="syncSimplePurchaseTable()">
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="0" class="form-control form-control-sm px-1 text-end simple-input-price" name="purchase_items[${id}][price]" value="${price}" required oninput="syncSimplePurchaseTable()">
+            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm px-1 text-end simple-input-price" name="purchase_items[${id}][price]" value="${price}" placeholder="0.00" required oninput="syncSimplePurchaseTable()">
         </td>
         <td class="px-1">
             <span class="simple-row-gst-rate text-center d-block" aria-label="GST rate">0.00%</span>
