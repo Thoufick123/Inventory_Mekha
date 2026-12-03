@@ -2218,6 +2218,7 @@ class SalesController extends Controller {
                     'total_price' => $line['taxable_amount'],
                     'gst_rate' => $gstPct,
                     'gst_amount' => $line['gst_amount'],
+                    'is_coupon_applied' => !empty($item['use_coupon']) ? 1 : 0,
                     'scanned_codes' => $scannedCodesJson,
                 ];
                 $requestedQtyByVariant[$variantId] = ($requestedQtyByVariant[$variantId] ?? 0) + $qty;
@@ -2378,10 +2379,11 @@ class SalesController extends Controller {
 
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
+                $isCouponItem = ($appliedCouponId > 0 && $couponMode === 'PRODUCT_BUY' && !empty($item['is_coupon_applied'])) ? 1 : 0;
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, mrp_price, total_price, gst_rate, gst_amount, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['mrp_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, mrp_price, total_price, gst_rate, gst_amount, is_coupon_applied, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['mrp_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $isCouponItem, $item['scanned_codes']]
                 );
             }
 
@@ -3643,6 +3645,7 @@ class SalesController extends Controller {
         if ($printId <= 0) {
             return ['invoice' => null, 'items' => []];
         }
+        \App\Services\CouponService::ensureSchema();
         $printWhere = 'WHERE si.id = ?';
         $printParams = [$printId];
         if ($concernId) {

@@ -1116,6 +1116,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                                 <?php if (!empty($it['scanned_code_display'])): ?>
                                                     <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                                 <?php endif; ?>
+                                                <?php if (!empty($it['is_coupon_applied'])): ?>
+                                                    <small class="d-block text-primary fw-bold">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
+                                                <?php endif; ?>
                                                 <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                             </td>
                                             <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
@@ -1371,6 +1374,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                             <?= htmlspecialchars($it['item_name']) ?>
                                             <?php if (!empty($it['scanned_code_display'])): ?>
                                                 <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($it['is_coupon_applied'])): ?>
+                                                <small style="color:#1d4ed8;font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
                                             <?php endif; ?>
                                             <?php if (!empty($it['batch_no'])): ?>
                                                 <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
