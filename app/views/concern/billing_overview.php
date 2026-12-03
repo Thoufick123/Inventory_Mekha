@@ -316,9 +316,11 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                                                     <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
                                                 </a>
                                             <?php else: ?>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
-                                                    <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
-                                                </button>
+                                                <span class="d-inline-block" title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;">
+                                                        <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
+                                                    </button>
+                                                </span>
                                             <?php endif; ?>
                                         <?php endif; ?>
                                         <?php if (!$isVoided && $canDeleteBill): ?>
@@ -336,9 +338,11 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                                                     <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
                                                 </button>
                                             <?php else: ?>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
-                                                    <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
-                                                </button>
+                                                <span class="d-inline-block" title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;">
+                                                        <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
+                                                    </button>
+                                                </span>
                                             <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
@@ -542,7 +546,11 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                     const itemDiscount = Math.max(0, Number(inv.discount_amount || 0) - couponDiscount);
 
                     if (viewBody) {
+                        const lockAlertHtml = (!isVoided && inv.mutation_blocked && inv.mutation_block_reason)
+                            ? `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i><strong>Edit &amp; Void Locked:</strong> ${esc(inv.mutation_block_reason)}</div>`
+                            : '';
                         viewBody.innerHTML = `
+                            ${lockAlertHtml}
                             <div class="table-responsive mb-3">
                                 <table class="table table-sm table-bordered mb-0 small">
                                     <tbody>

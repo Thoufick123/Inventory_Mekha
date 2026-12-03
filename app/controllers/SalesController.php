@@ -928,6 +928,10 @@ class SalesController extends Controller {
             return;
         }
 
+        $invoice['mutation_block_reason'] = !empty($invoice['mutation_blocked'])
+            ? ($this->invoiceMutationBlockReason((int)$invoice['concern_id'], (int)$invoice['id']) ?? 'Locked due to linked outward or return activity.')
+            : '';
+
         $items = DB::fetchAll(
             "SELECT sii.*, v.product_code, v.size,
                     COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
