@@ -1103,7 +1103,7 @@ class SalesController extends Controller {
             }
 
             $editItems = DB::fetchAll(
-                "SELECT sii.variant_id AS id, sii.qty, sii.production_batch_id, sii.scanned_codes,
+                "SELECT sii.variant_id AS id, sii.qty, sii.production_batch_id, sii.scanned_codes, sii.is_coupon_applied,
                         v.concern_id, v.name, v.product_code, v.size, v.price, v.mrp, v.attributes,
                         (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                               OR COALESCE(cat.is_complementary, 0) = 1
@@ -1169,6 +1169,7 @@ class SalesController extends Controller {
                 $editItem['qty'] = (int)$editItem['qty'];
                 $editItem['gst_pct'] = $editItem['gst_pct'] === null ? null : (float)$editItem['gst_pct'];
                 $editItem['is_complementary'] = (int)$editItem['is_complementary'] === 1;
+                $editItem['use_coupon'] = !empty($editItem['is_coupon_applied']);
                 $editItem['discount'] = 0;
                 $editItem['scanned_codes'] = json_decode((string)$editItem['scanned_codes'], true) ?: [];
                 unset($editItem['production_batch_id'], $editItem['catalog_hsn'], $editItem['batch_qty'], $editItem['active_batch_id']);
