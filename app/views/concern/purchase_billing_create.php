@@ -4093,16 +4093,18 @@ function applyProductAddingQuickFill(fgId) {
         alert('Enter a valid non-negative purchase cost.');
         return;
     }
-    const hasPricingInput = sellingValue !== '' || mrpValue !== '';
+    const hasPricingInput = sellingValue !== '' || mrpValue !== '' || purchaseCostValue !== '';
     if (hasPricingInput) {
         const invalidPricing = rows.some(row => {
+            const purchaseCost = Number(purchaseCostValue !== '' ? purchaseCostValue : (row.querySelector('.fg-variant-purchase-cost')?.value || 0));
             const selling = Number(sellingValue || row.querySelector('.fg-variant-selling')?.value || 0);
             const mrp = Number(mrpValue || row.querySelector('.fg-variant-mrp')?.value || 0);
-            return !Number.isFinite(selling) || !Number.isFinite(mrp)
-                || selling <= 0 || mrp <= selling;
+            return !Number.isFinite(purchaseCost) || !Number.isFinite(selling) || !Number.isFinite(mrp)
+                || purchaseCost < 0 || selling <= 0 || mrp <= selling
+                || (purchaseCost > 0 && (purchaseCost >= selling || purchaseCost >= mrp));
         });
         if (invalidPricing) {
-            alert('Every variant must satisfy Selling Price < MRP.');
+            alert('Every variant must satisfy Purchase Cost < Selling Price < MRP.');
             return;
         }
     }
@@ -4181,14 +4183,33 @@ function updateProductAddingVariantRow(fgId, rowIndex) {
     if (variantName && !variantName.dataset.userEdited) {
         variantName.value = productName.slice(0, 150);
     }
+    const purchaseCostInput = row.querySelector('.fg-variant-purchase-cost');
     const sellingInput = row.querySelector('.fg-variant-selling');
     const mrpInput = row.querySelector('.fg-variant-mrp');
+    const purchaseCost = parseFloat(purchaseCostInput?.value) || 0;
     const selling = parseFloat(sellingInput?.value) || 0;
     const mrp = parseFloat(mrpInput?.value) || 0;
-    sellingInput?.setCustomValidity(mrp > 0 && selling >= mrp
-        ? 'Selling price must be lower than MRP.'
-        : '');
-    mrpInput?.setCustomValidity(selling > 0 && mrp <= selling ? 'MRP must be greater than selling price.' : '');
+    purchaseCostInput?.setCustomValidity(
+        purchaseCost < 0
+            ? 'Purchase cost cannot be negative.'
+            : (purchaseCost > 0 && ((selling > 0 && purchaseCost >= selling) || (mrp > 0 && purchaseCost >= mrp))
+                ? 'Purchase cost must be lower than Selling Price and MRP.'
+                : '')
+    );
+    sellingInput?.setCustomValidity(
+        (mrp > 0 && selling >= mrp)
+            ? 'Selling price must be lower than MRP.'
+            : (purchaseCost > 0 && selling > 0 && purchaseCost >= selling
+                ? 'Selling price must be greater than Purchase Cost.'
+                : '')
+    );
+    mrpInput?.setCustomValidity(
+        (selling > 0 && mrp <= selling)
+            ? 'MRP must be greater than selling price.'
+            : (purchaseCost > 0 && mrp > 0 && mrp <= purchaseCost
+                ? 'MRP must be greater than Purchase Cost.'
+                : '')
+    );
     const profit = row.querySelector('.fg-variant-profit');
     if (profit) {
         const value = selling;

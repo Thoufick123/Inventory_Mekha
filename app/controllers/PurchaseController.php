@@ -1535,15 +1535,21 @@ class PurchaseController extends Controller
                         continue;
                     }
                     $quantity = (float) ($variantRow['quantity'] ?? 0);
+                    $purchaseCost = isset($variantRow['purchase_cost']) && $variantRow['purchase_cost'] !== ''
+                        ? (float) $variantRow['purchase_cost']
+                        : 0.0;
                     $sellingPrice = (float) ($variantRow['selling_price'] ?? 0);
                     $mrp = (float) ($variantRow['mrp'] ?? 0);
                     if (!is_finite($quantity) ||
+                            !is_finite($purchaseCost) ||
                             !is_finite($sellingPrice) ||
                             !is_finite($mrp) ||
                             $quantity <= 0 ||
+                            $purchaseCost < 0 ||
                             $sellingPrice <= 0 ||
-                            ($mrp > 0 && $mrp <= $sellingPrice)) {
-                        $this->flash('error', 'Every finished-goods variant must have a quantity greater than zero, Selling Price > 0, and MRP > Selling Price.');
+                            ($mrp > 0 && $mrp <= $sellingPrice) ||
+                            ($purchaseCost > 0 && ($purchaseCost >= $sellingPrice || ($mrp > 0 && $purchaseCost >= $mrp)))) {
+                        $this->flash('error', 'Every finished-goods variant must have Quantity > 0 and satisfy Purchase Cost < Selling Price < MRP.');
                         $this->redirect($createRedirect);
                         return;
                     }
@@ -1561,6 +1567,17 @@ class PurchaseController extends Controller
             foreach ($finishedRaw as $idx => $f) {
                 $qty = (float) ($f['quantity'] ?? ($f['qty'] ?? 0));
                 $price = (float) ($f['selling_price'] ?? ($f['supplier_cost'] ?? ($f['unit_price'] ?? 0)));
+                $editPurchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? (float) $f['purchase_cost'] : 0.0;
+                $editSellingPrice = (float) ($f['selling_price'] ?? 0);
+                $editMrp = (float) ($f['mrp'] ?? 0);
+                if ($qty > 0 && $editSellingPrice > 0 && (
+                    ($editMrp > 0 && $editMrp <= $editSellingPrice) ||
+                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost >= $editSellingPrice || ($editMrp > 0 && $editPurchaseCost >= $editMrp))))
+                )) {
+                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost < Selling Price < MRP.');
+                    $this->redirect($editBillUrl);
+                    return;
+                }
 
                 if ($qty > 0 && $price > 0) {
                     $catalogId = null;
@@ -2737,6 +2754,17 @@ class PurchaseController extends Controller
             foreach ($finishedRaw as $idx => $f) {
                 $qty = (float) ($f['quantity'] ?? ($f['qty'] ?? 0));
                 $price = (float) ($f['selling_price'] ?? ($f['supplier_cost'] ?? ($f['unit_price'] ?? 0)));
+                $editPurchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? (float) $f['purchase_cost'] : 0.0;
+                $editSellingPrice = (float) ($f['selling_price'] ?? 0);
+                $editMrp = (float) ($f['mrp'] ?? 0);
+                if ($qty > 0 && $editSellingPrice > 0 && (
+                    ($editMrp > 0 && $editMrp <= $editSellingPrice) ||
+                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost >= $editSellingPrice || ($editMrp > 0 && $editPurchaseCost >= $editMrp))))
+                )) {
+                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost < Selling Price < MRP.');
+                    $this->redirect($editBillUrl);
+                    return;
+                }
 
                 if ($qty > 0 && $price > 0) {
                     $taxMode = trim($f['tax_mode'] ?? 'Exclude GST');
