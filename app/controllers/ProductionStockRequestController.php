@@ -63,7 +63,7 @@ class ProductionStockRequestController extends Controller {
                     COALESCE(SUM(s.qty), 0) AS current_stock
              FROM variants v
              INNER JOIN stocks s ON s.variant_id = v.id AND s.concern_id = ?
-                AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%:IN_TRANSIT%'
+                AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%IN_TRANSIT%'
              WHERE v.status = 'active'
              GROUP BY v.id, v.product_code, v.name, v.size, v.price, v.concern_id
              HAVING COALESCE(SUM(s.qty), 0) > 0
@@ -75,7 +75,7 @@ class ProductionStockRequestController extends Controller {
         $stocksRaw = DB::fetchAll(
             "SELECT concern_id, variant_id, SUM(qty) AS total_qty 
              FROM stocks 
-             WHERE location NOT LIKE '%:DAMAGED%' AND location NOT LIKE '%:IN_TRANSIT%' 
+             WHERE location NOT LIKE '%:DAMAGED%' AND location NOT LIKE '%IN_TRANSIT%' 
              GROUP BY concern_id, variant_id"
         );
         $concernStocksMap = [];
@@ -383,7 +383,7 @@ class ProductionStockRequestController extends Controller {
             $rows = DB::fetchAll(
                 "SELECT variant_id, SUM(qty) AS total_qty 
                  FROM stocks 
-                 WHERE concern_id = ? AND location NOT LIKE '%:DAMAGED%' AND location NOT LIKE '%:IN_TRANSIT%' 
+                 WHERE concern_id = ? AND location NOT LIKE '%:DAMAGED%' AND location NOT LIKE '%IN_TRANSIT%' 
                  GROUP BY variant_id",
                 [$cid]
             );
@@ -764,7 +764,7 @@ class ProductionStockRequestController extends Controller {
                  FROM stock_ledger
                  WHERE concern_id = ? AND variant_id = ?
                    AND location NOT LIKE '%:DAMAGED'
-                   AND location NOT LIKE '%:IN_TRANSIT'
+                   AND location NOT LIKE '%IN_TRANSIT%'
                    AND location NOT LIKE '%:RESERVED'",
                 [$sourceConcernId, (int)$item['variant_id']]
             );

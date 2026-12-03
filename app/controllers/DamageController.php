@@ -558,7 +558,7 @@ class DamageController extends Controller {
                AND CHAR_LENGTH(location) <= 50
                AND location NOT LIKE '%:DAMAGED'
                AND location NOT LIKE '%:RESERVED'
-               AND location NOT LIKE '%:IN_TRANSIT'
+               AND location NOT LIKE '%IN_TRANSIT%'
              ORDER BY location ASC",
             [$concernId]
         );
@@ -624,7 +624,7 @@ class DamageController extends Controller {
                 WHERE concern_id = ? AND variant_id = ? AND qty > 0
                   AND location NOT LIKE '%:DAMAGED'
                   AND location NOT LIKE '%:RESERVED'
-                  AND location NOT LIKE '%:IN_TRANSIT'
+                  AND location NOT LIKE '%IN_TRANSIT%'
                 ORDER BY CASE
                     WHEN location = 'Main Store' THEN 0
                     WHEN location = 'Main Store (WH-01)' THEN 1

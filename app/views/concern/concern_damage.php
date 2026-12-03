@@ -79,7 +79,7 @@
     <div class="card border-0 shadow-sm rounded-3 mb-3 damage-filter-card">
         <div class="card-body p-3">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/concern_damage') ?>" class="row g-2 align-items-end">
-                <?php if ($isSuperAdmin): ?>
+                <?php if ($isSuperAdmin && !\App\Core\Auth::concernId()): ?>
                     <div class="col-12 col-md-2">
                         <label class="form-label small fw-semibold mb-1" for="damageConcernFilter">Concern</label>
                         <select id="damageConcernFilter" name="concern_id" class="form-select form-select-sm">

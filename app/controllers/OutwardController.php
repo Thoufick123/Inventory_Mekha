@@ -248,6 +248,24 @@ class OutwardController extends Controller {
                        v.id AS variant_id,
                        COALESCE(oat.asset_codes, NULLIF(v.product_code, ''), CAST(v.id AS CHAR)) AS product_code, v.size,
                        COALESCE(oat.asset_count, 0) AS asset_count,
+                       COALESCE((
+                           SELECT SUM(COALESCE(ii.accepted_qty, ii.qty, 0))
+                           FROM inward_items ii
+                           JOIN inwards i ON i.id = ii.inward_id
+                           WHERE i.outward_id = o.id
+                       ), 0) AS inward_accepted_qty,
+                       COALESCE((
+                           SELECT SUM(COALESCE(ii.rejected_qty, 0))
+                           FROM inward_items ii
+                           JOIN inwards i ON i.id = ii.inward_id
+                           WHERE i.outward_id = o.id
+                       ), 0) AS inward_rejected_qty,
+                       COALESCE((
+                           SELECT COUNT(*)
+                           FROM inward_asset_items iai
+                           JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
+                           WHERE oai.outward_id = o.id
+                       ), 0) AS inward_asset_count,
                        p.program_no,
                        pu.name AS production_unit_name, pu.code AS production_unit_code,
                        COALESCE(NULLIF(o.vehicle_number, ''), '-') AS display_vehicle,

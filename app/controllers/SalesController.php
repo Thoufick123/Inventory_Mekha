@@ -1203,7 +1203,7 @@ class SalesController extends Controller {
                               AND st.location NOT LIKE '%:DAMAGED%'
                               AND st.location NOT LIKE '%:QUARANTINE%'
                               AND st.location NOT LIKE '%:RESERVED%'
-                              AND st.location NOT LIKE '%:IN_TRANSIT%'
+                              AND st.location NOT LIKE '%IN_TRANSIT%'
                         ), 0) + (
                             SELECT COALESCE(SUM(old_item.qty), 0)
                             FROM sales_invoice_items old_item
@@ -2299,7 +2299,7 @@ class SalesController extends Controller {
                        AND location NOT LIKE '%:DAMAGED%'
                        AND location NOT LIKE '%:QUARANTINE%'
                        AND location NOT LIKE '%:RESERVED%'
-                       AND location NOT LIKE '%:IN_TRANSIT%'
+                       AND location NOT LIKE '%IN_TRANSIT%'
                      FOR UPDATE",
                     [$cid, (int)$variantId]
                 );
@@ -2461,7 +2461,7 @@ class SalesController extends Controller {
                        AND location NOT LIKE '%:DAMAGED%'
                        AND location NOT LIKE '%:QUARANTINE%'
                        AND location NOT LIKE '%:RESERVED%'
-                       AND location NOT LIKE '%:IN_TRANSIT%'
+                       AND location NOT LIKE '%IN_TRANSIT%'
                      ORDER BY CASE
                          WHEN location = 'Main Store' THEN 0
                          WHEN location = 'Main Store (WH-01)' THEN 1

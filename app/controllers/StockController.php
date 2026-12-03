@@ -343,7 +343,7 @@ class StockController extends Controller {
                    AND s.location NOT LIKE '%:DAMAGED%' 
                    AND s.location NOT LIKE '%:QUARANTINE%'
                    AND s.location NOT LIKE '%:RESERVED%'
-                   AND s.location NOT LIKE '%:IN_TRANSIT%'";
+                   AND s.location NOT LIKE '%IN_TRANSIT%'";
         $params = [];
         if ($cid) {
             $sql .= " AND s.concern_id = ?";
@@ -659,7 +659,7 @@ class StockController extends Controller {
                    AND location NOT LIKE '%:DAMAGED%'
                    AND location NOT LIKE '%:QUARANTINE%'
                    AND location NOT LIKE '%:RESERVED%'
-                   AND location NOT LIKE '%:IN_TRANSIT%'",
+                   AND location NOT LIKE '%IN_TRANSIT%'",
                 [$concernId, $variantId]
             );
 
@@ -1662,7 +1662,7 @@ class StockController extends Controller {
             "s.location NOT LIKE '%:DAMAGED%'",
             "s.location NOT LIKE '%:QUARANTINE%'",
             "s.location NOT LIKE '%:RESERVED%'",
-            "s.location NOT LIKE '%:IN_TRANSIT%'"
+            "s.location NOT LIKE '%IN_TRANSIT%'"
         ];
         if ($cid) {
             $where[] = "s.concern_id = ?";

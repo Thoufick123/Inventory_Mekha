@@ -84,6 +84,7 @@
                         <th style="min-width: 160px;">PRODUCT CODE</th>
                         <th style="min-width: 170px;">DESTINATION WAREHOUSE</th>
                         <th style="min-width: 130px;">TOTAL PIECES</th>
+                        <th style="min-width: 170px;">INWARD / PENDING</th>
                         <th style="min-width: 130px;">VEHICLE NUMBER</th>
                         <th style="min-width: 140px;">DISPATCHED AT</th>
                         <th style="min-width: 120px;">STATUS</th>
@@ -93,7 +94,7 @@
                 <tbody>
                     <?php if (empty($outwards)): ?>
                         <tr>
-                            <td colspan="9" class="text-center py-5 text-muted">
+                            <td colspan="10" class="text-center py-5 text-muted">
                                 <i class="bi bi-truck fs-1 d-block mb-2 text-secondary opacity-50"></i>
                                 No outward dispatches found. Create a new outward manifest to dispatch stock.
                             </td>
@@ -152,6 +153,39 @@
                                             <span class="small text-muted font-normal">(<?= (int)$o['cartons_count'] ?> box)</span>
                                         <?php endif; ?>
                                     </span>
+                                </td>
+
+                                <!-- 6. INWARD / PENDING -->
+                                <td>
+                                    <?php
+                                        $isAssetOutward = !empty($o['asset_count']);
+                                        $unitLabel = $isAssetOutward ? 'asset(s)' : 'pcs';
+                                        $dispatchedTotal = (int)$o['pieces_count'];
+                                        $inStockQty = $isAssetOutward
+                                            ? (int)($o['inward_asset_count'] ?? 0)
+                                            : (int)round((float)($o['inward_accepted_qty'] ?? 0));
+                                        $damagedQty = $isAssetOutward ? 0 : (int)round((float)($o['inward_rejected_qty'] ?? 0));
+                                        $pendingQty = max(0, $dispatchedTotal - $inStockQty - $damagedQty);
+                                    ?>
+                                    <div class="d-flex flex-column gap-1">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle text-start">
+                                            In Stock: <?= $inStockQty ?> <?= $unitLabel ?>
+                                        </span>
+                                        <?php if ($pendingQty > 0): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-start">
+                                                Pending: <?= $pendingQty ?> <?= $unitLabel ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge bg-light text-muted border text-start">
+                                                Pending: 0 <?= $unitLabel ?>
+                                            </span>
+                                        <?php endif; ?>
+                                        <?php if ($damagedQty > 0): ?>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-start">
+                                                Damaged: <?= $damagedQty ?> <?= $unitLabel ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
 
                                 <!-- 6. VEHICLE NUMBER -->
