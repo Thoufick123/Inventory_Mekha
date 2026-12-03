@@ -195,7 +195,7 @@
     </div>
 
     <?php
-    $effectiveCanDelete = !empty($canEditStock) && (!isset($canDeleteStock) || !empty($canDeleteStock));
+    $effectiveCanDelete = isset($canDeleteStock) ? !empty($canDeleteStock) : !empty($canEditStock);
     $showConcernColumn = $isSuperAdmin && empty($selectedCid);
     $stockColumnCount = $showConcernColumn ? 8 : 7;
     $stockFilterConcerns = [];
