@@ -234,6 +234,28 @@ class Auth {
     }
 
     /**
+     * Resolve the effective concern ID for module exports.
+     * - Non-super-admin users are strictly locked to their assigned Auth::concernId().
+     * - Super Admins are scoped to their active top-nav selected concern (Auth::concernId()),
+     *   falling back to an explicit positive $_GET['concern_id'] filter only when in ALL CONCERNS mode.
+     */
+    public static function exportConcernId(): ?int {
+        $cid = self::concernId();
+        if (!self::isSuperAdmin()) {
+            return $cid;
+        }
+        if ($cid !== null && $cid > 0) {
+            return $cid;
+        }
+        $reqCid = $_GET['concern_id'] ?? null;
+        if (is_scalar($reqCid) && trim((string)$reqCid) !== '') {
+            $parsed = (int)$reqCid;
+            return $parsed > 0 ? $parsed : null;
+        }
+        return null;
+    }
+
+    /**
      * Get active scoped production unit ID
      */
     public static function productionUnitId(): ?int {

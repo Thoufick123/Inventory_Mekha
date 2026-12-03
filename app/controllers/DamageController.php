@@ -1203,6 +1203,8 @@ class DamageController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['cd.damage_no', 'v.name', 'v.product_code', 'cd.reason', 'cd.location']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'cd.status');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

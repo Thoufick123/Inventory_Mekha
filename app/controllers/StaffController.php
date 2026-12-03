@@ -1127,7 +1127,7 @@ class StaffController extends Controller {
 
     public function export(): void {
         ModuleGuard::enforce('staff', 'view');
-        $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : Auth::concernId();
+        $selectedCid = Auth::exportConcernId();
         $format = strtolower($_GET['format'] ?? 'excel');
 
         $sql = "SELECT s.*, c.name AS concern_name, c.code AS concern_code
@@ -1188,7 +1188,7 @@ class StaffController extends Controller {
 
     public function exportRoles(): void {
         ModuleGuard::enforce('staff', 'view');
-        $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : Auth::concernId();
+        $selectedCid = Auth::exportConcernId();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = is_scalar($_GET['period'] ?? null) ? (string)$_GET['period'] : 'all';
         $singleDate = is_scalar($_GET['single_date'] ?? null) ? (string)$_GET['single_date'] : null;

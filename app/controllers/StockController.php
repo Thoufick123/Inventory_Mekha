@@ -1673,6 +1673,9 @@ class StockController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'c.name', 's.location']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'category_id', 'COALESCE(v.category_id, cat.category_id)', true);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'location', 's.location');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
@@ -1761,6 +1764,8 @@ class StockController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'sl.ref_module', 'sl.notes', 'sl.location']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'location', 'sl.location');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

@@ -80,6 +80,13 @@ class ProductAddingController extends Controller
             $billParams[] = $dateScope['start_date'];
             $billParams[] = $dateScope['end_date'];
         }
+        $extraWhere = [];
+        ExportService::applySearchFilter($extraWhere, $billParams, ['pb.bill_no', 'pb.supplier_invoice_no', 's.name', 's.company_name']);
+        ExportService::applyExactFilter($extraWhere, $billParams, 'supplier_id', 'pb.supplier_id', true);
+        ExportService::applyExactFilter($extraWhere, $billParams, 'payment_status', 'pb.payment_status');
+        if (!empty($extraWhere)) {
+            $billSql .= ' AND ' . implode(' AND ', $extraWhere);
+        }
         $billSql .= ' ORDER BY pb.id DESC';
         $bills = PurchaseBillSourceService::attachInvoiceSyncStatus(DB::fetchAll($billSql, $billParams), $cid);
 

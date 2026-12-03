@@ -7845,6 +7845,8 @@ class ProductionController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['pp.program_no', 'pp.program_name', 'c.name', 'v.name', 'v.product_code']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'pp.status');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

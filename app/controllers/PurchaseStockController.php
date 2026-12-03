@@ -1411,15 +1411,7 @@ class PurchaseStockController extends Controller {
         ModuleGuard::enforce('purchase_stocks', 'view');
         PurchaseDamageService::initTable();
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $userCid = Auth::concernId();
-        $selectedCid = $userCid;
-        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
-            $requestedConcernId = $_GET['concern_id'];
-            $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
-                ? (int)$requestedConcernId
-                : null;
-        }
+        $selectedCid = Auth::exportConcernId();
 
         $tab = trim($_GET['tab'] ?? 'rolls');
         if (!in_array($tab, ['rolls', 'garment_other', 'finished_goods'], true)) {
@@ -1467,24 +1459,18 @@ class PurchaseStockController extends Controller {
             array_merge([$tab], $params)
         );
 
-        $filename = "purchase_stocks_{$tab}_" . date('Ymd_His') . ".csv";
-
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $out = fopen('php://output', 'w');
-        // Add UTF-8 BOM for Excel compatibility
-        fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+        $format = strtolower(trim((string)($_GET['format'] ?? 'csv')));
+        $filename = "purchase_stocks_{$tab}_" . date('Ymd_His');
+        $title = 'Purchase Stocks - ' . ucwords(str_replace('_', ' ', $tab));
+        $csvHeaders = [];
+        $exportRows = [];
 
         if ($tab === 'rolls') {
             $isDetailed = (trim($_GET['mode'] ?? '') === 'detailed');
             if ($isDetailed) {
                 $csvHeaders = ['Roll Code', 'Fabric Name', 'Color / Shade', 'Pattern', 'HSN', 'Gross Wt (kg)', 'Net Wt (kg)', 'Qty (Rolls)', 'Unit Price (INR)', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-                fputcsv($out, $csvHeaders);
                 foreach ($items as $r) {
-                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                    $exportRows[] = [
                         $r['item_code'] ?: '-',
                         $r['item_name'] ?: '-',
                         $r['color'] ?: '-',
@@ -1499,16 +1485,15 @@ class PurchaseStockController extends Controller {
                         $r['bill_date'],
                         $r['supplier_name'] ?: '-',
                         strtoupper($r['inward_status'] ?? 'PENDING')
-                    ], $csvHeaders));
+                    ];
                 }
             } else {
                 // Consolidated Color & Design Stock Report (removes duplicates, accumulates counts)
                 RollRegistryService::syncSpecs($selectedCid);
                 $consRolls = RollRegistryService::getConsolidatedStock($selectedCid);
                 $csvHeaders = ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status'];
-                fputcsv($out, $csvHeaders);
                 foreach ($consRolls as $cr) {
-                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                    $exportRows[] = [
                         $cr['design_name'] ?: '-',
                         $cr['color'] ?: '-',
                         $cr['hsn_code'] ?: '-',
@@ -1520,14 +1505,13 @@ class PurchaseStockController extends Controller {
                         $cr['last_bill_no'] ?: '-',
                         $cr['last_supplier_name'] ?: '-',
                         (float)$cr['qty'] > 0 ? 'IN STOCK' : 'OUT OF STOCK'
-                    ], $csvHeaders));
+                    ];
                 }
             }
         } elseif ($tab === 'garment_other') {
             $csvHeaders = ['Item Code', 'Item Name', 'Specification', 'Unit', 'Qty Inwarded', 'Qty Available', 'Unit Price (INR)', 'Available Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-            fputcsv($out, $csvHeaders);
             foreach ($items as $g) {
-                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                $exportRows[] = [
                     $g['item_code'] ?: '-',
                     $g['item_name'] ?: '-',
                     $g['specification'] ?: '-',
@@ -1540,13 +1524,12 @@ class PurchaseStockController extends Controller {
                     $g['bill_date'],
                     $g['supplier_name'] ?: '-',
                     strtoupper($g['inward_status'] ?? 'PENDING')
-                ], $csvHeaders));
+                ];
             }
         } else {
             $csvHeaders = ['Product Code', 'Garment Product', 'Category', 'Specification / Size', 'Color', 'MRP (INR)', 'Purchase Price (INR)', 'Available Qty', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-            fputcsv($out, $csvHeaders);
             foreach ($items as $f) {
-                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                $exportRows[] = [
                     $f['item_code'] ?: '-',
                     $f['item_name'] ?: '-',
                     $f['category_name'] ?: '-',
@@ -1560,11 +1543,22 @@ class PurchaseStockController extends Controller {
                     $f['bill_date'],
                     $f['supplier_name'] ?: '-',
                     strtoupper($f['inward_status'] ?? 'PENDING')
-                ], $csvHeaders));
+                ];
             }
         }
 
-        fclose($out);
-        exit;
+        $metadata = [
+            'Scope'         => $selectedCid ? 'Concern #' . $selectedCid : 'All Concerns',
+            'Tab'           => ucwords(str_replace('_', ' ', $tab)),
+            'Total Records' => count($exportRows),
+        ];
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView($title, $metadata, $csvHeaders, $exportRows);
+        } elseif ($format === 'excel') {
+            \App\Services\ExportService::downloadExcel($filename . '.xls', $title, $metadata, $csvHeaders, $exportRows);
+        } else {
+            \App\Services\ExportService::downloadCsv($filename . '.csv', $csvHeaders, $exportRows);
+        }
     }
 }

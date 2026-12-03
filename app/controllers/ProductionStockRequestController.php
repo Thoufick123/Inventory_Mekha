@@ -316,6 +316,12 @@ class ProductionStockRequestController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        $extraWhere = [];
+        ExportService::applySearchFilter($extraWhere, $params, ['psr.request_no', 'psr.notes', 'sc.name', 'dc.name']);
+        ExportService::applyExactFilter($extraWhere, $params, 'status', 'psr.status');
+        if (!empty($extraWhere)) {
+            $sql .= " AND " . implode(" AND ", $extraWhere);
+        }
         $sql .= " ORDER BY psr.id DESC";
         $requests = DB::fetchAll($sql, $params);
 

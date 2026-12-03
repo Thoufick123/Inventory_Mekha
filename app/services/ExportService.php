@@ -10,6 +10,40 @@ class ExportService {
     }
 
     /**
+     * Append a multi-column LIKE search filter to $where and $params when ?search= or ?q= is present.
+     */
+    public static function applySearchFilter(array &$where, array &$params, array $columns): void {
+        $raw = $_GET['search'] ?? ($_GET['q'] ?? '');
+        $search = is_scalar($raw) ? trim((string)$raw) : '';
+        if ($search === '' || empty($columns)) {
+            return;
+        }
+        $like = '%' . $search . '%';
+        $parts = [];
+        foreach ($columns as $col) {
+            $parts[] = "{$col} LIKE ?";
+            $params[] = $like;
+        }
+        $where[] = '(' . implode(' OR ', $parts) . ')';
+    }
+
+    /**
+     * Append an exact-match GET filter to $where and $params when present and non-empty.
+     */
+    public static function applyExactFilter(array &$where, array &$params, string $paramName, string $column, bool $isInt = false): void {
+        $raw = $_GET[$paramName] ?? null;
+        if (!is_scalar($raw)) {
+            return;
+        }
+        $val = trim((string)$raw);
+        if ($val === '' || ($isInt && (int)$val <= 0)) {
+            return;
+        }
+        $where[] = "{$column} = ?";
+        $params[] = $isInt ? (int)$val : $val;
+    }
+
+    /**
      * Resolve date range based on period selection
      */
     public static function resolveDateRange(?string $period, ?string $singleDate = null, ?string $fromDate = null, ?string $toDate = null): array {
@@ -99,10 +133,44 @@ class ExportService {
         }
     }
 
+    private static function isPreviewRequest(): bool {
+        return !empty($_GET['preview']) && (string)$_GET['preview'] !== '0';
+    }
+
+    public static function renderPreviewJson(string $title, string $format, array $metadata, array $headers, array $rows, array $totals = []): void {
+        $formattedRows = [];
+        foreach ($rows as $row) {
+            $formattedRows[] = array_values(\App\Core\MoneyFormatter::formatExportRow($row, $headers));
+        }
+        $formattedTotals = !empty($totals)
+            ? array_values(\App\Core\MoneyFormatter::formatExportRow($totals, $headers))
+            : [];
+
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+        }
+        echo json_encode([
+            'success'  => true,
+            'title'    => $title,
+            'format'   => strtolower($format),
+            'metadata' => $metadata,
+            'headers'  => array_values($headers),
+            'rows'     => $formattedRows,
+            'totals'   => $formattedTotals,
+            'count'    => count($formattedRows),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     /**
      * Download as Native Excel (.xls)
      */
     public static function downloadExcel(string $filename, string $title, array $metadata, array $headers, array $rows, array $totals = []): void {
+        if (self::isPreviewRequest()) {
+            self::renderPreviewJson($title, 'excel', $metadata, $headers, $rows, $totals);
+            return;
+        }
         if (!str_ends_with(strtolower($filename), '.xls')) {
             $filename .= '.xls';
         }
@@ -200,6 +268,11 @@ class ExportService {
      * Download as Clean CSV (.csv) with UTF-8 BOM
      */
     public static function downloadCsv(string $filename, array $headers, array $rows, array $totals = []): void {
+        if (self::isPreviewRequest()) {
+            $title = pathinfo($filename, PATHINFO_FILENAME);
+            self::renderPreviewJson(ucwords(str_replace('_', ' ', $title)), 'csv', [], $headers, $rows, $totals);
+            return;
+        }
         if (!str_ends_with(strtolower($filename), '.csv')) {
             $filename .= '.csv';
         }
@@ -241,6 +314,10 @@ class ExportService {
      * Render Printable / Downloadable PDF View
      */
     public static function renderPdfView(string $title, array $metadata, array $headers, array $rows, array $totals = []): void {
+        if (self::isPreviewRequest()) {
+            self::renderPreviewJson($title, 'pdf', $metadata, $headers, $rows, $totals);
+            return;
+        }
         $fallbackUrl = \App\Core\Auth::isSuperAdmin() 
             ? \App\Core\Controller::url('/admin/dashboard') 
             : \App\Core\Controller::url('/m/dashboard');

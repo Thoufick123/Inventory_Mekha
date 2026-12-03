@@ -195,6 +195,9 @@ class VariantController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'b.name', 'c.name']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'category_id', 'v.category_id', true);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'v.status');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

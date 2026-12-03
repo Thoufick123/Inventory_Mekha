@@ -4383,6 +4383,11 @@ class SalesController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['si.invoice_no', 'c.name', 'c.phone', 'si.customer_channel']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_status', 'si.payment_status');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_method', 'si.payment_method');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'channel', 'si.customer_channel');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'customer_id', 'si.customer_id', true);
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
@@ -4635,6 +4640,8 @@ class SalesController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['re.return_no', 'c.name', 'v1.name', 'v1.product_code', 'v2.name', 'v2.product_code', 're.reason']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'type', 're.type');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

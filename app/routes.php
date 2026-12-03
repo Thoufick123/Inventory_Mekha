@@ -44,6 +44,7 @@ $router->get('/switch-concern', [AuthController::class, 'switchConcernAction']);
 // ==========================================
 $router->get('/admin/dashboard', [AdminController::class, 'dashboard'], 'super_admin');
 $router->get('/admin/dashboard/export', [AdminController::class, 'exportReports'], 'super_admin');
+$router->get('/admin/reports/export', [AdminController::class, 'exportReports'], 'super_admin');
 $router->get('/admin/switch-concern', [AdminController::class, 'switchConcern'], 'super_admin');
 $router->get('/admin/concerns', [AdminController::class, 'concerns'], 'super_admin');
 $router->get('/admin/concerns/export', [AdminController::class, 'exportConcerns'], 'super_admin');

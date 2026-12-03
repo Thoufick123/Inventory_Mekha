@@ -122,6 +122,13 @@ class ProductionReturnController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        $extraWhere = [];
+        ExportService::applySearchFilter($extraWhere, $params, ['pr.return_no', 'c.name', 'c.phone', 'pr.reason']);
+        ExportService::applyExactFilter($extraWhere, $params, 'type', 'pr.type');
+        ExportService::applyExactFilter($extraWhere, $params, 'status', 'pr.status');
+        if (!empty($extraWhere)) {
+            $sql .= " AND " . implode(" AND ", $extraWhere);
+        }
         $sql .= " ORDER BY pr.id DESC";
         $returns = DB::fetchAll($sql, $params);
 

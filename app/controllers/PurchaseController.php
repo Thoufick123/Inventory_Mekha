@@ -323,10 +323,7 @@ class PurchaseController extends Controller
     {
         ModuleGuard::enforce('purchase_billing', 'view');
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $cid = $isSuperAdmin
-            ? (int) ($_GET['concern_id'] ?? 0)
-            : Auth::concernId();
+        $cid = Auth::exportConcernId();
         $format = strtolower(trim((string) ($_GET['format'] ?? 'excel')));
         $period = is_scalar($_GET['period'] ?? null) ? (string) $_GET['period'] : 'all';
         $singleDate = is_scalar($_GET['single_date'] ?? null) ? (string) $_GET['single_date'] : null;
@@ -350,6 +347,10 @@ class PurchaseController extends Controller
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        ExportService::applySearchFilter($where, $params, ['pb.bill_no', 'pb.supplier_invoice_no', 's.name']);
+        ExportService::applyExactFilter($where, $params, 'supplier_id', 'pb.supplier_id', true);
+        ExportService::applyExactFilter($where, $params, 'payment_status', 'pb.payment_status');
+        ExportService::applyExactFilter($where, $params, 'inward_status', 'pb.inward_status');
         $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY pb.id DESC';
         $bills = DB::fetchAll($sql, $params);
@@ -3350,14 +3351,7 @@ class PurchaseController extends Controller
         ModuleGuard::enforce('purchase_stocks', 'view');
         PurchaseDamageService::initTable();
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $cid = Auth::concernId();
-        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
-            $requestedConcernId = $_GET['concern_id'];
-            $cid = is_scalar($requestedConcernId) && trim((string) $requestedConcernId) !== ''
-                ? (int) $requestedConcernId
-                : null;
-        }
+        $cid = Auth::exportConcernId();
         $format = is_scalar($_GET['format'] ?? null)
             ? strtolower(trim((string) $_GET['format']))
             : 'excel';

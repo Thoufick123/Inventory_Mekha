@@ -1568,6 +1568,8 @@ class InwardController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['i.inward_no', 's.name', 'pb.bill_no', 'i.vehicle_no', 'i.carrier_name']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'supplier_id', 'i.supplier_id', true);
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

@@ -1433,6 +1433,8 @@ class AdminController extends Controller {
             if ($userCid) {
                 $selectedConcernIds = [$userCid];
             }
+        } elseif (empty($selectedConcernIds) && Auth::concernId()) {
+            $selectedConcernIds = [(int)Auth::concernId()];
         }
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
@@ -2271,14 +2273,16 @@ class AdminController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
-        if (!Auth::isSuperAdmin()) {
-            if (Auth::concernId()) {
-                $whereClauses[] = "a.concern_id = ?";
-                $params[] = Auth::concernId();
-            } else {
-                $whereClauses[] = "1 = 0";
-            }
+        $exportCid = Auth::exportConcernId();
+        if ($exportCid) {
+            $whereClauses[] = "a.concern_id = ?";
+            $params[] = $exportCid;
+        } elseif (!Auth::isSuperAdmin()) {
+            $whereClauses[] = "1 = 0";
         }
+        \App\Services\ExportService::applySearchFilter($whereClauses, $params, ['a.asset_code', 'a.name', 'a.category', 'a.location']);
+        \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'status', 'a.status');
+        \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'category', 'a.category');
         if (!empty($whereClauses)) {
             $sql .= " WHERE " . implode(" AND ", $whereClauses);
         }
@@ -2293,7 +2297,7 @@ class AdminController extends Controller {
         $rows = [];
         $totCost = 0; $totCurrent = 0;
         foreach ($assets as $a) {
-            $cost = (float)($a['cost_value'] ?? 0);
+            $cost = (float)($a['purchase_cost'] ?? ($a['cost_value'] ?? 0));
             $curr = (float)($a['current_value'] ?? 0);
             $totCost += $cost; $totCurrent += $curr;
 

@@ -2232,6 +2232,7 @@ class LabelController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'lj.barcode_type']);
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

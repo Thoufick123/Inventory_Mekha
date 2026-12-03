@@ -112,7 +112,201 @@ $renderInTopNav = true;
 </script>
 
 <script>
+if (typeof window.collectExportPageFilters === 'undefined') {
+    window.collectExportPageFilters = function(endpoint) {
+        const urlObj = new URL(endpoint, window.location.origin);
+        const reserved = new Set(['format', 'period', 'single_date', 'from_date', 'to_date', 'return_url']);
+
+        // 1. Preserve current page URL query parameters (e.g. ?search=...&status=...&tab=...)
+        const pageParams = new URLSearchParams(window.location.search);
+        pageParams.forEach(function(val, key) {
+            if (!reserved.has(key) && val !== '' && !urlObj.searchParams.has(key)) {
+                urlObj.searchParams.set(key, val);
+            }
+        });
+
+        // 2. Collect active filter form controls on the current page (outside modals & topNavExportHost)
+        const host = document.getElementById('topNavExportHost');
+        const filterNames = new Set([
+            'search', 'q', 'status', 'type', 'category_id', 'subcategory_id',
+            'supplier_id', 'customer_id', 'location', 'batch_id', 'program_id',
+            'concern_id', 'payment_status', 'payment_mode', 'inward_status', 'channel', 'tab'
+        ]);
+        const controls = document.querySelectorAll('main input, main select, .content-wrapper input, .content-wrapper select');
+        controls.forEach(function(el) {
+            if (!el || el.disabled) return;
+            if (host && host.contains(el)) return;
+            if (el.closest('.modal')) return;
+            if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+            if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) return;
+
+            const name = (el.name || '').trim();
+            const val = (el.value || '').trim();
+            if (name && (el.closest('form[method="GET" i]') || filterNames.has(name))) {
+                if (val !== '') {
+                    urlObj.searchParams.set(name, val);
+                } else {
+                    urlObj.searchParams.delete(name);
+                }
+            } else if (!name && val !== '' && !urlObj.searchParams.has('search')) {
+                const idLower = (el.id || '').toLowerCase();
+                if (el.type === 'search' || idLower.indexOf('search') !== -1) {
+                    urlObj.searchParams.set('search', val);
+                }
+            }
+        });
+
+        // Remove empty concern_id=0 so Super Admin ALL CONCERNS or session concern works cleanly
+        if (urlObj.searchParams.get('concern_id') === '0' || urlObj.searchParams.get('concern_id') === '') {
+            urlObj.searchParams.delete('concern_id');
+        }
+
+        return urlObj;
+    };
+}
+
 if (typeof window.triggerCardExport === 'undefined') {
+    window.openExportPreview = function(format, downloadUrl) {
+        let modalEl = document.getElementById('globalExportPreviewModal');
+        if (!modalEl) {
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = `
+                <div class="modal fade" id="globalExportPreviewModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+                            <div class="modal-header border-bottom px-4 py-3 bg-light">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span id="exportPreviewFormatBadge" class="badge bg-success text-uppercase">PREVIEW</span>
+                                        <h5 class="modal-title fw-bold mb-0 text-dark" id="exportPreviewTitle">Export Preview</h5>
+                                    </div>
+                                    <div class="small text-muted mt-1" id="exportPreviewMeta">Loading preview...</div>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-3" id="exportPreviewBody" style="max-height: 68vh; overflow: auto;">
+                                <div class="text-center py-5 text-muted">
+                                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                                    <div>Preparing export preview...</div>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-top px-4 py-2 bg-light d-flex justify-content-between align-items-center">
+                                <span class="small text-muted" id="exportPreviewCount"></span>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Close</button>
+                                    <button type="button" class="btn btn-success btn-sm px-3 fw-semibold" id="exportPreviewDownloadBtn" disabled>
+                                        <i class="bi bi-download me-1"></i> Download
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(wrapper.firstElementChild);
+            modalEl = document.getElementById('globalExportPreviewModal');
+        }
+
+        const badgeEl = document.getElementById('exportPreviewFormatBadge');
+        const titleEl = document.getElementById('exportPreviewTitle');
+        const metaEl = document.getElementById('exportPreviewMeta');
+        const bodyEl = document.getElementById('exportPreviewBody');
+        const countEl = document.getElementById('exportPreviewCount');
+        const dlBtn = document.getElementById('exportPreviewDownloadBtn');
+
+        const fmtUpper = (format || 'excel').toUpperCase();
+        badgeEl.textContent = fmtUpper + ' PREVIEW';
+        badgeEl.className = 'badge text-uppercase ' + (format === 'pdf' ? 'bg-danger' : (format === 'csv' ? 'bg-secondary' : 'bg-success'));
+        titleEl.textContent = 'Export Preview';
+        metaEl.textContent = 'Loading data...';
+        countEl.textContent = '';
+        dlBtn.disabled = true;
+        dlBtn.className = 'btn btn-sm px-3 fw-semibold ' + (format === 'pdf' ? 'btn-danger' : (format === 'csv' ? 'btn-secondary' : 'btn-success'));
+        dlBtn.innerHTML = '<i class="bi bi-download me-1"></i> Download ' + fmtUpper;
+        bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border text-primary mb-2" role="status"></div><div>Preparing ' + fmtUpper + ' preview...</div></div>';
+
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalInstance.show();
+
+        const previewUrlObj = new URL(downloadUrl, window.location.origin);
+        previewUrlObj.searchParams.set('preview', '1');
+
+        const escHtml = function(val) {
+            return String(val ?? '').replace(/[&<>"']/g, function(ch) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+            });
+        };
+
+        fetch(previewUrlObj.toString(), { credentials: 'same-origin' })
+            .then(function(res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                if (!data || !data.success) throw new Error((data && data.message) || 'Could not generate preview.');
+                titleEl.textContent = data.title || 'Export Preview';
+                const metaParts = [];
+                if (data.metadata && typeof data.metadata === 'object') {
+                    Object.keys(data.metadata).forEach(function(k) {
+                        metaParts.push('<span class="me-3"><strong>' + escHtml(k) + ':</strong> ' + escHtml(data.metadata[k]) + '</span>');
+                    });
+                }
+                metaEl.innerHTML = metaParts.length ? metaParts.join('') : 'Ready to download';
+                const rows = Array.isArray(data.rows) ? data.rows : [];
+                const headers = Array.isArray(data.headers) ? data.headers : [];
+                const totals = Array.isArray(data.totals) ? data.totals : [];
+                countEl.textContent = rows.length + ' record(s) matched';
+
+                const headerStyle = format === 'pdf'
+                    ? 'background:#1e293b;color:#fff;'
+                    : (format === 'excel' ? 'background:#2563eb;color:#fff;' : 'background:#f1f5f9;color:#0f172a;');
+                const tableClass = format === 'csv'
+                    ? 'table table-sm table-bordered font-monospace small mb-0'
+                    : 'table table-sm table-bordered table-striped small mb-0';
+
+                let html = '<div class="table-responsive"><table class="' + tableClass + '"><thead><tr>';
+                headers.forEach(function(h) {
+                    html += '<th style="' + headerStyle + 'white-space:nowrap;">' + escHtml(h) + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+                if (rows.length === 0) {
+                    html += '<tr><td colspan="' + Math.max(1, headers.length) + '" class="text-center text-muted py-4">No records found for the selected concern/filters.</td></tr>';
+                } else {
+                    rows.forEach(function(row) {
+                        html += '<tr>';
+                        for (let i = 0; i < headers.length; i++) {
+                            html += '<td>' + escHtml(row[i] ?? '') + '</td>';
+                        }
+                        html += '</tr>';
+                    });
+                }
+                html += '</tbody>';
+                if (totals.length > 0) {
+                    html += '<tfoot><tr class="table-secondary fw-bold">';
+                    for (let i = 0; i < headers.length; i++) {
+                        html += '<td>' + escHtml(totals[i] ?? '') + '</td>';
+                    }
+                    html += '</tr></tfoot>';
+                }
+                html += '</table></div>';
+                bodyEl.innerHTML = html;
+
+                dlBtn.disabled = false;
+                dlBtn.onclick = function() {
+                    modalInstance.hide();
+                    if (format === 'pdf') {
+                        window.open(downloadUrl, '_blank');
+                    } else {
+                        window.location.href = downloadUrl;
+                    }
+                };
+            })
+            .catch(function(err) {
+                metaEl.textContent = 'Preview unavailable';
+                bodyEl.innerHTML = '<div class="alert alert-danger mb-0">Failed to load export preview: ' + escHtml(err.message) + '</div>';
+            });
+    };
+
     window.triggerCardExport = function(prefix, format, endpoint) {
         const periodElem = document.getElementById(prefix + '_period');
         const period = periodElem ? periodElem.value : 'all';
@@ -123,36 +317,24 @@ if (typeof window.triggerCardExport === 'undefined') {
         const toDateElem = document.getElementById(prefix + '_to_date');
         const toDate = toDateElem ? toDateElem.value : '';
 
-        let sep = endpoint.indexOf('?') !== -1 ? '&' : '?';
-        let url = endpoint + sep +
-                  'format=' + encodeURIComponent(format) +
-                  '&period=' + encodeURIComponent(period) +
-                  '&single_date=' + encodeURIComponent(singleDate) +
-                  '&from_date=' + encodeURIComponent(fromDate) +
-                  '&to_date=' + encodeURIComponent(toDate) +
-                  '&return_url=' + encodeURIComponent(window.location.href);
-
-        if (format === 'pdf') {
-            window.open(url, '_blank');
-        } else {
-            window.location.href = url;
-        }
+        const urlObj = window.collectExportPageFilters(endpoint);
+        urlObj.searchParams.set('format', format);
+        urlObj.searchParams.set('period', period);
+        urlObj.searchParams.set('single_date', singleDate);
+        urlObj.searchParams.set('from_date', fromDate);
+        urlObj.searchParams.set('to_date', toDate);
+        urlObj.searchParams.set('return_url', window.location.href);
+        window.openExportPreview(format, urlObj.toString());
     };
 
     window.quickCardExport = function(prefix, format, period, endpoint) {
         const today = new Date().toISOString().split('T')[0];
-        let sep = endpoint.indexOf('?') !== -1 ? '&' : '?';
-        let url = endpoint + sep +
-                  'format=' + encodeURIComponent(format) +
-                  '&period=' + encodeURIComponent(period) +
-                  '&single_date=' + encodeURIComponent(today) +
-                  '&return_url=' + encodeURIComponent(window.location.href);
-
-        if (format === 'pdf') {
-            window.open(url, '_blank');
-        } else {
-            window.location.href = url;
-        }
+        const urlObj = window.collectExportPageFilters(endpoint);
+        urlObj.searchParams.set('format', format);
+        urlObj.searchParams.set('period', period);
+        urlObj.searchParams.set('single_date', today);
+        urlObj.searchParams.set('return_url', window.location.href);
+        window.openExportPreview(format, urlObj.toString());
     };
 
     window.toggleExportCardDates = function(prefix) {

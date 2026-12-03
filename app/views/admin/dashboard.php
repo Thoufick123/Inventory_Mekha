@@ -310,7 +310,9 @@ function runDashboardExport(format) {
                 '&from_date=' + encodeURIComponent(fromDate) +
                 '&to_date=' + encodeURIComponent(toDate);
 
-    if (format === 'pdf') {
+    if (typeof window.openExportPreview === 'function') {
+        window.openExportPreview(format, url);
+    } else if (format === 'pdf') {
         window.open(url, '_blank');
     } else {
         window.location.href = url;
