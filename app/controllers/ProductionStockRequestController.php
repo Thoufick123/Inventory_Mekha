@@ -182,14 +182,14 @@ class ProductionStockRequestController extends Controller {
                      LEFT JOIN concerns dest_con ON dest_con.id = psr.destination_concern_id
                      WHERE psr.id = ?
                        AND (psr.source_concern_id = ? OR (psr.source_concern_id IS NULL AND psr.concern_id = ?) OR ? IS NULL)
-                       AND UPPER(psr.status) = 'PENDING'
+                       AND (UPPER(psr.status) = 'PENDING' OR UPPER(psr.status) IN ('APPROVED', 'REPLIED', 'CANCELLED', 'REJECTED'))
                        AND COALESCE(psr.dispatched_qty, 0) = 0
                        AND COALESCE(psr.in_transit_qty, 0) = 0",
                     [$editRequestId, $cid, $cid, $cid]
                 );
 
                 if (!$editRequest) {
-                    $this->flash('error', 'Only pending, undispatched requisitions sent by this concern can be edited.');
+                    $this->flash('error', 'Only undispatched requisitions sent by this concern can be edited.');
                 } else {
                     $editRequestItems = DB::fetchAll(
                         "SELECT psri.variant_id, psri.requested_qty, v.product_code,
@@ -640,11 +640,11 @@ class ProductionStockRequestController extends Controller {
             );
             if (
                 !$request
-                || strtoupper((string)$request['status']) !== 'PENDING'
+                || in_array(strtoupper((string)$request['status']), ['DISPATCHED', 'IN_TRANSIT', 'RECEIVED', 'SHORTAGE'], true)
                 || (float)($request['dispatched_qty'] ?? 0) > 0
                 || (float)($request['in_transit_qty'] ?? 0) > 0
             ) {
-                throw new \RuntimeException('Only pending, undispatched requisitions sent by this concern can be edited.');
+                throw new \RuntimeException('Only undispatched requisitions sent by this concern can be edited.');
             }
 
             $sourceConcernId = (int)($request['source_concern_id'] ?: $request['concern_id']);
@@ -675,6 +675,14 @@ class ProductionStockRequestController extends Controller {
                  WHERE id = ?",
                 [$destinationConcernId, $totalRequestedQty, $notes, $id]
             );
+            if (in_array(strtoupper((string)$request['status']), ['CANCELLED', 'REJECTED'], true)) {
+                DB::query(
+                    "UPDATE production_stock_requests
+                     SET status = 'PENDING', cancelled_by = NULL, cancelled_at = NULL, cancel_reason = NULL
+                     WHERE id = ?",
+                    [$id]
+                );
+            }
             DB::query("DELETE FROM production_stock_request_items WHERE request_id = ?", [$id]);
             foreach ($items as $item) {
                 DB::query(
