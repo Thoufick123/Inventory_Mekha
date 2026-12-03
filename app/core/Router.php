@@ -93,6 +93,17 @@ class Router {
                     }
                 }
 
+                // Register automatic fallback audit trace for authenticated POST requests
+                if ($method === 'POST' && !in_array($uri, ['/login', '/logout'], true)) {
+                    $routeModule = $route['module'];
+                    $routeUri = $uri;
+                    register_shutdown_function(static function () use ($routeModule, $routeUri): void {
+                        if (Auth::check() && !\App\Services\AuditLog::hasLoggedInCurrentRequest()) {
+                            \App\Services\AuditLog::logRequestAction($routeModule, $routeUri);
+                        }
+                    });
+                }
+
                 $this->executeHandler($route['handler'], $params);
                 return;
             }

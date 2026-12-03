@@ -25,6 +25,7 @@ use App\Controllers\ProductAddingController;
 use App\Controllers\CouponController;
 use App\Controllers\SystemController;
 use App\Controllers\PrinterConfigController;
+use App\Controllers\AuditLogController;
 
 /** @var Router $router */
 
@@ -146,6 +147,10 @@ $router->get('/m/export-center', [ConcernDashboardController::class, 'exportCent
 $router->get('/m/export-center/counts', [ConcernDashboardController::class, 'exportCenterCounts']);
 $router->post('/m/export-center/preview', [ConcernDashboardController::class, 'previewExportCenter']);
 $router->post('/m/export-center/download', [ConcernDashboardController::class, 'downloadExportCenter']);
+
+// Audit Logs (Concern-Isolated)
+$router->get('/m/audit_logs', [AuditLogController::class, 'index'], 'audit_logs', 'view');
+$router->get('/m/audit_logs/export', [AuditLogController::class, 'export'], 'audit_logs', 'view');
 
 $router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'label_generation', 'view');
 $router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'label_generation', 'view');

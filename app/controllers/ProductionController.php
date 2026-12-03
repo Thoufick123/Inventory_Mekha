@@ -5362,6 +5362,14 @@ class ProductionController extends Controller {
                 $basePrice = (float)($it['base_price'] ?? 0.00);
                 $discPrice = (float)($it['discount_price'] ?? 0.00);
 
+                if ($stitchQ > 0) {
+                    if (($basePrice > 0 && $discPrice >= $basePrice) || ($purchaseCost > 0 && ($purchaseCost >= $discPrice || ($basePrice > 0 && $purchaseCost >= $basePrice)))) {
+                        $this->flash('error', 'Prices must follow: Purchase Cost < Discount Price (Selling) < Base Price (MRP) for every variant.');
+                        $this->redirect('/production/stitching/create');
+                        return;
+                    }
+                }
+
                 if ($stitchQ > 0 || $cutQ > 0) {
                     $totalCutQty += $cutQ;
                     $totalStitchedQty += $stitchQ;
@@ -5666,6 +5674,10 @@ class ProductionController extends Controller {
                     $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                     $basePrice  = (float)($it['base_price'] ?? 0.00);
                     $discPrice  = (float)($it['discount_price'] ?? 0.00);
+
+                    if ($stitchQ > 0 && (($basePrice > 0 && $discPrice >= $basePrice) || ($purchaseCost > 0 && ($purchaseCost >= $discPrice || ($basePrice > 0 && $purchaseCost >= $basePrice))))) {
+                        throw new \RuntimeException('Prices must follow: Purchase Cost < Discount Price (Selling) < Base Price (MRP) for every variant.');
+                    }
 
                     $totalCutQty += $cutQ;
                     $totalStitchedQty += $stitchQ;

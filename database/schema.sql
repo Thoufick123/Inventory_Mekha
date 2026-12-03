@@ -53,10 +53,15 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   `row_id` int(11) DEFAULT NULL,
   `old_json` longtext DEFAULT NULL CHECK (json_valid(`old_json`)),
   `new_json` longtext DEFAULT NULL CHECK (json_valid(`new_json`)),
+  `module_code` varchar(60) DEFAULT NULL,
+  `route` varchar(255) DEFAULT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
   `ip_address` varchar(50) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_audit_concern` (`concern_id`)
+  KEY `idx_audit_concern` (`concern_id`),
+  KEY `idx_audit_user` (`user_id`),
+  KEY `idx_audit_action` (`action`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

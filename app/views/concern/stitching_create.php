@@ -525,6 +525,44 @@ document.addEventListener('DOMContentLoaded', function () {
             stitchQtyInput.addEventListener('input', updateRowWeight);
             perPcWtInput.addEventListener('input', updateRowWeight);
             rowTotalWtInput.addEventListener('input', recalculateTotals);
+
+            const purchaseCostInput = tr.querySelector('.input-purchase-cost');
+            const basePriceInput = tr.querySelector('.input-base-price');
+            const discPriceInput = tr.querySelector('.input-disc-price');
+
+            function validateRowPricesImmediate() {
+                const costVal = purchaseCostInput && purchaseCostInput.value.trim() !== '' ? Number(purchaseCostInput.value) : 0;
+                const baseVal = basePriceInput && basePriceInput.value.trim() !== '' ? Number(basePriceInput.value) : NaN;
+                const discVal = discPriceInput && discPriceInput.value.trim() !== '' ? Number(discPriceInput.value) : NaN;
+
+                [purchaseCostInput, basePriceInput, discPriceInput].forEach(el => {
+                    if (el) el.classList.remove('is-invalid');
+                });
+
+                if (purchaseCostInput && costVal < 0) {
+                    purchaseCostInput.classList.add('is-invalid');
+                }
+                if (!isNaN(baseVal) && !isNaN(discVal) && baseVal <= discVal) {
+                    basePriceInput.classList.add('is-invalid');
+                    discPriceInput.classList.add('is-invalid');
+                }
+                if (costVal > 0) {
+                    if (!isNaN(discVal) && costVal >= discVal) {
+                        if (purchaseCostInput) purchaseCostInput.classList.add('is-invalid');
+                        if (discPriceInput) discPriceInput.classList.add('is-invalid');
+                    }
+                    if (!isNaN(baseVal) && costVal >= baseVal) {
+                        if (purchaseCostInput) purchaseCostInput.classList.add('is-invalid');
+                        if (basePriceInput) basePriceInput.classList.add('is-invalid');
+                    }
+                }
+            }
+
+            [purchaseCostInput, basePriceInput, discPriceInput].forEach(el => {
+                if (!el) return;
+                el.addEventListener('blur', validateRowPricesImmediate);
+                el.addEventListener('change', validateRowPricesImmediate);
+            });
         });
     }
 
@@ -811,6 +849,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const stitchQty = tr.querySelector('.input-stitch-qty');
             const perPcWt = tr.querySelector('.input-per-pc-wt');
             const totalWt = tr.querySelector('.input-row-total-wt');
+            const purchaseCost = tr.querySelector('.input-purchase-cost');
             const basePrice = tr.querySelector('.input-base-price');
             const discPrice = tr.querySelector('.input-disc-price');
 
@@ -823,15 +862,24 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!totalWt || totalWt.value.trim() === '' || isNaN(totalWt.value) || Number(totalWt.value) <= 0) {
                 markInvalid(totalWt, 'Total Wt');
             }
+            if (purchaseCost && purchaseCost.value.trim() !== '' && (isNaN(purchaseCost.value) || Number(purchaseCost.value) < 0)) {
+                markInvalid(purchaseCost, 'Purchase Cost');
+            }
             if (!basePrice || basePrice.value.trim() === '' || isNaN(basePrice.value) || Number(basePrice.value) < 0) {
                 markInvalid(basePrice, 'Base Price');
             }
             if (!discPrice || discPrice.value.trim() === '' || isNaN(discPrice.value) || Number(discPrice.value) < 0) {
                 markInvalid(discPrice, 'Discount Price');
             }
+            const costVal = purchaseCost ? (Number(purchaseCost.value) || 0) : 0;
+            const baseVal = basePrice ? Number(basePrice.value) : 0;
+            const discVal = discPrice ? Number(discPrice.value) : 0;
             if (basePrice && discPrice && basePrice.value.trim() !== '' && discPrice.value.trim() !== ''
-                && !isNaN(basePrice.value) && !isNaN(discPrice.value)
-                && Number(basePrice.value) <= Number(discPrice.value)) {
+                && !isNaN(baseVal) && !isNaN(discVal)
+                && (baseVal <= discVal || (costVal > 0 && (costVal >= discVal || costVal >= baseVal)))) {
+                if (purchaseCost && costVal > 0 && (costVal >= discVal || costVal >= baseVal)) {
+                    markInvalid(purchaseCost);
+                }
                 markInvalid(basePrice);
                 markInvalid(discPrice);
                 pricingError = true;
@@ -844,7 +892,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (errorAlert) {
                 errorAlert.style.display = 'flex';
                 if (pricingError) {
-                    errorMessage.textContent = 'Base Price must be greater than Discount Price for every variant.';
+                    errorMessage.textContent = 'Prices must follow: Purchase Cost < Discount Price (Selling) < Base Price (MRP) for every variant.';
                 } else if (missingFieldNames.length > 0) {
                     errorMessage.textContent = 'Please fill the empty input fields: ' + missingFieldNames.join(', ');
                 } else {

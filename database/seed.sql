@@ -13,6 +13,7 @@ INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_s
 ('admin_concerns', 'Concern Management', 'bi-buildings', 2, 'Super Admin', 1),
 ('admin_assets', 'Asset Management', 'bi-building-gear', 80, 'Administration', 0),
 ('export_center', 'Data Export Center', 'bi-cloud-download', 81, 'Administration', 0),
+('audit_logs', 'Audit Logs', 'bi-journal-text', 82, 'Administration', 0),
 
 ('concern_dashboard', 'Concern Dashboard', 'bi-speedometer', 10, 'Dashboard', 0),
 ('purchase_billing', 'Purchase Billing', 'bi-receipt', 21, 'Purchase', 0),
@@ -257,6 +258,13 @@ WHERE `existing`.`concern_id` IS NULL
   AND `seed`.`seed_id` IS NULL;
 
 DROP TEMPORARY TABLE `_seed_hsn_masters`;
+
+-- Enable audit_logs module for all existing concerns if not already mapped
+INSERT IGNORE INTO `concern_modules` (`concern_id`, `module_id`, `enabled`)
+SELECT `c`.`id`, `m`.`id`, 1
+FROM `concerns` `c`
+CROSS JOIN `modules` `m`
+WHERE `m`.`code` = 'audit_logs';
 
 -- Backfill creation_month & creation_year on any existing variants missing them
 UPDATE `variants`

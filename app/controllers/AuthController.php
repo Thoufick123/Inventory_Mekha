@@ -53,21 +53,40 @@ class AuthController extends Controller {
             $userConcerns = Auth::getUserConcerns($user['id']);
 
             if (count($userConcerns) > 1) {
+                \App\Services\AuditLog::record(null, 'users', (int)$user['id'], 'LOGIN', null, [
+                    'name' => $user['name'],
+                    'email' => $user['email'],
+                    'identifier' => $identifier,
+                    'status' => 'multi_concern_selection',
+                ], null, (int)$user['id'], 'auth');
                 // Multi-concern user (e.g. Abi assigned to Mangalam Unit, Sulur Shop, Mettupalayam Shop)
                 // Prompt user to select which concern/shop to open
                 $this->redirect('/select-concern');
             } elseif (count($userConcerns) === 1) {
                 $cid = (int)$userConcerns[0]['id'];
                 Auth::setSessionConcern($cid);
+                \App\Services\AuditLog::record($cid, 'users', (int)$user['id'], 'LOGIN', null, [
+                    'name' => $user['name'],
+                    'email' => $user['email'],
+                    'identifier' => $identifier,
+                ], null, (int)$user['id'], 'auth');
                 $this->flash('success', 'Welcome back, ' . $user['name'] . '!');
                 $this->redirect('/dashboard');
             } else {
                 // Fallback for user without explicit user_concerns entry
                 $cid = Auth::concernId();
+                \App\Services\AuditLog::record($cid, 'users', (int)$user['id'], 'LOGIN', null, [
+                    'name' => $user['name'],
+                    'email' => $user['email'],
+                    'identifier' => $identifier,
+                ], null, (int)$user['id'], 'auth');
                 $this->flash('success', 'Welcome back, ' . $user['name'] . '!');
                 $this->redirect('/dashboard');
             }
         } else {
+            \App\Services\AuditLog::record(null, 'users', null, 'LOGIN_FAILED', null, [
+                'identifier' => $identifier,
+            ], null, null, 'auth');
             $this->flash('error', 'Invalid Employee ID, email, mobile number, or password, or your organization account is inactive.');
             $this->redirect('/login');
         }
@@ -184,12 +203,20 @@ class AuthController extends Controller {
             }
         }
         $name = $chosenConcern['name'] ?? 'Concern';
+        \App\Services\AuditLog::record($concernId, 'concerns', $concernId, 'CONCERN_SWITCH', null, [
+            'concern_name' => $name,
+        ], null, Auth::id(), 'auth');
 
         $this->flash('success', "Switched to {$name} successfully.");
         $this->redirect('/dashboard');
     }
 
     public function logout(): void {
+        if (Auth::check()) {
+            \App\Services\AuditLog::record(Auth::concernId(), 'users', Auth::id(), 'LOGOUT', null, [
+                'user_name' => Auth::user()['name'] ?? '',
+            ], null, Auth::id(), 'auth');
+        }
         Auth::logout();
         $this->redirect('/login');
     }

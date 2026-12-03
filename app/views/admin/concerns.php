@@ -250,14 +250,33 @@
 
                         <?php
                         $groupedAll = [];
-                        $excludedCodes = ['concern_dashboard', 'cash', 'label_generation', 'catalog_mapping', 'suppliers', 'purchase_damage', 'dispatch', 'batch', 'staff_create', 'staff_roles'];
+                        $excludedCodes = ['concern_dashboard', 'cash', 'expense', 'label_generation', 'suppliers', 'purchase_damage', 'dispatch', 'batch', 'staff_create', 'staff_roles'];
                         foreach ($allModules as $mod) {
                             if (in_array($mod['code'], $excludedCodes, true) || $mod['group_name'] === 'Dashboard' || $mod['group_name'] === 'Masters') {
                                 continue;
                             }
+                            if ($mod['code'] === 'catalog_mapping') {
+                                $mod['name'] = 'Catalog Management';
+                            }
                             $groupName = $mod['group_name'] ?: 'General';
                             $groupedAll[$groupName][] = $mod;
                         }
+                        $groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
+                        $orderedGroupedAll = [];
+                        foreach ($groupOrder as $grpKey) {
+                            if (!empty($groupedAll[$grpKey])) {
+                                $orderedGroupedAll[$grpKey] = $groupedAll[$grpKey];
+                                unset($groupedAll[$grpKey]);
+                            }
+                        }
+                        foreach ($groupedAll as $grpKey => $grpMods) {
+                            $orderedGroupedAll[$grpKey] = $grpMods;
+                        }
+                        foreach ($orderedGroupedAll as &$grpMods) {
+                            usort($grpMods, static fn($a, $b) => ((int)($a['sort_order'] ?? 0)) <=> ((int)($b['sort_order'] ?? 0)));
+                        }
+                        unset($grpMods);
+                        $groupedAll = $orderedGroupedAll;
                         ?>
 
                         <div class="row g-3" style="max-height: 520px; overflow-y: auto;">
