@@ -250,6 +250,15 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(!str_contains($mapHtml, 'title="Edit Catalog Mapping"'), "[catalog_mapping.php] 'Edit Catalog Mapping' button is HIDDEN for view-only staff");
         $this->assert(!str_contains($mapHtml, 'title="Unmap from Catalog"'), "[catalog_mapping.php] 'Unmap from Catalog' button is HIDDEN for view-only staff");
         $this->assert(str_contains($mapHtml, 'Read-only'), "[catalog_mapping.php] Table correctly marks unpermitted actions as 'Read-only'");
+
+        // E. POS Billing Overview View
+        $this->applyPermissions('billing', 1, 0, 0, 0);
+        $billViewHtml = $this->renderBillingOverviewSample();
+        $this->assert(!str_contains($billViewHtml, '/m/billing/create" class="btn'), "[billing_overview.php] Create Bill CTA is HIDDEN for view-only staff");
+        $this->assert(str_contains($billViewHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for view-only staff");
+        $this->assert(str_contains($billViewHtml, '/m/billing/create?print_id='), "[billing_overview.php] Print bill button IS VISIBLE for view-only staff");
+        $this->assert(!str_contains($billViewHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for view-only staff");
+        $this->assert(!str_contains($billViewHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for view-only staff");
     }
 
     // =========================================================================
@@ -345,6 +354,14 @@ class GranularStaffCrudPermissionsTest {
         ]);
         $this->assert(str_contains($cuttingOutwardCreateHtml, 'Dispatch Cutting Batch to Outward'), "[cutting_list.php] 'Dispatch Cutting Batch to Outward' card IS VISIBLE for create-only staff");
         $this->assert(str_contains($cuttingOutwardCreateHtml, 'Put in Outward'), "[cutting_list.php] 'Put in Outward' submit button IS VISIBLE for create-only staff");
+
+        // E. POS Billing Overview View
+        $this->applyPermissions('billing', 1, 1, 0, 0);
+        $billCreateHtml = $this->renderBillingOverviewSample();
+        $this->assert(str_contains($billCreateHtml, '/m/billing/create" class="btn'), "[billing_overview.php] Create Bill CTA IS VISIBLE for create-only staff");
+        $this->assert(str_contains($billCreateHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for create-only staff");
+        $this->assert(!str_contains($billCreateHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for create-only staff");
+        $this->assert(!str_contains($billCreateHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for create-only staff");
     }
 
     // =========================================================================
@@ -467,6 +484,14 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(!str_contains($cuttingOutwardEditHtml, 'Dispatch Cutting Batch to Outward'), "[cutting_list.php] 'Dispatch Cutting Batch to Outward' create card is HIDDEN for edit-only staff");
         $this->assert(!str_contains($cuttingOutwardEditHtml, 'Put in Outward'), "[cutting_list.php] 'Put in Outward' button is HIDDEN for edit-only staff");
         $this->assert(str_contains($cuttingOutwardEditHtml, 'title="Edit Dispatch Details"'), "[cutting_list.php] Outward register 'Edit Dispatch Details' button IS VISIBLE for edit-only staff");
+
+        // F. POS Billing Overview View
+        $this->applyPermissions('billing', 1, 0, 1, 0);
+        $billEditHtml = $this->renderBillingOverviewSample();
+        $this->assert(!str_contains($billEditHtml, '/m/billing/create" class="btn'), "[billing_overview.php] Create Bill CTA is HIDDEN for edit-only staff");
+        $this->assert(str_contains($billEditHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for edit-only staff");
+        $this->assert(str_contains($billEditHtml, '?edit_id='), "[billing_overview.php] Edit invoice button IS VISIBLE for edit-only staff");
+        $this->assert(!str_contains($billEditHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action is HIDDEN for edit-only staff");
     }
 
     // =========================================================================
@@ -536,6 +561,14 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(!str_contains($mapHtml, 'title="Map to Catalog Style & 3-Tier Hierarchy"'), "[catalog_mapping.php] 'Map' button is HIDDEN for delete-only staff");
         $this->assert(!str_contains($mapHtml, 'title="Edit Catalog Mapping"'), "[catalog_mapping.php] 'Edit Catalog Mapping' button is HIDDEN for delete-only staff");
         $this->assert(str_contains($mapHtml, 'title="Unmap from Catalog"'), "[catalog_mapping.php] 'Unmap from Catalog' button IS VISIBLE for delete-only staff");
+
+        // E. POS Billing Overview View
+        $this->applyPermissions('billing', 1, 0, 0, 1);
+        $billDeleteHtml = $this->renderBillingOverviewSample();
+        $this->assert(!str_contains($billDeleteHtml, '/m/billing/create" class="btn'), "[billing_overview.php] Create Bill CTA is HIDDEN for delete-only staff");
+        $this->assert(str_contains($billDeleteHtml, 'data-pos-view-bill'), "[billing_overview.php] View bill button IS VISIBLE for delete-only staff");
+        $this->assert(!str_contains($billDeleteHtml, '?edit_id='), "[billing_overview.php] Edit invoice button is HIDDEN for delete-only staff");
+        $this->assert(str_contains($billDeleteHtml, '/m/billing/void'), "[billing_overview.php] Void invoice action IS VISIBLE for delete-only staff");
     }
 
     // =========================================================================
@@ -674,6 +707,15 @@ class GranularStaffCrudPermissionsTest {
             'POST /production/cutting/outward/update'            => ['cutting_wastage', 'edit'],
             'POST /production/cutting/outward/delete'            => ['cutting_wastage', 'delete'],
 
+            // POS Billing
+            'GET /m/billing'                                     => ['billing', 'view'],
+            'GET /m/billing/create'                              => ['billing', 'view'],
+            'GET /api/pos/invoice-details'                       => ['billing', 'view'],
+            'POST /m/billing/complete'                           => ['billing', 'add'],
+            'POST /m/billing/update'                             => ['billing', 'edit'],
+            'POST /m/billing/void'                               => ['billing', 'delete'],
+            'GET /m/billing/export'                              => ['billing', 'export'],
+
             // Expense
             'GET /m/expense'                                     => ['expense', 'view'],
             'POST /m/expense/store'                              => ['expense', 'add'],
@@ -695,6 +737,54 @@ class GranularStaffCrudPermissionsTest {
                 );
             }
         }
+    }
+
+    private function renderBillingOverviewSample(): string {
+        return $this->renderViewHtml('concern/billing_overview.php', [
+            'summary' => [
+                'all_invoice_count' => 1,
+                'customer_count' => 1,
+                'all_revenue' => 250,
+                'paid_revenue' => 250,
+                'paid_count' => 1,
+                'pending_count' => 0,
+                'cash_revenue' => 250,
+                'cash_count' => 1,
+                'online_revenue' => 0,
+                'online_count' => 0,
+                'direct_revenue' => 0,
+                'direct_count' => 0,
+            ],
+            'collectionRate' => 100.0,
+            'invoices' => [[
+                'id' => 101,
+                'invoice_no' => 'CON-GG-101',
+                'invoice_date' => date('Y-m-d'),
+                'net_amount' => 250.00,
+                'payment_method' => 'cash',
+                'payment_status' => 'paid',
+                'is_direct_bill' => 0,
+                'voided_at' => null,
+                'billing_company_name' => null,
+                'customer_name' => 'SugunaMani',
+                'customer_phone' => '7338965560',
+                'items_count' => 1,
+                'mutation_blocked' => 0,
+            ]],
+            'status' => 'all',
+            'channel' => 'all',
+            'search' => '',
+            'dateFrom' => '',
+            'dateTo' => '',
+            'categoryId' => 0,
+            'payment' => '',
+            'gst' => '',
+            'categories' => [],
+            'page' => 1,
+            'totalPages' => 1,
+            'totalInvoices' => 1,
+            'hasFilters' => false,
+        ]);
     }
 
     private function assert(bool $condition, string $description): void {
