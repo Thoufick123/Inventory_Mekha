@@ -87,7 +87,7 @@ class GranularStaffCrudPermissionsTest {
         $this->userId = (int)DB::lastInsertId();
 
         // Resolve and enable test modules
-        $targetModules = ['customers', 'stocks', 'catalog_mapping', 'qc_stocks', 'suppliers', 'expense', 'billing', 'return_exchange'];
+        $targetModules = ['customers', 'stocks', 'catalog_mapping', 'qc_stocks', 'cutting_wastage', 'suppliers', 'expense', 'billing', 'return_exchange'];
         foreach ($targetModules as $code) {
             $m = DB::fetch("SELECT id FROM modules WHERE code = ?", [$code]);
             if ($m) {
@@ -305,6 +305,46 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(str_contains($mapHtml, 'title="Map to Catalog Style & 3-Tier Hierarchy"'), "[catalog_mapping.php] 'Map' button IS VISIBLE for unmapped items");
         $this->assert(!str_contains($mapHtml, 'title="Edit Catalog Mapping"'), "[catalog_mapping.php] 'Edit Catalog Mapping' button is HIDDEN for create-only staff");
         $this->assert(!str_contains($mapHtml, 'title="Unmap from Catalog"'), "[catalog_mapping.php] 'Unmap from Catalog' button is HIDDEN for create-only staff");
+
+        // D. Cutting List View (Outward tab + batch row Outward CTA)
+        $this->applyPermissions('cutting_wastage', 1, 1, 0, 0);
+        $cuttingBatchRow = [
+            'id' => 11,
+            'batch_no' => 'CUT-20261203-0001',
+            'log_no' => 'CUT-01',
+            'cutting_name' => 'Lot A',
+            'program_no' => 'PRG-01',
+            'master_name' => 'Master A',
+            'consumed_qty' => 10,
+            'total_roll_price' => 1000,
+            'cut_pieces' => 50,
+            'variant_count' => 1,
+            'wastage_qty' => 1,
+            'sold_wastage_qty' => 0,
+            'wastage_percent' => 10,
+            'fabric_cost_per_piece' => 20,
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
+        $cuttingBatchesCreateHtml = $this->renderViewHtml('concern/cutting_list.php', [
+            'activeTab' => 'batches',
+            'batches' => [$cuttingBatchRow],
+            'scrapSales' => [],
+            'availableWastages' => [],
+            'concerns' => [['id' => 2, 'name' => 'Concern B', 'code' => 'CON-B']],
+            'totalWastageGen' => 1,
+        ]);
+        $this->assert(str_contains($cuttingBatchesCreateHtml, 'title="Cutting Outward to Concern"'), "[cutting_list.php] Row 'Outward' button IS VISIBLE for create-only staff");
+        $this->assert(str_contains($cuttingBatchesCreateHtml, 'id="modalCuttingOutward"'), "[cutting_list.php] Cutting Outward modal IS RENDERED for create-only staff");
+        $cuttingOutwardCreateHtml = $this->renderViewHtml('concern/cutting_list.php', [
+            'activeTab' => 'outward',
+            'batches' => [$cuttingBatchRow],
+            'scrapSales' => [],
+            'availableWastages' => [],
+            'concerns' => [['id' => 2, 'name' => 'Concern B', 'code' => 'CON-B']],
+            'totalWastageGen' => 1,
+        ]);
+        $this->assert(str_contains($cuttingOutwardCreateHtml, 'Dispatch Cutting Batch to Outward'), "[cutting_list.php] 'Dispatch Cutting Batch to Outward' card IS VISIBLE for create-only staff");
+        $this->assert(str_contains($cuttingOutwardCreateHtml, 'Put in Outward'), "[cutting_list.php] 'Put in Outward' submit button IS VISIBLE for create-only staff");
     }
 
     // =========================================================================
@@ -374,6 +414,59 @@ class GranularStaffCrudPermissionsTest {
         $this->assert(!str_contains($mapHtml, 'title="Map to Catalog Style & 3-Tier Hierarchy"'), "[catalog_mapping.php] 'Map' button is HIDDEN for unmapped items");
         $this->assert(str_contains($mapHtml, 'title="Edit Catalog Mapping"'), "[catalog_mapping.php] 'Edit Catalog Mapping' button IS VISIBLE for mapped items");
         $this->assert(!str_contains($mapHtml, 'title="Unmap from Catalog"'), "[catalog_mapping.php] 'Unmap from Catalog' button is HIDDEN for edit-only staff");
+
+        // E. Cutting List View (Outward creation hidden, outward edit visible)
+        $this->applyPermissions('cutting_wastage', 1, 0, 1, 0);
+        $cuttingEligibleRow = [
+            'id' => 11,
+            'batch_no' => 'CUT-20261203-0001',
+            'log_no' => 'CUT-01',
+            'cutting_name' => 'Lot A',
+            'program_no' => 'PRG-01',
+            'master_name' => 'Master A',
+            'consumed_qty' => 10,
+            'total_roll_price' => 1000,
+            'cut_pieces' => 50,
+            'variant_count' => 1,
+            'wastage_qty' => 1,
+            'sold_wastage_qty' => 0,
+            'wastage_percent' => 10,
+            'fabric_cost_per_piece' => 20,
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
+        $cuttingOutwardedRow = $cuttingEligibleRow + [
+            'id' => 12,
+            'outward_id' => 99,
+            'outward_no' => 'OUT-CUT-001',
+            'destination_concern_id' => 2,
+            'destination_concern_name' => 'Concern B',
+            'destination_concern_code' => 'CON-B',
+            'outward_status' => 'DISPATCHED',
+            'outward_record_status' => 'dispatched',
+        ];
+        $cuttingOutwardedRow['id'] = 12;
+        $cuttingBatchesEditHtml = $this->renderViewHtml('concern/cutting_list.php', [
+            'activeTab' => 'batches',
+            'batches' => [$cuttingEligibleRow],
+            'scrapSales' => [],
+            'availableWastages' => [],
+            'concerns' => [['id' => 2, 'name' => 'Concern B', 'code' => 'CON-B']],
+            'totalWastageGen' => 1,
+        ]);
+        $this->assert(!str_contains($cuttingBatchesEditHtml, 'title="Cutting Outward to Concern"'), "[cutting_list.php] Row 'Outward' create button is HIDDEN for edit-only staff");
+        $this->assert(!str_contains($cuttingBatchesEditHtml, 'id="modalCuttingOutward"'), "[cutting_list.php] Cutting Outward create modal is NOT rendered for edit-only staff");
+        $this->assert(str_contains($cuttingBatchesEditHtml, 'title="Edit Cutting Batch"'), "[cutting_list.php] Edit Cutting Batch button IS VISIBLE for edit-only staff");
+        $cuttingOutwardEditHtml = $this->renderViewHtml('concern/cutting_list.php', [
+            'activeTab' => 'outward',
+            'batches' => [$cuttingEligibleRow, $cuttingOutwardedRow],
+            'scrapSales' => [],
+            'availableWastages' => [],
+            'concerns' => [['id' => 2, 'name' => 'Concern B', 'code' => 'CON-B']],
+            'totalWastageGen' => 1,
+        ]);
+        $this->assert(!str_contains($cuttingOutwardEditHtml, 'Dispatch Cutting Batch to Outward'), "[cutting_list.php] 'Dispatch Cutting Batch to Outward' create card is HIDDEN for edit-only staff");
+        $this->assert(!str_contains($cuttingOutwardEditHtml, 'Put in Outward'), "[cutting_list.php] 'Put in Outward' button is HIDDEN for edit-only staff");
+        $this->assert(str_contains($cuttingOutwardEditHtml, 'title="Edit Dispatch Details"'), "[cutting_list.php] Outward register 'Edit Dispatch Details' button IS VISIBLE for edit-only staff");
     }
 
     // =========================================================================
@@ -575,6 +668,11 @@ class GranularStaffCrudPermissionsTest {
             'POST /m/suppliers/store'                            => ['suppliers', 'add'],
             'POST /m/suppliers/update'                           => ['suppliers', 'edit'],
             'POST /m/suppliers/delete'                           => ['suppliers', 'delete'],
+
+            // Cutting & Cutting Outward
+            'POST /production/cutting/outward'                   => ['cutting_wastage', 'add'],
+            'POST /production/cutting/outward/update'            => ['cutting_wastage', 'edit'],
+            'POST /production/cutting/outward/delete'            => ['cutting_wastage', 'delete'],
 
             // Expense
             'GET /m/expense'                                     => ['expense', 'view'],
