@@ -11,8 +11,9 @@ class VariantService
      * Find an existing active variant in the same concern whose details match identically,
      * or create a new variant with product_code equal to its variant ID.
      *
-     * Matching attributes: name, category_id, subcategory_id, sub_sub_category_id,
-     * size, color, custom_attributes, hsn_code, weight, cost_price, price, mrp.
+     * Matching identity: category hierarchy (category, subcategory, sub-subcategory),
+     * size, color, custom attributes, and selling price.
+     * Name, HSN, and weight are descriptive/accounting details and do not split Variant IDs.
      */
     public static function findOrCreate(int $concernId, array $data): array
     {
@@ -34,12 +35,11 @@ class VariantService
 
         // Search existing active variants in the same concern with matching core fields
         $candidates = DB::fetchAll(
-            "SELECT v.*, c.hsn_code AS catalog_hsn
+            "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
              WHERE v.concern_id = ?
                AND v.status = 'active'
-               AND LOWER(TRIM(v.name)) = LOWER(TRIM(?))
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
@@ -48,7 +48,6 @@ class VariantService
              ORDER BY v.id ASC",
             [
                 $concernId,
-                $name,
                 $categoryId,
                 $subcategoryId ?? 0,
                 $subSubcategoryId ?? 0,
@@ -62,14 +61,10 @@ class VariantService
             $candAttrs = is_array($candAttrs) ? $candAttrs : [];
 
             $candColor = trim((string)($candAttrs['color'] ?? 'Standard'));
-            $candHsn = strtoupper(trim((string)($candAttrs['hsn'] ?? ($cand['catalog_hsn'] ?? ''))));
-            $candWeight = round((float)($cand['weight'] ?? ($candAttrs['weight'] ?? 0)), 3);
             $candCustom = self::extractCustomAttributes($candAttrs);
 
             if (
                 strcasecmp($candColor, $color) === 0
-                && $candHsn === $hsnCode
-                && abs($candWeight - $weight) < 0.001
                 && $candCustom === $customAttrs
             ) {
                 $existingId = (int)$cand['id'];

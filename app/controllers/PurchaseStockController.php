@@ -9,6 +9,7 @@ use App\Services\AuditLog;
 use App\Services\PurchaseDamageService;
 use App\Services\PurchaseStockItemOverrideService;
 use App\Services\RollRegistryService;
+use App\Services\StockService;
 
 class PurchaseStockController extends Controller {
 
@@ -19,12 +20,11 @@ class PurchaseStockController extends Controller {
         $userCid = Auth::concernId();
         $selectedCid = $userCid;
 
-        if ($isSuperAdmin) {
-            if (isset($_GET['concern_id']) && $_GET['concern_id'] !== '') {
-                $selectedCid = (int)$_GET['concern_id'];
-            } else {
-                $selectedCid = null; // Consolidated
-            }
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
+                ? (int)$requestedConcernId
+                : null;
         }
 
         $activeTab = trim($_GET['tab'] ?? 'rolls');
@@ -423,21 +423,36 @@ class PurchaseStockController extends Controller {
                 return;
             }
 
+            PurchaseStockItemOverrideService::initTable();
             $batches = DB::fetchAll(
-                "SELECT pbi.id, pbi.item_code, pbi.item_name, pbi.hsn_code, pbi.qty, pbi.net_weight, pbi.unit, pbi.unit_price, pbi.total_price,
+                "SELECT pbi.id, pbi.section_type, pbi.purchase_bill_id, pbi.item_code, pbi.item_name, pbi.pattern,
+                        pbi.hsn_code, pbi.qty, pbi.net_weight, pbi.unit, pbi.unit_price, pbi.total_price,
                         pb.bill_no, pb.supplier_invoice_no, pb.bill_date, pb.payment_status,
                         COALESCE(s.company_name, s.name, 'Direct Entry') AS supplier_name
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                  LEFT JOIN suppliers s ON pb.supplier_id = s.id
+                 LEFT JOIN purchase_stock_item_overrides stock_override
+                   ON stock_override.purchase_bill_item_id = pbi.id
+                  AND stock_override.concern_id = pbi.concern_id
+                  AND stock_override.section_type = 'rolls'
                  WHERE pbi.concern_id = ?
                    AND pbi.section_type = 'rolls'
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = ?
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
+                   AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
+                   AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
                  ORDER BY pbi.id DESC",
                 [$concernId, $color, $design]
             );
+            $batches = PurchaseStockItemOverrideService::applyToItems($batches);
+            $editHistory = PurchaseStockItemOverrideService::getEditHistory(
+                array_column($batches, 'id'),
+                $concernId
+            );
+            foreach ($batches as &$batch) {
+                $batch['edit_history'] = $editHistory[(int)$batch['id']] ?? [];
+            }
+            unset($batch);
 
             $this->renderJson([
                 'success' => true,
@@ -477,11 +492,98 @@ class PurchaseStockController extends Controller {
         PurchaseStockItemOverrideService::initTable();
         $rows = PurchaseStockItemOverrideService::applyToItems([$row]);
         $item = $rows[0];
+        $editHistory = PurchaseStockItemOverrideService::getEditHistory([(int)$item['id']], (int)$item['concern_id']);
+        $item['edit_history'] = $editHistory[(int)$item['id']] ?? [];
 
         $this->renderJson([
             'success' => true,
             'section_type' => $sectionType,
             'item' => $item,
+        ]);
+    }
+
+    public function rollEditCandidates(): void {
+        ModuleGuard::enforce('purchase_stocks', 'view');
+
+        $concernId = Auth::isSuperAdmin()
+            ? (int)($_GET['concern_id'] ?? 0)
+            : (int)Auth::concernId();
+        $color = strtoupper(trim((string)($_GET['color'] ?? '')));
+        $design = strtoupper(trim((string)($_GET['design'] ?? '')));
+        $specQty = $_GET['spec_qty'] ?? null;
+        $specWeight = $_GET['spec_weight'] ?? null;
+        if (
+            !$concernId || $color === '' || $design === '' ||
+            !is_scalar($specQty) || !is_numeric($specQty) ||
+            !is_scalar($specWeight) || !is_numeric($specWeight)
+        ) {
+            $this->renderJson(['success' => false, 'message' => 'Select a valid fabric stock specification.'], 400);
+            return;
+        }
+
+        PurchaseStockItemOverrideService::initTable();
+        $batches = DB::fetchAll(
+            "SELECT pbi.*, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
+                    COALESCE(s.company_name, s.name, 'Direct Entry') AS supplier_name,
+                    COALESCE(NULLIF(TRIM(stock_override.hsn_code), ''),
+                             NULLIF(TRIM(pbi.hsn_code), ''),
+                             NULLIF(TRIM(item_catalog.hsn_code), ''),
+                             '') AS edit_hsn_code,
+                    COALESCE(stock_override.gst_rate, CASE
+                        WHEN NULLIF(TRIM(stock_override.hsn_code), '') IS NOT NULL
+                             AND TRIM(stock_override.hsn_code) <> TRIM(COALESCE(pbi.hsn_code, ''))
+                            THEN COALESCE(
+                                (SELECT hm.gst_rate
+                                 FROM hsn_masters hm
+                                 WHERE hm.code_type = 'HSN'
+                                   AND hm.is_active = 1
+                                   AND hm.hsn_code = stock_override.hsn_code
+                                   AND (hm.concern_id = pbi.concern_id OR hm.concern_id IS NULL OR hm.concern_id = 0)
+                                 ORDER BY (hm.concern_id = pbi.concern_id) DESC, hm.id DESC
+                                 LIMIT 1),
+                                pbi.gst_rate
+                            )
+                        WHEN NULLIF(TRIM(pbi.hsn_code), '') IS NOT NULL
+                            THEN pbi.gst_rate
+                        WHEN NULLIF(TRIM(item_catalog.hsn_code), '') IS NOT NULL
+                            THEN COALESCE(
+                                item_catalog.gst_rate,
+                                (SELECT hm.gst_rate
+                                 FROM hsn_masters hm
+                                 WHERE hm.code_type = 'HSN'
+                                   AND hm.is_active = 1
+                                   AND hm.hsn_code = item_catalog.hsn_code
+                                   AND (hm.concern_id = pbi.concern_id OR hm.concern_id IS NULL OR hm.concern_id = 0)
+                                 ORDER BY (hm.concern_id = pbi.concern_id) DESC, hm.id DESC
+                                 LIMIT 1),
+                                pbi.gst_rate
+                            )
+                        ELSE pbi.gst_rate
+                    END) AS edit_gst_rate
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+             LEFT JOIN suppliers s ON pb.supplier_id = s.id
+             LEFT JOIN variants item_variant ON item_variant.id = pbi.variant_id
+             LEFT JOIN catalogs item_catalog ON item_catalog.id = COALESCE(pbi.catalog_id, item_variant.catalog_id)
+             LEFT JOIN purchase_stock_item_overrides stock_override
+               ON stock_override.purchase_bill_item_id = pbi.id
+              AND stock_override.concern_id = pbi.concern_id
+              AND stock_override.section_type = 'rolls'
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'rolls'
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+               AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
+               AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
+               AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), stock_override.qty, pbi.qty, 0), 2) = ?
+               AND ROUND(COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0), 2) = ?
+             ORDER BY pbi.id DESC",
+            [$concernId, $color, $design, round((float)$specQty, 2), round((float)$specWeight, 2)]
+        );
+        $batches = PurchaseStockItemOverrideService::applyToItems($batches);
+
+        $this->renderJson([
+            'success' => true,
+            'batches' => $batches,
         ]);
     }
 
@@ -661,23 +763,30 @@ class PurchaseStockController extends Controller {
         if ($sectionType === 'rolls') {
             $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
             $sourceDesign = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+            $hasSpecDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
+            $sourceSpecQty = $hasSpecDims ? round((float)$_POST['source_spec_qty'], 2) : null;
+            $sourceSpecWeight = $hasSpecDims ? round((float)$_POST['source_spec_weight'], 2) : null;
             if ($sourceColor === '' || $sourceDesign === '') {
                 $this->flash('error', 'Invalid fabric roll specification selected for deletion.');
                 $this->redirect($returnUrl);
                 return;
             }
 
-            $matchingItems = DB::fetchAll(
-                "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
-                 WHERE pbi.concern_id = ?
-                   AND pbi.section_type = 'rolls'
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                   AND UPPER(TRIM(pbi.color)) = ?
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?",
-                [$concernId, $sourceColor, $sourceDesign]
-            );
+            $specSql = "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
+                        FROM purchase_bill_items pbi
+                        JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                        WHERE pbi.concern_id = ?
+                          AND pbi.section_type = 'rolls'
+                          AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = ?
+                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?";
+            $specParams = [$concernId, $sourceColor, $sourceDesign];
+            if ($hasSpecDims) {
+                $specSql .= " AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) = ? AND ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) = ?";
+                $specParams[] = $sourceSpecQty;
+                $specParams[] = $sourceSpecWeight;
+            }
+            $matchingItems = DB::fetchAll($specSql, $specParams);
 
             $itemIds = array_map(static fn($r) => (int)$r['id'], $matchingItems);
             if (!empty($itemIds)) {
@@ -708,10 +817,17 @@ class PurchaseStockController extends Controller {
             DB::beginTransaction();
             try {
                 RollRegistryService::initTable();
-                DB::query(
-                    "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
-                    [$concernId, $sourceColor, $sourceDesign]
-                );
+                if ($hasSpecDims) {
+                    DB::query(
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_spec_qty = ? AND source_spec_weight = ?",
+                        [$concernId, $sourceColor, $sourceDesign, $sourceSpecQty, $sourceSpecWeight]
+                    );
+                } else {
+                    DB::query(
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
+                        [$concernId, $sourceColor, $sourceDesign]
+                    );
+                }
 
                 foreach ($matchingItems as $mi) {
                     $iid = (int)$mi['id'];
@@ -820,6 +936,11 @@ class PurchaseStockController extends Controller {
         ModuleGuard::enforce('purchase_stocks', 'edit');
         $this->validateCsrf();
 
+        if ((int)($_POST['item_id'] ?? 0) > 0) {
+            $this->updateRollStockItem();
+            return;
+        }
+
         if (Auth::isSuperAdmin()) {
             $concernId = (int)($_POST['concern_id'] ?? 0);
         } else {
@@ -838,10 +959,20 @@ class PurchaseStockController extends Controller {
 
         $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
         $sourceDesignName = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+        $hasSourceDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
+        $sourceSpecQty = $hasSourceDims ? round((float)$_POST['source_spec_qty'], 2) : null;
+        $sourceSpecWeight = $hasSourceDims ? round((float)$_POST['source_spec_weight'], 2) : null;
         $color = strtoupper(trim((string)($_POST['color'] ?? '')));
         $designName = strtoupper(trim((string)($_POST['design_name'] ?? '')));
         $hsnCode = trim((string)($_POST['hsn_code'] ?? ''));
         $unit = trim((string)($_POST['unit'] ?? 'Rolls'));
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
 
         if (
             $sourceColor === '' || strlen($sourceColor) > 100 ||
@@ -893,7 +1024,10 @@ class PurchaseStockController extends Controller {
                 'unit' => $unit,
                 'last_unit_price' => $numbers['last_unit_price'],
                 'total_value' => $numbers['total_value'],
-            ]
+                'edit_reason' => $editReason,
+            ],
+            $sourceSpecQty,
+            $sourceSpecWeight
         );
 
         if (!$result) {
@@ -910,6 +1044,201 @@ class PurchaseStockController extends Controller {
             $result['after']
         );
         $this->flash('success', 'Consolidated fabric stock updated. Purchase bill history was not changed.');
+        $this->redirect($returnUrl);
+    }
+
+    private function updateRollStockItem(): void {
+        $itemId = (int)($_POST['item_id'] ?? 0);
+        $concernId = Auth::isSuperAdmin()
+            ? (int)($_POST['concern_id'] ?? 0)
+            : (int)Auth::concernId();
+        $returnUrl = '/m/purchase_stocks?tab=rolls&view=consolidated';
+        if (Auth::isSuperAdmin() && $concernId) {
+            $returnUrl .= '&concern_id=' . $concernId;
+        }
+        if (!$itemId || !$concernId) {
+            $this->flash('error', 'Select a valid purchase stock bill line before editing.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        $source = DB::fetch(
+            "SELECT pbi.*, pb.inward_status AS bill_inward_status
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+             WHERE pbi.id = ? AND pbi.concern_id = ? AND pbi.section_type = 'rolls'
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
+            [$itemId, $concernId]
+        );
+        if (!$source) {
+            $this->flash('error', 'This fabric stock line was not found or is not inwarded.');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $source = PurchaseStockItemOverrideService::applyToItems([$source])[0];
+
+        $textFields = [
+            'item_name' => ['Fabric name', 255],
+            'pattern' => ['Design / pattern', 255],
+            'color' => ['Color', 100],
+            'hsn_code' => ['HSN code', 50],
+            'unit' => ['Unit', 50],
+        ];
+        $values = [
+            'item_code' => (string)($source['item_code'] ?? ''),
+            'specification' => (string)($source['specification'] ?? ''),
+            'mrp' => (float)($source['mrp'] ?? 0),
+        ];
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
+        foreach ($textFields as $field => [$label, $maxLength]) {
+            $rawValue = $_POST[$field] ?? '';
+            if (!is_scalar($rawValue)) {
+                $this->flash('error', "{$label} is invalid.");
+                $this->redirect($returnUrl);
+                return;
+            }
+            $value = trim((string)$rawValue);
+            if (in_array($field, ['item_name', 'pattern', 'color', 'unit'], true) && $value === '') {
+                $this->flash('error', "{$label} is required.");
+                $this->redirect($returnUrl);
+                return;
+            }
+            if (strlen($value) > $maxLength) {
+                $this->flash('error', "{$label} is too long.");
+                $this->redirect($returnUrl);
+                return;
+            }
+            $values[$field] = in_array($field, ['pattern', 'color'], true)
+                ? strtoupper(trim($value))
+                : trim($value);
+        }
+        if ($values['hsn_code'] !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $values['hsn_code'])) {
+            $this->flash('error', 'Enter a valid HSN code.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        $rawGstRate = $_POST['gst_rate'] ?? null;
+        if (is_scalar($rawGstRate) && is_numeric($rawGstRate)) {
+            $gstRate = (float)$rawGstRate;
+        } elseif ($values['hsn_code'] === '') {
+            $gstRate = (float)($source['gst_rate'] ?? 0);
+        } else {
+            $this->flash('error', 'Select a valid HSN code with a GST rate.');
+            $this->redirect($returnUrl);
+            return;
+        }
+        if (!is_finite($gstRate) || $gstRate < 0 || $gstRate > 100) {
+            $this->flash('error', 'GST rate must be between 0 and 100 percent.');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $values['gst_rate'] = $gstRate;
+
+        foreach ([
+            'qty' => 'Quantity',
+            'net_weight' => 'Fabric weight',
+            'unit_price' => 'Unit rate',
+            'total_value' => 'Total valuation',
+        ] as $field => $label) {
+            $rawValue = $_POST[$field] ?? null;
+            if (!is_scalar($rawValue) || !is_numeric($rawValue)) {
+                $this->flash('error', "{$label} must be a valid number.");
+                $this->redirect($returnUrl);
+                return;
+            }
+            $number = (float)$rawValue;
+            if (!is_finite($number) || $number < 0 || $number > 9999999999.99) {
+                $this->flash('error', "{$label} must be between 0 and 9,999,999,999.99.");
+                $this->redirect($returnUrl);
+                return;
+            }
+            $values[$field] = $number;
+        }
+
+        PurchaseDamageService::initTable();
+        $allocated = DB::fetch(
+            "SELECT COALESCE(SUM(pr.allocated_qty), 0) AS allocated_qty,
+                    COALESCE(SUM(pr.roll_weight), 0) AS allocated_weight
+             FROM program_rolls pr
+             JOIN production_programs pp ON pp.id = pr.program_id
+             WHERE pr.purchase_bill_item_id = ? AND pp.status != 'cancelled'",
+            [$itemId]
+        );
+        $damaged = DB::fetch(
+            "SELECT COALESCE(SUM(qty), 0) AS damaged_qty,
+                    COALESCE(SUM(damaged_weight), 0) AS damaged_weight
+             FROM purchase_damage_quarantine
+             WHERE purchase_bill_item_id = ? AND item_type = 'rolls'",
+            [$itemId]
+        );
+        if (
+            $values['qty'] + 0.001 < (float)$allocated['allocated_qty'] + (float)$damaged['damaged_qty'] ||
+            $values['net_weight'] + 0.001 < (float)$allocated['allocated_weight'] + (float)$damaged['damaged_weight']
+        ) {
+            $this->flash('error', 'Quantity and weight cannot be lower than the amount already allocated to programs or damage.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        PurchaseStockItemOverrideService::initTable();
+        DB::beginTransaction();
+        try {
+            $result = PurchaseStockItemOverrideService::saveItemOverride(
+                $concernId,
+                $itemId,
+                'rolls',
+                $values,
+                Auth::id(),
+                $editReason
+            );
+            if (!$result) {
+                throw new \RuntimeException('This fabric stock line could not be updated. Please refresh and try again.');
+            }
+            PurchaseStockItemOverrideService::recordEditHistory(
+                $concernId,
+                $itemId,
+                'rolls',
+                $editReason,
+                $source,
+                $result['after'],
+                Auth::id()
+            );
+            if ((int)($source['variant_id'] ?? 0) > 0) {
+                StockService::recordAudit(
+                    $concernId,
+                    (int)$source['variant_id'],
+                    'Main Store',
+                    'Purchase Stock Adjustment',
+                    $itemId,
+                    "Reason: {$editReason}",
+                    Auth::id()
+                );
+            }
+            RollRegistryService::syncSpecs($concernId);
+            DB::commit();
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', $e->getMessage());
+            $this->redirect($returnUrl);
+            return;
+        }
+        if (!$result) {
+            $this->flash('error', 'This fabric stock line could not be updated. Please refresh and try again.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        AuditLog::log('UPDATE', 'purchase_stock_item_overrides', $result['id'], $result['before'], $result['after']);
+        $this->flash('success', 'This purchase stock line was updated. The bill record is unchanged, and the Program stock picker now uses the updated values.');
         $this->redirect($returnUrl);
     }
 
@@ -934,7 +1263,7 @@ class PurchaseStockController extends Controller {
         }
 
         $sourceItem = DB::fetch(
-            "SELECT id, concern_id, section_type, qty
+            "SELECT id, concern_id, section_type, qty, variant_id
              FROM purchase_bill_items
              WHERE id = ? AND concern_id = ? AND section_type = ?",
             [$itemId, $concernId, $sectionType]
@@ -944,6 +1273,14 @@ class PurchaseStockController extends Controller {
             $this->redirect($returnUrl);
             return;
         }
+
+        $rawReason = $_POST['edit_reason'] ?? null;
+        if (!is_string($rawReason) || trim($rawReason) === '' || strlen(trim($rawReason)) > 1000) {
+            $this->flash('error', 'Enter an edit reason (up to 1,000 characters).');
+            $this->redirect($returnUrl);
+            return;
+        }
+        $editReason = trim($rawReason);
 
         $textFields = [
             'item_name' => ['Item name', 255],
@@ -1009,13 +1346,50 @@ class PurchaseStockController extends Controller {
             }
         }
 
-        $result = PurchaseStockItemOverrideService::saveItemOverride(
-            $concernId,
-            $itemId,
-            $sectionType,
-            $values,
-            Auth::id()
-        );
+        PurchaseStockItemOverrideService::initTable();
+        $sourceItem = PurchaseStockItemOverrideService::applyToItems([$sourceItem])[0];
+        DB::beginTransaction();
+        try {
+            $result = PurchaseStockItemOverrideService::saveItemOverride(
+                $concernId,
+                $itemId,
+                $sectionType,
+                $values,
+                Auth::id(),
+                $editReason
+            );
+            if (!$result) {
+                throw new \RuntimeException('This stock item could not be updated. Please refresh and try again.');
+            }
+            PurchaseStockItemOverrideService::recordEditHistory(
+                $concernId,
+                $itemId,
+                $sectionType,
+                $editReason,
+                $sourceItem,
+                $result['after'],
+                Auth::id()
+            );
+            if ((int)($sourceItem['variant_id'] ?? 0) > 0) {
+                StockService::recordAudit(
+                    $concernId,
+                    (int)$sourceItem['variant_id'],
+                    'Main Store',
+                    'Purchase Stock Adjustment',
+                    $itemId,
+                    "Reason: {$editReason}",
+                    Auth::id()
+                );
+            }
+            DB::commit();
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', $e->getMessage());
+            $this->redirect($returnUrl);
+            return;
+        }
         if (!$result) {
             $this->flash('error', 'This stock item could not be updated. Please refresh and try again.');
             $this->redirect($returnUrl);
@@ -1037,12 +1411,7 @@ class PurchaseStockController extends Controller {
         ModuleGuard::enforce('purchase_stocks', 'view');
         PurchaseDamageService::initTable();
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $userCid = Auth::concernId();
-        $selectedCid = $userCid;
-        if ($isSuperAdmin && isset($_GET['concern_id']) && $_GET['concern_id'] !== '') {
-            $selectedCid = (int)$_GET['concern_id'];
-        }
+        $selectedCid = Auth::exportConcernId();
 
         $tab = trim($_GET['tab'] ?? 'rolls');
         if (!in_array($tab, ['rolls', 'garment_other', 'finished_goods'], true)) {
@@ -1090,24 +1459,18 @@ class PurchaseStockController extends Controller {
             array_merge([$tab], $params)
         );
 
-        $filename = "purchase_stocks_{$tab}_" . date('Ymd_His') . ".csv";
-
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $out = fopen('php://output', 'w');
-        // Add UTF-8 BOM for Excel compatibility
-        fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+        $format = strtolower(trim((string)($_GET['format'] ?? 'csv')));
+        $filename = "purchase_stocks_{$tab}_" . date('Ymd_His');
+        $title = 'Purchase Stocks - ' . ucwords(str_replace('_', ' ', $tab));
+        $csvHeaders = [];
+        $exportRows = [];
 
         if ($tab === 'rolls') {
             $isDetailed = (trim($_GET['mode'] ?? '') === 'detailed');
             if ($isDetailed) {
                 $csvHeaders = ['Roll Code', 'Fabric Name', 'Color / Shade', 'Pattern', 'HSN', 'Gross Wt (kg)', 'Net Wt (kg)', 'Qty (Rolls)', 'Unit Price (INR)', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-                fputcsv($out, $csvHeaders);
                 foreach ($items as $r) {
-                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                    $exportRows[] = [
                         $r['item_code'] ?: '-',
                         $r['item_name'] ?: '-',
                         $r['color'] ?: '-',
@@ -1122,16 +1485,15 @@ class PurchaseStockController extends Controller {
                         $r['bill_date'],
                         $r['supplier_name'] ?: '-',
                         strtoupper($r['inward_status'] ?? 'PENDING')
-                    ], $csvHeaders));
+                    ];
                 }
             } else {
                 // Consolidated Color & Design Stock Report (removes duplicates, accumulates counts)
                 RollRegistryService::syncSpecs($selectedCid);
                 $consRolls = RollRegistryService::getConsolidatedStock($selectedCid);
                 $csvHeaders = ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status'];
-                fputcsv($out, $csvHeaders);
                 foreach ($consRolls as $cr) {
-                    fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                    $exportRows[] = [
                         $cr['design_name'] ?: '-',
                         $cr['color'] ?: '-',
                         $cr['hsn_code'] ?: '-',
@@ -1143,14 +1505,13 @@ class PurchaseStockController extends Controller {
                         $cr['last_bill_no'] ?: '-',
                         $cr['last_supplier_name'] ?: '-',
                         (float)$cr['qty'] > 0 ? 'IN STOCK' : 'OUT OF STOCK'
-                    ], $csvHeaders));
+                    ];
                 }
             }
         } elseif ($tab === 'garment_other') {
             $csvHeaders = ['Item Code', 'Item Name', 'Specification', 'Unit', 'Qty Inwarded', 'Qty Available', 'Unit Price (INR)', 'Available Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-            fputcsv($out, $csvHeaders);
             foreach ($items as $g) {
-                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                $exportRows[] = [
                     $g['item_code'] ?: '-',
                     $g['item_name'] ?: '-',
                     $g['specification'] ?: '-',
@@ -1163,13 +1524,12 @@ class PurchaseStockController extends Controller {
                     $g['bill_date'],
                     $g['supplier_name'] ?: '-',
                     strtoupper($g['inward_status'] ?? 'PENDING')
-                ], $csvHeaders));
+                ];
             }
         } else {
             $csvHeaders = ['Product Code', 'Garment Product', 'Category', 'Specification / Size', 'Color', 'MRP (INR)', 'Purchase Price (INR)', 'Available Qty', 'Total Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
-            fputcsv($out, $csvHeaders);
             foreach ($items as $f) {
-                fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
+                $exportRows[] = [
                     $f['item_code'] ?: '-',
                     $f['item_name'] ?: '-',
                     $f['category_name'] ?: '-',
@@ -1183,11 +1543,22 @@ class PurchaseStockController extends Controller {
                     $f['bill_date'],
                     $f['supplier_name'] ?: '-',
                     strtoupper($f['inward_status'] ?? 'PENDING')
-                ], $csvHeaders));
+                ];
             }
         }
 
-        fclose($out);
-        exit;
+        $metadata = [
+            'Scope'         => $selectedCid ? 'Concern #' . $selectedCid : 'All Concerns',
+            'Tab'           => ucwords(str_replace('_', ' ', $tab)),
+            'Total Records' => count($exportRows),
+        ];
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView($title, $metadata, $csvHeaders, $exportRows);
+        } elseif ($format === 'excel') {
+            \App\Services\ExportService::downloadExcel($filename . '.xls', $title, $metadata, $csvHeaders, $exportRows);
+        } else {
+            \App\Services\ExportService::downloadCsv($filename . '.csv', $csvHeaders, $exportRows);
+        }
     }
 }

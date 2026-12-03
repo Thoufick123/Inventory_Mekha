@@ -8,7 +8,7 @@
 
     <!-- Super Admin Header Stats -->
     <div class="row g-3 mb-4">
-        <div class="col-md-3">
+        <div class="col-md-4">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Active Concerns</span>
@@ -21,7 +21,7 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-4">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Enterprise Assets</span>
@@ -34,7 +34,7 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-4">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Total Users</span>
@@ -47,18 +47,6 @@
             </div>
         </div>
 
-        <div class="col-md-3">
-            <div class="card-stat d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-secondary small fw-semibold text-uppercase">Architecture Status</span>
-                    <h4 class="fw-bold text-dark mt-1 mb-0">Production</h4>
-                    <small class="text-muted">Strict Tenant Scoping</small>
-                </div>
-                <div class="stat-icon-box bg-warning bg-opacity-10 text-warning">
-                    <i class="bi bi-cpu"></i>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Concern-Wise Analytics Graphs -->
@@ -322,7 +310,9 @@ function runDashboardExport(format) {
                 '&from_date=' + encodeURIComponent(fromDate) +
                 '&to_date=' + encodeURIComponent(toDate);
 
-    if (format === 'pdf') {
+    if (typeof window.openExportPreview === 'function') {
+        window.openExportPreview(format, url);
+    } else if (format === 'pdf') {
         window.open(url, '_blank');
     } else {
         window.location.href = url;

@@ -29,7 +29,7 @@ class Variant extends Model {
                     WHERE location NOT LIKE '%:DAMAGED%'
                       AND location NOT LIKE '%:QUARANTINE%'
                       AND location NOT LIKE '%:RESERVED%'
-                      AND location NOT LIKE '%:IN_TRANSIT%'
+                      AND location NOT LIKE '%IN_TRANSIT%'
                     GROUP BY variant_id
                 ) stk ON v.id = stk.variant_id";
         
@@ -63,7 +63,7 @@ class Variant extends Model {
                     WHERE location NOT LIKE '%:DAMAGED%'
                       AND location NOT LIKE '%:QUARANTINE%'
                       AND location NOT LIKE '%:RESERVED%'
-                      AND location NOT LIKE '%:IN_TRANSIT%'
+                      AND location NOT LIKE '%IN_TRANSIT%'
                     GROUP BY variant_id
                 ) stk ON v.id = stk.variant_id
                 WHERE v.id = ?";

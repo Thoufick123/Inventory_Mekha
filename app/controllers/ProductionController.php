@@ -10,11 +10,175 @@ use App\Core\ModuleGuard;
 use App\Services\StockService;
 use App\Services\AuditLog;
 use App\Services\QrService;
+use App\Services\PurchaseStockItemOverrideService;
 use Exception;
 
 class ProductionController extends Controller {
 
     private static bool $schemaEnsured = false;
+
+    private function programRollGroupKey(array $item): string {
+        $specQty = (float)($item['spec_qty'] ?? 0);
+        if ($specQty <= 0) {
+            $specQty = (float)($item['total_qty'] ?? $item['qty'] ?? 0);
+        }
+        $specWeight = array_key_exists('net_weight', $item) && $item['net_weight'] !== null
+            ? (float)$item['net_weight']
+            : (float)($item['gross_weight'] ?? 0);
+        $color = $item['color'] ?? null;
+        if ($color === null || $color === '') {
+            $color = $item['source_color'] ?? null;
+        }
+        if ($color === null || $color === '') {
+            $color = 'STANDARD';
+        }
+
+        return implode('|', [
+            (string)($item['concern_id'] ?? ''),
+            strtoupper(trim((string)$color)),
+            strtoupper(trim((string)($item['pattern'] ?: ($item['item_name'] ?? '')))),
+            number_format($specQty, 2, '.', ''),
+            number_format($specWeight, 2, '.', ''),
+        ]);
+    }
+
+    /**
+     * Expand a combined picker selection into its oldest available purchase lines.
+     */
+    private function expandProgramRollAllocations(array $rolls, ?int $concernId, ?int $excludeProgramId = null): array {
+        $allocationSql = "SELECT pbi.*, pbi.color AS source_color, pbi.rq_qty AS spec_qty, pb.bill_date,
+                                 COALESCE((
+                                     SELECT SUM(pr.allocated_qty)
+                                     FROM program_rolls pr
+                                     JOIN production_programs pp ON pr.program_id = pp.id
+                                     WHERE pr.purchase_bill_item_id = pbi.id
+                                       AND pp.status != 'cancelled'";
+        $params = [];
+        if ($excludeProgramId !== null) {
+            $allocationSql .= " AND pp.id != ?";
+            $params[] = $excludeProgramId;
+        }
+        $allocationSql .= "), 0.00) AS used_qty,
+                                 COALESCE((
+                                     SELECT SUM(pdq.qty)
+                                     FROM purchase_damage_quarantine pdq
+                                     WHERE pdq.item_type = 'rolls'
+                                       AND (
+                                           pdq.purchase_bill_item_id = pbi.id
+                                           OR (
+                                               (pdq.purchase_bill_item_id IS NULL OR pdq.purchase_bill_item_id = 0)
+                                               AND pdq.concern_id = pbi.concern_id
+                                               AND (
+                                                   (pdq.tag_code IS NOT NULL AND pdq.tag_code != ''
+                                                    AND pdq.tag_code COLLATE utf8mb4_unicode_ci = pbi.item_code COLLATE utf8mb4_unicode_ci)
+                                                   OR (
+                                                       pdq.roll_source_color IS NOT NULL
+                                                       AND UPPER(TRIM(pdq.roll_source_color)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(pbi.color)) COLLATE utf8mb4_unicode_ci
+                                                       AND (
+                                                           (pdq.roll_source_design_name IS NOT NULL
+                                                            AND UPPER(TRIM(pdq.roll_source_design_name)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) COLLATE utf8mb4_unicode_ci)
+                                                           OR (pdq.item_name IS NOT NULL
+                                                               AND UPPER(TRIM(pdq.item_name)) COLLATE utf8mb4_unicode_ci = UPPER(TRIM(pbi.item_name)) COLLATE utf8mb4_unicode_ci)
+                                                       )
+                                                   )
+                                               )
+                                           )
+                                       )
+                                 ), 0.00) AS damaged_qty
+                          FROM purchase_bill_items pbi
+                          JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                          WHERE pbi.section_type = 'rolls'
+                            AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))";
+        if ($concernId) {
+            $allocationSql .= " AND pbi.concern_id = ?";
+            $params[] = $concernId;
+        }
+        $allocationSql .= " ORDER BY pb.bill_date ASC, pb.id ASC, pbi.id ASC";
+        $stockItems = DB::fetchAll($allocationSql, $params);
+        $stockItems = PurchaseStockItemOverrideService::applyToItems($stockItems);
+
+        $itemsById = [];
+        foreach ($stockItems as &$item) {
+            $item['remaining_qty'] = max(
+                0.0,
+                (float)$item['qty'] - (float)$item['used_qty'] - (float)$item['damaged_qty']
+            );
+            $itemsById[(int)$item['id']] = $item;
+        }
+        unset($item);
+
+        $consumedByItem = [];
+        $expandedRolls = [];
+        foreach ($rolls as $roll) {
+            $representativeId = (int)($roll['purchase_bill_item_id'] ?? 0);
+            $requestedQty = (int)floor((float)($roll['allocated_qty'] ?? 0));
+            if ($representativeId <= 0 || $requestedQty <= 0 || !isset($itemsById[$representativeId])) {
+                $expandedRolls[] = $roll;
+                continue;
+            }
+
+            $representative = $itemsById[$representativeId];
+            $groupKey = $this->programRollGroupKey($representative);
+            $groupItems = array_values(array_filter(
+                $stockItems,
+                fn(array $item): bool => $this->programRollGroupKey($item) === $groupKey
+            ));
+
+            $availableQty = array_reduce(
+                $groupItems,
+                static fn(float $sum, array $item): float => $sum + (float)$item['remaining_qty'],
+                0.0
+            );
+            $remainingToAllocate = $requestedQty;
+            $targetPieces = max(0, (int)($roll['target_pieces'] ?? 0));
+            $piecesAssigned = 0;
+            $children = [];
+
+            foreach ($groupItems as $groupItem) {
+                $itemId = (int)$groupItem['id'];
+                $lineAvailable = max(
+                    0.0,
+                    (float)$groupItem['remaining_qty'] - (float)($consumedByItem[$itemId] ?? 0)
+                );
+                $lineCapacity = (int)floor($lineAvailable + 0.001);
+                $quantity = min($remainingToAllocate, $lineCapacity);
+                if ($quantity <= 0) {
+                    continue;
+                }
+
+                $child = $roll;
+                $child['purchase_bill_item_id'] = $itemId;
+                $child['allocated_qty'] = $quantity;
+                $child['roll_weight'] = 0;
+                $child['roll_price'] = 0;
+                $remainingToAllocate -= $quantity;
+                $consumedByItem[$itemId] = (float)($consumedByItem[$itemId] ?? 0) + $quantity;
+                $children[] = $child;
+            }
+
+            if ($remainingToAllocate > 0) {
+                $tag = $representative['item_code'] ?: ('Item #' . $representativeId);
+                return [
+                    'rolls' => [],
+                    'error' => "Allocated quantity ({$requestedQty} {$representative['unit']}) for [{$tag}] exceeds combined available stock ({$availableQty} {$representative['unit']}).",
+                ];
+            }
+
+            foreach ($children as $index => &$child) {
+                if (count($children) > 1) {
+                    $childPieces = $index === count($children) - 1
+                        ? $targetPieces - $piecesAssigned
+                        : (int)floor($targetPieces * ((int)$child['allocated_qty'] / $requestedQty));
+                    $child['target_pieces'] = $childPieces;
+                    $piecesAssigned += $childPieces;
+                }
+                $expandedRolls[] = $child;
+            }
+            unset($child);
+        }
+
+        return ['rolls' => $expandedRolls, 'error' => null];
+    }
 
     /**
      * Self-healing schema guard ensuring all 3-tier hierarchy & catalog & program tables exist
@@ -108,6 +272,17 @@ class ProductionController extends Controller {
             $subCols = array_column(DB::fetchAll('DESCRIBE `subcategories`'), 'Field');
             if (!in_array('code', $subCols)) {
                 DB::query('ALTER TABLE `subcategories` ADD COLUMN code VARCHAR(20) NULL AFTER name');
+            }
+
+            $attributeCols = array_column(DB::fetchAll('DESCRIBE `product_attributes`'), 'Field');
+            if (!in_array('category_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN category_id INT NULL AFTER concern_id');
+            }
+            if (!in_array('subcategory_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN subcategory_id INT NULL AFTER category_id');
+            }
+            if (!in_array('sub_sub_category_id', $attributeCols)) {
+                DB::query('ALTER TABLE `product_attributes` ADD COLUMN sub_sub_category_id INT NULL AFTER subcategory_id');
             }
 
             // 5. Ensure variants table columns
@@ -205,70 +380,21 @@ class ProductionController extends Controller {
     }
 
     // ========================================================
-    // 1. PRODUCTION CATALOG (MANUFACTURED GARMENT STYLES)
+    // 1. PRODUCTION PROGRAMS
     // ========================================================
 
     /**
-     * Display Production Catalog list view matching Image 1
+     * Display the Production Programs register.
      */
     public function catalogProgram(): void {
         ModuleGuard::enforce('catalog_program', 'view');
         $this->ensureCatalogSchema();
         $cid = Auth::concernId();
 
-        // Filters
-        $search = trim($_GET['search'] ?? '');
-        $catFilter = !empty($_GET['category_id']) ? (int)$_GET['category_id'] : null;
-        $subcatFilter = !empty($_GET['subcategory_id']) ? (int)$_GET['subcategory_id'] : null;
-
-        // Build Catalog query
-        $sql = "SELECT c.*, 
-                       cat.name AS category_name, cat.code AS category_code_ref,
-                       sub.name AS subcategory_name, sub.code AS subcategory_code_ref,
-                       subsub.name AS subsub_name,
-                       con.name AS concern_name, con.code AS concern_code,
-                       (SELECT COUNT(*) FROM variants v WHERE v.catalog_id = c.id AND v.status = 'active') AS active_variants_count
-                FROM catalogs c
-                LEFT JOIN categories cat ON c.category_id = cat.id
-                LEFT JOIN subcategories sub ON c.subcategory_id = sub.id
-                LEFT JOIN sub_subcategories subsub ON c.sub_sub_category_id = subsub.id
-                LEFT JOIN concerns con ON c.concern_id = con.id
-                WHERE c.source_module = 'production_catalog'";
-        
-        $params = [];
         if ($cid) {
-            $sql .= " AND c.concern_id = ?";
-            $params[] = $cid;
-        }
-
-        if (!empty($search)) {
-            $sql .= " AND (c.style_code LIKE ? OR c.short_code LIKE ? OR c.name LIKE ? OR c.hierarchy_path LIKE ? OR c.hsn_code LIKE ?)";
-            $term = "%{$search}%";
-            $params = array_merge($params, [$term, $term, $term, $term, $term]);
-        }
-
-        if ($catFilter) {
-            $sql .= " AND c.category_id = ?";
-            $params[] = $catFilter;
-        }
-
-        if ($subcatFilter) {
-            $sql .= " AND c.subcategory_id = ?";
-            $params[] = $subcatFilter;
-        }
-
-        $sql .= " ORDER BY c.id DESC";
-        $styles = DB::fetchAll($sql, $params);
-
-        // Fetch categories and subcategories for filter dropdowns
-        if ($cid) {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active' ORDER BY name ASC", [$cid]);
-            $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active' ORDER BY name ASC", [$cid]);
             $variants = DB::fetchAll("SELECT id, product_code, name FROM variants WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active'", [$cid]);
             $catalogs = DB::fetchAll("SELECT id, name, style_code FROM catalogs WHERE source_module = 'production_catalog' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY id DESC", [$cid]);
         } else {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-            $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name FROM variants WHERE status = 'active'");
             $catalogs = DB::fetchAll("SELECT id, name, style_code FROM catalogs WHERE source_module = 'production_catalog' ORDER BY id DESC");
         }
@@ -328,556 +454,15 @@ class ProductionController extends Controller {
         unset($p);
 
         $this->render('concern/catalog_program', [
-            'pageTitle'     => 'Production Catalog',
+            'pageTitle'     => 'Production Programs',
             'currentModule' => 'catalog_program',
-            'styles'        => $styles,
             'programs'      => $programs,
-            'categories'    => $categories,
-            'subcategories' => $subcategories,
             'variants'      => $variants,
             'catalogs'      => $catalogs,
             'selectedCid'   => $cid,
-            'filters'       => [
-                'search'         => $search,
-                'category_id'    => $catFilter,
-                'subcategory_id' => $subcatFilter,
-            ],
         ]);
     }
 
-    /**
-     * Create Product Style Form matching Image 2
-     */
-    public function createStyle(): void {
-        ModuleGuard::enforce('catalog_program', 'add');
-        $this->ensureCatalogSchema();
-        $cid = Auth::concernId();
-
-        if ($cid) {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active' ORDER BY name ASC", [$cid]);
-            $hsnList = DB::fetchAll("SELECT * FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
-        } else {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-            $hsnList = DB::fetchAll("SELECT * FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
-        }
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS min_id FROM product_attributes WHERE attribute_type = 'size' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) GROUP BY attribute_value ORDER BY sort_order ASC, min_id ASC", [$cid ?: 1]);
-
-        $this->render('concern/catalog_create', [
-            'pageTitle'      => 'Add Product Style',
-            'currentModule'  => 'catalog_program',
-            'categories'     => $categories,
-            'hsnList'        => $hsnList,
-            'attributeSizes' => $attributeSizes,
-            'selectedCid'    => $cid,
-            'allConcerns'    => Auth::isSuperAdmin()
-                ? DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC")
-                : [],
-            'isSuperAdmin'   => Auth::isSuperAdmin(),
-            'isEdit'         => false,
-            'style'          => null,
-        ]);
-    }
-
-    /**
-     * Edit Product Style Form matching Image 2
-     */
-    public function editStyle(): void {
-        $this->ensureCatalogSchema();
-        $cid = Auth::concernId();
-        $id = (int)($_GET['id'] ?? 0);
-
-        if (!$id) {
-            $this->flash('error', 'Invalid Product Style ID.');
-            $this->redirect('/production/catalog');
-        }
-
-        $sql = "SELECT * FROM catalogs WHERE id = ? AND source_module = 'production_catalog'";
-        $params = [$id];
-        if ($cid) {
-            $sql .= " AND concern_id = ?";
-            $params[] = $cid;
-        }
-        $style = DB::fetch($sql, $params);
-
-        if (!$style) {
-            $this->flash('error', 'Product Style not found or access denied.');
-            $this->redirect('/production/catalog');
-        }
-
-        if ($cid) {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active' ORDER BY name ASC", [$cid]);
-            $hsnList = DB::fetchAll("SELECT * FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
-            $subcategories = $style['category_id'] ? DB::fetchAll("SELECT * FROM subcategories WHERE category_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY name ASC", [$style['category_id'], $cid]) : [];
-            $subSubcategories = $style['subcategory_id'] ? DB::fetchAll("SELECT * FROM sub_subcategories WHERE subcategory_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY name ASC", [$style['subcategory_id'], $cid]) : [];
-        } else {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-            $hsnList = DB::fetchAll("SELECT * FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
-            $subcategories = $style['category_id'] ? DB::fetchAll("SELECT * FROM subcategories WHERE category_id = ? ORDER BY name ASC", [$style['category_id']]) : [];
-            $subSubcategories = $style['subcategory_id'] ? DB::fetchAll("SELECT * FROM sub_subcategories WHERE subcategory_id = ? ORDER BY name ASC", [$style['subcategory_id']]) : [];
-        }
-
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS min_id FROM product_attributes WHERE attribute_type = 'size' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) GROUP BY attribute_value ORDER BY sort_order ASC, min_id ASC", [$cid ?: 1]);
-
-        $this->render('concern/catalog_create', [
-            'pageTitle'        => 'Edit Product Style',
-            'currentModule'    => 'catalog_program',
-            'categories'       => $categories,
-            'subcategories'    => $subcategories,
-            'subSubcategories' => $subSubcategories,
-            'hsnList'          => $hsnList,
-            'attributeSizes'   => $attributeSizes,
-            'selectedCid'      => $cid,
-            'allConcerns'      => Auth::isSuperAdmin()
-                ? DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC")
-                : [],
-            'isSuperAdmin'     => Auth::isSuperAdmin(),
-            'isEdit'           => true,
-            'style'            => $style,
-        ]);
-    }
-
-    /**
-     * Store new Product Style with comprehensive field validations
-     */
-    public function storeStyle(): void {
-        ModuleGuard::enforce('catalog_program', 'add');
-        $this->ensureCatalogSchema();
-        $this->validateCsrf();
-        $cid = Auth::concernId();
-
-        // 1. Validate Category Hierarchy
-        $categoryId = (int)($_POST['category_id'] ?? 0);
-        if ($categoryId <= 0) {
-            $this->flash('error', 'Main Category is required. Please select a valid Category.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        $categorySql = "SELECT * FROM categories WHERE id = ? AND status = 'active'";
-        $categoryParams = [$categoryId];
-        if ($cid) {
-            $categorySql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-            $categoryParams[] = $cid;
-        }
-        $cat = DB::fetch($categorySql, $categoryParams);
-        if (!$cat) {
-            $this->flash('error', 'Selected Main Category does not exist or does not belong to your concern.');
-            $this->redirect('/production/catalog/create');
-        }
-        if (!$cid) {
-            $cid = (int)($_POST['concern_id'] ?? 0);
-            if ($cid <= 0) {
-                $cid = (int)($cat['concern_id'] ?? 0);
-            }
-        }
-        if ($cid <= 0 || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
-            $this->flash('error', 'Select a valid concern before saving this product style.');
-            $this->redirect('/production/catalog/create');
-        }
-        $categoryConcernId = (int)($cat['concern_id'] ?? 0);
-        if ($categoryConcernId > 1 && $categoryConcernId !== $cid) {
-            $this->flash('error', 'Selected Main Category does not belong to the selected concern.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        $subcategoryId = !empty($_POST['subcategory_id']) ? (int)$_POST['subcategory_id'] : null;
-        $subSubcategoryId = !empty($_POST['sub_sub_category_id']) ? (int)$_POST['sub_sub_category_id'] : null;
-        if ($subcategoryId) {
-            $subcategory = DB::fetch(
-                "SELECT id, category_id, concern_id, name
-                 FROM subcategories
-                 WHERE id = ? AND category_id = ? AND status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-                [$subcategoryId, $categoryId, $cid]
-            );
-            if (!$subcategory) {
-                $this->flash('error', 'Selected Sub Category does not belong to the chosen Main Category.');
-                $this->redirect('/production/catalog/create');
-            }
-        }
-        if ($subSubcategoryId) {
-            if (!$subcategoryId) {
-                $this->flash('error', 'Choose a Sub Category before selecting a Sub Sub Category.');
-                $this->redirect('/production/catalog/create');
-            }
-            $subSubcategory = DB::fetch(
-                "SELECT id
-                 FROM sub_subcategories
-                 WHERE id = ? AND subcategory_id = ? AND status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-                [$subSubcategoryId, $subcategoryId, $cid]
-            );
-            if (!$subSubcategory) {
-                $this->flash('error', 'Selected Sub Sub Category does not belong to the chosen Sub Category.');
-                $this->redirect('/production/catalog/create');
-            }
-        }
-
-        // Category Codes Validation
-        $mainCatCode = strtoupper(trim($_POST['main_category_code'] ?? ''));
-        $subCatCode = strtoupper(trim($_POST['sub_category_code'] ?? ''));
-        $subSubCatCode = strtoupper(trim($_POST['sub_sub_category_code'] ?? ''));
-        $wholeCode = strtoupper(trim($_POST['whole_code'] ?? ''));
-
-        if (empty($mainCatCode)) {
-            $this->flash('error', 'Main Category short code is required.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        if (empty($wholeCode)) {
-            $wholeCode = $mainCatCode . $subCatCode . $subSubCatCode;
-        }
-
-        if (strlen($wholeCode) < 1 || strlen($wholeCode) > 30) {
-            $this->flash('error', 'Whole code for QR code must be between 1 and 30 characters.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        // 2. Validate HSN & GST Tax Classification
-        $hsnCode = trim($_POST['hsn_code'] ?? '');
-        $gstRateInput = trim((string)($_POST['gst_rate'] ?? ''));
-
-        if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
-            $this->flash('error', 'Enter a valid 4-, 6-, or 8-digit HSN code.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        if ($gstRateInput === '' || !is_numeric($gstRateInput) || (float)$gstRateInput < 0 || (float)$gstRateInput > 100) {
-            $this->flash('error', 'GST Rate must be between 0.00% and 100.00%.');
-            $this->redirect('/production/catalog/create');
-        }
-        $gstRate = (float)$gstRateInput;
-
-        // 3. Validate Product Attributes (Sizes)
-        $sizes = $_POST['sizes'] ?? [];
-        if (!is_array($sizes) || empty($sizes)) {
-            $this->flash('error', 'At least one size attribute must be selected.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        $cleanSizes = [];
-        foreach ($sizes as $s) {
-            $val = trim($s);
-            if ($val !== '' && !in_array($val, $cleanSizes)) {
-                $cleanSizes[] = $val;
-            }
-        }
-
-        if (empty($cleanSizes)) {
-            $this->flash('error', 'Please select at least one valid size.');
-            $this->redirect('/production/catalog/create');
-        }
-
-        // Resolve Hierarchy Path & Product Style Name
-        $pathParts = [$cat['name']];
-        if ($subcategoryId) {
-            $sub = DB::fetch("SELECT name FROM subcategories WHERE id = ?", [$subcategoryId]);
-            if ($sub) $pathParts[] = $sub['name'];
-        }
-        if ($subSubcategoryId) {
-            $subsub = DB::fetch("SELECT name FROM sub_subcategories WHERE id = ?", [$subSubcategoryId]);
-            if ($subsub) $pathParts[] = $subsub['name'];
-        }
-        $hierarchyPath = implode(' > ', $pathParts);
-        $styleName = trim($_POST['name'] ?? '') ?: implode(' - ', $pathParts);
-
-        // Generate Style Code e.g. GRM-STY-0001
-        $con = DB::fetch("SELECT code FROM concerns WHERE id = ?", [$cid]);
-        $conPrefix = 'STY';
-        if ($con && !empty($con['code'])) {
-            $cleanConCode = preg_replace('/[^A-Za-z0-9]/', '', str_replace(['CON-', 'CON'], '', strtoupper($con['code'])));
-            $conPrefix = $cleanConCode ?: 'STY';
-        }
-
-        DB::beginTransaction();
-        try {
-            $nextSeq = (int)DB::fetchValue("SELECT COUNT(*) FROM catalogs WHERE concern_id = ?", [$cid]) + 1;
-            $styleCode = sprintf("%s-STY-%04d", $conPrefix, $nextSeq);
-
-            $dup = DB::fetch("SELECT id FROM catalogs WHERE concern_id = ? AND style_code = ?", [$cid, $styleCode]);
-            if ($dup) {
-                $styleCode = sprintf("%s-STY-%04d", $conPrefix, $nextSeq + rand(10, 99));
-            }
-
-            // Insert into catalogs
-            DB::query(
-                "INSERT INTO catalogs (
-                    concern_id, code, style_code, short_code, source_module,
-                    category_id, subcategory_id, sub_sub_category_id,
-                    main_category_code, sub_category_code, sub_sub_category_code,
-                    hierarchy_path, hsn_code, gst_rate, sizes, status, name, created_at
-                ) VALUES (?, ?, ?, ?, 'production_catalog', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_house', ?, NOW())",
-                [
-                    $cid,
-                    $styleCode,
-                    $styleCode,
-                    $wholeCode,
-                    $categoryId,
-                    $subcategoryId,
-                    $subSubcategoryId,
-                    $mainCatCode,
-                    $subCatCode,
-                    $subSubCatCode,
-                    $hierarchyPath,
-                    $hsnCode,
-                    $gstRate,
-                    json_encode($cleanSizes),
-                    $styleName,
-                ]
-            );
-            $catalogId = (int)DB::lastInsertId();
-
-            // Create Variants for each selected size
-            foreach ($cleanSizes as $size) {
-                $sku = "{$styleCode}-{$size}";
-                $varName = "{$styleName} - {$size}";
-
-                $existVar = DB::fetch("SELECT id FROM variants WHERE concern_id = ? AND product_code = ?", [$cid, $sku]);
-                if (!$existVar) {
-                    DB::query(
-                        "INSERT INTO variants (
-                            concern_id, catalog_id, product_code, name, 
-                            category_id, subcategory_id, size, 
-                            price, mrp, creation_date, status, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0.00, 0.00, CURDATE(), 'active', NOW())",
-                        [
-                            $cid,
-                            $catalogId,
-                            $sku,
-                            $varName,
-                            $categoryId,
-                            $subcategoryId ?: null,
-                            $size,
-                        ]
-                    );
-                } else {
-                    DB::query("UPDATE variants SET catalog_id = ?, status = 'active' WHERE id = ?", [$catalogId, $existVar['id']]);
-                }
-            }
-
-            // Audit Log
-            AuditLog::log(
-                'CREATE',
-                'catalogs',
-                $catalogId,
-                null,
-                [
-                    'style_code'     => $styleCode,
-                    'name'           => $styleName,
-                    'hierarchy_path' => $hierarchyPath,
-                    'hsn_code'       => $hsnCode,
-                    'gst_rate'       => $gstRate,
-                    'sizes'          => $cleanSizes,
-                ]
-            );
-
-            DB::commit();
-            $this->flash('success', "Product Style '{$styleCode}' ({$styleName}) saved successfully with " . count($cleanSizes) . " variants.");
-        } catch (Exception $e) {
-            DB::rollBack();
-            $this->flash('error', 'Failed to save product style: ' . $e->getMessage());
-            $this->redirect('/production/catalog/create');
-        }
-
-        $this->redirect('/production/catalog');
-    }
-
-    /**
-     * Update existing Product Style
-     */
-    public function updateStyle(): void {
-        $this->ensureCatalogSchema();
-        $this->validateCsrf();
-        $cid = Auth::concernId();
-        $id = (int)($_POST['id'] ?? 0);
-
-        if (!$id) {
-            $this->flash('error', 'Invalid Style ID.');
-            $this->redirect('/production/catalog');
-        }
-
-        $style = DB::fetch("SELECT * FROM catalogs WHERE id = ? AND source_module = 'production_catalog'" . ($cid ? " AND concern_id = ?" : ""), $cid ? [$id, $cid] : [$id]);
-        if (!$style) {
-            $this->flash('error', 'Style not found or access denied.');
-            $this->redirect('/production/catalog');
-        }
-
-        $categoryId = (int)($_POST['category_id'] ?? 0);
-        if ($categoryId <= 0) {
-            $this->flash('error', 'Main Category is required.');
-            $this->redirect('/production/catalog/edit?id=' . $id);
-        }
-
-        $subcategoryId = !empty($_POST['subcategory_id']) ? (int)$_POST['subcategory_id'] : null;
-        $subSubcategoryId = !empty($_POST['sub_sub_category_id']) ? (int)$_POST['sub_sub_category_id'] : null;
-
-        $mainCatCode = strtoupper(trim($_POST['main_category_code'] ?? ''));
-        $subCatCode = strtoupper(trim($_POST['sub_category_code'] ?? ''));
-        $subSubCatCode = strtoupper(trim($_POST['sub_sub_category_code'] ?? ''));
-        $wholeCode = strtoupper(trim($_POST['whole_code'] ?? ''));
-        if (empty($wholeCode)) {
-            $wholeCode = $mainCatCode . $subCatCode . $subSubCatCode;
-        }
-
-        $hsnCode = trim($_POST['hsn_code'] ?? '');
-        $gstRateInput = trim((string)($_POST['gst_rate'] ?? ''));
-
-        if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
-            $this->flash('error', 'Enter a valid 4-, 6-, or 8-digit HSN code.');
-            $this->redirect('/production/catalog/edit?id=' . $id);
-        }
-        if ($gstRateInput === '' || !is_numeric($gstRateInput) || (float)$gstRateInput < 0 || (float)$gstRateInput > 100) {
-            $this->flash('error', 'Enter the verified GST rate for this HSN code.');
-            $this->redirect('/production/catalog/edit?id=' . $id);
-        }
-        $gstRate = (float)$gstRateInput;
-
-        $sizes = $_POST['sizes'] ?? [];
-        $cleanSizes = [];
-        if (is_array($sizes)) {
-            foreach ($sizes as $s) {
-                $val = trim($s);
-                if ($val !== '' && !in_array($val, $cleanSizes)) {
-                    $cleanSizes[] = $val;
-                }
-            }
-        }
-
-        if (empty($cleanSizes)) {
-            $this->flash('error', 'Please select at least one size.');
-            $this->redirect('/production/catalog/edit?id=' . $id);
-        }
-
-        $cat = DB::fetch("SELECT name FROM categories WHERE id = ?", [$categoryId]);
-        $pathParts = [$cat['name'] ?? ''];
-        if ($subcategoryId) {
-            $sub = DB::fetch("SELECT name FROM subcategories WHERE id = ?", [$subcategoryId]);
-            if ($sub) $pathParts[] = $sub['name'];
-        }
-        if ($subSubcategoryId) {
-            $subsub = DB::fetch("SELECT name FROM sub_subcategories WHERE id = ?", [$subSubcategoryId]);
-            if ($subsub) $pathParts[] = $subsub['name'];
-        }
-        $hierarchyPath = implode(' > ', $pathParts);
-        $styleName = trim($_POST['name'] ?? '') ?: implode(' - ', $pathParts);
-
-        DB::beginTransaction();
-        try {
-            DB::query(
-                "UPDATE catalogs SET 
-                    short_code = ?,
-                    category_id = ?,
-                    subcategory_id = ?,
-                    sub_sub_category_id = ?,
-                    main_category_code = ?,
-                    sub_category_code = ?,
-                    sub_sub_category_code = ?,
-                    hierarchy_path = ?,
-                    hsn_code = ?,
-                    gst_rate = ?,
-                    sizes = ?,
-                    name = ?,
-                    updated_at = NOW()
-                 WHERE id = ?",
-                [
-                    $wholeCode,
-                    $categoryId,
-                    $subcategoryId,
-                    $subSubcategoryId,
-                    $mainCatCode,
-                    $subCatCode,
-                    $subSubCatCode,
-                    $hierarchyPath,
-                    $hsnCode,
-                    $gstRate,
-                    json_encode($cleanSizes),
-                    $styleName,
-                    $id
-                ]
-            );
-
-            // Synchronize variants
-            foreach ($cleanSizes as $size) {
-                $sku = "{$style['style_code']}-{$size}";
-                $varName = "{$styleName} - {$size}";
-                $existVar = DB::fetch("SELECT id FROM variants WHERE concern_id = ? AND catalog_id = ? AND size = ?", [$style['concern_id'], $id, $size]);
-                if (!$existVar) {
-                    DB::query(
-                        "INSERT INTO variants (
-                            concern_id, catalog_id, product_code, name, 
-                            category_id, subcategory_id, size, 
-                            price, mrp, creation_date, status, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0.00, 0.00, CURDATE(), 'active', NOW())",
-                        [
-                            $style['concern_id'],
-                            $id,
-                            $sku,
-                            $varName,
-                            $categoryId,
-                            $subcategoryId ?: null,
-                            $size,
-                        ]
-                    );
-                } else {
-                    DB::query("UPDATE variants SET status = 'active', name = ? WHERE id = ?", [$varName, $existVar['id']]);
-                }
-            }
-
-            DB::commit();
-            $this->flash('success', "Product Style '{$style['style_code']}' updated successfully.");
-        } catch (Exception $e) {
-            DB::rollBack();
-            $this->flash('error', 'Failed to update style: ' . $e->getMessage());
-        }
-
-        $this->redirect('/production/catalog');
-    }
-
-    /**
-     * Delete Product Style
-     */
-    public function deleteStyle(): void {
-        $this->ensureCatalogSchema();
-        $this->validateCsrf();
-        $cid = Auth::concernId();
-        $id = (int)($_POST['id'] ?? 0);
-
-        if (!$id) {
-            $this->flash('error', 'Invalid Style ID.');
-            $this->redirect('/production/catalog');
-        }
-
-        $style = DB::fetch("SELECT * FROM catalogs WHERE id = ? AND source_module = 'production_catalog'" . ($cid ? " AND concern_id = ?" : ""), $cid ? [$id, $cid] : [$id]);
-        if (!$style) {
-            $this->flash('error', 'Product Style not found or access denied.');
-            $this->redirect('/production/catalog');
-        }
-
-        $hasStockLedger = (int)DB::fetchValue(
-            "SELECT COUNT(*) FROM stock_ledger sl 
-             JOIN variants v ON sl.variant_id = v.id 
-             WHERE v.catalog_id = ?",
-            [$id]
-        );
-
-        if ($hasStockLedger > 0) {
-            DB::query("UPDATE catalogs SET status = 'inactive' WHERE id = ?", [$id]);
-            DB::query("UPDATE variants SET status = 'inactive' WHERE catalog_id = ?", [$id]);
-            $this->flash('warning', "Style '{$style['style_code']}' has stock transaction history and has been archived as Inactive.");
-        } else {
-            DB::beginTransaction();
-            try {
-                DB::query("DELETE FROM variants WHERE catalog_id = ?", [$id]);
-                DB::query("DELETE FROM catalogs WHERE id = ?", [$id]);
-                DB::commit();
-                $this->flash('success', "Product Style '{$style['style_code']}' and its variants deleted successfully.");
-            } catch (Exception $e) {
-                DB::rollBack();
-                $this->flash('error', 'Delete failed: ' . $e->getMessage());
-            }
-        }
-
-        $this->redirect('/production/catalog');
-    }
 
     // ========================================================
     // AJAX ENDPOINTS FOR DYNAMIC 3-TIER HIERARCHY & HSN
@@ -931,228 +516,6 @@ class ProductionController extends Controller {
         exit;
     }
 
-    public function quickAddCategoryAjax(): void {
-        header('Content-Type: application/json');
-        $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-        $hsn  = trim($_POST['default_hsn'] ?? '');
-        $gstInput = trim((string)($_POST['default_gst_rate'] ?? ''));
-        $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
-
-        if ($cid <= 0 || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
-            echo json_encode(['success' => false, 'message' => 'Select a valid concern before creating a category.']);
-            exit;
-        }
-        if (empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Category name is required.']);
-            exit;
-        }
-        if (($hsn !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn)) || ($gst !== null && ($gst < 0 || $gst > 100))) {
-            echo json_encode(['success' => false, 'message' => 'Enter a valid HSN code and GST rate, or leave these optional defaults blank.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        // Validate uniqueness (case-insensitive)
-        $existing = DB::fetch(
-            "SELECT id, name FROM categories 
-             WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) 
-             AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-            [$name, $cid]
-        );
-        if ($existing) {
-            echo json_encode([
-                'success' => false, 
-                'message' => "Category '{$existing['name']}' already exists.",
-                'existing_id' => $existing['id']
-            ]);
-            exit;
-        }
-
-        try {
-            // Strict duplicate checks
-            $dupCat = DB::fetch(
-                "SELECT id FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                [$cid, $name]
-            );
-            if ($dupCat) {
-                echo json_encode(['success' => false, 'message' => "Duplicate Error: Category '{$name}' already exists. Duplicates are not allowed."]);
-                exit;
-            }
-            if (!empty($code)) {
-                $dupCode = DB::fetch(
-                    "SELECT id FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND code = ? AND status != 'deleted'",
-                    [$cid, $code]
-                );
-                if ($dupCode) {
-                    echo json_encode(['success' => false, 'message' => "Duplicate Error: Category code '{$code}' already exists. Duplicates are not allowed."]);
-                    exit;
-                }
-            }
-
-            DB::query(
-                "INSERT INTO categories (concern_id, name, code, default_hsn, default_gst_rate, status) VALUES (?, ?, ?, ?, ?, 'active')",
-                [$cid, $name, $code, $hsn, $gst]
-            );
-            $id = (int)DB::lastInsertId();
-            echo json_encode([
-                'success' => true, 
-                'id' => $id, 
-                'concern_id' => $cid,
-                'name' => $name, 
-                'code' => $code, 
-                'default_hsn' => $hsn,
-                'default_gst_rate' => $gst
-            ]);
-        } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-        }
-        exit;
-    }
-
-    public function quickAddSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        $catId = (int)($_POST['category_id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-
-        if (!$catId || empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Parent Category and Subcategory name are required.']);
-            exit;
-        }
-        $parentCategory = DB::fetch("SELECT concern_id FROM categories WHERE id = ? AND status = 'active'", [$catId]);
-        $authCid = Auth::concernId();
-        $parentCid = (int)($parentCategory['concern_id'] ?? 0);
-        $cid = $authCid ?: (int)($_POST['concern_id'] ?? 0);
-        if (!$cid && $parentCid > 1) {
-            $cid = $parentCid;
-        }
-        if (!$parentCategory || !$cid || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
-            echo json_encode(['success' => false, 'message' => 'Select a valid parent category and concern before creating a subcategory.']);
-            exit;
-        }
-        if (($authCid && $parentCid !== $authCid && $parentCid !== 1)
-            || ($parentCid > 1 && $parentCid !== $cid)) {
-            echo json_encode(['success' => false, 'message' => 'The selected parent category belongs to a different concern.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        // Validate uniqueness under parent Category (case-insensitive)
-        $existing = DB::fetch(
-            "SELECT id, name FROM subcategories 
-             WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) 
-             AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-            [$catId, $name, $cid]
-        );
-        if ($existing) {
-            echo json_encode([
-                'success' => false, 
-                'message' => "Subcategory '{$existing['name']}' already exists under this Category.",
-                'existing_id' => $existing['id']
-            ]);
-            exit;
-        }
-
-        try {
-            // Strict duplicate check under parent category
-            $dupSub = DB::fetch(
-                "SELECT id FROM subcategories WHERE category_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                [$catId, $cid, $name]
-            );
-            if ($dupSub) {
-                echo json_encode(['success' => false, 'message' => "Duplicate Error: Subcategory '{$name}' already exists under this category. Duplicates are not allowed."]);
-                exit;
-            }
-
-            DB::query(
-                "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                [$cid, $catId, $name, $code]
-            );
-            $id = (int)DB::lastInsertId();
-            echo json_encode(['success' => true, 'id' => $id, 'concern_id' => $cid, 'name' => $name, 'code' => $code]);
-        } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-        }
-        exit;
-    }
-
-    public function quickAddSubSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        $subcatId = (int)($_POST['subcategory_id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-
-        if (!$subcatId || empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Parent Subcategory and Sub-Subcategory name are required.']);
-            exit;
-        }
-        $parentSubcategory = DB::fetch("SELECT concern_id FROM subcategories WHERE id = ? AND status = 'active'", [$subcatId]);
-        $authCid = Auth::concernId();
-        $cid = $authCid ?: (int)($_POST['concern_id'] ?? 0);
-        $parentCid = (int)($parentSubcategory['concern_id'] ?? 0);
-        if (!$cid && $parentCid > 1) {
-            $cid = $parentCid;
-        }
-        if (!$parentSubcategory || !$cid || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
-            echo json_encode(['success' => false, 'message' => 'Select a valid parent subcategory and concern before creating a sub-subcategory.']);
-            exit;
-        }
-        if (($authCid && $parentCid !== $authCid && $parentCid !== 1)
-            || ($parentCid > 1 && $parentCid !== $cid)) {
-            echo json_encode(['success' => false, 'message' => 'The selected parent subcategory belongs to a different concern.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        // Validate uniqueness under parent Subcategory (case-insensitive)
-        $existing = DB::fetch(
-            "SELECT id, name FROM sub_subcategories 
-             WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) 
-             AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-            [$subcatId, $name, $cid]
-        );
-        if ($existing) {
-            echo json_encode([
-                'success' => false, 
-                'message' => "Sub-Subcategory '{$existing['name']}' already exists under this Subcategory.",
-                'existing_id' => $existing['id']
-            ]);
-            exit;
-        }
-
-        try {
-            // Strict duplicate check under parent subcategory
-            $dupSubSub = DB::fetch(
-                "SELECT id FROM sub_subcategories WHERE subcategory_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                [$subcatId, $cid, $name]
-            );
-            if ($dupSubSub) {
-                echo json_encode(['success' => false, 'message' => "Duplicate Error: Sub-Subcategory '{$name}' already exists under this subcategory. Duplicates are not allowed."]);
-                exit;
-            }
-
-            DB::query(
-                "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                [$cid, $subcatId, $name, $code]
-            );
-            $id = (int)DB::lastInsertId();
-            echo json_encode(['success' => true, 'id' => $id, 'concern_id' => $cid, 'name' => $name, 'code' => $code]);
-        } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-        }
-        exit;
-    }
 
     public function quickAddAttributeAjax(): void {
         header('Content-Type: application/json');
@@ -1239,435 +602,6 @@ class ProductionController extends Controller {
         exit;
     }
 
-    public function deleteCategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to delete categories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId();
-        $isSuperAdmin = Auth::isSuperAdmin();
-
-        $ids = [];
-        if (!empty($_POST['ids']) && is_array($_POST['ids'])) {
-            $ids = array_values(array_filter(array_map('intval', $_POST['ids'])));
-        } elseif (!empty($_POST['id'])) {
-            $ids = [(int)$_POST['id']];
-        }
-
-        if (empty($ids)) {
-            echo json_encode(['success' => false, 'message' => 'No category selected for deletion.']);
-            exit;
-        }
-
-        $deletedIds = [];
-        $skipped = [];
-
-        foreach ($ids as $id) {
-            $catSql = "SELECT * FROM categories WHERE id = ?";
-            $catParams = [$id];
-            if ($cid && !$isSuperAdmin) {
-                $catSql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-                $catParams[] = $cid;
-            }
-            $cat = DB::fetch($catSql, $catParams);
-            if (!$cat) {
-                continue;
-            }
-
-            $used = (int)DB::fetchValue("SELECT COUNT(*) FROM catalogs WHERE category_id = ?", [$id]);
-            if ($used > 0) {
-                $skipped[] = "{$cat['name']} (linked to {$used} style(s))";
-                continue;
-            }
-
-            try {
-                $subIds = DB::fetchAll("SELECT id FROM subcategories WHERE category_id = ?", [$id]);
-                foreach ($subIds as $s) {
-                    DB::query("DELETE FROM sub_subcategories WHERE subcategory_id = ?", [$s['id']]);
-                }
-                DB::query("DELETE FROM subcategories WHERE category_id = ?", [$id]);
-                DB::query("DELETE FROM categories WHERE id = ?", [$id]);
-                $deletedIds[] = $id;
-            } catch (\Throwable $e) {
-                $skipped[] = "{$cat['name']} (" . $e->getMessage() . ")";
-            }
-        }
-
-        if (empty($deletedIds)) {
-            $msg = !empty($skipped) 
-                ? ("Cannot delete category: " . implode(', ', $skipped))
-                : "No categories could be deleted.";
-            echo json_encode(['success' => false, 'message' => $msg]);
-            exit;
-        }
-
-        $msg = count($deletedIds) . " category(s) deleted successfully.";
-        if (!empty($skipped)) {
-            $msg .= " Note: " . implode(', ', $skipped) . " could not be deleted because they are used in catalogs.";
-        }
-
-        echo json_encode([
-            'success' => true,
-            'message' => $msg,
-            'deleted_ids' => $deletedIds,
-            'skipped' => $skipped
-        ]);
-        exit;
-    }
-
-    public function deleteSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to delete subcategories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId();
-        $isSuperAdmin = Auth::isSuperAdmin();
-
-        $ids = [];
-        if (!empty($_POST['ids']) && is_array($_POST['ids'])) {
-            $ids = array_values(array_filter(array_map('intval', $_POST['ids'])));
-        } elseif (!empty($_POST['id'])) {
-            $ids = [(int)$_POST['id']];
-        }
-
-        if (empty($ids)) {
-            echo json_encode(['success' => false, 'message' => 'No subcategory selected for deletion.']);
-            exit;
-        }
-
-        $deletedIds = [];
-        $skipped = [];
-
-        foreach ($ids as $id) {
-            $subSql = "SELECT * FROM subcategories WHERE id = ?";
-            $subParams = [$id];
-            if ($cid && !$isSuperAdmin) {
-                $subSql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-                $subParams[] = $cid;
-            }
-            $sub = DB::fetch($subSql, $subParams);
-            if (!$sub) {
-                continue;
-            }
-
-            $used = (int)DB::fetchValue("SELECT COUNT(*) FROM catalogs WHERE subcategory_id = ?", [$id]);
-            if ($used > 0) {
-                $skipped[] = "{$sub['name']} (linked to {$used} style(s))";
-                continue;
-            }
-
-            try {
-                DB::query("DELETE FROM sub_subcategories WHERE subcategory_id = ?", [$id]);
-                DB::query("DELETE FROM subcategories WHERE id = ?", [$id]);
-                $deletedIds[] = $id;
-            } catch (\Throwable $e) {
-                $skipped[] = "{$sub['name']} (" . $e->getMessage() . ")";
-            }
-        }
-
-        if (empty($deletedIds)) {
-            $msg = !empty($skipped) 
-                ? ("Cannot delete subcategory: " . implode(', ', $skipped))
-                : "No subcategories could be deleted.";
-            echo json_encode(['success' => false, 'message' => $msg]);
-            exit;
-        }
-
-        $msg = count($deletedIds) . " subcategory(s) deleted successfully.";
-        if (!empty($skipped)) {
-            $msg .= " Note: " . implode(', ', $skipped) . " could not be deleted because they are used in catalogs.";
-        }
-
-        echo json_encode([
-            'success' => true,
-            'message' => $msg,
-            'deleted_ids' => $deletedIds,
-            'skipped' => $skipped
-        ]);
-        exit;
-    }
-
-    public function deleteSubSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to delete sub-subcategories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId();
-        $isSuperAdmin = Auth::isSuperAdmin();
-
-        $ids = [];
-        if (!empty($_POST['ids']) && is_array($_POST['ids'])) {
-            $ids = array_values(array_filter(array_map('intval', $_POST['ids'])));
-        } elseif (!empty($_POST['id'])) {
-            $ids = [(int)$_POST['id']];
-        }
-
-        if (empty($ids)) {
-            echo json_encode(['success' => false, 'message' => 'No sub-subcategory selected for deletion.']);
-            exit;
-        }
-
-        $deletedIds = [];
-        $skipped = [];
-
-        foreach ($ids as $id) {
-            $subSubSql = "SELECT * FROM sub_subcategories WHERE id = ?";
-            $subSubParams = [$id];
-            if ($cid && !$isSuperAdmin) {
-                $subSubSql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-                $subSubParams[] = $cid;
-            }
-            $subsub = DB::fetch($subSubSql, $subSubParams);
-            if (!$subsub) {
-                continue;
-            }
-
-            $used = (int)DB::fetchValue("SELECT COUNT(*) FROM catalogs WHERE sub_sub_category_id = ?", [$id]);
-            if ($used > 0) {
-                $skipped[] = "{$subsub['name']} (linked to {$used} style(s))";
-                continue;
-            }
-
-            try {
-                DB::query("DELETE FROM sub_subcategories WHERE id = ?", [$id]);
-                $deletedIds[] = $id;
-            } catch (\Throwable $e) {
-                $skipped[] = "{$subsub['name']} (" . $e->getMessage() . ")";
-            }
-        }
-
-        if (empty($deletedIds)) {
-            $msg = !empty($skipped) 
-                ? ("Cannot delete sub-subcategory: " . implode(', ', $skipped))
-                : "No sub-subcategories could be deleted.";
-            echo json_encode(['success' => false, 'message' => $msg]);
-            exit;
-        }
-
-        $msg = count($deletedIds) . " sub-subcategory(s) deleted successfully.";
-        if (!empty($skipped)) {
-            $msg .= " Note: " . implode(', ', $skipped) . " could not be deleted because they are used in catalogs.";
-        }
-
-        echo json_encode([
-            'success' => true,
-            'message' => $msg,
-            'deleted_ids' => $deletedIds,
-            'skipped' => $skipped
-        ]);
-        exit;
-    }
-
-    public function updateCategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to update categories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId() ?: 1;
-        $id = (int)($_POST['id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-        $hsn  = trim($_POST['default_hsn'] ?? '');
-        $gstInput = trim((string)($_POST['default_gst_rate'] ?? ''));
-        $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
-
-        if (!$id || empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Category ID and Category name are required.']);
-            exit;
-        }
-
-        if (($hsn !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn)) || ($gst !== null && ($gst < 0 || $gst > 100))) {
-            echo json_encode(['success' => false, 'message' => 'Enter a valid HSN code and GST rate, or leave these optional defaults blank.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        // Check if category exists
-        $category = DB::fetch("SELECT * FROM categories WHERE id = ?", [$id]);
-        if (!$category) {
-            echo json_encode(['success' => false, 'message' => 'Category not found.']);
-            exit;
-        }
-
-        // Check duplicate name excluding self
-        $dupName = DB::fetch(
-            "SELECT id FROM categories 
-             WHERE id != ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) 
-               AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-            [$id, $cid, $name]
-        );
-        if ($dupName) {
-            echo json_encode(['success' => false, 'message' => "Duplicate Error: Category '{$name}' already exists. Duplicates are not allowed."]);
-            exit;
-        }
-
-        // Check duplicate code excluding self
-        if (!empty($code)) {
-            $dupCode = DB::fetch(
-                "SELECT id FROM categories 
-                 WHERE id != ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) 
-                   AND code = ? AND status != 'deleted'",
-                [$id, $cid, $code]
-            );
-            if ($dupCode) {
-                echo json_encode(['success' => false, 'message' => "Duplicate Error: Category code '{$code}' already exists. Duplicates are not allowed."]);
-                exit;
-            }
-        }
-
-        try {
-            DB::query(
-                "UPDATE categories SET name = ?, code = ?, default_hsn = ?, default_gst_rate = ? WHERE id = ?",
-                [$name, $code, $hsn, $gst, $id]
-            );
-
-            echo json_encode([
-                'success' => true,
-                'id' => $id,
-                'name' => $name,
-                'code' => $code,
-                'default_hsn' => $hsn,
-                'default_gst_rate' => $gst,
-                'message' => "Category '{$name}' updated successfully."
-            ]);
-        } catch (\Throwable $e) {
-            echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
-        }
-        exit;
-    }
-
-    public function updateSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to update subcategories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId() ?: 1;
-        $id = (int)($_POST['id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-
-        if (!$id || empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Subcategory ID and name are required.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        $sub = DB::fetch("SELECT * FROM subcategories WHERE id = ?", [$id]);
-        if (!$sub) {
-            echo json_encode(['success' => false, 'message' => 'Subcategory not found.']);
-            exit;
-        }
-
-        $catId = (int)$sub['category_id'];
-
-        // Check duplicate name under parent category excluding self
-        $dupSub = DB::fetch(
-            "SELECT id FROM subcategories 
-             WHERE id != ? AND category_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) 
-               AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-            [$id, $catId, $cid, $name]
-        );
-        if ($dupSub) {
-            echo json_encode(['success' => false, 'message' => "Duplicate Error: Subcategory '{$name}' already exists under this category."]);
-            exit;
-        }
-
-        try {
-            DB::query(
-                "UPDATE subcategories SET name = ?, code = ? WHERE id = ?",
-                [$name, $code, $id]
-            );
-
-            echo json_encode([
-                'success' => true,
-                'id' => $id,
-                'category_id' => $catId,
-                'name' => $name,
-                'code' => $code,
-                'message' => "Subcategory '{$name}' updated successfully."
-            ]);
-        } catch (\Throwable $e) {
-            echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
-        }
-        exit;
-    }
-
-    public function updateSubSubcategoryAjax(): void {
-        header('Content-Type: application/json');
-        if (!Auth::check()) {
-            echo json_encode(['success' => false, 'message' => 'Please sign in to update sub-subcategories.']);
-            exit;
-        }
-
-        $cid = Auth::concernId() ?: 1;
-        $id = (int)($_POST['id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-        $code = strtoupper(trim($_POST['code'] ?? ''));
-
-        if (!$id || empty($name)) {
-            echo json_encode(['success' => false, 'message' => 'Sub-Subcategory ID and name are required.']);
-            exit;
-        }
-
-        if (empty($code)) {
-            $code = strtoupper(substr($name, 0, 2));
-        }
-
-        $subsub = DB::fetch("SELECT * FROM sub_subcategories WHERE id = ?", [$id]);
-        if (!$subsub) {
-            echo json_encode(['success' => false, 'message' => 'Sub-Subcategory not found.']);
-            exit;
-        }
-
-        $subcatId = (int)$subsub['subcategory_id'];
-
-        // Check duplicate name under parent subcategory excluding self
-        $dupSubSub = DB::fetch(
-            "SELECT id FROM sub_subcategories 
-             WHERE id != ? AND subcategory_id = ? AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) 
-               AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-            [$id, $subcatId, $cid, $name]
-        );
-        if ($dupSubSub) {
-            echo json_encode(['success' => false, 'message' => "Duplicate Error: Sub-Subcategory '{$name}' already exists under this subcategory."]);
-            exit;
-        }
-
-        try {
-            DB::query(
-                "UPDATE sub_subcategories SET name = ?, code = ? WHERE id = ?",
-                [$name, $code, $id]
-            );
-
-            echo json_encode([
-                'success' => true,
-                'id' => $id,
-                'subcategory_id' => $subcatId,
-                'name' => $name,
-                'code' => $code,
-                'message' => "Sub-Subcategory '{$name}' updated successfully."
-            ]);
-        } catch (\Throwable $e) {
-            echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
-        }
-        exit;
-    }
 
     public function searchHsnAjax(): void {
         header('Content-Type: application/json');
@@ -1724,79 +658,6 @@ class ProductionController extends Controller {
         exit;
     }
 
-    public function quickAddHsnAjax(): void {
-        header('Content-Type: application/json');
-        $cid = Auth::concernId();
-        $codeType = 'HSN';
-        $hsn = trim($_POST['hsn_code'] ?? '');
-        $desc = trim($_POST['description'] ?? '');
-        $category = trim($_POST['category'] ?? '');
-        $rateNote = trim($_POST['rate_note'] ?? '');
-        $gstInput = trim((string)($_POST['gst_rate'] ?? ''));
-        $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
-
-        if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn) || strlen($desc) > 255 || strlen($category) > 100 || strlen($rateNote) > 500 || ($gst !== null && (!is_finite($gst) || $gst < 0 || $gst > 100))) {
-            echo json_encode(['success' => false, 'message' => 'Use a valid 4-, 6-, or 8-digit HSN code and GST percentage from 0 to 100.']);
-            exit;
-        }
-
-        try {
-            $existing = DB::fetch(
-                "SELECT id, concern_id, code_type, hsn_code, description, category, gst_rate, rate_note
-                 FROM hsn_masters
-                 WHERE is_active = 1 AND (concern_id = ? OR concern_id IS NULL) AND code_type = ? AND hsn_code = ?
-                 ORDER BY concern_id DESC LIMIT 1",
-                [$cid, $codeType, $hsn]
-            );
-            if ($existing && $existing['concern_id'] === null) {
-                echo json_encode([
-                    'success' => true,
-                    'code_type' => $existing['code_type'],
-                    'hsn_code' => $existing['hsn_code'],
-                    'description' => $existing['description'],
-                    'category' => $existing['category'],
-                    'gst_rate' => $existing['gst_rate'],
-                    'rate_note' => $existing['rate_note'],
-                ]);
-                exit;
-            } elseif ($existing) {
-                DB::query(
-                    "UPDATE hsn_masters SET description = ?, category = ?, gst_rate = ?, rate_note = ?, is_active = 1 WHERE id = ?",
-                    [$desc, $category, $gst, $rateNote, $existing['id']]
-                );
-            } else {
-                DB::query(
-                    "INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $codeType, $hsn, $desc, $category, $gst, $rateNote]
-                );
-            }
-            echo json_encode(['success' => true, 'code_type' => $codeType, 'hsn_code' => $hsn, 'description' => $desc, 'category' => $category, 'gst_rate' => $gst, 'rate_note' => $rateNote]);
-        } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-        }
-        exit;
-    }
-
-    public function styleDetailsAjax(): void {
-        header('Content-Type: application/json');
-        $cid = Auth::concernId();
-        $id = (int)($_GET['id'] ?? 0);
-
-        $style = DB::fetch("SELECT * FROM catalogs WHERE id = ? AND source_module = 'production_catalog'" . ($cid ? " AND concern_id = ?" : ""), $cid ? [$id, $cid] : [$id]);
-        if (!$style) {
-            echo json_encode(['success' => false, 'message' => 'Style not found.']);
-            exit;
-        }
-
-        $variants = DB::fetchAll("SELECT * FROM variants WHERE catalog_id = ?" . ($cid ? " AND concern_id = ?" : ""), $cid ? [$id, $cid] : [$id]);
-
-        echo json_encode([
-            'success'  => true,
-            'style'    => $style,
-            'variants' => $variants,
-        ]);
-        exit;
-    }
 
     // ========================================================
     // 2. PRODUCTION PROGRAMS (MULTI-ROLL SCHEDULING - IMAGE 2)
@@ -1928,6 +789,24 @@ class ProductionController extends Controller {
         $this->redirect('/production/catalog?tab=programs');
     }
 
+    private function getProgramHierarchySizeAttributes(?int $concernId): array {
+        $where = "attribute_type = 'size'";
+        $params = [];
+
+        if ($concernId) {
+            $where .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
+            $params[] = $concernId;
+        }
+
+        return DB::fetchAll(
+            "SELECT category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value
+             FROM product_attributes
+             WHERE {$where}
+             ORDER BY sort_order ASC, id ASC",
+            $params
+        );
+    }
+
     /**
      * Create Production Program Form matching Image 2 (Excluding Section 4)
      */
@@ -1948,8 +827,8 @@ class ProductionController extends Controller {
         $plannerName = Auth::user()['name'] ?? 'System Administrator';
 
         // Load Available Fabric Rolls from purchase_bill_items
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -1988,6 +867,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$cid] : []);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $availableRolls = [];
         foreach ($rawRolls as $r) {
@@ -2058,7 +938,7 @@ class ProductionController extends Controller {
             $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
             $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND status != 'inactive' ORDER BY id DESC");
         }
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS id FROM product_attributes WHERE attribute_type = 'size' GROUP BY attribute_value ORDER BY sort_order ASC, id ASC");
+        $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
 
         $this->render('concern/program_create', [
             'pageTitle'      => 'Create Production Program',
@@ -2068,8 +948,10 @@ class ProductionController extends Controller {
             'availableRolls' => $availableRolls,
             'categories'     => $categories,
             'catalogs'       => $catalogs,
-            'attributeSizes' => $attributeSizes,
+            'hierarchyAttributes' => $hierarchyAttributes,
             'selectedCid'    => $cid,
+            'allConcerns'    => (!$cid && Auth::isSuperAdmin()) ? Auth::allConcerns() : [],
+            'programHierarchyEndpoint' => '/api/programs/hierarchy/create',
         ]);
     }
 
@@ -2081,8 +963,8 @@ class ProductionController extends Controller {
         $this->ensureCatalogSchema();
         $cid = Auth::concernId();
 
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -2121,6 +1003,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$cid] : []);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $data = [];
         foreach ($rawRolls as $r) {
@@ -2190,8 +1073,8 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $sql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                       pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $sql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                       pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                        pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                        COALESCE((
                            SELECT SUM(pr.allocated_qty) 
@@ -2232,11 +1115,14 @@ class ProductionController extends Controller {
                 LIMIT 1";
         $params = $cid ? [$cid, $tag, "%{$tag}%", "%{$tag}%", $tag] : [$tag, "%{$tag}%", "%{$tag}%", $tag];
         $row = DB::fetch($sql, $params);
+        if ($row) {
+            $row = PurchaseStockItemOverrideService::applyToItems([$row])[0];
+        }
 
         // 2. If not found by direct match, match against generated QR / barcode tag codes (e.g. FLO-B-FL)
         if (!$row) {
-            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                                   pbi.specification, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+            $allRollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                                   pbi.specification, pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                                    pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                                    COALESCE((
                                        SELECT SUM(pr.allocated_qty) 
@@ -2274,6 +1160,7 @@ class ProductionController extends Controller {
                             WHERE pbi.section_type = 'rolls'
                               AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "");
             $candidates = DB::fetchAll($allRollsSql, $cid ? [$cid] : []);
+            $candidates = PurchaseStockItemOverrideService::applyToItems($candidates);
             foreach ($candidates as $cand) {
                 $candTag = QrService::generateTagCode($cand['item_name'], $cand['color'], $cand['pattern'] ?: ($cand['specification'] ?? ''), (string)$cand['id']);
                 if (strcasecmp($candTag, $tag) === 0 || strcasecmp($cand['item_code'] ?? '', $tag) === 0) {
@@ -2326,6 +1213,85 @@ class ProductionController extends Controller {
     }
 
     /**
+     * Resolve or auto-create 3-tier category hierarchy from typed names or IDs on a program roll.
+     */
+    private function resolveOrCreateProgramHierarchy(int $concernId, array $roll): array {
+        $catId = !empty($roll['category_id']) ? (int)$roll['category_id'] : null;
+        $subcatId = !empty($roll['subcategory_id']) ? (int)$roll['subcategory_id'] : null;
+        $subSubcatId = !empty($roll['sub_sub_category_id']) ? (int)$roll['sub_sub_category_id'] : null;
+
+        $catName = trim((string)($roll['category_name'] ?? ''));
+        $subcatName = trim((string)($roll['subcategory_name'] ?? ''));
+        $subSubcatName = trim((string)($roll['sub_subcategory_name'] ?? ''));
+
+        if (!$catId && $catName !== '') {
+            $existingCat = DB::fetch(
+                "SELECT id FROM categories
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$catName, $concernId, $concernId]
+            );
+            if ($existingCat) {
+                $catId = (int)$existingCat['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $catName) ?: 'CAT', 0, 10));
+                DB::query(
+                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
+                    [$concernId, $catName, $code]
+                );
+                $catId = (int)DB::lastInsertId();
+            }
+        }
+
+        if (!$subcatId && $subcatName !== '' && $catId) {
+            $existingSub = DB::fetch(
+                "SELECT id FROM subcategories
+                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$catId, $subcatName, $concernId, $concernId]
+            );
+            if ($existingSub) {
+                $subcatId = (int)$existingSub['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcatName) ?: 'SUB', 0, 10));
+                DB::query(
+                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $catId, $subcatName, $code]
+                );
+                $subcatId = (int)DB::lastInsertId();
+            }
+        }
+
+        if (!$subSubcatId && $subSubcatName !== '' && $subcatId) {
+            $existingSubSub = DB::fetch(
+                "SELECT id FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcatId, $subSubcatName, $concernId, $concernId]
+            );
+            if ($existingSubSub) {
+                $subSubcatId = (int)$existingSubSub['id'];
+            } else {
+                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcatName) ?: 'SSUB', 0, 10));
+                DB::query(
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $subcatId, $subSubcatName, $code]
+                );
+                $subSubcatId = (int)DB::lastInsertId();
+            }
+        }
+
+        return [
+            'category_id' => $catId,
+            'subcategory_id' => $subcatId,
+            'sub_sub_category_id' => $subSubcatId,
+        ];
+    }
+
+    /**
      * Store Production Program with Multi-Roll Allocation & "Out of Qty" Validations (Image 2)
      */
     public function storeProgramV2(): void {
@@ -2364,6 +1330,13 @@ class ProductionController extends Controller {
             $this->flash('error', 'Please assign at least one raw material fabric roll.');
             $this->redirect('/production/programs/create');
         }
+
+        $expanded = $this->expandProgramRollAllocations($rolls, $cid);
+        if ($expanded['error']) {
+            $this->flash('error', $expanded['error']);
+            $this->redirect('/production/programs/create');
+        }
+        $rolls = $expanded['rolls'];
 
         // Group and validate total requested allocated quantities per roll item across all cards
         $rollAllocationsByItem = [];
@@ -2424,6 +1397,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Invalid purchased roll (Item #{$rollItemId}) or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/create');
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQty = (float)$rollItem['used_qty'];
@@ -2446,14 +1420,15 @@ class ProductionController extends Controller {
             $rollItemId = (int)($r['purchase_bill_item_id'] ?? 0);
             $allocatedQty = (float)floor((float)($r['allocated_qty'] ?? 0));
             $targetPieces = (int)($r['target_pieces'] ?? 0);
-            $catId = !empty($r['category_id']) ? (int)$r['category_id'] : null;
-            $subcatId = !empty($r['subcategory_id']) ? (int)$r['subcategory_id'] : null;
-            $subSubcatId = !empty($r['sub_sub_category_id']) ? (int)$r['sub_sub_category_id'] : null;
-            $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
             $rollConcernId = $cid ?: (int)DB::fetchValue(
                 "SELECT concern_id FROM purchase_bill_items WHERE id = ?",
                 [$rollItemId]
             );
+            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($rollConcernId, $r);
+            $catId = $resolvedHierarchy['category_id'];
+            $subcatId = $resolvedHierarchy['subcategory_id'];
+            $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];
+            $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
             $catalogScopeSql = " AND source_module = 'production_catalog' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
             $catalogScopeParams = [$rollConcernId];
 
@@ -2525,6 +1500,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Roll #" . ($index + 1) . ": Invalid purchased roll or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/create');
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             // If concern was not set (Super Admin with All Concerns), inherit from roll
             if (!$cid && !empty($rollItem['concern_id'])) {
@@ -2867,8 +1843,8 @@ class ProductionController extends Controller {
         unset($er);
 
         // Load Available Fabric Rolls for this concern, discounting allocations in OTHER programs and damaged rolls
-        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.unit,
-                            pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
+        $rollsSql = "SELECT pbi.id, pbi.concern_id, pbi.section_type, pbi.item_code, pbi.item_name, pbi.pattern, pbi.color, pbi.color AS source_color, pbi.unit,
+                            pbi.rq_qty AS spec_qty, pbi.net_weight, pbi.gross_weight, pbi.unit_price, pbi.qty AS total_qty,
                             pbi.catalog_id, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
                             COALESCE((
                                 SELECT SUM(pr.allocated_qty) 
@@ -2908,6 +1884,7 @@ class ProductionController extends Controller {
                        AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
                      ORDER BY pbi.id DESC";
         $rawRolls = DB::fetchAll($rollsSql, $cid ? [$id, $cid] : [$id]);
+        $rawRolls = PurchaseStockItemOverrideService::applyToItems($rawRolls);
 
         $availableRolls = [];
         foreach ($rawRolls as $r) {
@@ -2974,7 +1951,7 @@ class ProductionController extends Controller {
         $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
         $subSubcategories = DB::fetchAll("SELECT * FROM sub_subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
         $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND {$catWhere} AND status != 'inactive' ORDER BY id DESC", $catParams);
-        $attributeSizes = DB::fetchAll("SELECT attribute_value, MIN(sort_order) AS sort_order, MIN(id) AS id FROM product_attributes WHERE attribute_type = 'size' GROUP BY attribute_value ORDER BY sort_order ASC, id ASC");
+        $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
 
         $this->render('concern/program_edit', [
             'pageTitle'        => 'Edit Production Program: ' . $program['program_no'],
@@ -2986,8 +1963,9 @@ class ProductionController extends Controller {
             'subcategories'    => $subcategories,
             'subSubcategories' => $subSubcategories,
             'catalogs'         => $catalogs,
-            'attributeSizes'   => $attributeSizes,
+            'hierarchyAttributes' => $hierarchyAttributes,
             'selectedCid'      => $cid,
+            'programHierarchyEndpoint' => '/api/programs/hierarchy/create-edit',
         ]);
     }
 
@@ -3041,6 +2019,52 @@ class ProductionController extends Controller {
             $this->redirect('/production/programs/edit?id=' . $id);
         }
 
+        $existingProgramRolls = DB::fetchAll(
+            "SELECT id, purchase_bill_item_id, catalog_id FROM program_rolls WHERE program_id = ?",
+            [$id]
+        );
+        $existingRollMap = [];
+        foreach ($existingProgramRolls as $existingRoll) {
+            $existingRollMap[(int)$existingRoll['id']] = $existingRoll;
+        }
+
+        $expanded = $this->expandProgramRollAllocations($rolls, $programConcernId, $id);
+        if ($expanded['error']) {
+            $this->flash('error', $expanded['error']);
+            $this->redirect('/production/programs/edit?id=' . $id);
+        }
+        $rolls = $expanded['rolls'];
+
+        $usedExistingRollIds = [];
+        foreach ($rolls as &$roll) {
+            $sourceItemId = (int)($roll['purchase_bill_item_id'] ?? 0);
+            $postedRollId = (int)($roll['program_roll_id'] ?? 0);
+            $matchedRollId = 0;
+            if (
+                $postedRollId > 0
+                && isset($existingRollMap[$postedRollId])
+                && (int)$existingRollMap[$postedRollId]['purchase_bill_item_id'] === $sourceItemId
+                && !isset($usedExistingRollIds[$postedRollId])
+            ) {
+                $matchedRollId = $postedRollId;
+            } else {
+                foreach ($existingRollMap as $existingId => $existingRoll) {
+                    if (
+                        (int)$existingRoll['purchase_bill_item_id'] === $sourceItemId
+                        && !isset($usedExistingRollIds[$existingId])
+                    ) {
+                        $matchedRollId = (int)$existingId;
+                        break;
+                    }
+                }
+            }
+            $roll['program_roll_id'] = $matchedRollId;
+            if ($matchedRollId > 0) {
+                $usedExistingRollIds[$matchedRollId] = true;
+            }
+        }
+        unset($roll);
+
         // Group and validate total requested allocated quantities per roll item across all cards
         $rollAllocationsByItem = [];
         foreach ($rolls as $idx => $r) {
@@ -3080,6 +2104,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Invalid purchased roll (Item #{$rollItemId}) or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/edit?id=' . $id);
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQtyOther = (float)$rollItem['used_qty_other'];
@@ -3094,18 +2119,6 @@ class ProductionController extends Controller {
             }
         }
 
-        // Keep existing allocation IDs stable so cutting/stitching links and
-        // saved roll categories survive an edit. New rolls are inserted, removed
-        // rolls are deleted after the rest are reconciled.
-        $existingProgramRolls = DB::fetchAll(
-            "SELECT id, purchase_bill_item_id, catalog_id FROM program_rolls WHERE program_id = ?",
-            [$id]
-        );
-        $existingRollMap = [];
-        foreach ($existingProgramRolls as $existingRoll) {
-            $existingRollMap[(int)$existingRoll['id']] = $existingRoll;
-        }
-
         $validatedRolls = [];
         $totalPlannedQty = 0.00;
         $firstCatalogId = null;
@@ -3117,9 +2130,10 @@ class ProductionController extends Controller {
             $rollItemId = (int)($r['purchase_bill_item_id'] ?? 0);
             $allocatedQty = (float)floor((float)($r['allocated_qty'] ?? 0));
             $targetPieces = (int)($r['target_pieces'] ?? 0);
-            $catId = !empty($r['category_id']) ? (int)$r['category_id'] : null;
-            $subcatId = !empty($r['subcategory_id']) ? (int)$r['subcategory_id'] : null;
-            $subSubcatId = !empty($r['sub_sub_category_id']) ? (int)$r['sub_sub_category_id'] : null;
+            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($programConcernId, $r);
+            $catId = $resolvedHierarchy['category_id'];
+            $subcatId = $resolvedHierarchy['subcategory_id'];
+            $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];
             $catalogId = !empty($r['catalog_id']) ? (int)$r['catalog_id'] : null;
 
             // Auto-resolve catalog from 3-tier hierarchy if not explicitly chosen
@@ -3210,6 +2224,7 @@ class ProductionController extends Controller {
                 $this->flash('error', "Roll #" . ($index + 1) . ": Invalid purchased roll or roll has not been added to stock yet.");
                 $this->redirect('/production/programs/edit?id=' . $id);
             }
+            $rollItem = PurchaseStockItemOverrideService::applyToItems([$rollItem])[0];
 
             $totalRollQty = (float)$rollItem['qty'];
             $usedQtyOther = (float)$rollItem['used_qty_other'];
@@ -3765,7 +2780,7 @@ class ProductionController extends Controller {
      * Dispatch a cutting batch outward to another concern's Inward module.
      */
     public function outwardCuttingBatch(): void {
-        ModuleGuard::enforce('cutting_wastage', 'edit|add');
+        ModuleGuard::enforce('cutting_wastage', 'add');
         $this->ensureCuttingSchema();
         $this->ensureStitchingSchema();
         $this->validateCsrf();
@@ -5667,6 +4682,7 @@ class ProductionController extends Controller {
                 stitching_qty INT NOT NULL DEFAULT 0,
                 per_pc_weight DECIMAL(8,3) DEFAULT 0.000,
                 total_weight DECIMAL(12,2) DEFAULT 0.00,
+                purchase_cost DECIMAL(12,2) DEFAULT 0.00,
                 base_price DECIMAL(12,2) DEFAULT 0.00,
                 discount_price DECIMAL(12,2) DEFAULT 0.00,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -5699,6 +4715,11 @@ class ProductionController extends Controller {
                 KEY idx_sws_stitching (stitching_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             ");
+
+            $siCols = array_column(DB::fetchAll("DESCRIBE stitching_items"), 'Field');
+            if (!in_array('purchase_cost', $siCols, true)) {
+                DB::query("ALTER TABLE stitching_items ADD COLUMN purchase_cost DECIMAL(12,2) DEFAULT 0.00 AFTER total_weight");
+            }
         } catch (Exception $e) {
             // Silently handled
         }
@@ -6251,11 +5272,6 @@ class ProductionController extends Controller {
             $this->redirect('/production/stitching/create');
         }
 
-        if (empty($tailorId)) {
-            $this->flash('error', 'Tailor / Stitching Master is required. Please select a Tailor.');
-            $this->redirect('/production/stitching/create');
-        }
-
         $cutting = DB::fetch(
             "SELECT cl.*, pp.id AS program_id FROM cutting_logs cl 
              LEFT JOIN production_programs pp ON cl.program_id = pp.id
@@ -6342,6 +5358,7 @@ class ProductionController extends Controller {
                 $stitchQ = (int)($it['stitching_qty'] ?? 0);
                 $perPcWt = (float)($it['per_pc_weight'] ?? 0.000);
                 $totalRowWt = (float)($it['total_weight'] ?? round($stitchQ * $perPcWt, 2));
+                $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                 $basePrice = (float)($it['base_price'] ?? 0.00);
                 $discPrice = (float)($it['discount_price'] ?? 0.00);
 
@@ -6362,6 +5379,7 @@ class ProductionController extends Controller {
                         'stitching_qty'   => $stitchQ,
                         'per_pc_weight'   => $perPcWt,
                         'total_weight'    => $totalRowWt,
+                        'purchase_cost'   => $purchaseCost,
                         'base_price'      => $basePrice,
                         'discount_price'  => $discPrice,
                     ];
@@ -6423,12 +5441,12 @@ class ProductionController extends Controller {
                         stitching_id, cutting_item_id, catalog_id, variant_id,
                         size, color, product_code, variant_name,
                         cut_qty, stitching_qty, per_pc_weight, total_weight,
-                        base_price, discount_price, created_at
+                        purchase_cost, base_price, discount_price, created_at
                     ) VALUES (
                         ?, ?, ?, ?,
                         ?, ?, ?, ?,
                         ?, ?, ?, ?,
-                        ?, ?, NOW()
+                        ?, ?, ?, NOW()
                     )",
                     [
                         $stitchingId,
@@ -6443,6 +5461,7 @@ class ProductionController extends Controller {
                         $item['stitching_qty'],
                         $item['per_pc_weight'],
                         $item['total_weight'],
+                        $item['purchase_cost'],
                         $item['base_price'],
                         $item['discount_price']
                     ]
@@ -6450,13 +5469,15 @@ class ProductionController extends Controller {
 
                 // Update prices in variants table if variant exists and prices provided
                 if ($item['variant_id']) {
-                    if ($item['base_price'] > 0 || $item['discount_price'] > 0) {
+                    if ($item['purchase_cost'] > 0 || $item['base_price'] > 0 || $item['discount_price'] > 0) {
                         DB::query(
                             "UPDATE variants 
-                             SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                             SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
+                                 mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
                                  price = CASE WHEN ? > 0 THEN ? ELSE price END
                              WHERE id = ?",
                             [
+                                $item['purchase_cost'], $item['purchase_cost'],
                                 $item['base_price'], $item['base_price'],
                                 $item['discount_price'], $item['discount_price'],
                                 $item['variant_id']
@@ -6525,9 +5546,11 @@ class ProductionController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT si.*, 
-                    c.name AS catalog_name, c.style_code AS catalog_code
+                    c.name AS catalog_name, c.style_code AS catalog_code,
+                    v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
+             LEFT JOIN variants v ON si.variant_id = v.id
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -6592,11 +5615,6 @@ class ProductionController extends Controller {
             $this->redirect('/production/stitching/edit?id=' . $id);
         }
 
-        if (empty($tailorId)) {
-            $this->flash('error', 'Tailor / Stitching Master is required. Please select a Tailor.');
-            $this->redirect('/production/stitching/edit?id=' . $id);
-        }
-
         $submittedItems = $_POST['items'] ?? [];
         if (empty($submittedItems) || !is_array($submittedItems)) {
             $this->flash('error', 'No variant items found in batch.');
@@ -6645,6 +5663,7 @@ class ProductionController extends Controller {
                     $cutQ       = (int)($it['cut_qty'] ?? 0);
                     $perPcWt    = (float)($it['per_pc_weight'] ?? 0.000);
                     $totalRowWt = (float)($it['total_weight'] ?? round($stitchQ * $perPcWt, 2));
+                    $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                     $basePrice  = (float)($it['base_price'] ?? 0.00);
                     $discPrice  = (float)($it['discount_price'] ?? 0.00);
 
@@ -6655,21 +5674,22 @@ class ProductionController extends Controller {
                     DB::query(
                         "UPDATE stitching_items 
                          SET stitching_qty = ?, per_pc_weight = ?, total_weight = ?,
-                             base_price = ?, discount_price = ?
+                             purchase_cost = ?, base_price = ?, discount_price = ?
                          WHERE id = ? AND stitching_id = ?",
-                        [$stitchQ, $perPcWt, $totalRowWt, $basePrice, $discPrice, $itemId, $id]
+                        [$stitchQ, $perPcWt, $totalRowWt, $purchaseCost, $basePrice, $discPrice, $itemId, $id]
                     );
 
                     // Update variant prices if variant_id present
                     $existingItem = DB::fetch("SELECT variant_id FROM stitching_items WHERE id = ?", [$itemId]);
                     if ($existingItem && $existingItem['variant_id']) {
-                        if ($basePrice > 0 || $discPrice > 0) {
+                        if ($purchaseCost > 0 || $basePrice > 0 || $discPrice > 0) {
                             DB::query(
                                 "UPDATE variants 
-                                 SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                                 SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
+                                     mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
                                      price = CASE WHEN ? > 0 THEN ? ELSE price END
                                  WHERE id = ?",
-                                [$basePrice, $basePrice, $discPrice, $discPrice, $existingItem['variant_id']]
+                                [$purchaseCost, $purchaseCost, $basePrice, $basePrice, $discPrice, $discPrice, $existingItem['variant_id']]
                             );
                         }
                     }
@@ -6744,9 +5764,11 @@ class ProductionController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT si.*, 
-                    c.name AS catalog_name, c.style_code AS catalog_code
+                    c.name AS catalog_name, c.style_code AS catalog_code,
+                    v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
+             LEFT JOIN variants v ON si.variant_id = v.id
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -7475,7 +6497,7 @@ class ProductionController extends Controller {
                        (SELECT SUM(CASE WHEN qp.verdict = 'REWORK' THEN 1 ELSE 0 END) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_rework_qty,
                        (SELECT COUNT(*) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_total_qty,
                        COALESCE((SELECT SUM(sl.qty_in - sl.qty_out) FROM stock_ledger sl WHERE sl.ref_module = 'QC Inspection' AND sl.ref_id = qi.id), 0) AS qc_stocked_qty,
-                       COALESCE((SELECT SUM(s.qty) FROM stocks s WHERE s.concern_id = qi.concern_id AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%:IN_TRANSIT%' AND (s.variant_id = qi.variant_id OR s.variant_id IN (SELECT DISTINCT qii.variant_id FROM qc_inspection_items qii WHERE qii.qc_id = qi.id AND qii.variant_id IS NOT NULL))), 0) AS available_stock_qty
+                       COALESCE((SELECT SUM(s.qty) FROM stocks s WHERE s.concern_id = qi.concern_id AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%IN_TRANSIT%' AND (s.variant_id = qi.variant_id OR s.variant_id IN (SELECT DISTINCT qii.variant_id FROM qc_inspection_items qii WHERE qii.qc_id = qi.id AND qii.variant_id IS NOT NULL))), 0) AS available_stock_qty
                 FROM qc_inspections qi
                 LEFT JOIN variants v ON qi.variant_id = v.id
                 LEFT JOIN stitching_logs sl ON qi.stitching_batch_id = sl.id
@@ -7790,7 +6812,7 @@ class ProductionController extends Controller {
         $passwordHash = password_hash(bin2hex(random_bytes(8)), PASSWORD_BCRYPT);
 
         DB::query(
-            "INSERT INTO users (concern_id, role_id, name, email, phone, password, status, created_at)
+            "INSERT INTO users (concern_id, role_id, name, email, phone, password_hash, status, created_at)
              VALUES (?, ?, ?, ?, ?, ?, 'active', NOW())",
             [$cid ?: null, $roleId, $name, $email, $phone !== '' ? $phone : null, $passwordHash]
         );
@@ -7804,6 +6826,111 @@ class ProductionController extends Controller {
                 'role' => $roleName,
             ],
         ]);
+    }
+
+    private function resolveQcVariantId(array $stitchingItem, int $concernId): int
+    {
+        $variantId = (int)($stitchingItem['variant_id'] ?? 0);
+        if ($variantId > 0) {
+            $ownedVariantId = (int)DB::fetchValue(
+                "SELECT id FROM variants WHERE id = ? AND concern_id = ? LIMIT 1",
+                [$variantId, $concernId]
+            );
+            if ($ownedVariantId > 0) {
+                return $ownedVariantId;
+            }
+
+            throw new \RuntimeException('The stitching item is linked to a variant outside the selected concern.');
+        }
+
+        $catalogId = (int)($stitchingItem['resolved_catalog_id'] ?? 0);
+        $catalog = null;
+        if ($catalogId > 0) {
+            $catalog = DB::fetch(
+                "SELECT cat.id, cat.name,
+                        COALESCE(cat.category_id, sub.category_id) AS resolved_category_id,
+                        COALESCE(cat.subcategory_id, subsub.subcategory_id) AS resolved_subcategory_id,
+                        cat.sub_sub_category_id,
+                        COALESCE(NULLIF(TRIM(cat.hsn_code), ''), c.default_hsn) AS resolved_hsn,
+                        sub.name AS subcategory_name,
+                        subsub.name AS sub_subcategory_name
+                 FROM catalogs cat
+                 LEFT JOIN sub_subcategories subsub ON subsub.id = cat.sub_sub_category_id
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(cat.subcategory_id, subsub.subcategory_id)
+                 LEFT JOIN categories c ON c.id = COALESCE(cat.category_id, sub.category_id)
+                 WHERE cat.id = ?
+                   AND (cat.concern_id = ? OR cat.concern_id = 1 OR cat.concern_id IS NULL)
+                 LIMIT 1",
+                [$catalogId, $concernId]
+            );
+            if (!$catalog) {
+                $catalogId = 0;
+            }
+        }
+
+        $categoryId = (int)($catalog['resolved_category_id'] ?? $stitchingItem['resolved_category_id'] ?? 0);
+        if ($categoryId <= 0) {
+            throw new \RuntimeException('A QC item has no variant ID or category hierarchy. Check its source production roll before QC.');
+        }
+
+        $subcategoryId = (int)($catalog['resolved_subcategory_id'] ?? $stitchingItem['resolved_subcategory_id'] ?? 0);
+        $subSubcategoryId = (int)($catalog['sub_sub_category_id'] ?? $stitchingItem['resolved_sub_sub_category_id'] ?? 0);
+        $size = trim((string)($stitchingItem['size'] ?? '')) ?: 'Free Size';
+        $color = trim((string)($stitchingItem['color'] ?? '')) ?: 'Standard';
+        $name = '';
+        $genericNames = ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'];
+        $sizeColorNames = [
+            strtolower($size),
+            strtolower($size . ' - ' . $color),
+            strtolower($color . ' - ' . $size),
+        ];
+        foreach ([
+            $stitchingItem['variant_name'] ?? '',
+            $catalog['name'] ?? '',
+            $stitchingItem['resolved_catalog_name'] ?? '',
+            $catalog['sub_subcategory_name'] ?? $stitchingItem['resolved_sub_subcategory_name'] ?? '',
+            $catalog['subcategory_name'] ?? $stitchingItem['resolved_subcategory_name'] ?? '',
+        ] as $candidate) {
+            $candidate = trim((string)$candidate);
+            $candidateKey = strtolower($candidate);
+            if (
+                !in_array($candidateKey, $genericNames, true)
+                && !in_array($candidateKey, $sizeColorNames, true)
+            ) {
+                $name = $candidate;
+                break;
+            }
+        }
+        if ($name === '') {
+            $name = 'Product';
+        }
+
+        $variant = \App\Services\VariantService::findOrCreate($concernId, [
+            'name' => $name,
+            'catalog_id' => $catalogId > 0 ? $catalogId : null,
+            'category_id' => $categoryId,
+            'subcategory_id' => $subcategoryId,
+            'sub_sub_category_id' => $subSubcategoryId,
+            'size' => $size,
+            'color' => $color,
+            'hsn_code' => (string)($catalog['resolved_hsn'] ?? $stitchingItem['resolved_hsn'] ?? ''),
+            'weight' => (float)($stitchingItem['per_pc_weight'] ?? 0),
+            'weight_unit' => 'kg',
+            'price' => (float)($stitchingItem['discount_price'] ?? 0),
+        ]);
+        $variantId = (int)($variant['variant_id'] ?? 0);
+        if ($variantId <= 0) {
+            throw new \RuntimeException('Unable to resolve or create a variant ID for this QC item.');
+        }
+
+        DB::query(
+            "UPDATE stitching_items
+             SET variant_id = ?
+             WHERE id = ? AND stitching_id = ? AND (variant_id IS NULL OR variant_id = 0)",
+            [$variantId, (int)$stitchingItem['id'], (int)$stitchingItem['stitching_id']]
+        );
+
+        return $variantId;
     }
 
     /**
@@ -7930,12 +7057,41 @@ class ProductionController extends Controller {
 
             foreach ($submittedItems as $it) {
                 $stitchingItemId = (int)($it['stitching_item_id'] ?? 0);
-                $catalogId       = !empty($it['catalog_id']) ? (int)$it['catalog_id'] : null;
-                $variantId       = !empty($it['variant_id']) ? (int)$it['variant_id'] : null;
-                $size            = trim($it['size'] ?? '');
-                $color           = trim($it['color'] ?? '');
-                $sku             = trim($it['product_code'] ?? '');
-                $variantName     = trim($it['variant_name'] ?? '');
+                $stitchingItem = DB::fetch(
+                    "SELECT si.*,
+                            COALESCE(NULLIF(si.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0)) AS resolved_catalog_id,
+                            COALESCE(NULLIF(v.category_id, 0), NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id) AS resolved_category_id,
+                            COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id) AS resolved_subcategory_id,
+                            COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(pr.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) AS resolved_sub_sub_category_id,
+                            cat.name AS resolved_catalog_name,
+                            COALESCE(NULLIF(TRIM(cat.hsn_code), ''), c.default_hsn) AS resolved_hsn,
+                            sub.name AS resolved_subcategory_name,
+                            subsub.name AS resolved_sub_subcategory_name
+                     FROM stitching_items si
+                     JOIN stitching_logs sl ON sl.id = si.stitching_id
+                     LEFT JOIN production_programs pp ON pp.id = sl.program_id
+                     LEFT JOIN cutting_items ci ON ci.id = si.cutting_item_id
+                     LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+                     LEFT JOIN variants v ON v.id = si.variant_id
+                     LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(si.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0))
+                     LEFT JOIN sub_subcategories subsub ON subsub.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(pr.sub_sub_category_id, 0), cat.sub_sub_category_id)
+                     LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id)
+                     LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id)
+                     WHERE si.id = ? AND si.stitching_id = ? AND sl.id = ?
+                       AND (sl.concern_id = ? OR sl.concern_id IS NULL)
+                     LIMIT 1",
+                    [$stitchingItemId, $stitchingBatchId, $stitchingBatchId, $cid]
+                );
+                if (!$stitchingItem) {
+                    throw new \RuntimeException('A selected QC item no longer belongs to this stitching batch.');
+                }
+
+                $catalogId       = (int)($stitchingItem['resolved_catalog_id'] ?? 0) ?: null;
+                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid);
+                $size            = trim((string)($stitchingItem['size'] ?? ''));
+                $color           = trim((string)($stitchingItem['color'] ?? ''));
+                $sku             = trim((string)($stitchingItem['product_code'] ?? ''));
+                $variantName     = trim((string)($stitchingItem['variant_name'] ?? ''));
                 $inspectedQ      = max(0, (int)($it['total_qty'] ?? 0));
                 $passedQ         = 0;
                 $rejectedQ       = 0;
@@ -7954,14 +7110,6 @@ class ProductionController extends Controller {
                 ]);
 
                 $qcItemId = (int)DB::lastInsertId();
-
-                // If variant_id is missing, resolve by catalog and size
-                if (!$variantId && $catalogId && $size) {
-                    $foundVar = DB::fetch("SELECT id FROM variants WHERE catalog_id = ? AND size = ? LIMIT 1", [$catalogId, $size]);
-                    if ($foundVar) {
-                        $variantId = (int)$foundVar['id'];
-                    }
-                }
 
                 // Generate piece records for the QR scanner
                 // Format code matching Finished Goods Product label base (variant-wise)
@@ -7991,6 +7139,18 @@ class ProductionController extends Controller {
                     $tagSeq++;
                 }
 
+            }
+
+            $resolvedHeaderVariantId = (int)DB::fetchValue(
+                "SELECT variant_id
+                 FROM qc_inspection_items
+                 WHERE qc_id = ? AND variant_id IS NOT NULL
+                 ORDER BY id ASC
+                 LIMIT 1",
+                [$qcId]
+            );
+            if ($resolvedHeaderVariantId > 0) {
+                DB::query("UPDATE qc_inspections SET variant_id = ? WHERE id = ?", [$resolvedHeaderVariantId, $qcId]);
             }
 
             DB::commit();
@@ -8702,6 +7862,8 @@ class ProductionController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['pp.program_no', 'pp.program_name', 'c.name', 'v.name', 'v.product_code']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'pp.status');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
@@ -8807,9 +7969,18 @@ class ProductionController extends Controller {
         $rows = [];
         $totInput = 0; $totCut = 0; $totWaste = 0;
         foreach ($logs as $l) {
-            $inp = (float)($l['input_fabric_qty'] ?? 0);
+            $inp = (float)($l['total_roll_weight'] ?? 0);
+            if ($inp <= 0) {
+                $inp = (float)($l['input_fabric_qty'] ?? 0);
+            }
+            if ($inp <= 0) {
+                $inp = (float)($l['consumed_qty'] ?? 0);
+            }
             $cut = (int)(!empty($l['items_cut_pieces']) && (int)$l['items_cut_pieces'] > 0 ? $l['items_cut_pieces'] : ($l['cut_pieces'] ?? 0));
-            $wst = (float)($l['wastage_fabric_qty'] ?? 0);
+            $wst = (float)($l['wastage_qty'] ?? 0);
+            if ($wst <= 0) {
+                $wst = (float)($l['wastage_fabric_qty'] ?? 0);
+            }
             $pct = $inp > 0 ? round(($wst / $inp) * 100, 1) . '%' : '0%';
 
             $totInput += $inp; $totCut += $cut; $totWaste += $wst;
@@ -8832,14 +8003,21 @@ class ProductionController extends Controller {
             ];
         }
 
-        $totals = ['Total Logs: ' . count($logs), '', '', '', '', $totInput, $totCut, $totWaste, '', '', ''];
+        $totals = [
+            'Total Logs: ' . count($logs),
+            '', '', '', '',
+            number_format($totInput, 2) . ' Mtr/Kg',
+            number_format($totCut) . ' pcs',
+            number_format($totWaste, 2) . ' kg',
+            '', '', ''
+        ];
         $metadata = [
             'Report Title' => 'Fabric Cutting Operations & Material Wastage Audit',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
-            'Total Cutting Logs' => count($logs),
-            'Total Cut Pieces' => number_format($totCut),
-            'Total Fabric Input' => number_format($totInput, 2)
+            'Total Cutting Logs' => number_format(count($logs)) . ' logs',
+            'Total Cut Pieces' => number_format($totCut) . ' pcs',
+            'Total Fabric Input' => number_format($totInput, 2) . ' Mtr/Kg'
         ];
 
         $filename = 'cutting_wastage_' . date('Ymd_His');

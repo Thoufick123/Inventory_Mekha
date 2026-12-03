@@ -52,7 +52,7 @@
     </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
-        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab) . ($selectedCid ? '&concern_id=' . (int)$selectedCid : ''));
+        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab) . '&concern_id=' . (int)($selectedCid ?? 0));
         $currentModule = 'purchase_stocks';
         $prefix = 'pstock_exp';
         include __DIR__ . '/../partials/export_card.php';
@@ -60,7 +60,7 @@
     <?php endif; ?>
 
     <!-- Super Admin Concern Switcher Banner (if Super Admin) -->
-    <?php if (App\Core\Auth::isSuperAdmin() && !empty($allConcerns)): ?>
+    <?php if (App\Core\Auth::isSuperAdmin() && $activeTab !== 'damage' && !empty($allConcerns)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light">
             <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div class="d-flex align-items-center gap-2">
@@ -71,7 +71,7 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab) ?>" class="btn btn-sm <?= empty($selectedCid) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
+                    <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=0') ?>" class="btn btn-sm <?= empty($selectedCid) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
                         All Concerns
                     </a>
                     <?php foreach ($allConcerns as $con): ?>
@@ -148,17 +148,17 @@
             <ul class="nav nav-pills gap-2 mb-0" id="stockSectionTabs" role="tablist">
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'rolls' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
                         <span class="badge <?= $activeTab === 'rolls' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
-                            <?= count($rolls) ?>
+                            <?= $rollViewMode === 'consolidated' ? count($consolidatedRolls) : count($rolls) ?>
                         </span>
                     </a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'garment_other' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-scissors"></i>
                         <span>2. Other Garments & Trims</span>
                         <span class="badge <?= $activeTab === 'garment_other' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -168,7 +168,7 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'damage' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage' . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage&concern_id=' . (int)($selectedCid ?? 0)) ?>">
                         <i class="bi bi-shield-x"></i>
                         <span>3. Purchase Damage</span>
                         <span class="badge <?= $activeTab === 'damage' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -177,11 +177,6 @@
                     </a>
                 </li>
             </ul>
-            <?php if ($canAddPurchaseStock && $activeTab !== 'damage'): ?>
-            <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2 rounded-2" style="background: #4f46e5; border-color: #4f46e5;" onclick="openCreatePurchaseStockModal('<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>')">
-                <i class="bi bi-plus-lg"></i> Add Stock
-            </button>
-            <?php endif; ?>
         </div>
 
         <?php if ($activeTab !== 'damage'): ?>
@@ -189,8 +184,8 @@
         <div class="card-body p-3 border-bottom bg-light">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/purchase_stocks') ?>" class="row g-2 align-items-center">
                 <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
-                <?php if ($selectedCid): ?>
-                    <input type="hidden" name="concern_id" value="<?= (int)$selectedCid ?>">
+                <?php if ($isSuperAdmin || $selectedCid): ?>
+                    <input type="hidden" name="concern_id" value="<?= (int)($selectedCid ?? 0) ?>">
                 <?php endif; ?>
 
                 <div class="col-12 col-md-5">
@@ -216,7 +211,7 @@
                         <i class="bi bi-funnel me-1"></i> Filter
                     </button>
                     <?php if (!empty($search) || !empty($supplierFilter)): ?>
-                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . ($selectedCid ? '&concern_id=' . $selectedCid : '')) ?>" class="btn btn-sm btn-outline-secondary px-2 rounded-2">
+                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=' . (int)($selectedCid ?? 0)) ?>" class="btn btn-sm btn-outline-secondary px-2 rounded-2">
                             Reset
                         </a>
                     <?php endif; ?>
@@ -236,6 +231,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
+                                <th class="text-start">Fabric Name</th>
                                 <th class="text-start">Design / Pattern</th>
                                 <th>Color</th>
                                 <th>HSN</th>
@@ -250,7 +246,7 @@
                         <tbody>
                             <?php if (empty($consolidatedRolls)): ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">
+                                    <td colspan="11" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric roll specifications registered yet.</strong>
                                         <div class="small mt-1">Record a purchase bill and click <strong>Add to Stock</strong> in Label Generation to automatically populate the Color & Design roll stock registry.</div>
@@ -275,10 +271,18 @@
                                     ?>
                                     <tr>
                                         <td class="text-muted fw-semibold py-1 px-2"><?= $cIdx++ ?></td>
+                                        <td class="text-start py-1 px-2 fw-semibold text-dark">
+                                            <?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>
+                                        </td>
                                         <td class="text-start py-1 px-2">
                                             <div class="fw-bold text-dark font-monospace">
                                                 <i class="bi bi-palette text-primary me-1"></i><?= htmlspecialchars($cr['design_name']) ?>
                                             </div>
+                                            <?php if ((float)($cr['spec_qty'] ?? 0) > 0 || (float)($cr['spec_weight'] ?? 0) > 0): ?>
+                                                <div class="text-muted" style="font-size: 0.70rem;">
+                                                    Spec: <?= (float)($cr['spec_qty'] ?? 0) ?> × <?= number_format((float)($cr['spec_weight'] ?? 0), 2) ?> kg
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="py-1 px-2">
                                             <span class="badge bg-light text-dark border px-1 py-1 text-uppercase fw-semibold">
@@ -333,6 +337,8 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-color="<?= htmlspecialchars($cr['color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-design="<?= htmlspecialchars($cr['design_name'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-hsn="<?= htmlspecialchars($cr['hsn_code'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
@@ -342,7 +348,7 @@
                                                     data-rate="<?= htmlspecialchars(number_format((float)$cr['last_unit_price'], 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-total="<?= htmlspecialchars(number_format((float)$cr['total_value'], 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="editConsolidatedRoll(this)"
-                                                    title="Edit consolidated fabric stock">
+                                                    title="Edit this fabric stock by purchase bill">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </button>
                                             <?php endif; ?>
@@ -352,6 +358,8 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label="<?= htmlspecialchars($cr['design_name'] . ' (' . $cr['color'] . ')', ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="confirmDeletePurchaseStock(this)"
                                                     title="Delete fabric roll stock">
@@ -488,28 +496,48 @@
                             <form action="<?= \App\Core\Controller::url('/m/purchase_stocks/update_consolidated_roll') ?>" method="POST">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                 <input type="hidden" name="concern_id" id="edit_roll_concern_id">
-                                <input type="hidden" name="source_color" id="edit_roll_source_color">
-                                <input type="hidden" name="source_design_name" id="edit_roll_source_design">
+                                <input type="hidden" name="item_id" id="edit_roll_item_id">
+                                <input type="hidden" name="item_code" id="edit_roll_item_code">
+                                <input type="hidden" name="specification" id="edit_roll_specification">
+                                <input type="hidden" name="mrp" id="edit_roll_mrp" value="0">
                                 <div class="modal-header py-2">
-                                    <h5 class="modal-title fs-6 fw-bold" id="editConsolidatedRollModalLabel">Edit Consolidated Fabric Stock</h5>
+                                    <h5 class="modal-title fs-6 fw-bold" id="editConsolidatedRollModalLabel">Edit Fabric Stock by Purchase Bill</h5>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
+                                    <div class="alert alert-info py-2 mb-3 small">
+                                        Select the invoice line to edit. Only that bill's stock values change; the original purchase bill stays unchanged.
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="edit_roll_invoice_line" class="form-label small fw-semibold">Purchase Bill / Invoice</label>
+                                        <select class="form-select form-select-sm" id="edit_roll_invoice_line" required>
+                                            <option value="">Loading matching purchase bills...</option>
+                                        </select>
+                                        <div class="small text-muted mt-1" id="edit_roll_bill_context" aria-live="polite"></div>
+                                    </div>
                                     <div class="row g-3">
                                         <div class="col-md-6">
-                                            <label for="edit_roll_design" class="form-label small fw-semibold">Design Name / Pattern</label>
-                                            <input type="text" class="form-control form-control-sm" id="edit_roll_design" name="design_name" maxlength="150" required>
+                                            <label for="edit_roll_item_name" class="form-label small fw-semibold">Fabric Name</label>
+                                            <input type="text" class="form-control form-control-sm" id="edit_roll_item_name" name="item_name" maxlength="255" required>
                                         </div>
                                         <div class="col-md-6">
+                                            <label for="edit_roll_design" class="form-label small fw-semibold">Design Name / Pattern</label>
+                                            <input type="text" class="form-control form-control-sm" id="edit_roll_design" name="pattern" maxlength="255" required>
+                                        </div>
+                                        <div class="col-md-4">
                                             <label for="edit_roll_color" class="form-label small fw-semibold">Color / Shade</label>
                                             <input type="text" class="form-control form-control-sm" id="edit_roll_color" name="color" maxlength="100" required>
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_hsn" class="form-label small fw-semibold">HSN</label>
-                                            <input type="text" class="form-control form-control-sm font-monospace" id="edit_roll_hsn" name="hsn_code" maxlength="50" data-hsn-autocomplete data-hsn-type="HSN" autocomplete="off">
+                                            <input type="text" class="form-control form-control-sm font-monospace" id="edit_roll_hsn" name="hsn_code" maxlength="50" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#edit_roll_gst_rate" autocomplete="off">
                                         </div>
                                         <div class="col-md-4">
-                                            <label for="edit_roll_qty" class="form-label small fw-semibold">Accumulated Stock</label>
+                                            <label for="edit_roll_gst_rate" class="form-label small fw-semibold">GST Rate (%)</label>
+                                            <input type="number" class="form-control form-control-sm" id="edit_roll_gst_rate" name="gst_rate" min="0" max="100" step="0.01" readonly>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label for="edit_roll_qty" class="form-label small fw-semibold">This Bill's Stock Quantity</label>
                                             <input type="number" class="form-control form-control-sm" id="edit_roll_qty" name="qty" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
                                         <div class="col-md-4">
@@ -522,15 +550,16 @@
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_rate" class="form-label small fw-semibold">Unit Rate (₹)</label>
-                                            <input type="number" class="form-control form-control-sm" id="edit_roll_rate" name="last_unit_price" min="0" max="9999999999.99" step="0.01" required>
+                                            <input type="number" class="form-control form-control-sm" id="edit_roll_rate" name="unit_price" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
                                         <div class="col-md-4">
                                             <label for="edit_roll_total" class="form-label small fw-semibold">Total Valuation (₹)</label>
                                             <input type="number" class="form-control form-control-sm" id="edit_roll_total" name="total_value" min="0" max="9999999999.99" step="0.01" required>
                                         </div>
-                                    </div>
-                                    <div class="alert alert-info py-2 mt-3 mb-0 small">
-                                        These edits apply to the consolidated stock row only. Purchase bill history remains unchanged.
+                                        <div class="col-12">
+                                            <label for="edit_roll_reason" class="form-label small fw-semibold">Reason for Edit *</label>
+                                            <textarea class="form-control form-control-sm" id="edit_roll_reason" name="edit_reason" rows="2" maxlength="1000" required placeholder="Explain why this purchase stock line is being changed"></textarea>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="modal-footer py-2">
@@ -926,6 +955,10 @@
                                         <label for="edit_stock_total_value" class="form-label small fw-semibold">Stock Value (₹)</label>
                                         <input type="number" class="form-control form-control-sm" id="edit_stock_total_value" name="total_value" min="0" max="9999999999.99" step="0.01" required>
                                     </div>
+                                    <div class="col-12">
+                                        <label for="edit_stock_reason" class="form-label small fw-semibold">Reason for Edit *</label>
+                                        <textarea class="form-control form-control-sm" id="edit_stock_reason" name="edit_reason" rows="2" maxlength="1000" required placeholder="Explain why this purchase stock row is being changed"></textarea>
+                                    </div>
                                 </div>
                                 <div class="alert alert-info py-2 mt-3 mb-0 small">
                                     These edits apply to this purchase stock row only. Purchase bill history remains unchanged.
@@ -945,7 +978,7 @@
         <!-- Footer Pagination / Summary Info -->
         <div class="card-footer bg-white border-top p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
             <div>
-                Showing <strong><?= count($activeTab === 'rolls' ? $consolidatedRolls : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? 'consolidated specification(s)' : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
+                Showing <strong><?= count($activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? $consolidatedRolls : $rolls) : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? 'consolidated specification(s)' : 'purchase bill line(s)') : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
             </div>
             <div class="d-flex align-items-center gap-3">
                 <span><i class="bi bi-shield-check text-success me-1"></i> Multi-tenant data isolated</span>
@@ -1047,23 +1080,92 @@ function showRollQr(button) {
 
 function editConsolidatedRoll(button) {
     const modalElement = document.getElementById('editConsolidatedRollModal');
-    if (!modalElement || !button) return;
+    const billSelect = document.getElementById('edit_roll_invoice_line');
+    const billContext = document.getElementById('edit_roll_bill_context');
+    if (!modalElement || !billSelect || !billContext || !button) return;
 
     document.getElementById('edit_roll_concern_id').value = button.dataset.concernId || '';
-    document.getElementById('edit_roll_source_color').value = button.dataset.sourceColor || '';
-    document.getElementById('edit_roll_source_design').value = button.dataset.sourceDesign || '';
-    document.getElementById('edit_roll_color').value = button.dataset.color || '';
-    document.getElementById('edit_roll_design').value = button.dataset.design || '';
-    document.getElementById('edit_roll_hsn').value = button.dataset.hsn || '';
-    document.getElementById('edit_roll_qty').value = button.dataset.qty || '0';
-    document.getElementById('edit_roll_weight').value = button.dataset.weight || '0';
-    document.getElementById('edit_roll_unit').value = button.dataset.unit || 'Rolls';
-    document.getElementById('edit_roll_rate').value = button.dataset.rate || '0';
-    document.getElementById('edit_roll_total').value = button.dataset.total || '0';
+    document.getElementById('edit_roll_item_id').value = '';
+    billSelect.innerHTML = '<option value="">Loading matching purchase bills...</option>';
+    billContext.textContent = '';
 
-    bindRollAutoCalc();
+    const params = new URLSearchParams({
+        concern_id: button.dataset.concernId || '',
+        color: button.dataset.sourceColor || '',
+        design: button.dataset.sourceDesign || '',
+        spec_qty: button.dataset.sourceSpecQty || '',
+        spec_weight: button.dataset.sourceSpecWeight || ''
+    });
+    const candidatesUrl = <?= json_encode(\App\Core\Controller::url('/m/purchase_stocks/roll_edit_candidates')) ?>;
 
-    bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    fetch(candidatesUrl + '?' + params.toString(), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (!data || !data.success) {
+            billSelect.innerHTML = '<option value="">No matching purchase bills</option>';
+            billContext.textContent = (data && data.message) || 'Failed to load purchase bill lines.';
+            bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            return;
+        }
+
+        const batches = Array.isArray(data.batches) ? data.batches : [];
+        window.purchaseStockRollEditBatches = new Map();
+        billSelect.innerHTML = '<option value="">Select a purchase bill line</option>';
+        batches.forEach(batch => {
+            const itemId = String(batch.id || '');
+            if (!itemId) return;
+            window.purchaseStockRollEditBatches.set(itemId, batch);
+            const option = document.createElement('option');
+            option.value = itemId;
+            option.textContent = [
+                batch.bill_no || `Bill #${batch.purchase_bill_id || '-'}`,
+                batch.supplier_invoice_no ? `Invoice ${batch.supplier_invoice_no}` : '',
+                batch.supplier_name || 'Direct Entry',
+                batch.item_code || `Line #${itemId}`
+            ].filter(Boolean).join(' — ');
+            billSelect.appendChild(option);
+        });
+        billSelect.onchange = function () {
+            const batch = window.purchaseStockRollEditBatches.get(this.value);
+            if (!batch) return;
+            document.getElementById('edit_roll_item_id').value = batch.id || '';
+            document.getElementById('edit_roll_item_code').value = batch.item_code || '';
+            document.getElementById('edit_roll_specification').value = batch.specification || '';
+            document.getElementById('edit_roll_item_name').value = batch.item_name || '';
+            document.getElementById('edit_roll_design').value = batch.pattern || '';
+            document.getElementById('edit_roll_color').value = batch.color || '';
+            const hsnInput = document.getElementById('edit_roll_hsn');
+            const hsnCode = batch.edit_hsn_code || batch.hsn_code || button.dataset.hsn || '';
+            const gstRate = batch.edit_gst_rate ?? batch.gst_rate ?? '';
+            hsnInput.value = hsnCode;
+            hsnInput.dataset.hsnSelectedCode = hsnCode.trim().toUpperCase();
+            hsnInput.dataset.hsnGstRate = gstRate === '' ? '' : String(gstRate);
+            document.getElementById('edit_roll_gst_rate').value = gstRate === '' ? '' : parseFloat(gstRate).toFixed(2);
+            document.getElementById('edit_roll_qty').value = parseFloat(batch.qty || 0).toFixed(2);
+            document.getElementById('edit_roll_unit').value = batch.unit || 'Rolls';
+            document.getElementById('edit_roll_weight').value = parseFloat(batch.net_weight || batch.gross_weight || 0).toFixed(2);
+            document.getElementById('edit_roll_rate').value = parseFloat(batch.unit_price || 0).toFixed(2);
+            document.getElementById('edit_roll_total').value = parseFloat(batch.total_price || 0).toFixed(2);
+            document.getElementById('edit_roll_mrp').value = parseFloat(batch.mrp || 0).toFixed(2);
+            document.getElementById('edit_roll_reason').value = '';
+            billContext.textContent = `Bill ${batch.bill_no || '-'} · Supplier invoice ${batch.supplier_invoice_no || '-'} · ${batch.supplier_name || 'Direct Entry'} · ${batch.bill_date || ''}`;
+        };
+        if (batches.length === 0) {
+            billSelect.innerHTML = '<option value="">No matching purchase bills</option>';
+            billContext.textContent = 'No inwarded invoice lines match this fabric stock specification.';
+        }
+
+        bindRollAutoCalc();
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    })
+    .catch(() => {
+        billSelect.innerHTML = '<option value="">Unable to load purchase bills</option>';
+        billContext.textContent = 'Network error while loading purchase bill lines.';
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    });
+
 }
 
 let rollCalcBound = false;
@@ -1113,6 +1215,7 @@ function editPurchaseStockItem(button) {
     document.getElementById('edit_stock_unit_price').value = button.dataset.unitPrice || '0';
     document.getElementById('edit_stock_mrp').value = button.dataset.mrp || '0';
     document.getElementById('edit_stock_total_value').value = button.dataset.totalValue || '0';
+    document.getElementById('edit_stock_reason').value = '';
     document.getElementById('edit_stock_mrp_group').classList.toggle('d-none', type !== 'finished_goods');
     document.getElementById('editPurchaseStockItemModalLabel').textContent =
         type === 'finished_goods' ? 'Edit Finished Goods Stock' : 'Edit Garment Supply / Trim';
@@ -1218,6 +1321,20 @@ function viewPurchaseStock(button) {
                 </div>
             </div>
         `;
+        const renderEditHistory = (entries, fallbackReason = '') => {
+            const history = Array.isArray(entries) ? entries : [];
+            if (!history.length) {
+                return fallbackReason
+                    ? `<span class="text-dark">${escapeHtmlHtml(fallbackReason)}</span>`
+                    : '<span class="text-muted">-</span>';
+            }
+            return history.map(entry => `
+                <div class="mb-1">
+                    <span class="text-dark">${escapeHtmlHtml(entry.reason || '-')}</span>
+                    <div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(entry.created_at || '')} · ${escapeHtmlHtml(entry.user_name || 'System')}</div>
+                </div>
+            `).join('');
+        };
 
         if (data.section_type === 'rolls') {
             const batches = Array.isArray(data.batches) ? data.batches : [];
@@ -1228,18 +1345,21 @@ function viewPurchaseStock(button) {
                     <td class="small text-end">${parseFloat(b.qty || 0).toFixed(2)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
                     <td class="small text-end">${parseFloat(b.net_weight || 0).toFixed(2)} kg</td>
                     <td class="small text-end fw-semibold">${formatInr(b.unit_price || 0)}</td>
+                    <td class="small">${renderEditHistory(b.edit_history, b.edit_reason)}</td>
                 </tr>
-            `).join('') : '<tr><td colspan="5" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
+            `).join('') : '<tr><td colspan="6" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
 
             bodyEl.innerHTML = `
                 <div class="row g-3 mb-4">
-                    ${detailCard('col-md-4', 'Design / Pattern', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.design_name || '-')}</span>`, true)}
-                    ${detailCard('col-md-4', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
-                    ${detailCard('col-md-4', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Item Name', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.last_item_name || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Design / Pattern', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.design_name || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'Accumulated Stock', `<span class="fw-bold text-primary fs-6">${parseFloat(item.qty || 0).toFixed(2)} ${escapeHtmlHtml(item.unit || 'Rolls')}</span>`)}
                     ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${parseFloat(item.net_weight || 0).toFixed(2)} kg</span>`)}
                     ${detailCard('col-md-3', 'Unit Rate', `<span class="fw-bold text-dark fs-6">${formatInr(item.last_unit_price || 0)}</span>`)}
                     ${detailCard('col-md-3', 'Total Valuation', `<span class="fw-bold text-success fs-6">${formatInr(item.total_value || 0)}</span>`)}
+                    ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
                 </div>
                 <div class="border rounded-3 overflow-hidden">
                     <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
@@ -1257,6 +1377,7 @@ function viewPurchaseStock(button) {
                                     <th class="text-end">Qty</th>
                                     <th class="text-end">Weight</th>
                                     <th class="text-end">Rate</th>
+                                    <th>Edit Reason</th>
                                 </tr>
                             </thead>
                             <tbody>${batchRows}</tbody>
@@ -1275,6 +1396,7 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-4', 'Total Value', `<span class="fw-bold text-success">${formatInr(item.total_price || 0)}</span>`)}
                     ${detailCard('col-md-4', 'Invoice #', `<span class="fw-semibold font-monospace text-primary">${escapeHtmlHtml(item.supplier_invoice_no || '-')}</span>`)}
                     ${detailCard('col-md-4', 'Supplier', `<span class="fw-semibold text-dark">${escapeHtmlHtml(item.supplier_name || 'Direct Entry')}</span>`)}
+                    ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
                 </div>
             `;
         }
@@ -1398,6 +1520,8 @@ function confirmDeletePurchaseStock(button) {
     document.getElementById('del_stock_item_id').value = button.dataset.itemId || '';
     document.getElementById('del_stock_source_color').value = button.dataset.sourceColor || '';
     document.getElementById('del_stock_source_design').value = button.dataset.sourceDesign || '';
+    document.getElementById('del_stock_source_spec_qty').value = button.dataset.sourceSpecQty || '';
+    document.getElementById('del_stock_source_spec_weight').value = button.dataset.sourceSpecWeight || '';
     document.getElementById('del_stock_label').textContent = button.dataset.label || 'this stock item';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
@@ -1539,6 +1663,8 @@ function confirmDeletePurchaseStock(button) {
                 <input type="hidden" name="item_id" id="del_stock_item_id">
                 <input type="hidden" name="source_color" id="del_stock_source_color">
                 <input type="hidden" name="source_design_name" id="del_stock_source_design">
+                <input type="hidden" name="source_spec_qty" id="del_stock_source_spec_qty">
+                <input type="hidden" name="source_spec_weight" id="del_stock_source_spec_weight">
                 <div class="modal-header py-2 bg-danger-subtle">
                     <h5 class="modal-title fs-6 fw-bold text-danger"><i class="bi bi-trash3 me-1"></i> Remove Stock Entry</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

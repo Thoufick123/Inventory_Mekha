@@ -32,7 +32,9 @@
     <?php
     $exportTitle = 'Export Concern Damage & Rework Register (Excel, PDF, CSV)';
     $exportSubtitle = 'Download damaged stock tags, factory rework items, loss valuations & scrap resolutions';
-    $exportUrl = \App\Core\Controller::url('/m/concern_damage/export');
+    $exportUrl = \App\Core\Controller::url(
+        '/m/concern_damage/export' . ($isSuperAdmin ? '?concern_id=' . (int)($selectedCid ?? 0) : '')
+    );
     $currentModule = 'concern_damage';
     $prefix = 'dmg_exp';
     include dirname(__DIR__) . '/partials/export_card.php';
@@ -77,7 +79,7 @@
     <div class="card border-0 shadow-sm rounded-3 mb-3 damage-filter-card">
         <div class="card-body p-3">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/concern_damage') ?>" class="row g-2 align-items-end">
-                <?php if ($isSuperAdmin): ?>
+                <?php if ($isSuperAdmin && !\App\Core\Auth::concernId()): ?>
                     <div class="col-12 col-md-2">
                         <label class="form-label small fw-semibold mb-1" for="damageConcernFilter">Concern</label>
                         <select id="damageConcernFilter" name="concern_id" class="form-select form-select-sm">
@@ -124,6 +126,7 @@
                     <tr>
                         <th>Case</th>
                         <th>Product &amp; Variant</th>
+                        <th>Product Code</th>
                         <th>Source &amp; Origin Batch</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Loss / Valuation</th>
@@ -134,9 +137,10 @@
                 </thead>
                 <tbody>
                     <?php if (empty($damages)): ?>
-                        <tr><td colspan="8" class="text-center py-5 text-muted">No damage or rework records match these filters.</td></tr>
+                        <tr><td colspan="9" class="text-center py-5 text-muted">No damage or rework records match these filters.</td></tr>
                     <?php else: ?>
                         <?php foreach ($damages as $d):
+                            $d['photo_url_resolved'] = \App\Services\CloudinaryService::url($d['photo_url'] ?? null);
                             $rowStatus = strtoupper((string)($d['current_status'] ?? 'LOGGED'));
                             $statusClass = match ($rowStatus) {
                                 'RESOLVED' => 'bg-success-subtle text-success',
@@ -149,16 +153,26 @@
                             $unitPrice = (float)($d['unit_price'] ?: $d['mrp']);
                             $lossValue = (float)($d['loss_amount'] ?? 0) > 0 ? (float)$d['loss_amount'] : (float)$d['qty'] * $unitPrice;
                             $displayProductCode = \App\Services\QrService::formatBrandVariantCode((int)($d['variant_id'] ?? 0)) ?: (string)($d['product_code'] ?? '');
+                            $d['display_product_code'] = $displayProductCode;
                             $srcRef = !empty($d['origin_ref_id']) ? 'Batch / Ref #' . (int)$d['origin_ref_id'] : 'Concern stock';
                             $reasonStr = (string)($d['reason'] ?: 'No damage reason recorded');
                         ?>
                             <tr>
                                 <td><span class="badge bg-danger-subtle text-danger border border-danger-subtle font-monospace"><?= htmlspecialchars($d['damage_no']) ?></span></td>
                                 <td>
-                                    <div class="text-truncate" style="max-width: 195px;" title="<?= htmlspecialchars($d['variant_name'] . ' | ' . $displayProductCode . ' • ' . ($d['size'] ?: 'Standard')) ?>">
-                                        <span class="fw-semibold text-dark"><?= htmlspecialchars($d['variant_name']) ?></span>
-                                        <span class="text-muted small font-monospace ms-1">(<?= htmlspecialchars($displayProductCode) ?>)</span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <?php if (!empty($d['photo_url_resolved'])): ?>
+                                            <a href="<?= htmlspecialchars($d['photo_url_resolved'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image">
+                                                <img src="<?= htmlspecialchars($d['photo_url_resolved'], ENT_QUOTES, 'UTF-8') ?>" alt="Damage" class="rounded border" style="width: 30px; height: 30px; object-fit: cover;">
+                                            </a>
+                                        <?php endif; ?>
+                                        <div class="text-truncate" style="max-width: 195px;" title="<?= htmlspecialchars($d['variant_name'] . ' | ' . $displayProductCode . ' • ' . ($d['size'] ?: 'Standard')) ?>">
+                                            <span class="fw-semibold text-dark"><?= htmlspecialchars($d['variant_name']) ?></span>
+                                        </div>
                                     </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($displayProductCode ?: '-') ?></span>
                                 </td>
                                 <td>
                                     <div class="text-truncate" style="max-width: 185px;" title="<?= htmlspecialchars($sourceLabel . ' | ' . $srcRef . ' | ' . $reasonStr) ?>">
@@ -186,9 +200,9 @@
                                                     <i class="bi bi-arrow-repeat"></i>
                                                 </button>
                                             <?php endif; ?>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick='openEditConcernDamageModal(<?= json_encode($d, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit reason">
+                                            <a href="<?= \App\Core\Controller::url('/m/concern_damage/edit?id=' . (int)$d['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit damage case">
                                                 <i class="bi bi-pencil"></i>
-                                            </button>
+                                            </a>
                                         <?php endif; ?>
                                         <?php if ($canDeleteDamage && in_array($rowStatus, ['LOGGED', 'INSPECTED'], true)): ?>
                                             <form action="<?= \App\Core\Controller::url('/m/concern_damage/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Cancel this case and return its units to available stock?');">
@@ -253,7 +267,7 @@
             <div class="modal-body">
                 <dl class="row small mb-0">
                     <dt class="col-5 text-muted">Product</dt><dd class="col-7 fw-semibold" id="view_cdamage_variant">-</dd>
-                    <dt class="col-5 text-muted">SKU</dt><dd class="col-7 font-monospace" id="view_cdamage_sku">-</dd>
+                    <dt class="col-5 text-muted">Product Code</dt><dd class="col-7 font-monospace" id="view_cdamage_sku">-</dd>
                     <dt class="col-5 text-muted">Location</dt><dd class="col-7" id="view_cdamage_loc">-</dd>
                     <dt class="col-5 text-muted">Quantity</dt><dd class="col-7 text-danger fw-bold" id="view_cdamage_qty">-</dd>
                     <dt class="col-5 text-muted">Logged by</dt><dd class="col-7" id="view_cdamage_user">-</dd>
@@ -262,6 +276,12 @@
                 <hr>
                 <div class="small fw-semibold text-muted mb-1">Damage reason</div>
                 <div class="p-2 bg-light rounded" id="view_cdamage_reason">-</div>
+                <div id="view_cdamage_photo_wrap" class="mt-3 d-none">
+                    <div class="small fw-semibold text-muted mb-1">Damage image</div>
+                    <a id="view_cdamage_photo_link" target="_blank" rel="noopener">
+                        <img id="view_cdamage_photo" class="img-fluid rounded border" alt="Concern damage">
+                    </a>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
@@ -314,12 +334,22 @@ function openViewConcernDamageModal(d) {
     if (!d) return;
     document.getElementById('view_cdamage_no').textContent = d.damage_no || '';
     document.getElementById('view_cdamage_variant').textContent = d.variant_name || '-';
-    document.getElementById('view_cdamage_sku').textContent = d.product_code || '-';
+    document.getElementById('view_cdamage_sku').textContent = d.display_product_code || d.product_code || '-';
     document.getElementById('view_cdamage_loc').textContent = d.location || '-';
     document.getElementById('view_cdamage_qty').textContent = `${Number(d.qty || 0).toLocaleString('en-IN')} pcs`;
     document.getElementById('view_cdamage_user').textContent = d.user_name || 'Staff';
     document.getElementById('view_cdamage_date').textContent = d.created_at || '-';
     document.getElementById('view_cdamage_reason').textContent = d.reason || '-';
+    const photoWrap = document.getElementById('view_cdamage_photo_wrap');
+    const photoUrl = d.photo_url_resolved || '';
+    photoWrap.classList.toggle('d-none', !photoUrl);
+    if (photoUrl) {
+        document.getElementById('view_cdamage_photo').src = photoUrl;
+        document.getElementById('view_cdamage_photo_link').href = photoUrl;
+    } else {
+        document.getElementById('view_cdamage_photo').removeAttribute('src');
+        document.getElementById('view_cdamage_photo_link').removeAttribute('href');
+    }
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewConcernDamage')).show();
 }
 

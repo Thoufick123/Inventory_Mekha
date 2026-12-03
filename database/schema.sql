@@ -302,6 +302,7 @@ CREATE TABLE IF NOT EXISTS `concern_damages` (
   `damage_no` varchar(50) NOT NULL,
   `variant_id` int(11) NOT NULL,
   `qty` decimal(12,2) NOT NULL,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   `location` varchar(50) NOT NULL DEFAULT 'Main Store',
   `reason` text DEFAULT NULL,
   `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
@@ -310,7 +311,7 @@ CREATE TABLE IF NOT EXISTS `concern_damages` (
   `resolution_reason` varchar(255) DEFAULT NULL,
   `resolution_notes` text DEFAULT NULL,
   `loss_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `photo_url` varchar(255) DEFAULT NULL,
+  `photo_url` varchar(1000) DEFAULT NULL,
   `replacement_variant_id` int(11) DEFAULT NULL,
   `replacement_qr_code` varchar(100) DEFAULT NULL,
   `replacement_inwarded_at` datetime DEFAULT NULL,
@@ -624,19 +625,22 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `concern_id` int(11) NOT NULL,
   `source_color` varchar(100) NOT NULL,
   `source_design_name` varchar(150) NOT NULL,
+  `source_spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `source_spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `color` varchar(100) NOT NULL,
   `design_name` varchar(150) NOT NULL,
-  `hsn_code` varchar(50) NOT NULL DEFAULT '',
+  `hsn_code` varchar(50) DEFAULT NULL,
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `qty_adjustment` decimal(12,2) DEFAULT NULL,
   `net_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
   `last_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `total_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `edit_reason` varchar(1000) NOT NULL DEFAULT '',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`),
+  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`,`source_spec_qty`,`source_spec_weight`),
   KEY `idx_frso_concern` (`concern_id`),
   CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -650,6 +654,8 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `concern_id` int(11) NOT NULL,
   `color` varchar(100) NOT NULL,
   `design_name` varchar(150) NOT NULL,
+  `spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `net_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `unit` varchar(50) NOT NULL DEFAULT 'Rolls',
@@ -662,7 +668,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_concern_color_design` (`concern_id`,`color`,`design_name`),
+  UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`,`color`,`design_name`,`spec_qty`,`spec_weight`),
   KEY `idx_frs_concern` (`concern_id`),
   CONSTRAINT `fk_frs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -796,6 +802,7 @@ CREATE TABLE IF NOT EXISTS `outward_items` (
   `outward_id` int(11) NOT NULL,
   `variant_id` int(11) NOT NULL,
   `qty` decimal(12,2) NOT NULL,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_owi_concern` (`concern_id`),
   KEY `fk_owi_outw` (`outward_id`),
@@ -820,6 +827,7 @@ CREATE TABLE IF NOT EXISTS `outwards` (
   `destination_concern_id` int(11) DEFAULT NULL,
   `cutting_id` int(11) DEFAULT NULL,
   `damage_transfer` tinyint(1) NOT NULL DEFAULT 0,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   `outward_date` date NOT NULL,
   `location` varchar(50) NOT NULL DEFAULT 'Main Store',
   `warehouse_id` int(11) DEFAULT NULL,
@@ -1311,6 +1319,7 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   `location` varchar(100) NOT NULL DEFAULT 'Main Store',
   `reason` varchar(255) NOT NULL,
   `notes` text DEFAULT NULL,
+  `photo_url` varchar(1000) DEFAULT NULL,
   `status` varchar(30) NOT NULL DEFAULT 'Quarantined',
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -1319,6 +1328,17 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   KEY `idx_pdq_purchase_item` (`purchase_bill_item_id`),
   KEY `idx_pdq_variant` (`variant_id`),
   CONSTRAINT `fk_pdq_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `damage_id` int(11) NOT NULL,
+  `unit_number` int(11) NOT NULL,
+  `photo_url` varchar(1000) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`,`unit_number`),
+  CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1371,15 +1391,21 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   `purchase_bill_item_id` int(11) NOT NULL,
   `section_type` varchar(30) NOT NULL,
   `item_name` varchar(255) NOT NULL DEFAULT '',
+  `pattern` varchar(255) NOT NULL DEFAULT '',
   `item_code` varchar(100) NOT NULL DEFAULT '',
   `specification` varchar(255) NOT NULL DEFAULT '',
   `color` varchar(100) NOT NULL DEFAULT '',
+  `hsn_code` varchar(50) DEFAULT NULL,
+  `gst_rate` decimal(5,2) DEFAULT NULL,
+  `selling_price` decimal(12,2) DEFAULT NULL,
   `unit` varchar(50) NOT NULL DEFAULT '',
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `net_weight` decimal(12,2) DEFAULT NULL,
   `unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
   `mrp` decimal(12,2) NOT NULL DEFAULT 0.00,
   `total_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `label_job_baseline_id` int(11) NOT NULL DEFAULT 0,
+  `edit_reason` varchar(1000) NOT NULL DEFAULT '',
   `updated_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -1389,6 +1415,26 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   KEY `fk_psio_item` (`purchase_bill_item_id`),
   CONSTRAINT `fk_psio_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_psio_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `purchase_stock_edit_history`
+--
+
+CREATE TABLE IF NOT EXISTS `purchase_stock_edit_history` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `purchase_bill_item_id` int(11) NOT NULL,
+  `section_type` varchar(30) NOT NULL,
+  `reason` varchar(1000) NOT NULL,
+  `before_data` longtext DEFAULT NULL,
+  `after_data` longtext DEFAULT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ps_edit_history_item` (`concern_id`,`purchase_bill_item_id`,`created_at`),
+  CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1540,6 +1586,7 @@ CREATE TABLE IF NOT EXISTS `role_permissions` (
   `can_add` tinyint(1) NOT NULL DEFAULT 0,
   `can_edit` tinyint(1) NOT NULL DEFAULT 0,
   `can_delete` tinyint(1) NOT NULL DEFAULT 0,
+  `can_edit_price` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_role_module` (`role_id`,`module_id`),
   KEY `fk_rp_module` (`module_id`),
@@ -1576,6 +1623,7 @@ CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
   `scanned_codes` text DEFAULT NULL,
   `qty` decimal(12,2) NOT NULL,
   `unit_price` decimal(12,2) NOT NULL,
+  `mrp_price` decimal(12,2) DEFAULT NULL,
   `total_price` decimal(12,2) NOT NULL,
   `gst_rate` decimal(7,4) DEFAULT NULL,
   `gst_amount` decimal(12,2) DEFAULT NULL,
@@ -1953,6 +2001,7 @@ CREATE TABLE IF NOT EXISTS `user_permissions` (
   `can_add` tinyint(1) DEFAULT NULL,
   `can_edit` tinyint(1) DEFAULT NULL,
   `can_delete` tinyint(1) DEFAULT NULL,
+  `can_edit_price` tinyint(1) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_concern_module` (`user_id`,`concern_id`,`module_id`),
@@ -1972,6 +2021,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `concern_id` int(11) DEFAULT NULL,
   `role_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
+  `employee_id` varchar(50) DEFAULT NULL,
   `email` varchar(120) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
   `phone` varchar(30) DEFAULT NULL,
@@ -1980,6 +2030,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`),
+  KEY `idx_users_employee_id` (`employee_id`),
   KEY `fk_users_concern` (`concern_id`),
   KEY `fk_users_role` (`role_id`),
   CONSTRAINT `fk_users_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,

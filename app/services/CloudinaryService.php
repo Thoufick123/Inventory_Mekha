@@ -219,6 +219,51 @@ class CloudinaryService {
         return null;
     }
 
+    public static function uploadImageToCloudinary(?array $file, string $folder): ?string {
+        if ($file === null || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK) {
+            throw new \RuntimeException('The image upload did not complete successfully.');
+        }
+
+        $tmpPath = (string)($file['tmp_name'] ?? '');
+        $originalName = basename((string)($file['name'] ?? ''));
+        if ($tmpPath === '' || $originalName === '' || !is_file($tmpPath) || !is_readable($tmpPath)) {
+            throw new \RuntimeException('Choose a valid image file to upload.');
+        }
+
+        $size = filesize($tmpPath);
+        if ($size === false || $size < 1) {
+            throw new \RuntimeException('The image file is empty or unreadable.');
+        }
+        if ($size > 5242880) {
+            throw new \RuntimeException('The image must be no larger than 5 MB.');
+        }
+
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->file($tmpPath);
+        $validMimeTypes = [
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+        ];
+        if (!isset($validMimeTypes[$extension]) || $mimeType !== $validMimeTypes[$extension]) {
+            throw new \RuntimeException('Images must be JPG, PNG, or WEBP files.');
+        }
+        if (!self::isConfigured()) {
+            throw new \RuntimeException('Cloudinary is not configured; the image was not saved.');
+        }
+
+        $upload = self::uploadFile($tmpPath, $originalName, 'invento/' . trim($folder, '/'));
+        if (empty($upload['secure_url'])) {
+            throw new \RuntimeException('The image could not be uploaded to Cloudinary.');
+        }
+
+        return (string)$upload['secure_url'];
+    }
+
     /**
      * Resolve any image or document path into an absolute browser-ready URL.
      * - Returns Cloudinary URLs (http:// or https://) untouched.

@@ -15,6 +15,7 @@
 
     <form method="POST"
           action="<?= \App\Core\Controller::url('/m/concern_damage/outward/store') ?>"
+          enctype="multipart/form-data"
           id="damageOutwardForm"
           data-scan-url="<?= htmlspecialchars(\App\Core\Controller::url('/m/concern_damage/outward/scan'), ENT_QUOTES, 'UTF-8') ?>"
           data-csrf-token="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"
@@ -82,7 +83,8 @@
                                     data-product-code="<?= htmlspecialchars((string)($dmgStock['product_code'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                     data-variant-name="<?= htmlspecialchars((string)($dmgStock['variant_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                     data-size="<?= htmlspecialchars((string)($dmgStock['size'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                                    data-available-qty="<?= (float)$dmgStock['available_qty'] ?>">
+                                    data-available-qty="<?= (float)$dmgStock['available_qty'] ?>"
+                                    data-damage-photo-url="<?= htmlspecialchars((string)($dmgStock['damage_photo_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <?= htmlspecialchars((string)($dmgStock['product_code'] ?: ('#' . $dmgStock['variant_id']))) ?> — <?= htmlspecialchars((string)$dmgStock['variant_name']) ?><?= !empty($dmgStock['size']) ? ' (' . htmlspecialchars((string)$dmgStock['size']) . ')' : '' ?> [<?= number_format((float)$dmgStock['available_qty'], 0) ?> pcs]
                             </option>
                         <?php endforeach; ?>
@@ -108,12 +110,13 @@
                                 <th>Size</th>
                                 <th>Available Damaged Qty</th>
                                 <th style="width: 130px;">Dispatch Qty</th>
+                                <th style="min-width: 150px;">Damage Image</th>
                                 <th class="text-end">Remove</th>
                             </tr>
                         </thead>
                         <tbody id="damageOutwardRows">
                             <tr id="emptyDamageOutwardRow">
-                                <td colspan="6" class="text-center py-4 text-muted">Scan a damaged-stock label to add it to this dispatch.</td>
+                                <td colspan="7" class="text-center py-4 text-muted">Scan a damaged-stock label to add it to this dispatch.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -125,8 +128,8 @@
                             <input type="number" min="1" max="99999" step="1" name="total_boxes" id="damageOutwardBoxes" class="form-control" value="1" required>
                         </div>
                         <div class="col-6 col-md-2">
-                            <label class="form-label small fw-semibold" for="damageOutwardVehicle">Vehicle Number *</label>
-                            <input type="text" name="vehicle_number" id="damageOutwardVehicle" class="form-control text-uppercase" maxlength="30" placeholder="TN 12 AB 1234" required>
+                            <label class="form-label small fw-semibold" for="damageOutwardVehicle">Vehicle Number (Optional)</label>
+                            <input type="text" name="vehicle_number" id="damageOutwardVehicle" class="form-control text-uppercase" maxlength="30" placeholder="TN 12 AB 1234">
                         </div>
                         <div class="col-6 col-md-2">
                             <label class="form-label small fw-semibold" for="damageOutwardDriver">Driver Name</label>
@@ -321,6 +324,35 @@ function printDamageOutwardQr() {
             qtyCell.appendChild(qtyInput);
             row.appendChild(qtyCell);
             const removeCell = document.createElement('td');
+            const imageCell = document.createElement('td');
+            if (item.damage_photo_url) {
+                const link = document.createElement('a');
+                link.href = item.damage_photo_url;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'd-inline-flex align-items-center gap-2 text-decoration-none';
+                link.title = 'View logged damage image';
+                const thumb = document.createElement('img');
+                thumb.src = item.damage_photo_url;
+                thumb.alt = `Damage image for ${item.variant_name}`;
+                thumb.className = 'rounded border';
+                thumb.style.width = '40px';
+                thumb.style.height = '40px';
+                thumb.style.objectFit = 'cover';
+                const label = document.createElement('span');
+                label.className = 'small text-primary fw-semibold';
+                label.textContent = 'View';
+                link.appendChild(thumb);
+                link.appendChild(label);
+                imageCell.appendChild(link);
+            } else {
+                const noImg = document.createElement('span');
+                noImg.className = 'small text-muted';
+                noImg.textContent = 'No image';
+                imageCell.appendChild(noImg);
+            }
+            row.appendChild(imageCell);
+
             removeCell.className = 'text-end';
             const removeButton = document.createElement('button');
             removeButton.type = 'button';
@@ -397,7 +429,8 @@ function printDamageOutwardQr() {
                 product_code: opt.dataset.productCode || '',
                 variant_name: opt.dataset.variantName || '',
                 size: opt.dataset.size || '',
-                available_qty: availableQty
+                available_qty: availableQty,
+                damage_photo_url: opt.dataset.damagePhotoUrl || ''
             };
             const existing = queued.get(variantId);
             if (existing) {

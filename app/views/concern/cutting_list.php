@@ -72,13 +72,11 @@
         </ul>
 
         <div class="d-flex align-items-center gap-2 flex-nowrap">
-            <?php if (\App\Core\Auth::can('cutting_wastage', 'edit') || \App\Core\Auth::can('cutting_wastage', 'add')): ?>
+            <?php if (\App\Core\Auth::can('cutting_wastage', 'add')): ?>
             <a href="<?= \App\Core\Controller::url('/production/cutting?tab=outward') ?>"
                class="btn btn-sm btn-success shadow-xs d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap py-1.5 px-2.5">
                 <i class="bi bi-send"></i> Cutting Outward
             </a>
-            <?php endif; ?>
-            <?php if (\App\Core\Auth::can('cutting_wastage', 'add')): ?>
             <button class="btn btn-sm btn-outline-danger shadow-xs d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap py-1.5 px-2.5" 
                     data-bs-toggle="modal" data-bs-target="#modalSellWastage">
                 <i class="bi bi-recycle"></i> Record Scrap Sale
@@ -105,6 +103,7 @@
         <!-- ========================================== -->
         <!-- TAB 3: CUTTING OUTWARD TO CONCERN -->
         <!-- ========================================== -->
+        <?php if (\App\Core\Auth::can('cutting_wastage', 'add')): ?>
         <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
@@ -157,7 +156,7 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold text-muted">Vehicle Number</label>
+                                <label class="form-label small fw-semibold text-muted">Vehicle Number (Optional)</label>
                                 <input type="text" name="vehicle_number" class="form-control form-control-sm" placeholder="Optional">
                             </div>
                             <div class="col-md-4">
@@ -178,6 +177,7 @@
                 <?php endif; ?>
             </div>
         </div>
+        <?php endif; ?>
 
         <!-- Outwarded Cutting Batches History -->
         <div class="card border-0 shadow-sm rounded-4">
@@ -584,7 +584,7 @@
                                                 <i class="bi bi-pencil"></i>
                                             </a>
                                             <?php endif; ?>
-                                            <?php if ($canOutwardBatch && \App\Core\Auth::can('cutting_wastage', 'edit')): ?>
+                                            <?php if ($canOutwardBatch && \App\Core\Auth::can('cutting_wastage', 'add')): ?>
                                                 <button type="button" class="btn btn-outline-success text-nowrap" title="Cutting Outward to Concern"
                                                         onclick="openCuttingOutwardModal(<?= (int)$b['id'] ?>, '<?= htmlspecialchars(addslashes($bNo)) ?>', '<?= htmlspecialchars(addslashes($b['cutting_name'] ?: ('Lot #' . $b['id']))) ?>', <?= (int)($b['cut_pieces'] ?? 0) ?>)">
                                                     <i class="bi bi-send"></i> Outward
@@ -660,7 +660,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label small fw-semibold">Vehicle Number</label>
+                <label class="form-label small fw-semibold">Vehicle Number (Optional)</label>
                 <input type="text" name="vehicle_number" id="editCuttingOutwardVehicle" maxlength="100" class="form-control mb-3">
                 <label class="form-label small fw-semibold">Driver Name</label>
                 <input type="text" name="driver_name" id="editCuttingOutwardDriver" maxlength="150" class="form-control mb-3">
@@ -697,6 +697,7 @@
     </div>
 </div>
 
+<?php if (\App\Core\Auth::can('cutting_wastage', 'add')): ?>
 <!-- CUTTING OUTWARD TO CONCERN MODAL -->
 <div class="modal fade" id="modalCuttingOutward" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -733,7 +734,7 @@
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Vehicle Number</label>
+                        <label class="form-label small fw-semibold">Vehicle Number (Optional)</label>
                         <input type="text" name="vehicle_number" class="form-control form-control-sm">
                     </div>
                     <div class="col-6">
@@ -753,13 +754,16 @@
         </form>
     </div>
 </div>
+<?php endif; ?>
 <script>
 function openCuttingOutwardModal(id, batchNo, name, pcs) {
+    const outwardModalEl = document.getElementById('modalCuttingOutward');
+    if (!outwardModalEl) return;
     document.getElementById('outwardCuttingId').value = id;
     document.getElementById('outwardCuttingBatchNo').textContent = batchNo || '-';
     document.getElementById('outwardCuttingName').textContent = name || '-';
     document.getElementById('outwardCuttingPcs').textContent = (pcs || 0) + ' pcs';
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCuttingOutward')).show();
+    bootstrap.Modal.getOrCreateInstance(outwardModalEl).show();
 }
 
 const cuttingOutwardScanner = document.getElementById('cuttingOutwardScanner');

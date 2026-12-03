@@ -10,6 +10,7 @@ $controllerSource = file_get_contents(__DIR__ . '/../app/controllers/ProductAddi
 $labelControllerSource = file_get_contents(__DIR__ . '/../app/controllers/LabelController.php');
 $purchaseControllerSource = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
 $viewSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_billing_create.php');
+$layoutSource = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
 $listViewSource = file_get_contents(__DIR__ . '/../app/views/concern/product_adding_list.php');
 $liveSql = file_get_contents(__DIR__ . '/../database/live_db_update.sql');
 $otherEntryTable = '';
@@ -45,6 +46,24 @@ $checks = [
         && str_contains($purchaseControllerSource, "'currentModule' => \$isProductAddingEdit ? 'product_adding' : 'purchase_billing'")
         && str_contains($purchaseControllerSource, "'productAddingEdit' => \$isProductAddingEdit")
         && str_contains($purchaseControllerSource, 'This invoice has already had stock added and can no longer be edited.'),
+    'Product Adding edit is bill-level and restores saved variants with their bill item links' =>
+        str_contains($viewSource, 'title="Edit Product Adding Bill"')
+        && !str_contains($viewSource, 'title="Edit bill">')
+        && str_contains($viewSource, 'groups.forEach(function(items)')
+        && str_contains($viewSource, 'fg-variant-bill-item-id')
+        && str_contains($purchaseControllerSource, 'COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id')
+        && str_contains($purchaseControllerSource, '$existingFinishedItemsById')
+        && str_contains($purchaseControllerSource, 'purchase_bill_id, catalog_id, variant_id, section_type'),
+    'Unstocked Product Adding bills expose an edit action in the overall list' =>
+        str_contains($listViewSource, 'title="Edit Product Adding Bill"')
+        && str_contains($listViewSource, '/m/product_adding/edit_purchase_bill?id=')
+        && str_contains($listViewSource, '$inwardStatus !== \'completed\'')
+        && str_contains($listViewSource, '$bill[\'stocked_count\']')
+        && str_contains($listViewSource, 'can(\'product_adding\', \'edit\')'),
+    'Successful Product Adding edits return to the saved bill page' =>
+        str_contains($purchaseControllerSource, '$this->redirect($isProductAddingEdit ? \'/m/product_adding?bill_id=\' . $billId : \'/m/purchase_billing\');')
+        && str_contains($controllerSource, '$billId = (int) ($_GET[\'bill_id\'] ?? 0);')
+        && str_contains($controllerSource, '$this->renderPurchaseForm($billId);'),
     'Product Adding bill list exposes a permission-scoped delete action' =>
         str_contains($routeSource, "'/m/product_adding/delete_purchase_bill'")
         && str_contains($purchaseControllerSource, 'function deleteBillFromProductAdding')
@@ -84,6 +103,13 @@ $checks = [
         && str_contains($purchaseControllerSource, 'INSERT INTO purchase_bills')
         && str_contains($purchaseControllerSource, 'INSERT INTO purchase_bill_items')
         && str_contains($purchaseControllerSource, 'FROM purchase_bills pb'),
+    'Finished-goods HSN rates recalculate and persist GST for Product Adding variants' =>
+        str_contains($viewSource, "const usesVariantGstRate = prefix === 'fg'")
+        && str_contains($viewSource, 'isProductAddingForm')
+        && str_contains($viewSource, 'line.gstRateField ? line.gstRateField.value : undefined')
+        && str_contains($purchaseControllerSource, 'if ($isProductAddingInvoice && $catalogGstRate > 0)')
+        && str_contains($purchaseControllerSource, '$gstType = \'Both (CGST and SGST)\'')
+        && str_contains($purchaseControllerSource, '$isProductAddingEdit && $fallback > 0'),
     'Quick supplier creation writes to the shared suppliers table' => str_contains($purchaseControllerSource, 'function storeSupplierAjax')
         && str_contains($purchaseControllerSource, 'INSERT INTO suppliers')
         && str_contains($purchaseControllerSource, 'SELECT id FROM suppliers WHERE concern_id = ? AND phone = ?'),
@@ -107,6 +133,13 @@ $checks = [
         && str_contains($viewSource, 'finished_goods[${cardId}][variants][${rowIndex}]')
         && str_contains($viewSource, 'fg-variant-gst-rate')
         && str_contains($viewSource, 'fg-input-selling'),
+    'Whole-rupee normalization does not invalidate fractional minimums on money inputs' =>
+        str_contains($viewSource, 'step="0.01" min="0.01" name="rolls[${rollCounter}][price]"')
+        && str_contains($layoutSource, "if (input.type === 'number') input.step = 'any';")
+        && str_contains($layoutSource, "input.addEventListener('blur', roundValue);")
+        && str_contains($layoutSource, "input.addEventListener('change', roundValue);")
+        && str_contains($layoutSource, "document.addEventListener('submit', function (event)")
+        && str_contains($layoutSource, 'input.value = String(roundRupee(numericValue));'),
     'Finished-goods weight is editable and quick-fillable per variant' =>
         str_contains($viewSource, '<th>WEIGHT (kg)</th>')
         && str_contains($viewSource, 'name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight"')

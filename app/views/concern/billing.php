@@ -11,46 +11,9 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     $key = strtolower(trim((string)$method));
     return $posPaymentMethodLabels[$key] ?? strtoupper(str_replace('_', ' ', $key));
 };
+$canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edit_price');
 ?>
 <div class="container-fluid px-0">
-    <!-- Top Breadcrumb & Page Header (Exact Replica of Image 1) -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <div class="text-secondary small mb-1">
-                <a href="<?= \App\Core\Controller::url('/') ?>" class="text-decoration-none text-muted">Home</a>
-                <span class="mx-1">/</span>
-                <span class="text-muted">Shop</span>
-                <span class="mx-1">/</span>
-                <span class="text-dark fw-semibold">POS Terminal</span>
-            </div>
-            <div class="d-flex align-items-center gap-3 mt-1">
-                <a href="<?= \App\Core\Controller::url('/m/billing') ?>" class="btn btn-light rounded-circle shadow-sm border p-0 d-inline-flex align-items-center justify-content-center" style="width: 38px; height: 38px;" title="Back to POS Bills">
-                    <i class="bi bi-arrow-left fs-6 text-dark"></i>
-                </a>
-                <div style="width: 44px; height: 44px; background: #e0f2fe; color: #0284c7; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.45rem; flex-shrink: 0;">
-                    <i class="bi bi-qr-code"></i>
-                </div>
-                <div>
-                    <h4 class="fw-bold mb-0 text-dark" style="letter-spacing: -0.01em;"><?= !empty($editData) ? 'Edit POS Invoice ' . htmlspecialchars($editData['invoice_no'], ENT_QUOTES, 'UTF-8') : 'POS Billing Terminal' ?></h4>
-                    <small class="text-muted">
-                        <i class="bi bi-shop me-1 text-primary"></i> <?= htmlspecialchars($concernName) ?> &bull; 
-                        <span class="text-dark">Staff:</span> <?= htmlspecialchars($staffName) ?>
-                    </small>
-                </div>
-            </div>
-
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.82rem;">
-                <span style="color: #10b981; font-size: 0.75rem;">●</span> QR Scanner Active
-            </span>
-            <button class="btn btn-outline-secondary btn-sm shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalInvoiceHistory">
-                <i class="bi bi-receipt"></i> Invoices History (<?= count($invoices) ?>)
-            </button>
-        </div>
-    </div>
-
     <!-- Export Intelligence Toolbar -->
     <?php
     $exportTitle = 'Export POS Sales Invoices (Excel & PDF)';
@@ -61,6 +24,13 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     ?>
 
     <!-- Main Terminal Grid (Left: Customer & Coupons, Right: Scanner & Sale Details) -->
+    <style>
+        #pos_billing_form { margin-top: -0.75rem; }
+        #pos_billing_form .card { padding: 0.65rem 0.85rem !important; margin-bottom: 0.5rem !important; }
+        #pos_billing_form .form-control,
+        #pos_billing_form .form-select { padding-top: 0.28rem; padding-bottom: 0.28rem; font-size: 0.84rem; }
+        #pos_billing_form .form-label { margin-bottom: 0.15rem !important; font-size: 0.72rem !important; }
+    </style>
     <form id="pos_billing_form" action="<?= \App\Core\Controller::url(!empty($editData) ? '/m/billing/update' : '/m/billing/complete') ?>" method="POST" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <input type="hidden" name="cart_items_json" id="cart_items_json" value="[]">
@@ -74,14 +44,14 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
         </div>
         <?php endif; ?>
 
-        <div class="row g-3">
+        <div class="row g-2">
             <!-- ============================================== -->
             <!-- LEFT COLUMN: CUSTOMER DETAILS & COUPONS -->
             <!-- ============================================== -->
             <div class="col-lg-5">
                 <!-- Customer & Billed By Card (Image 1) -->
-                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3" style="border: 1px solid #e2e8f0 !important;">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-2" style="border: 1px solid #e2e8f0 !important;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-person-vcard text-primary fs-5"></i>
                             <div>
@@ -99,14 +69,14 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         </div>
                     </div>
 
-                    <div class="row g-3 mb-3 align-items-end">
+                    <div class="row g-2 mb-2 align-items-end">
                         <div class="col-12">
                             <label class="form-label text-secondary small fw-bold mb-1">BILLING FOR</label>
                             <div class="d-flex gap-2" id="billing_party_buttons" role="group" aria-label="Billing party type">
-                                <button type="button" class="btn <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-outline-primary' : 'btn-primary active' ?> flex-fill" data-billing-party="customer">
+                                <button type="button" class="btn btn-sm <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-outline-primary' : 'btn-primary active' ?> flex-fill" data-billing-party="customer">
                                     <i class="bi bi-person me-1"></i> Customer
                                 </button>
-                                <button type="button" class="btn <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-primary active' : 'btn-outline-primary' ?> flex-fill" data-billing-party="company">
+                                <button type="button" class="btn btn-sm <?= !empty($editData) && $editData['billing_party_type'] === 'company' ? 'btn-primary active' : 'btn-outline-primary' ?> flex-fill" data-billing-party="company">
                                     <i class="bi bi-buildings me-1"></i> Company / Bulk
                                 </button>
                             </div>
@@ -194,7 +164,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
 
                     <!-- Customer details and invoice GST controls -->
                     <div id="customer_contact_fields">
-                    <div class="row g-2 mb-2">
+                    <div class="row g-2 mb-1">
                         <div class="col-12 col-sm-6 position-relative">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-phone text-muted me-1"></i> MOBILE NUMBER *
@@ -209,17 +179,17 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                             </label>
                             <input type="text" name="customer_name" id="cust_name" class="form-control" placeholder="Customer full name *" required style="border-radius: 8px; font-size: 0.88rem;">
                         </div>
-                        <div class="col-12">
+                    </div>
+                    </div>
+
+                    <div class="row g-2 mb-1">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-geo-alt text-muted me-1"></i> CUSTOMER ADDRESS *
                             </label>
                             <input type="text" name="customer_address" id="cust_address" class="form-control" placeholder="Billing address / city *" required style="border-radius: 8px; font-size: 0.88rem;">
                         </div>
-                    </div>
-                    </div>
-
-                    <div class="row g-2 mb-2">
-                        <div class="col-12">
+                        <div class="col-12 col-sm-6">
                             <label for="billed_by_staff" class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-person-badge text-muted me-1"></i> BILLED BY STAFF
                             </label>
@@ -256,7 +226,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     <input type="hidden" name="applied_coupon_id" id="applied_coupon_id" value="">
                     <input type="hidden" name="applied_coupon_mode" id="applied_coupon_mode" value="DIRECT">
                     <div class="row g-2 align-items-end">
-                        <div class="col-12">
+                        <div class="col-12 col-sm-5">
                             <label for="pos_coupon_select" class="form-label small text-muted mb-1 fw-semibold">Select Coupon</label>
                             <select id="pos_coupon_select" class="form-select form-select-sm">
                                 <option value="">-- No Coupon Applied --</option>
@@ -275,13 +245,13 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-12">
+                        <div class="col-12 col-sm-7">
                             <label class="form-label small text-muted mb-1 fw-semibold">Coupon Mode</label>
                             <div class="btn-group btn-group-sm w-100" role="group">
                                 <input type="radio" class="btn-check" name="coupon_mode_radio" id="coupon_mode_direct" value="DIRECT" checked>
-                                <label class="btn btn-outline-primary" for="coupon_mode_direct">Direct Bill Discount</label>
+                                <label class="btn btn-outline-primary text-nowrap" for="coupon_mode_direct">Direct Bill</label>
                                 <input type="radio" class="btn-check" name="coupon_mode_radio" id="coupon_mode_product" value="PRODUCT_BUY">
-                                <label class="btn btn-outline-primary" for="coupon_mode_product">Buy Product w/ Coupon</label>
+                                <label class="btn btn-outline-primary text-nowrap" for="coupon_mode_product">Buy Product</label>
                             </div>
                         </div>
                     </div>
@@ -309,29 +279,29 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         </div>
                     </div>
 
-                    <div class="row row-cols-4 g-2 mb-3">
+                    <div class="row row-cols-4 g-2 mb-2">
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= empty($editData) || $editData['payment_method'] === 'cash' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="cash" aria-pressed="<?= empty($editData) || $editData['payment_method'] === 'cash' ? 'true' : 'false' ?>">
-                                <i class="bi bi-cash-stack fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Cash</span>
+                            <button type="button" class="pay-method-btn <?= empty($editData) || $editData['payment_method'] === 'cash' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="cash" aria-pressed="<?= empty($editData) || $editData['payment_method'] === 'cash' ? 'true' : 'false' ?>">
+                                <i class="bi bi-cash-stack"></i>
+                                <span class="fw-bold small">Cash</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="upi" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'true' : 'false' ?>">
-                                <i class="bi bi-qr-code fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">UPI / QR</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="upi" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'upi' ? 'true' : 'false' ?>">
+                                <i class="bi bi-qr-code"></i>
+                                <span class="fw-bold small">UPI / QR</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'card' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="card" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'card' ? 'true' : 'false' ?>">
-                                <i class="bi bi-credit-card fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Card / POS</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'card' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="card" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'card' ? 'true' : 'false' ?>">
+                                <i class="bi bi-credit-card"></i>
+                                <span class="fw-bold small">Card / POS</span>
                             </button>
                         </div>
                         <div class="col">
-                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'split' ? 'active' : '' ?> text-center p-2 rounded-3 border w-100" data-method="split" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'split' ? 'true' : 'false' ?>">
-                                <i class="bi bi-pie-chart fs-4 d-block mb-1"></i>
-                                <span class="fw-bold small d-block">Cash + UPI</span>
+                            <button type="button" class="pay-method-btn <?= !empty($editData) && $editData['payment_method'] === 'split' ? 'active' : '' ?> d-flex align-items-center justify-content-center gap-1 py-1 px-2 rounded-3 border w-100" data-method="split" aria-pressed="<?= !empty($editData) && $editData['payment_method'] === 'split' ? 'true' : 'false' ?>">
+                                <i class="bi bi-pie-chart"></i>
+                                <span class="fw-bold small">Cash + UPI</span>
                             </button>
                         </div>
                     </div>
@@ -379,9 +349,9 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
             <!-- RIGHT COLUMN: SCANNER, CART & SALE DETAILS -->
             <div class="col-lg-7">
                 <!-- Scan Product QR Code Card -->
-                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3" id="pos_scanner_card" style="border: 1px solid #e2e8f0 !important;">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-2" id="pos_scanner_card" style="border: 1px solid #e2e8f0 !important;">
                     <!-- Header with Title & Scanner Options Buttons -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-upc-scan text-primary fs-5"></i>
                             <h6 class="fw-bold text-dark mb-0">Scan Product QR Code</h6>
@@ -398,20 +368,21 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         <div style="background: #2563eb; color: #ffffff; width: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0;" id="qr_icon_box" title="Barcode / QR input">
                             <i class="bi bi-qr-code" id="active_input_icon"></i>
                         </div>
-                        <input type="text" id="pos_qr_input" list="pos_catalog_list" class="form-control border-0 shadow-none px-3 text-dark" placeholder="<?= \App\Core\Auth::can('billing', 'create') ? 'Point QR scanner or type Product Code / name' : 'View only access - billing terminal disabled' ?>" style="font-size: 0.95rem; border-radius: 0;" autocomplete="off" <?= \App\Core\Auth::can('billing', 'create') ? 'autofocus' : 'disabled' ?>>
+                        <?php $canMutateTerminal = \App\Core\Auth::can('billing', !empty($editData) ? 'edit' : 'create'); ?>
+                        <input type="text" id="pos_qr_input" list="pos_catalog_list" class="form-control border-0 shadow-none px-3 text-dark" placeholder="<?= $canMutateTerminal ? 'Point QR scanner or type Product Code / name' : 'View only access - billing terminal disabled' ?>" style="font-size: 0.95rem; border-radius: 0;" autocomplete="off" <?= $canMutateTerminal ? 'autofocus' : 'disabled' ?>>
                         <datalist id="pos_catalog_list">
                             <?php foreach ($variants as $v): ?>
                                 <option value="<?= htmlspecialchars($v['product_code']) ?>"><?= htmlspecialchars($v['name']) ?> (₹<?= number_format((float)$v['price'], 0) ?><?= !empty($v['is_complementary']) ? ' · Complimentary' : '' ?>)</option>
                             <?php endforeach; ?>
                         </datalist>
-                        <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: #4f46e5; border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !\App\Core\Auth::can('billing', 'create') ? 'disabled' : '' ?>>
+                        <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: #4f46e5; border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
                             <i class="bi bi-arrow-right-circle"></i> Add
                         </button>
                     </div>
                     <div id="pos_inline_error" class="alert alert-danger d-none py-2 px-3 mb-2 small" role="alert" aria-live="polite"></div>
 
                     <!-- Scanner Status & Interactive Options Toolbar -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1.5 px-2.5 mb-2 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.75rem;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1 px-2 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.75rem;">
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge rounded-pill bg-white text-dark border px-2 py-1 d-flex align-items-center gap-1 shadow-sm" id="badge_scanner_mode" style="cursor: pointer;" title="Active scan input mode - Click to change">
                                 <i class="bi bi-upc text-primary" id="icon_active_mode"></i> <span id="label_active_mode">Barcode Gun</span>
@@ -425,16 +396,6 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <i class="bi bi-123 text-primary"></i> <span class="badge bg-light text-dark border" id="badge_quick_qty">+1 / Scan</span>
                             </button>
                         </div>
-                    </div>
-
-                    <!-- Subtext below scanner input -->
-                    <div class="d-flex justify-content-between align-items-center small px-1 mb-2">
-                        <span class="text-muted" style="font-size: 0.76rem;">
-                            <i class="bi bi-info-circle me-1"></i> Each scanned piece is added one by one.
-                        </span>
-                        <span class="text-primary fw-semibold" id="scanner_status_text" style="font-size: 0.76rem;">
-                            Ready for next scan...
-                        </span>
                     </div>
                 </div>
 
@@ -509,16 +470,16 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     </table>
 
                     <!-- Cart Empty State (Exact Image 1 Replica) -->
-                    <div id="cart_empty_state" class="py-5 text-center">
-                        <div style="width: 64px; height: 64px; background: #eff6ff; color: #4f46e5; border-radius: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-bottom: 0.75rem;">
+                    <div id="cart_empty_state" class="py-3 text-center">
+                        <div style="width: 44px; height: 44px; background: #eff6ff; color: #4f46e5; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 0.4rem;">
                             <i class="bi bi-bag-plus"></i>
                         </div>
-                        <h5 class="fw-bold text-dark mb-1">Billing Cart is Empty</h5>
+                        <h6 class="fw-bold text-dark mb-1">Billing Cart is Empty</h6>
                         <p class="text-muted small mb-0">Scan a garment QR code or enter its SKU above to start billing.</p>
                     </div>
 
                     <!-- Cart Footer Summary Row (Image 2 Top) -->
-                    <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-2">
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-1">
                         <span class="badge rounded-pill px-3 py-2 fw-semibold" id="badge_items_count" style="background: #e0f2fe; color: #0284c7; font-size: 0.8rem;">
                             <i class="bi bi-boxes me-1"></i> <span id="display_items_count">0</span> Items Scanned
                         </span>
@@ -529,54 +490,50 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                     </div>
                 </div>
 
-                <!-- Two Summary Cards (Image 2) -->
-                <div class="row g-3 mb-3">
-                    <!-- GST Inclusive Card -->
-                    <div class="col-md-6">
-                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100" style="border: 1px solid #e2e8f0 !important;">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold text-dark small"><i class="bi bi-receipt text-primary me-1"></i> GST Amount</span>
-                                <span class="badge rounded-pill px-2 py-1 fw-bold" id="badge_gst_incl" style="background: #dcfce7; color: #15803d; font-size: 0.74rem;">Added ₹0.00</span>
+                <!-- Summary Cards + Net Payable in Single Row -->
+                <div class="row g-2 mb-2 align-items-stretch">
+                    <!-- GST Amount Card -->
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm rounded-3 p-2 bg-white h-100 mb-0" style="border: 1px solid #e2e8f0 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-receipt text-primary me-1"></i>GST</span>
+                                <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_gst_incl" style="background: #dcfce7; color: #15803d; font-size: 0.7rem;">Added ₹0.00</span>
                             </div>
-                            <div class="small d-flex justify-content-between text-muted mb-1 font-monospace">
+                            <div class="d-flex justify-content-between text-muted font-monospace" style="font-size: 0.72rem;">
                                 <span>CGST: <strong id="display_cgst" class="text-dark">₹0.00</strong></span>
                                 <span>SGST: <strong id="display_sgst" class="text-dark">₹0.00</strong></span>
                             </div>
-                            <small class="text-muted" style="font-size: 0.74rem;">
-                                <i class="bi bi-info-circle me-1"></i> Auto-calculated from product GST %
-                            </small>
                         </div>
                     </div>
 
                     <!-- Total Discount Given Card -->
-                    <div class="col-md-6">
-                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100" style="border: 1px solid #e2e8f0 !important;">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold text-dark small"><i class="bi bi-tag text-danger me-1"></i> Total Discount Given</span>
-                                <span class="badge rounded-pill px-2 py-1 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.74rem;">-₹0.00</span>
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm rounded-3 p-2 bg-white h-100 mb-0" style="border: 1px solid #e2e8f0 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-tag text-danger me-1"></i>Discount</span>
+                                <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.7rem;">-₹0.00</span>
                             </div>
-                            <div class="small text-muted mb-1">
-                                Total Customer Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
+                            <div class="text-muted" style="font-size: 0.72rem;">
+                                Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
                             </div>
-                            <small class="text-success fw-semibold" style="font-size: 0.74rem;">
-                                <i class="bi bi-check-lg me-1"></i> Discount compared against MRP
-                            </small>
                         </div>
                     </div>
-                </div>
 
-                <!-- Net Payable Amount Dark Banner (Image 2 Middle) -->
-                <div class="p-3 mb-3 d-flex justify-content-between align-items-center shadow-sm" style="background: #0f172a; border-radius: 14px; color: #ffffff;">
-                    <div>
-                        <div class="text-uppercase small fw-bold tracking-wider text-light mb-1" style="letter-spacing: 0.05em; font-size: 0.8rem;">
-                            NET PAYABLE AMOUNT
+                    <!-- Net Payable Amount Card -->
+                    <div class="col-md-4">
+                        <div class="p-2 px-3 d-flex justify-content-between align-items-center shadow-sm h-100" style="background: #0f172a; border-radius: 10px; color: #ffffff;">
+                            <div>
+                                <div class="text-uppercase fw-bold text-light" style="letter-spacing: 0.04em; font-size: 0.68rem;">
+                                    NET PAYABLE
+                                </div>
+                                <div class="text-secondary" style="font-size: 0.65rem;">
+                                    Incl. GST &amp; disc.
+                                </div>
+                            </div>
+                            <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 1.35rem; color: #38bdf8;">
+                                ₹0.00
+                            </div>
                         </div>
-                        <div class="text-secondary small d-flex align-items-center gap-1" style="font-size: 0.76rem;">
-                            <i class="bi bi-shield-check text-info"></i> Includes GST, item discounts & shipping
-                        </div>
-                    </div>
-                    <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 2.2rem; color: #38bdf8;">
-                        ₹0.00
                     </div>
                 </div>
 
@@ -626,10 +583,10 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                 <div id="cash_received_section" class="card border-0 shadow-sm rounded-4 p-3 mb-3" style="background: #f0fdf4; border: 1.5px solid #bbf7d0 !important;">
                     <div class="row text-center g-2 align-items-end">
                         <div class="col-4">
-                            <label for="cash_customer_gave" class="text-muted small d-block" style="font-size: 0.74rem;">Customer Gave</label>
+                            <label for="cash_customer_gave" class="text-muted small d-block" style="font-size: 0.74rem;">Customer Gave <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
-                                <input type="number" min="0" step="0.01" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" value="0.00" aria-label="Customer gave">
+                                <input type="number" min="0" max="9999999999.99" step="0.01" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" placeholder="0.00" aria-label="Customer gave" aria-required="true" required>
                             </div>
                         </div>
                         <div class="col-4">
@@ -786,15 +743,17 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 38%;">
+                            <col style="width: 30%;">
+                            <col style="width: 12%;">
                             <col style="width: 8%;">
-                            <col style="width: 18%;">
-                            <col style="width: 18%;">
-                            <col style="width: 18%;">
+                            <col style="width: 16%;">
+                            <col style="width: 17%;">
+                            <col style="width: 17%;">
                         </colgroup>
                         <thead>
                             <tr class="text-muted border-bottom">
                                 <th>Item</th>
+                                <th class="text-center">HSN</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">MRP<br>Price</th>
                                 <th class="text-end">Selling<br>Price</th>
@@ -808,10 +767,14 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
                                         <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
-                                            <small class="d-block">Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                        <?php endif; ?>
+                                        <?php if (!empty($it['is_coupon_applied'])): ?>
+                                            <small class="d-block text-primary fw-bold">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
                                         <?php endif; ?>
                                         <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                     </td>
+                                    <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
                                     <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
@@ -924,6 +887,7 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                         <tr>
                             <th>#</th>
                             <th>Item Description</th>
+                            <th>HSN</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
                             <th class="number">Selling Price</th>
@@ -937,12 +901,16 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
                                     <?php if (!empty($it['scanned_code_display'])): ?>
-                                        <small>Scanned code: <?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                        <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                    <?php endif; ?>
+                                    <?php if (!empty($it['is_coupon_applied'])): ?>
+                                        <small style="color:#1d4ed8;font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
                                     <?php endif; ?>
                                     <?php if (!empty($it['batch_no'])): ?>
                                         <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
                                     <?php endif; ?>
                                 </td>
+                                <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                 <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
                                 <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
@@ -1007,6 +975,43 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     </div>
 </div>
 <?php endif; ?>
+
+<!-- ======================================================== -->
+<!-- MODAL: COMPLEMENTARY ITEM PRICING CHOICE (FREE / BILLED) -->
+<!-- ======================================================== -->
+<div class="modal fade" id="complementaryChoiceModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
+            <div class="modal-header border-0 pb-0 pt-4 px-4">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div style="width: 42px; height: 42px; background: #fef3c7; color: #d97706; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                        <i class="bi bi-gift"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Complementary Product</h5>
+                        <small class="text-muted">Choose how to add this item to the bill</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="border rounded-3 p-3 bg-light mb-3">
+                    <div class="fw-bold text-dark" id="compChoiceProductName">-</div>
+                    <div class="small text-muted font-monospace" id="compChoiceProductMeta">-</div>
+                    <div class="small fw-semibold text-primary mt-1">Actual Price: <span id="compChoiceActualPrice">₹0.00</span></div>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-warning text-dark fw-semibold py-2" id="btnComplementaryFree">
+                        <i class="bi bi-gift-fill me-1"></i> Free (₹0.00)
+                    </button>
+                    <button type="button" class="btn btn-primary fw-semibold py-2" id="btnComplementaryBilled">
+                        <i class="bi bi-receipt me-1"></i> Billed (<span id="compChoiceBilledBtnPrice">₹0.00</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- ======================================================== -->
 <!-- MODAL: SCANNER OPTIONS & SETTINGS                         -->
@@ -1409,7 +1414,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('<?= \App\Core\Controller::url('/api/pos/customer-lookup?phone=') ?>' + encodeURIComponent(trimmed))
             .then(res => res.json())
-            .then(data => {
+            .then(async data => {
                 if (data.found && data.customer) {
                     if (autoSelectExact || (trimmed.length === 10 && data.customer.phone === trimmed)) {
                         selectCustomer(data.customer);
@@ -1742,7 +1747,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('<?= \App\Core\Controller::url('/api/pos/variant-lookup?q=') ?>' + encodeURIComponent(query))
             .then(res => res.json())
-            .then(data => {
+            .then(async data => {
                 if (data.success && data.variant) {
                     const v = data.variant;
                     if (cart.length > 0 && Number(cart[0].concern_id) !== Number(v.concern_id)) {
@@ -1781,7 +1786,19 @@ document.addEventListener('DOMContentLoaded', function() {
                         return;
                     }
 
-                    const existingIndex = cart.findIndex(item => String(item.id) === String(v.id) && !item.batch_id);
+                    let chosenComplementaryMode = isComplementary ? await promptComplementaryChoice(v) : null;
+                    if (isComplementary && !chosenComplementaryMode) {
+                        qrInput.value = '';
+                        if (scannerStatus) scannerStatus.textContent = 'Cancelled complementary item.';
+                        if (scannerSettings.autoFocus && !fromCamera) qrInput.focus();
+                        return;
+                    }
+                    const treatAsFreeComplementary = isComplementary && chosenComplementaryMode === 'free';
+                    const existingIndex = cart.findIndex(item =>
+                        String(item.id) === String(v.id)
+                        && !item.batch_id
+                        && (!isComplementary || (item.complementary_mode || (item.is_complementary ? 'free' : 'billed')) === chosenComplementaryMode)
+                    );
                     if (existingIndex > -1) {
                         cart[existingIndex].qty += qtyToAdd;
                         cart[existingIndex].available_qty = availableQty;
@@ -1801,7 +1818,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             size: v.size,
                             hsn_code: v.hsn_code || '',
                             price: Number(v.price),
-                            is_complementary: isComplementary,
+                            is_complementary: treatAsFreeComplementary,
+                            is_complementary_product: isComplementary,
+                            complementary_mode: isComplementary ? chosenComplementaryMode : null,
                             mrp: v.mrp,
                             gst_pct: Number(v.gst_pct),
                             discount: 0.00,
@@ -1858,6 +1877,46 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
+    function promptComplementaryChoice(variant) {
+        return new Promise(resolve => {
+            const modalEl = document.getElementById('complementaryChoiceModal');
+            if (!modalEl || typeof bootstrap === 'undefined') {
+                resolve('free');
+                return;
+            }
+            const actualPrice = Number(variant.price || 0).toFixed(2);
+            document.getElementById('compChoiceProductName').textContent = variant.name || 'Complementary Product';
+            document.getElementById('compChoiceProductMeta').textContent = `Code: ${variant.product_code || '-'} • Size: ${variant.size || '-'}`;
+            document.getElementById('compChoiceActualPrice').textContent = '₹' + actualPrice;
+            document.getElementById('compChoiceBilledBtnPrice').textContent = '₹' + actualPrice;
+
+            const freeBtn = document.getElementById('btnComplementaryFree');
+            const billedBtn = document.getElementById('btnComplementaryBilled');
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            let settled = false;
+
+            const cleanup = () => {
+                freeBtn.removeEventListener('click', onFree);
+                billedBtn.removeEventListener('click', onBilled);
+                modalEl.removeEventListener('hidden.bs.modal', onHidden);
+            };
+            const finish = (choice) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(choice);
+            };
+            const onFree = () => { modal.hide(); finish('free'); };
+            const onBilled = () => { modal.hide(); finish('billed'); };
+            const onHidden = () => { finish(null); };
+
+            freeBtn.addEventListener('click', onFree);
+            billedBtn.addEventListener('click', onBilled);
+            modalEl.addEventListener('hidden.bs.modal', onHidden);
+            modal.show();
+        });
+    }
+
     // QR Input Submit triggers
     if (btnAddQr && qrInput) {
         btnAddQr.addEventListener('click', () => addProductByQuery(qrInput.value));
@@ -1870,6 +1929,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // 4. Render Cart Function
+    const canEditBilledPrice = <?= $canEditBilledPrice ? 'true' : 'false' ?>;
+
     function calculateLineAmounts(item) {
         const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
         const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'exclude';
@@ -1969,7 +2030,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <td class="text-muted fw-bold">${index + 1}</td>
                     <td>
                         <strong class="text-dark d-block">${escapeHtml(item.name)}${isCouponProduct ? ' <span class="badge bg-success-subtle text-success border border-success-subtle">Coupon product</span>' : ''}</strong>
-                        <small class="text-muted font-monospace">Size: ${escapeHtml(item.size)}${item.is_complementary ? ' &bull; Complimentary' : ''}${item.batch_no ? ' &bull; Batch: ' + escapeHtml(item.batch_no) : ''}</small>
+                        <small class="text-muted font-monospace">Size: ${escapeHtml(item.size)}${item.is_complementary ? ' &bull; Complimentary (Free)' : (item.is_complementary_product ? ' &bull; Complimentary (Billed)' : '')}${item.batch_no ? ' &bull; Batch: ' + escapeHtml(item.batch_no) : ''}</small>
                         ${scannedCodes.length ? `<small class="text-primary d-block font-monospace">Scanned code: ${escapeHtml(scannedCodes.join(', '))}</small>` : ''}
                         <div class="form-check form-check-inline mt-1 coupon-item-toggle ${getSelectedCouponMode() === 'PRODUCT_BUY' && document.getElementById('pos_coupon_select')?.value ? '' : 'd-none'}">
                             <input class="form-check-input item-use-coupon-cb" type="radio" name="coupon_product_line" id="use_coupon_cb_${index}" data-index="${index}" ${item.use_coupon ? 'checked' : ''}>
@@ -1986,15 +2047,17 @@ document.addEventListener('DOMContentLoaded', function() {
                         <span class="badge bg-light text-primary border">${line.gstRate}%</span>
                     </td>
                     <td>
-                        <input type="number" min="0" step="1" class="form-control form-control-sm text-end font-monospace item-discount-input" 
-                               value="${discount.toFixed(0)}" data-index="${index}" style="width: 100%; max-width: 48px; min-width: 0; font-size: 0.75rem; padding: 0.15rem 0.2rem;">
+                        <input type="number" min="0" step="1" class="form-control form-control-sm text-end font-monospace item-discount-input${(!canEditBilledPrice || item.is_complementary) ? ' bg-light text-muted' : ''}" 
+                               value="${discount.toFixed(0)}" data-index="${index}" aria-label="Discount for ${escapeHtml(item.name)}"
+                               ${(!canEditBilledPrice || item.is_complementary) ? 'readonly tabindex="-1" title="Price / discount editing requires Billed Price Edit permission"' : ''}
+                               style="width: 100%; max-width: 48px; min-width: 0; font-size: 0.75rem; padding: 0.15rem 0.2rem;">
                     </td>
                     <td>
                         <div class="input-group input-group-sm justify-content-end" style="width: 100%; min-width: 0; flex-wrap: nowrap;">
-                            <span class="input-group-text bg-light px-1.5 flex-shrink-0" style="font-size: 0.72rem; white-space: nowrap;">₹</span>
-                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-end font-monospace fw-bold text-dark item-billed-price-input"
+                            <span class="input-group-text bg-light px-1.5 flex-shrink-0" style="font-size: 0.72rem; white-space: nowrap;">${(!canEditBilledPrice && !item.is_complementary) ? '<i class="bi bi-lock-fill text-muted me-0.5" title="Billed price locked"></i>' : ''}₹</span>
+                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-end font-monospace fw-bold item-billed-price-input${(!canEditBilledPrice || item.is_complementary) ? ' bg-light text-muted' : ' text-dark'}"
                                    value="${line.billedAmount.toFixed(2)}" data-index="${index}" aria-label="Billed price for ${escapeHtml(item.name)}"
-                                   style="width: 1%; flex: 1 1 0; min-width: 0; font-size: 0.72rem; padding: 0.15rem 0.2rem;" ${item.is_complementary ? 'readonly' : ''}>
+                                   style="width: 1%; flex: 1 1 0; min-width: 0; font-size: 0.72rem; padding: 0.15rem 0.2rem;" ${(item.is_complementary || !canEditBilledPrice) ? 'readonly tabindex="-1" title="Billed price editing requires Billed Price Edit permission"' : ''}>
                         </div>
                     </td>
                     <td class="text-center">
@@ -2018,6 +2081,11 @@ document.addEventListener('DOMContentLoaded', function() {
             // Attach discount change listeners
             document.querySelectorAll('.item-discount-input').forEach(input => {
                 input.addEventListener('change', function() {
+                    if (!canEditBilledPrice) {
+                        renderCart();
+                        showPosInlineError('You do not have permission to edit billed prices or discounts in POS Billing.');
+                        return;
+                    }
                     const idx = parseInt(this.getAttribute('data-index'));
                     const qty = Math.max(1, parseInt(cart[idx].qty, 10) || 1);
                     const unitPrice = cart[idx].custom_unit_price !== undefined ? (parseFloat(cart[idx].custom_unit_price) || 0) : (parseFloat(cart[idx].price) || 0);
@@ -2031,6 +2099,11 @@ document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.item-billed-price-input').forEach(input => {
                 input.addEventListener('change', function() {
                     const idx = parseInt(this.getAttribute('data-index'));
+                    if (!canEditBilledPrice) {
+                        renderCart();
+                        showPosInlineError('You do not have permission to edit billed prices in POS Billing.');
+                        return;
+                    }
                     if (cart[idx].is_complementary) {
                         this.value = '0.00';
                         return;
@@ -2160,7 +2233,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const paidAmount = getPaidAmount(netPayable);
         if (pendingCodAmount) pendingCodAmount.value = Math.max(0, netPayable - paidAmount).toFixed(2);
         if (cashSection) {
-            cashSection.style.display = currentPaymentMethod === 'cash' && status === 'paid' ? 'block' : 'none';
+            const requireCashGiven = currentPaymentMethod === 'cash' && status === 'paid';
+            cashSection.style.display = requireCashGiven ? 'block' : 'none';
+            if (cashCustomerGave) {
+                cashCustomerGave.required = requireCashGiven;
+                cashCustomerGave.setAttribute('aria-required', requireCashGiven ? 'true' : 'false');
+            }
         }
         updateSplitBreakdown(paidAmount);
     }
@@ -2472,8 +2550,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (currentPaymentMethod === 'cash' && paymentStatus === 'paid') {
+            const cashGivenRaw = cashCustomerGave ? cashCustomerGave.value.trim() : '';
+            if (!cashGivenRaw || !/^\d+(?:\.\d{1,2})?$/.test(cashGivenRaw)) {
+                showPosInlineError('Enter the amount the customer gave.', cashCustomerGave);
+                return false;
+            }
             const cashGiven = calculateCashGiven();
-            if (cashGiven > 0 && cashGiven < currentNet) {
+            if (cashGiven < currentNet) {
                 showPosInlineError('Customer gave less than the invoice total. Choose Partially Paid / COD and enter the advance amount.', paymentStatusSelect);
                 return false;
             }
@@ -2897,7 +2980,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: new URLSearchParams(params).toString()
             })
             .then(r => r.json())
-            .then(data => {
+            .then(async data => {
                 saveChannelBtn.disabled = false;
                 if (!data || !data.success || !data.channel) {
                     if (channelErrBox) {

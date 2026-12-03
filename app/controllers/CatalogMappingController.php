@@ -132,11 +132,11 @@ class CatalogMappingController extends Controller
             if (!$existMod) {
                 DB::query(
                     "INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_super_admin_only`)
-                     VALUES ('catalog_mapping', 'Catalog Hierarchy', 'bi-diagram-3-fill', 24, 'Purchase', 0)"
+                     VALUES ('catalog_mapping', 'Catalog Management', 'bi-diagram-3-fill', 24, 'Purchase', 0)"
                 );
             } else {
                 DB::query(
-                    "UPDATE `modules` SET `sort_order` = 24, `group_name` = 'Purchase', `icon` = 'bi-diagram-3-fill' WHERE id = ?",
+                    "UPDATE `modules` SET `name` = 'Catalog Management', `sort_order` = 24, `group_name` = 'Purchase', `icon` = 'bi-diagram-3-fill' WHERE id = ?",
                     [(int) $existMod['id']]
                 );
             }
@@ -221,7 +221,7 @@ class CatalogMappingController extends Controller
         $variantDetails = \App\Services\VariantService::getVariantDetailsList($cid);
 
         $this->render('concern/catalog_mapping', [
-            'pageTitle' => 'Catalog Hierarchy',
+            'pageTitle' => 'Catalog Management',
             'currentModule' => 'catalog_mapping',
             'categories' => $categories,
             'subcategories' => $subcategories,

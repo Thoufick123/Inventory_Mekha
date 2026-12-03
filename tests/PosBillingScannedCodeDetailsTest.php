@@ -25,6 +25,14 @@ $checks = [
     'Both invoice formats display saved scanned codes' =>
         substr_count($billingView, 'Scanned code: <?= htmlspecialchars($it[\'scanned_code_display\']) ?>') === 2
         && str_contains($salesController, "['scanned_code_display'] ="),
+    'POS scanner rejects numeric and V-prefixed variant ID aliases' =>
+        str_contains($salesController, "preg_match('/^(?:\\d+|V\\d+)$/iD', \$query)")
+        && str_contains($salesController, 'short variant IDs are not accepted')
+        && str_contains($salesController, "preg_match('/^GRMV\\d+$/iD', \$query)")
+        && str_contains($salesController, 'formatBrandVariantCode((int)$finishedGoodsCode[\'variant_id\'])'),
+    'POS receipt previews show each item HSN code' =>
+        str_contains($salesController, 'category.default_hsn AS category_hsn')
+        && substr_count($billingView, 'HSN: <?= htmlspecialchars') === 2,
     'Fresh schema and migration include invoice scanned-code storage' =>
         str_contains($schema, '`scanned_codes` text DEFAULT NULL')
         && str_contains($migration, "ADD COLUMN `scanned_codes` TEXT NULL AFTER `production_batch_id`"),

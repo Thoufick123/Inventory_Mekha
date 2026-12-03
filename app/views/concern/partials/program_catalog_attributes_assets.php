@@ -1,5 +1,5 @@
 <?php
-// Shared JS + CSS for selecting & adding Size Attributes per roll in Program Create & Edit
+// Shared JS + CSS for selecting hierarchy master size attributes per roll.
 ?>
 <style>
 .prog-attr-chip {
@@ -36,9 +36,8 @@
 
 <script>
 window.ProgramCatalogAttributes = (function() {
-    let availableSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-    let catalogsList = [];
-    let quickAddUrl = '<?= \App\Core\Controller::url('/api/attributes/quick-add') ?>';
+    let hierarchyAttributes = [];
+    const quickAddUrl = '<?= \App\Core\Controller::url('/api/attributes/quick-add') ?>';
 
     function esc(str) {
         return String(str ?? '')
@@ -48,39 +47,19 @@ window.ProgramCatalogAttributes = (function() {
             .replace(/"/g, '&quot;');
     }
 
-    function parseCatalogSizes(catalog) {
-        if (!catalog || !catalog.sizes) return [];
-        if (Array.isArray(catalog.sizes)) return catalog.sizes;
-        try {
-            const parsed = JSON.parse(catalog.sizes);
-            return Array.isArray(parsed) ? parsed : [];
-        } catch (e) {
-            return [];
-        }
-    }
-
-    function init(attrSizesFromServer, catalogsFromServer) {
-        catalogsList = Array.isArray(catalogsFromServer) ? catalogsFromServer : [];
-        if (Array.isArray(attrSizesFromServer)) {
-            attrSizesFromServer.forEach(item => {
-                const val = typeof item === 'object' ? (item.attribute_value || '') : String(item || '');
-                const clean = val.trim();
-                if (clean && !availableSizes.some(s => s.toUpperCase() === clean.toUpperCase())) {
-                    availableSizes.push(clean);
-                }
-            });
-        }
+    function init(attributesFromServer) {
+        hierarchyAttributes = Array.isArray(attributesFromServer) ? attributesFromServer : [];
     }
 
     function buildSectionHtml(index) {
         return `
             <div class="mt-2 pt-2 border-top roll-attr-section d-none" data-roll-index="${index}">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                    <span class="small fw-semibold text-dark d-flex align-items-center gap-1">
-                        <i class="bi bi-tags text-primary"></i> Size Attributes (Select &amp; Add)
+                    <span class="small fw-semibold text-dark">
+                        <i class="bi bi-tags text-primary"></i> Size Attributes
                     </span>
                     <div class="input-group input-group-sm" style="max-width: 240px;">
-                        <input type="text" class="form-control form-control-sm input-new-attr" placeholder="New size (e.g. 3XL)...">
+                        <input type="text" class="form-control input-new-attr" placeholder="Add size value (e.g. 3XL)">
                         <button type="button" class="btn btn-outline-primary btn-add-attr fw-semibold">
                             <i class="bi bi-plus-lg"></i> Add
                         </button>
@@ -88,28 +67,56 @@ window.ProgramCatalogAttributes = (function() {
                 </div>
                 <div class="d-flex flex-wrap gap-2 roll-attr-chips"></div>
                 <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                    Select sizes for this roll or add a new size attribute.
+                    Values come from the hierarchy attribute master. New sizes are saved there.
                 </div>
             </div>
         `;
     }
 
-    function renderChipsForCard(card, selectedList) {
+    function getSelectedValues(card) {
+        return Array.from(card.querySelectorAll('.prog-attr-checkbox:checked'))
+            .map(checkbox => checkbox.value);
+    }
+
+    function getHierarchySizeValues(card) {
+        const categoryId = card.querySelector('.select-roll-cat, .select-category')?.value || '';
+        const subcategoryId = card.querySelector('.select-roll-subcat, .select-subcategory')?.value || '';
+        const subSubcategoryId = card.querySelector('.select-roll-subsubcat, .select-subsubcategory')?.value || '';
+
+        if (!categoryId) return [];
+
+        const values = [];
+        hierarchyAttributes.forEach(attribute => {
+            if (String(attribute.attribute_type || '').trim().toLowerCase() !== 'size') return;
+
+            const attributeCategoryId = String(attribute.category_id || '');
+            const attributeSubcategoryId = String(attribute.subcategory_id || '');
+            const attributeSubSubcategoryId = String(attribute.sub_sub_category_id || '');
+
+            if (attributeCategoryId && attributeCategoryId !== String(categoryId)) return;
+            if (attributeSubcategoryId && attributeSubcategoryId !== String(subcategoryId)) return;
+            if (attributeSubSubcategoryId && attributeSubSubcategoryId !== String(subSubcategoryId)) return;
+            if (attributeSubSubcategoryId && !attributeSubcategoryId) return;
+
+            String(attribute.attribute_value || '').split(/[,;|]/).forEach(value => {
+                const clean = value.trim();
+                if (clean && !values.some(existing => existing.toUpperCase() === clean.toUpperCase())) {
+                    values.push(clean);
+                }
+            });
+        });
+
+        return values;
+    }
+
+    function renderChipsForCard(card, availableValues, selectedList) {
         const index = card.getAttribute('data-index');
         const chipsContainer = card.querySelector('.roll-attr-chips');
         if (!chipsContainer) return;
 
         const selectedUpper = (selectedList || []).map(s => String(s).trim().toUpperCase());
-        const mergedSizes = [...availableSizes];
-        (selectedList || []).forEach(sz => {
-            const clean = String(sz || '').trim();
-            if (clean && !mergedSizes.some(s => s.toUpperCase() === clean.toUpperCase())) {
-                mergedSizes.push(clean);
-            }
-        });
-
         let html = '';
-        mergedSizes.forEach(sz => {
+        availableValues.forEach(sz => {
             const isChecked = selectedUpper.includes(sz.toUpperCase());
             html += `
                 <label class="prog-attr-chip ${isChecked ? 'active' : ''}">
@@ -118,7 +125,7 @@ window.ProgramCatalogAttributes = (function() {
                 </label>
             `;
         });
-        chipsContainer.innerHTML = html;
+        chipsContainer.innerHTML = html || '<span class="small text-muted">No size attributes are configured for this hierarchy.</span>';
         bindChipToggleEvents(card);
     }
 
@@ -134,109 +141,93 @@ window.ProgramCatalogAttributes = (function() {
     }
 
     function bindCardEvents(card) {
+        card.querySelectorAll('.select-roll-cat, .select-category, .select-roll-subcat, .select-subcategory, .select-roll-subsubcat, .select-subsubcategory').forEach(select => {
+            select.addEventListener('change', () => syncForCard(card));
+        });
+
         const section = card.querySelector('.roll-attr-section');
-        if (!section) return;
-        const input = section.querySelector('.input-new-attr');
-        const btn = section.querySelector('.btn-add-attr');
+        const input = section?.querySelector('.input-new-attr');
+        const button = section?.querySelector('.btn-add-attr');
+        if (!input || !button) return;
 
-        if (!input || !btn) return;
-
-        function handleAdd() {
-            const val = input.value.trim();
-            if (!val) {
+        function addSizeAttribute() {
+            const value = input.value.trim();
+            if (!value) {
                 input.focus();
                 return;
             }
 
-            // If chip already exists in this card, just check it
-            const existingCb = Array.from(card.querySelectorAll('.prog-attr-checkbox')).find(
-                cb => cb.value.trim().toUpperCase() === val.toUpperCase()
+            const existingCheckbox = Array.from(card.querySelectorAll('.prog-attr-checkbox')).find(
+                checkbox => checkbox.value.trim().toUpperCase() === value.toUpperCase()
             );
-            if (existingCb) {
-                existingCb.checked = true;
-                existingCb.dispatchEvent(new Event('change'));
+            if (existingCheckbox) {
+                existingCheckbox.checked = true;
+                existingCheckbox.dispatchEvent(new Event('change'));
                 input.value = '';
                 return;
             }
 
-            btn.disabled = true;
-            const fd = new FormData();
-            fd.append('attribute_type', 'size');
-            fd.append('attribute_value', val);
-            fd.append('attribute_name', 'Size');
-            fd.append('action_mode', 'style_builder');
+            button.disabled = true;
+            const formData = new FormData();
+            formData.append('attribute_type', 'size');
+            formData.append('attribute_name', 'Size');
+            formData.append('attribute_value', value);
+            formData.append('action_mode', 'style_builder');
 
-            fetch(quickAddUrl, { method: 'POST', body: fd })
-                .then(r => r.json())
-                .then(res => {
-                    btn.disabled = false;
-                    if (!res.success && !res.attribute_value) {
-                        alert(res.message || 'Failed to add size attribute.');
-                        return;
-                    }
-                    const chipVal = (res.attribute_value || val).trim();
-                    if (!availableSizes.some(s => s.toUpperCase() === chipVal.toUpperCase())) {
-                        availableSizes.push(chipVal);
+            fetch(quickAddUrl, { method: 'POST', body: formData })
+                .then(response => response.json())
+                .then(result => {
+                    if (!result.success || !result.attribute_value) {
+                        throw new Error(result.message || 'Unable to add this size.');
                     }
 
-                    const index = card.getAttribute('data-index');
-                    const chipsContainer = card.querySelector('.roll-attr-chips');
-                    if (chipsContainer) {
-                        const label = document.createElement('label');
-                        label.className = 'prog-attr-chip active';
-                        label.innerHTML = `
-                            <input type="checkbox" name="rolls[${index}][sizes][]" value="${esc(chipVal)}" class="prog-attr-checkbox" checked>
-                            <span>${esc(chipVal)}</span>
-                        `;
-                        chipsContainer.appendChild(label);
-                        bindChipToggleEvents(card);
+                    const savedValue = String(result.attribute_value).trim();
+                    const sharedValueExists = hierarchyAttributes.some(attribute =>
+                        String(attribute.attribute_type || '').trim().toLowerCase() === 'size' &&
+                        !attribute.category_id && !attribute.subcategory_id && !attribute.sub_sub_category_id &&
+                        String(attribute.attribute_value || '').trim().toUpperCase() === savedValue.toUpperCase()
+                    );
+                    if (!sharedValueExists) {
+                        hierarchyAttributes.push({
+                            category_id: null,
+                            subcategory_id: null,
+                            sub_sub_category_id: null,
+                            attribute_type: 'size',
+                            attribute_value: savedValue
+                        });
                     }
 
-                    // Also add unchecked chip to other visible attribute sections
                     document.querySelectorAll('.roll-card').forEach(otherCard => {
-                        if (otherCard === card) return;
-                        const otherSec = otherCard.querySelector('.roll-attr-section');
-                        const otherChips = otherCard.querySelector('.roll-attr-chips');
-                        if (!otherSec || otherSec.classList.contains('d-none') || !otherChips) return;
-                        const already = Array.from(otherChips.querySelectorAll('.prog-attr-checkbox')).some(
-                            cb => cb.value.trim().toUpperCase() === chipVal.toUpperCase()
-                        );
-                        if (!already) {
-                            const oIdx = otherCard.getAttribute('data-index');
-                            const label = document.createElement('label');
-                            label.className = 'prog-attr-chip';
-                            label.innerHTML = `
-                                <input type="checkbox" name="rolls[${oIdx}][sizes][]" value="${esc(chipVal)}" class="prog-attr-checkbox">
-                                <span>${esc(chipVal)}</span>
-                            `;
-                            otherChips.appendChild(label);
-                            bindChipToggleEvents(otherCard);
-                        }
+                        const selectedValues = getSelectedValues(otherCard);
+                        if (otherCard === card) selectedValues.push(savedValue);
+                        syncForCard(otherCard, selectedValues);
                     });
-
                     input.value = '';
                 })
-                .catch(() => {
-                    btn.disabled = false;
-                    alert('Network error while adding size attribute.');
+                .catch(error => {
+                    alert(error.message || 'Network error while adding size attribute.');
+                })
+                .finally(() => {
+                    button.disabled = false;
                 });
         }
 
-        btn.addEventListener('click', handleAdd);
-        input.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                handleAdd();
+        button.addEventListener('click', addSizeAttribute);
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                addSizeAttribute();
             }
         });
     }
 
-    function syncForCard(card, catalogId, preselectedSizes = null, hasHierarchySelection = false) {
+    function syncForCard(card, preselectedSizes = null) {
         if (!card) return;
         const section = card.querySelector('.roll-attr-section');
         if (!section) return;
 
-        if (!catalogId && !hasHierarchySelection) {
+        const categorySelect = card.querySelector('.select-roll-cat, .select-category');
+        if (!categorySelect || !categorySelect.value) {
             section.classList.add('d-none');
             const chips = section.querySelector('.roll-attr-chips');
             if (chips) chips.innerHTML = '';
@@ -244,27 +235,8 @@ window.ProgramCatalogAttributes = (function() {
         }
 
         section.classList.remove('d-none');
-
-        let catalogSizes = [];
-        if (catalogId) {
-            const catObj = catalogsList.find(c => String(c.id) === String(catalogId));
-            catalogSizes = parseCatalogSizes(catObj);
-            catalogSizes.forEach(sz => {
-                const clean = String(sz || '').trim();
-                if (clean && !availableSizes.some(s => s.toUpperCase() === clean.toUpperCase())) {
-                    availableSizes.push(clean);
-                }
-            });
-        }
-
-        let selectedList = [];
-        if (Array.isArray(preselectedSizes) && preselectedSizes.length > 0) {
-            selectedList = preselectedSizes;
-        } else if (catalogSizes.length > 0) {
-            selectedList = catalogSizes;
-        }
-
-        renderChipsForCard(card, selectedList);
+        const selectedValues = Array.isArray(preselectedSizes) ? preselectedSizes : getSelectedValues(card);
+        renderChipsForCard(card, getHierarchySizeValues(card), selectedValues);
     }
 
     return {

@@ -35,12 +35,27 @@ foreach (array_keys($groupedModules) as $grpKey) {
                     </h6>
                 </div>
 
-                <form action="<?= \App\Core\Controller::url('/m/staff/store') ?>" method="POST" class="card-body p-4" autocomplete="off">
+                <form action="<?= \App\Core\Controller::url('/m/staff/store') ?>" method="POST" class="card-body p-4" autocomplete="off" novalidate>
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
 
-                    <!-- ROW 1: Full Name & Assign System Role -->
+                    <!-- ROW 1: Employee ID, Full Name & Assign System Role -->
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary mb-1">
+                                Employee ID <span class="text-muted">(Login ID)</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                                    <i class="bi bi-person-badge"></i>
+                                </span>
+                                <input type="text" name="employee_id" id="staff_create_employee_id" maxlength="50" class="form-control border-start-0 font-monospace <?= !empty($fieldErrors['employee_id']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_employee_id_error" placeholder="e.g. EMP-001 (auto if blank)" value="<?= htmlspecialchars($oldInput['employee_id'] ?? ($oldInput['staff_code'] ?? '')) ?>" autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                            </div>
+                            <div id="staff_create_employee_id_error" class="invalid-feedback <?= !empty($fieldErrors['employee_id']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['employee_id'] ?? '') ?></div>
+                            <div class="form-text text-muted small mt-1" style="font-size: 0.72rem;">
+                                Staff can sign in using Employee ID, Email, or Mobile.
+                            </div>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Full Name <span class="text-danger">*</span>
                             </label>
@@ -48,10 +63,11 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-person"></i>
                                 </span>
-                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0" placeholder="" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0 <?= !empty($fieldErrors['name']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_name_error" placeholder="" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
                             </div>
+                            <div id="staff_create_name_error" class="invalid-feedback <?= !empty($fieldErrors['name']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['name'] ?? '') ?></div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Assign System Role <span class="text-muted">(Optional)</span>
                             </label>
@@ -102,8 +118,9 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-envelope"></i>
                                 </span>
-                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0" placeholder="" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
                             </div>
+                            <div id="staff_create_email_error" class="invalid-feedback <?= !empty($fieldErrors['email']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['email'] ?? '') ?></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
@@ -113,11 +130,12 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
                                     <i class="bi bi-key"></i>
                                 </span>
-                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0" placeholder="" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
+                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0 <?= !empty($fieldErrors['password']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_password_error" placeholder="" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
                                 <button class="btn btn-outline-secondary border-start-0" type="button" onclick="toggleCreatePassword(this)" style="border-radius: 0 8px 8px 0;">
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
+                            <div id="staff_create_password_error" class="invalid-feedback <?= !empty($fieldErrors['password']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['password'] ?? '') ?></div>
                         </div>
                     </div>
 
@@ -132,9 +150,10 @@ foreach (array_keys($groupedModules) as $grpKey) {
                             </div>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-end-0 text-muted font-semibold" style="border-radius: 8px 0 0 8px;">+91</span>
-                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace" placeholder="" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
+                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace <?= !empty($fieldErrors['phone']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_phone_error" placeholder="" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
                                 <span class="input-group-text bg-white border-start-0 text-muted" style="border-radius: 0 8px 8px 0;">#</span>
                             </div>
+                            <div id="staff_create_phone_error" class="invalid-feedback <?= !empty($fieldErrors['phone']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['phone'] ?? '') ?></div>
                             <div class="form-text text-muted small mt-1" style="font-size: 0.73rem;">
                                 Only 10-digit numeric mobile numbers (starting with 6-9). Letters and duplicate numbers are rejected.
                             </div>
@@ -197,6 +216,7 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                 </div>
                             <?php endforeach; ?>
                         </div>
+                        <div id="staff_concern_error" class="text-danger small mt-2 <?= !empty($fieldErrors['concern_ids']) ? '' : 'd-none' ?>" role="alert"><?= htmlspecialchars($fieldErrors['concern_ids'] ?? '') ?></div>
                         <div id="no_concerns_match_msg" class="text-muted small text-center py-2" style="display: none;">
                             <i class="bi bi-search me-1"></i> No matching concerns found.
                         </div>
@@ -368,6 +388,19 @@ foreach (array_keys($groupedModules) as $grpKey) {
                                                         <i class="bi <?= htmlspecialchars($m['icon'] ?: 'bi-app') ?> text-primary fs-6"></i>
                                                         <span class="fw-semibold text-dark" style="font-size: 0.84rem;"><?= htmlspecialchars($m['name']) ?></span>
                                                     </div>
+                                                    <?php if (($m['code'] ?? '') === 'billing'): ?>
+                                                        <div class="mt-1.5 pt-1 border-top border-light-subtle">
+                                                            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                                <input class="form-check-input matrix-perm-check matrix-perm-edit-price matrix-row-<?= $mid ?>"
+                                                                       type="checkbox" role="switch" value="1" id="m_edit_price_<?= $mid ?>"
+                                                                       onchange="onPermCheckboxChange(<?= $mid ?>, 'edit_price', this.checked)"
+                                                                       style="cursor: pointer;">
+                                                                <label class="form-check-label small fw-semibold text-primary" for="m_edit_price_<?= $mid ?>" style="font-size: 0.74rem; cursor: pointer;">
+                                                                    Billed Price Edit in POS Billing
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <!-- View -->
                                                 <td class="text-center perm-matrix-col-view">
@@ -513,11 +546,13 @@ function saveActiveTabPerms() {
     }
     const allowed = window.concernModules[window.activeConcernId] || [];
     allowed.forEach(mid => {
+        const epCb = document.getElementById('m_edit_price_' + mid);
         window.concernPerms[window.activeConcernId][mid] = {
             view: document.getElementById('m_view_' + mid)?.checked ? 1 : 0,
             add: document.getElementById('m_add_' + mid)?.checked ? 1 : 0,
             edit: document.getElementById('m_edit_' + mid)?.checked ? 1 : 0,
             delete: document.getElementById('m_delete_' + mid)?.checked ? 1 : 0,
+            edit_price: epCb && epCb.checked ? 1 : 0,
         };
     });
 }
@@ -570,7 +605,7 @@ function applyConcernView(cid) {
     const perms = window.concernPerms[cid] || {};
     allowed.forEach(mid => {
         const p = perms[mid] || {};
-        const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_' };
+        const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_', edit_price: 'm_edit_price_' };
         Object.keys(map).forEach(act => {
             const cb = document.getElementById(map[act] + mid);
             if (!cb) return;
@@ -596,14 +631,17 @@ function onPermCheckboxChange(mid, act, checked) {
     const aCb = document.getElementById('m_add_' + mid);
     const eCb = document.getElementById('m_edit_' + mid);
     const dCb = document.getElementById('m_delete_' + mid);
+    const epCb = document.getElementById('m_edit_price_' + mid);
 
     if (act === 'view' && !checked) {
         if (aCb) aCb.checked = false;
         if (eCb) eCb.checked = false;
         if (dCb) dCb.checked = false;
+        if (epCb) epCb.checked = false;
         window.concernPerms[window.activeConcernId][mid]['add'] = 0;
         window.concernPerms[window.activeConcernId][mid]['edit'] = 0;
         window.concernPerms[window.activeConcernId][mid]['delete'] = 0;
+        window.concernPerms[window.activeConcernId][mid]['edit_price'] = 0;
     } else if (act !== 'view' && checked) {
         if (vCb) vCb.checked = true;
         window.concernPerms[window.activeConcernId][mid]['view'] = 1;
@@ -628,13 +666,17 @@ function populateConcernPermsFromRole(cid, roleId) {
             view: isPermissionEnabled(rp, 'view') ? 1 : 0,
             add: isPermissionEnabled(rp, 'add') ? 1 : 0,
             edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
-            delete: isPermissionEnabled(rp, 'delete') ? 1 : 0
-        } : { view: 0, add: 0, edit: 0, delete: 0 };
+            delete: isPermissionEnabled(rp, 'delete') ? 1 : 0,
+            edit_price: isPermissionEnabled(rp, 'edit_price') ? 1 : 0
+        } : { view: 0, add: 0, edit: 0, delete: 0, edit_price: 0 };
     });
 }
 
 function onConcernSelectionChanged() {
     saveActiveTabPerms();
+    if (getSelectedConcernIds().length > 0) {
+        clearConcernSelectionError();
+    }
     const roleSelect = document.getElementById('staff_create_role_id');
     const roleId = roleSelect ? parseInt(roleSelect.value || 0) : 0;
     if (roleId) {
@@ -645,6 +687,20 @@ function onConcernSelectionChanged() {
         });
     }
     renderConcernTabs();
+}
+
+function showConcernSelectionError(message) {
+    const error = document.getElementById('staff_concern_error');
+    if (!error) return;
+    error.textContent = message;
+    error.classList.remove('d-none');
+}
+
+function clearConcernSelectionError() {
+    const error = document.getElementById('staff_concern_error');
+    if (!error) return;
+    error.textContent = '';
+    error.classList.add('d-none');
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -664,7 +720,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function toggleHeaderColumn(action, checked) {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
@@ -682,12 +738,15 @@ function toggleHeaderColumn(action, checked) {
                     const aCb = document.getElementById('m_add_' + mid);
                     const eCb = document.getElementById('m_edit_' + mid);
                     const dCb = document.getElementById('m_delete_' + mid);
+                    const epCb = document.getElementById('m_edit_price_' + mid);
                     if (aCb) aCb.checked = false;
                     if (eCb) eCb.checked = false;
                     if (dCb) dCb.checked = false;
+                    if (epCb) epCb.checked = false;
                     window.concernPerms[window.activeConcernId][mid]['add'] = 0;
                     window.concernPerms[window.activeConcernId][mid]['edit'] = 0;
                     window.concernPerms[window.activeConcernId][mid]['delete'] = 0;
+                    window.concernPerms[window.activeConcernId][mid]['edit_price'] = 0;
                 } else if (action !== 'view' && checked) {
                     const vCb = document.getElementById('m_view_' + mid);
                     if (vCb && !vCb.disabled) {
@@ -764,6 +823,7 @@ function onRoleChangedInCreate(roleId) {
                 add: isPermissionEnabled(rp, 'add') ? 1 : 0,
                 edit: isPermissionEnabled(rp, 'edit') ? 1 : 0,
                 delete: isPermissionEnabled(rp, 'delete') ? 1 : 0,
+                edit_price: isPermissionEnabled(rp, 'edit_price') ? 1 : 0,
             };
         });
         applyConcernView(window.activeConcernId);
@@ -772,20 +832,24 @@ function onRoleChangedInCreate(roleId) {
 
 function setAllMatrixPerms(checked) {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
     document.querySelectorAll('.matrix-perm-check').forEach(cb => {
         const row = cb.closest('tr');
         if (row && row.style.display !== 'none' && !cb.disabled) {
+            if (cb.classList.contains('matrix-perm-edit-price') && checked) {
+                return; // Billed Price Edit is opt-in and only enabled explicitly
+            }
             cb.checked = checked;
             const mid = parseInt(row.getAttribute('data-mid'));
             if (mid && allowed.includes(mid)) {
                 if (!window.concernPerms[window.activeConcernId]) window.concernPerms[window.activeConcernId] = {};
                 if (!window.concernPerms[window.activeConcernId][mid]) window.concernPerms[window.activeConcernId][mid] = {};
-                ['view', 'add', 'edit', 'delete'].forEach(act => {
-                    if (cb.classList.contains('matrix-perm-' + act)) {
+                ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
+                    const cls = act === 'edit_price' ? 'matrix-perm-edit-price' : ('matrix-perm-' + act);
+                    if (cb.classList.contains(cls)) {
                         window.concernPerms[window.activeConcernId][mid][act] = checked ? 1 : 0;
                     }
                 });
@@ -797,7 +861,7 @@ function setAllMatrixPerms(checked) {
 
 function setAllMatrixReadOnly() {
     if (!window.activeConcernId) {
-        alert('Please select at least one Business Concern in Section 1 (e.g., GRM GARMENTS or GRM ELITE WEAR) before configuring permissions.');
+        showConcernSelectionError('Please select a business concern before configuring permissions.');
         return;
     }
     const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
@@ -810,8 +874,9 @@ function setAllMatrixReadOnly() {
             if (mid && allowed.includes(mid)) {
                 if (!window.concernPerms[window.activeConcernId]) window.concernPerms[window.activeConcernId] = {};
                 if (!window.concernPerms[window.activeConcernId][mid]) window.concernPerms[window.activeConcernId][mid] = {};
-                ['view', 'add', 'edit', 'delete'].forEach(act => {
-                    if (cb.classList.contains('matrix-perm-' + act)) {
+                ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
+                    const cls = act === 'edit_price' ? 'matrix-perm-edit-price' : ('matrix-perm-' + act);
+                    if (cb.classList.contains(cls)) {
                         window.concernPerms[window.activeConcernId][mid][act] = (act === 'view') ? 1 : 0;
                     }
                 });
@@ -984,7 +1049,7 @@ function preparePermsOnSubmit() {
         const perms = window.concernPerms[cid] || {};
         allowed.forEach(mid => {
             const p = perms[mid] || {};
-            ['view', 'add', 'edit', 'delete'].forEach(act => {
+            ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {
                 if (isPermissionEnabled(p, act)) {
                     const input = document.createElement('input');
                     input.type = 'hidden';
@@ -1018,13 +1083,103 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const staffForm = document.querySelector('form[action*="/m/staff/store"]');
     if (staffForm) {
+        const fieldMap = [
+            { inputId: 'staff_create_employee_id', errorId: 'staff_create_employee_id_error' },
+            { inputId: 'staff_create_name', errorId: 'staff_create_name_error' },
+            { inputId: 'staff_create_email', errorId: 'staff_create_email_error' },
+            { inputId: 'staff_create_password', errorId: 'staff_create_password_error' },
+            { inputId: 'staff_create_phone', errorId: 'staff_create_phone_error' },
+        ];
+        const fieldValidators = {
+            staff_create_employee_id: input => {
+                const employeeId = input.value.trim();
+                if (!employeeId) return '';
+                return !/^[A-Za-z0-9._\-\/]{2,50}$/.test(employeeId)
+                    ? 'Employee ID must be 2–50 characters (letters, numbers, -, _, ., / without spaces).'
+                    : '';
+            },
+            staff_create_name: input => input.value.trim().length < 2
+                ? 'Full name must be at least 2 characters.'
+                : '',
+            staff_create_email: input => {
+                const email = input.value.trim();
+                return !email
+                    ? 'Email address is required.'
+                    : (!input.checkValidity() ? 'Enter a valid email address.' : '');
+            },
+            staff_create_password: input => {
+                const password = input.value.trim();
+                return !password
+                    ? 'Password is required.'
+                    : (password.length < 6 ? 'Password must be at least 6 characters long.' : '');
+            },
+            staff_create_phone: input => {
+                const phone = input.value.trim();
+                return phone && phone.length !== 10
+                    ? 'Phone / mobile number must be 10 digits.'
+                    : '';
+            },
+        };
+        let submitAttempted = false;
+        const setFieldError = (inputId, errorId, message) => {
+            const input = document.getElementById(inputId);
+            const error = document.getElementById(errorId);
+            if (!input || !error) return;
+            input.classList.toggle('is-invalid', Boolean(message));
+            error.textContent = message;
+            error.classList.toggle('d-block', Boolean(message));
+        };
+
+        const validateField = (inputId, errorId) => {
+            const input = document.getElementById(inputId);
+            if (!input) return '';
+            const message = fieldValidators[inputId](input);
+            setFieldError(inputId, errorId, message);
+            return message;
+        };
+
+        fieldMap.forEach(({ inputId, errorId }) => {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            input.addEventListener('blur', () => {
+                input.dataset.validationTouched = '1';
+                validateField(inputId, errorId);
+            });
+            input.addEventListener('input', () => {
+                if (input.dataset.validationTouched === '1' || submitAttempted) {
+                    validateField(inputId, errorId);
+                }
+            });
+        });
+
         staffForm.addEventListener('submit', (e) => {
+            submitAttempted = true;
+            let firstInvalidInput = null;
             const selectedCids = getSelectedConcernIds();
+
+            fieldMap.forEach(({ inputId, errorId }) => {
+                const message = validateField(inputId, errorId);
+                const input = document.getElementById(inputId);
+                if (message && !firstInvalidInput) firstInvalidInput = input;
+            });
+
             if (selectedCids.length === 0) {
-                e.preventDefault();
-                alert('Please select at least one business concern for this staff member.');
-                return false;
+                showConcernSelectionError('Please select at least one business concern for this staff member.');
+            } else {
+                clearConcernSelectionError();
             }
+
+            if (firstInvalidInput || selectedCids.length === 0) {
+                e.preventDefault();
+                if (firstInvalidInput) {
+                    firstInvalidInput.focus();
+                    firstInvalidInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    document.getElementById('staff_concern_error').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+
             preparePermsOnSubmit();
             staffForm.querySelectorAll('[readonly]').forEach(el => el.removeAttribute('readonly'));
         });

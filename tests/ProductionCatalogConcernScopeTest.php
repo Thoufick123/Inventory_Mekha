@@ -3,26 +3,24 @@
 declare(strict_types=1);
 
 $controller = file_get_contents(__DIR__ . '/../app/controllers/ProductionController.php');
-$view = file_get_contents(__DIR__ . '/../app/views/concern/catalog_create.php');
-$quickCategoryStart = strpos($controller, 'public function quickAddCategoryAjax(): void');
-$quickSubcategoryStart = strpos($controller, 'public function quickAddSubcategoryAjax(): void');
-$quickCategoryMethod = substr($controller, $quickCategoryStart, $quickSubcategoryStart - $quickCategoryStart);
+$catalogStart = strpos($controller, 'public function catalogProgram(): void');
+$catalogEnd = strpos($controller, 'public function getSubcategoriesAjax(): void', $catalogStart);
+$catalogMethod = substr($controller, $catalogStart, $catalogEnd - $catalogStart);
 
 $checks = [
-    'Product style category lookup accepts the selected concern and shared categories' =>
-        str_contains($controller, 'OR concern_id = 1 OR concern_id IS NULL')
-        && str_contains($controller, 'Selected Main Category does not belong to the selected concern.'),
-    'Product style validates that selected lower hierarchy levels belong to their parents' =>
-        str_contains($controller, 'Selected Sub Category does not belong to the chosen Main Category.')
-        && str_contains($controller, 'Selected Sub Sub Category does not belong to the chosen Sub Category.'),
-    'Quick category creation requires a real concern rather than assuming concern ID 1' =>
-        str_contains($quickCategoryMethod, 'Auth::concernId() ?: (int)($_POST[\'concern_id\'] ?? 0)')
-        && str_contains($quickCategoryMethod, 'Select a valid concern before creating a category.')
-        && !str_contains($quickCategoryMethod, '$cid = Auth::concernId() ?: 1;'),
-    'Super Admin can choose the target concern when creating a category with no concern selected' =>
-        str_contains($view, 'name="concern_id" class="form-select" required')
-        && str_contains($view, 'id="catalogStyleConcernId" class="form-select" required')
-        && str_contains($view, 'data-concern='),
+    'Production program catalog options remain scoped to the selected concern' =>
+        str_contains($catalogMethod, "source_module = 'production_catalog'")
+        && str_contains($catalogMethod, 'concern_id = ? OR concern_id = 1 OR concern_id IS NULL'),
+    'Production Programs retain read-only catalog associations for each concern' =>
+        str_contains($catalogMethod, 'WHERE (pp.catalog_id IS NULL OR c.id IS NOT NULL)')
+        && str_contains($catalogMethod, 'AND pp.concern_id = ?')
+        && str_contains($catalogMethod, 'c.concern_id = pp.concern_id'),
+    'The standalone garment-style list and filters are no longer loaded' =>
+        !str_contains($catalogMethod, '$styles')
+        && !str_contains($catalogMethod, '$categories')
+        && !str_contains($catalogMethod, '$subcategories')
+        && !str_contains($catalogMethod, '$catFilter')
+        && !str_contains($catalogMethod, '$subcatFilter'),
 ];
 
 $failed = false;

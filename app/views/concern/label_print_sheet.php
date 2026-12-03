@@ -571,6 +571,8 @@ if (!empty($multiLabels)) {
             $lblVariantAttributes = $lbl['variant_attributes'] ?? [];
             $lblVariantAttributes = is_array($lblVariantAttributes) ? $lblVariantAttributes : [];
             $pVal      = (float)($lbl['price'] ?? ($lbl['price_mrp'] ?? 0));
+            $labelMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
+            $hasLabelDiscount = $labelMrpVal > $pVal && $labelMrpVal > 0;
             $tCode     = $isLabelFinishedGoods && !empty($lbl['variant_id'])
                 ? $finishedGoodsCode($lbl)
                 : ($lbl['tag_code'] ?? ($lbl['item_code'] ?? 'Product Code'));
@@ -628,9 +630,9 @@ if (!empty($multiLabels)) {
                         <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
                         <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
-                            <div class="pa-label-disc">Disc: ₹<?= number_format($paSellVal, 0) ?></div>
+                            <div class="pa-label-disc">Discount Price: ₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
-                            <div class="pa-label-disc">MRP: ₹<?= number_format($paSellVal, 0) ?></div>
+                            <div class="pa-label-disc">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -669,16 +671,27 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($vSize) ?></span>
                             </div>
-                            <div class="label-detail-row">
-                                <span class="detail-label">Price:</span>
-                                <span class="detail-val fw-bold text-success">₹<?= number_format($pVal, 2) ?></span>
-                            </div>
+                            <?php if ($hasLabelDiscount): ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">MRP:</span>
+                                    <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($labelMrpVal, 2) ?></span>
+                                </div>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">Discount Price:</span>
+                                    <span class="detail-val fw-bold text-success">₹<?= number_format($pVal, 2) ?></span>
+                                </div>
+                            <?php else: ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">MRP:</span>
+                                    <span class="detail-val fw-bold">₹<?= number_format($labelMrpVal, 2) ?></span>
+                                </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Product Code:</span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($displayCode) ?></span>
                             </div>
                         <?php elseif ($isProduction): ?>
-                            <!-- PRODUCTION: Show Brand (if set), Size, Base Price, Discount Price, and GRMV Product Code -->
+                            <!-- PRODUCTION: Show Brand (if set), Size, MRP, Discount Price, and GRMV Product Code -->
                             <?php $prodBrand = trim((string)($lbl['brand_name'] ?? '')); ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
@@ -689,7 +702,7 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($vSize) ?></span>
                             </div>
                             <div class="label-detail-row">
-                                <span class="detail-label">Base Price:</span>
+                                <span class="detail-label">MRP:</span>
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($basePriceVal, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
@@ -736,6 +749,8 @@ if (!empty($multiLabels)) {
         <?php endforeach; ?>
     <?php else: ?>
         <?php 
+        $singleMrpVal = (float)($labelData['price_mrp'] ?? $priceVal);
+        $singleHasDiscount = $singleMrpVal > $priceVal && $singleMrpVal > 0;
         $sSize = !empty($labelData['variant_size'])
             ? $labelData['variant_size']
             : ($isPurchaseFinishedGoods
@@ -781,10 +796,21 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sSize) ?></span>
                             </div>
-                            <div class="label-detail-row">
-                                <span class="detail-label">Price:</span>
-                                <span class="detail-val fw-bold text-success">₹<?= number_format($priceVal, 2) ?></span>
-                            </div>
+                            <?php if ($singleHasDiscount): ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">MRP:</span>
+                                    <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($singleMrpVal, 2) ?></span>
+                                </div>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">Discount Price:</span>
+                                    <span class="detail-val fw-bold text-success">₹<?= number_format($priceVal, 2) ?></span>
+                                </div>
+                            <?php else: ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">MRP:</span>
+                                    <span class="detail-val fw-bold">₹<?= number_format($singleMrpVal, 2) ?></span>
+                                </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Product Code:</span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($displaySingleProductCode) ?></span>
@@ -805,8 +831,8 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sSize) ?></span>
                             </div>
                             <div class="label-detail-row">
-                                <span class="detail-label">Base Price:</span>
-                                <span class="detail-val fw-semibold text-dark">₹<?= number_format($sBasePrice, 2) ?></span>
+                                <span class="detail-label">MRP:</span>
+                                <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($sBasePrice, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
                                 <span class="detail-label">Discount Price:</span>

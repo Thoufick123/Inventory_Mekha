@@ -436,6 +436,7 @@ class SalesController extends Controller {
     }
 
     public function updateRequest(): void {
+        ModuleGuard::enforce('request', 'edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -463,6 +464,7 @@ class SalesController extends Controller {
     }
 
     public function deleteRequest(): void {
+        ModuleGuard::enforce('request', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -797,9 +799,33 @@ class SalesController extends Controller {
             (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count,
             (
                 EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
-                OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id)
-                OR EXISTS(SELECT 1 FROM returns_exchanges re WHERE re.sales_invoice_id = si.id)
-            ) AS mutation_blocked
+                OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
+                OR EXISTS(
+                    SELECT 1
+                    FROM returns_exchanges re
+                    LEFT JOIN production_returns linked_pr
+                      ON linked_pr.return_no = re.return_no
+                     AND linked_pr.concern_id = re.concern_id
+                    WHERE re.sales_invoice_id = si.id
+                      AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                )
+            ) AS mutation_blocked,
+            CASE
+                WHEN EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
+                    THEN 'Locked: linked to an outward record'
+                WHEN EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
+                  OR EXISTS(
+                      SELECT 1
+                      FROM returns_exchanges re
+                      LEFT JOIN production_returns linked_pr
+                        ON linked_pr.return_no = re.return_no
+                       AND linked_pr.concern_id = re.concern_id
+                      WHERE re.sales_invoice_id = si.id
+                        AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                  )
+                    THEN 'Locked: linked to return / exchange activity'
+                ELSE ''
+            END AS mutation_block_reason
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id{$whereSql}
              ORDER BY si.id DESC
@@ -840,13 +866,119 @@ class SalesController extends Controller {
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
             'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
+            'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
+            'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
+            'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
+            'canDeleteBill' => Auth::isSuperAdmin() || Auth::can('billing', 'delete'),
+        ]);
+    }
+
+    public function invoiceDetails(): void {
+        ModuleGuard::enforce('billing', 'view');
+        \App\Services\SalesInvoiceSchema::ensure();
+
+        $invoiceId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$invoiceId || $invoiceId < 1) {
+            $this->renderJson(['success' => false, 'message' => 'Invalid invoice ID.'], 400);
+            return;
+        }
+
+        $sessionConcernId = !Auth::isSuperAdmin() ? Auth::concernId() : null;
+        $whereSql = 'WHERE si.id = ?';
+        $params = [$invoiceId];
+        if ($sessionConcernId) {
+            $whereSql .= ' AND si.concern_id = ?';
+            $params[] = $sessionConcernId;
+        }
+
+        $invoice = DB::fetch(
+            "SELECT si.*,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                    COALESCE(si.billing_company_email, c.email) AS customer_email,
+                    COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
+                    COALESCE(si.billing_company_address, c.address) AS customer_address,
+                    con.name AS concern_name,
+                    con.code AS concern_code,
+                    u.name AS created_by_name,
+                    vu.name AS voided_by_name,
+                    (
+                        EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
+                        OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
+                        OR EXISTS(
+                            SELECT 1
+                            FROM returns_exchanges re
+                            LEFT JOIN production_returns linked_pr
+                              ON linked_pr.return_no = re.return_no
+                             AND linked_pr.concern_id = re.concern_id
+                            WHERE re.sales_invoice_id = si.id
+                              AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                        )
+                    ) AS mutation_blocked
+             FROM sales_invoices si
+             JOIN customers c ON c.id = si.customer_id
+             LEFT JOIN concerns con ON con.id = si.concern_id
+             LEFT JOIN users u ON u.id = si.created_by
+             LEFT JOIN users vu ON vu.id = si.voided_by
+             {$whereSql}
+             LIMIT 1",
+            $params
+        );
+
+        if (!$invoice) {
+            $this->renderJson(['success' => false, 'message' => 'POS invoice not found.'], 404);
+            return;
+        }
+
+        $invoice['mutation_block_reason'] = !empty($invoice['mutation_blocked'])
+            ? ($this->invoiceMutationBlockReason((int)$invoice['concern_id'], (int)$invoice['id']) ?? 'Locked due to linked outward or return activity.')
+            : '';
+
+        $items = DB::fetchAll(
+            "SELECT sii.*, v.product_code, v.size,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name,
+                    b.batch_no,
+                    COALESCE(sii.gst_amount,
+                        CASE WHEN si.total_amount > 0
+                            THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                            ELSE 0
+                        END
+                    ) AS line_gst_amount
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN variants v ON v.id = sii.variant_id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN batches b ON b.id = sii.production_batch_id
+             WHERE sii.sales_invoice_id = ?
+             ORDER BY sii.id ASC",
+            [$invoiceId]
+        );
+
+        foreach ($items as &$item) {
+            $scanned = json_decode((string)($item['scanned_codes'] ?? ''), true);
+            $item['scanned_code_list'] = is_array($scanned) ? array_values(array_filter(array_map('strval', $scanned))) : [];
+        }
+        unset($item);
+
+        $this->renderJson([
+            'success' => true,
+            'invoice' => $invoice,
+            'items' => $items,
         ]);
     }
 
     // POS billing terminal (Shop module).
     public function billing(): void {
         $editInvoiceId = is_scalar($_GET['edit_id'] ?? null) ? (int)$_GET['edit_id'] : 0;
-        ModuleGuard::enforce('billing', $editInvoiceId > 0 ? 'edit' : 'add');
+        $printId = !empty($_GET['print_id']) ? (int)$_GET['print_id'] : 0;
+        if ($editInvoiceId > 0) {
+            ModuleGuard::enforce('billing', 'edit');
+        } elseif ($printId > 0) {
+            ModuleGuard::enforce('billing', 'view');
+        } else {
+            ModuleGuard::enforce('billing', 'add');
+        }
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
         if ($cid && !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
@@ -915,60 +1047,9 @@ class SalesController extends Controller {
         }
 
         // Print preview if requested
-        $printInvoice = null;
-        $printItems = [];
-        $printId = !empty($_GET['print_id']) ? (int)$_GET['print_id'] : 0;
-        if ($printId > 0) {
-            $printInvoice = DB::fetch(
-                "SELECT si.*,
-                        COALESCE(si.billing_company_name, c.name) AS customer_name,
-                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
-                        COALESCE(si.billing_company_email, c.email) AS customer_email,
-                        COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
-                        COALESCE(si.billing_company_address, c.address) AS customer_address,
-                        con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address, con.phone AS concern_phone, con.logo AS concern_logo
-                 FROM sales_invoices si
-                 JOIN customers c ON si.customer_id = c.id
-                 LEFT JOIN concerns con ON si.concern_id = con.id
-                 WHERE si.id = ?",
-                [$printId]
-            );
-            if ($printInvoice) {
-                $printItems = DB::fetchAll(
-                    "SELECT sii.*, v.product_code,
-                            COALESCE(sii.gst_amount,
-                                CASE WHEN si.total_amount > 0
-                                    THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
-                                    ELSE 0
-                                END
-                            ) AS line_gst_amount,
-                            COALESCE(NULLIF(v.mrp, 0), sii.unit_price) AS mrp_price,
-                            COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
-                            COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
-                            v.name AS variant_name, v.size, b.batch_no
-                     FROM sales_invoice_items sii
-                     JOIN sales_invoices si ON si.id = sii.sales_invoice_id
-                     JOIN variants v ON sii.variant_id = v.id
-                     LEFT JOIN catalogs cat ON cat.id = v.catalog_id
-                     LEFT JOIN batches b ON b.id = sii.production_batch_id
-                     WHERE sii.sales_invoice_id = ?",
-                    [$printId]
-                );
-                foreach ($printItems as &$printItem) {
-                    $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
-                    $scannedCodeLabels = [];
-                    if (is_array($scannedCodes)) {
-                        foreach ($scannedCodes as $scannedCode) {
-                            if (is_string($scannedCode) && trim($scannedCode) !== '') {
-                                $scannedCodeLabels[] = $scannedCode;
-                            }
-                        }
-                    }
-                    $printItem['scanned_code_display'] = implode(', ', $scannedCodeLabels);
-                }
-                unset($printItem);
-            }
-        }
+        $printData = $printId > 0 ? $this->loadPosInvoicePrintData($printId, Auth::isSuperAdmin() ? null : Auth::concernId()) : ['invoice' => null, 'items' => []];
+        $printInvoice = $printData['invoice'];
+        $printItems = $printData['items'];
 
         $customerChannels = $this->ensurePosCustomerChannels((int)($cid ?: 1));
         \App\Services\CouponService::ensureSchema();
@@ -1022,7 +1103,7 @@ class SalesController extends Controller {
             }
 
             $editItems = DB::fetchAll(
-                "SELECT sii.variant_id AS id, sii.qty, sii.production_batch_id, sii.scanned_codes,
+                "SELECT sii.variant_id AS id, sii.qty, sii.production_batch_id, sii.scanned_codes, sii.is_coupon_applied,
                         v.concern_id, v.name, v.product_code, v.size, v.price, v.mrp, v.attributes,
                         (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                               OR COALESCE(cat.is_complementary, 0) = 1
@@ -1039,7 +1120,7 @@ class SalesController extends Controller {
                               AND st.location NOT LIKE '%:DAMAGED%'
                               AND st.location NOT LIKE '%:QUARANTINE%'
                               AND st.location NOT LIKE '%:RESERVED%'
-                              AND st.location NOT LIKE '%:IN_TRANSIT%'
+                              AND st.location NOT LIKE '%IN_TRANSIT%'
                         ), 0) + (
                             SELECT COALESCE(SUM(old_item.qty), 0)
                             FROM sales_invoice_items old_item
@@ -1088,6 +1169,7 @@ class SalesController extends Controller {
                 $editItem['qty'] = (int)$editItem['qty'];
                 $editItem['gst_pct'] = $editItem['gst_pct'] === null ? null : (float)$editItem['gst_pct'];
                 $editItem['is_complementary'] = (int)$editItem['is_complementary'] === 1;
+                $editItem['use_coupon'] = !empty($editItem['is_coupon_applied']);
                 $editItem['discount'] = 0;
                 $editItem['scanned_codes'] = json_decode((string)$editItem['scanned_codes'], true) ?: [];
                 unset($editItem['production_batch_id'], $editItem['catalog_hsn'], $editItem['batch_qty'], $editItem['active_batch_id']);
@@ -1171,8 +1253,9 @@ class SalesController extends Controller {
             'printItems'       => $printItems,
             'customerChannels' => $customerChannels,
             'activeCoupons'    => $activeCoupons,
-            'editInvoice'      => $editInvoice,
-            'editData'         => $editData,
+            'editInvoice'       => $editInvoice,
+            'editData'          => $editData,
+            'canEditBilledPrice'=> Auth::can('billing', 'edit_price'),
         ]);
     }
 
@@ -1419,12 +1502,22 @@ class SalesController extends Controller {
             $this->renderJson(['success' => false, 'message' => 'Empty search query.'], 400);
             return;
         }
+        if (preg_match('/^(?:\d+|V\d+)$/iD', $query)) {
+            $this->renderJson(['success' => false, 'message' => 'Scan the full product code or QR label; short variant IDs are not accepted.'], 404);
+            return;
+        }
 
         $cid = Auth::concernId() ?: Auth::superAdminSelectedConcernId();
         $isAllConcernsAdmin = !$cid && Auth::isSuperAdmin();
 
         $variantId = null;
-        $finishedGoodsCode = QrService::parseFinishedGoodsCode($query);
+        $finishedGoodsCode = !ctype_digit($query) ? QrService::parseFinishedGoodsCode($query) : null;
+        if ($finishedGoodsCode && preg_match('/^GRMV\d+$/iD', $query)) {
+            $canonicalCode = QrService::formatBrandVariantCode((int)$finishedGoodsCode['variant_id']);
+            if (!hash_equals($canonicalCode, strtoupper($query))) {
+                $finishedGoodsCode = null;
+            }
+        }
         if ($finishedGoodsCode) {
             $lookupCid = $cid;
             if (!$lookupCid && $isAllConcernsAdmin && !empty($finishedGoodsCode['variant_id'])) {
@@ -1441,8 +1534,8 @@ class SalesController extends Controller {
             }
         }
 
-        // Check if QR format like C1-S1-V5
-        if (!$variantId && preg_match('/V(\d+)$/i', $query, $matches)) {
+        // Only accept full structured legacy QR format like C1-S1-V5 (not partial V019)
+        if (!$variantId && preg_match('/^C\d+-S\d+-V(\d+)$/i', $query, $matches)) {
             $variantId = (int)$matches[1];
         }
 
@@ -1478,11 +1571,9 @@ class SalesController extends Controller {
             $sql .= " AND v.id = ?";
             $params[] = $variantId;
         } else {
-            $sql .= " AND (v.product_code = ? OR v.name = ? OR v.product_code LIKE ? OR v.name LIKE ?)";
+            $sql .= " AND (LOWER(v.product_code) = LOWER(?) OR LOWER(v.name) = LOWER(?))";
             $params[] = $query;
             $params[] = $query;
-            $params[] = "%{$query}%";
-            $params[] = "%{$query}%";
         }
         $sql .= " LIMIT 1";
 
@@ -1528,13 +1619,63 @@ class SalesController extends Controller {
                 'name'          => $variant['name'],
                 'size'          => $variant['size'] ?: '-',
                 'price'         => (float)$variant['price'],
-                'mrp'           => (float)($variant['mrp'] > 0 ? $variant['mrp'] : $variant['price']),
+                'mrp'           => $this->resolvePosVariantMrp($variant),
                 'is_complementary' => (int)$variant['is_complementary'] === 1,
                 'available_qty' => (float)$variant['available_qty'],
                 'hsn_code'      => $hsnCode,
                 'gst_pct'       => $gstRate,
             ]
         ]);
+    }
+
+    private function resolvePosVariantMrp(array $variant): float {
+        $mrp = (float)($variant['mrp'] ?? 0);
+        if ($mrp > 0) {
+            return $mrp;
+        }
+
+        $purchaseMrp = DB::fetchValue(
+            "SELECT pbi.mrp
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id AND pb.concern_id = pbi.concern_id
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'finished_goods'
+               AND COALESCE(pbi.inward_status, 'pending') = 'completed'
+               AND pbi.mrp > 0
+               AND (
+                   pbi.variant_id = ?
+                   OR (pbi.item_code = ? AND ? <> '')
+                   OR (
+                       pbi.catalog_id = ?
+                       AND ? > 0
+                       AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(?))
+                   )
+               )
+             ORDER BY CASE
+                          WHEN pbi.variant_id = ? THEN 0
+                          WHEN pbi.item_code = ? AND ? <> '' THEN 1
+                          ELSE 2
+                      END,
+                      pb.bill_date DESC, pbi.id DESC
+             LIMIT 1",
+            [
+                (int)($variant['concern_id'] ?? 0),
+                (int)($variant['id'] ?? 0),
+                (string)($variant['product_code'] ?? ''),
+                (string)($variant['product_code'] ?? ''),
+                (int)($variant['catalog_id'] ?? 0),
+                (int)($variant['catalog_id'] ?? 0),
+                (string)($variant['size'] ?? ''),
+                (int)($variant['id'] ?? 0),
+                (string)($variant['product_code'] ?? ''),
+                (string)($variant['product_code'] ?? ''),
+            ]
+        );
+        if ($purchaseMrp !== null && (float)$purchaseMrp > 0) {
+            return (float)$purchaseMrp;
+        }
+
+        return max(0, (float)($variant['price'] ?? 0));
     }
 
     public function customerLookup(): void {
@@ -1664,6 +1805,7 @@ class SalesController extends Controller {
     public function completePosSale(): void {
         $editingInvoiceId = is_scalar($_POST['invoice_id'] ?? null) ? (int)$_POST['invoice_id'] : 0;
         ModuleGuard::enforce('billing', $editingInvoiceId > 0 ? 'edit' : 'add');
+        $canEditBilledPrice = Auth::can('billing', 'edit_price');
         $terminalPath = $editingInvoiceId > 0
             ? '/m/billing/create?edit_id=' . $editingInvoiceId
             : '/m/billing/create';
@@ -1982,7 +2124,7 @@ class SalesController extends Controller {
                 $qty = (float)$qtyInput;
                 $itemDiscount = (float)$discountInput;
                 $variant = DB::fetch(
-                    "SELECT v.price,
+                    "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.size, v.price, v.mrp,
                             (CASE WHEN COALESCE(v.is_complementary, 0) = 1
                                   OR COALESCE(cat.is_complementary, 0) = 1
                                   OR COALESCE(sub.is_complementary, 0) = 1
@@ -2009,10 +2151,30 @@ class SalesController extends Controller {
                     }
                     throw new \RuntimeException('A selected product is no longer available in this concern.');
                 }
-                $isComplementary = (int)$variant['is_complementary'] === 1;
-                $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
-                    ? (float)$item['custom_unit_price']
-                    : (float)$variant['price'];
+                $isComplementaryVariant = (int)$variant['is_complementary'] === 1;
+                $complementaryMode = strtolower(trim((string)($item['complementary_mode'] ?? '')));
+                $isComplementary = $isComplementaryVariant
+                    && $complementaryMode !== 'billed'
+                    && (!array_key_exists('is_complementary', $item) || !empty($item['is_complementary']));
+                $mrpPrice = $this->resolvePosVariantMrp($variant);
+                if (!$canEditBilledPrice && !$isComplementary) {
+                    if (
+                        isset($item['custom_unit_price'])
+                        && is_numeric($item['custom_unit_price'])
+                        && abs((float)$item['custom_unit_price'] - (float)$variant['price']) > 0.009
+                    ) {
+                        throw new \RuntimeException('You do not have permission to edit billed prices in POS Billing.');
+                    }
+                    if ($itemDiscount > 0.009) {
+                        throw new \RuntimeException('You do not have permission to edit item prices or discounts in POS Billing.');
+                    }
+                    $unitPrice = (float)$variant['price'];
+                    $itemDiscount = 0.0;
+                } else {
+                    $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
+                        ? (float)$item['custom_unit_price']
+                        : (float)$variant['price'];
+                }
                 $productionBatchId = (int)($item['batch_id'] ?? 0);
                 if ($productionBatchId > 0) {
                     $batch = DB::fetch(
@@ -2053,9 +2215,11 @@ class SalesController extends Controller {
                     'production_batch_id' => $productionBatchId ?: null,
                     'qty' => $qty,
                     'unit_price' => $line['base_unit_price'],
+                    'mrp_price' => $mrpPrice,
                     'total_price' => $line['taxable_amount'],
                     'gst_rate' => $gstPct,
                     'gst_amount' => $line['gst_amount'],
+                    'is_coupon_applied' => !empty($item['use_coupon']) ? 1 : 0,
                     'scanned_codes' => $scannedCodesJson,
                 ];
                 $requestedQtyByVariant[$variantId] = ($requestedQtyByVariant[$variantId] ?? 0) + $qty;
@@ -2071,7 +2235,7 @@ class SalesController extends Controller {
                        AND location NOT LIKE '%:DAMAGED%'
                        AND location NOT LIKE '%:QUARANTINE%'
                        AND location NOT LIKE '%:RESERVED%'
-                       AND location NOT LIKE '%:IN_TRANSIT%'
+                       AND location NOT LIKE '%IN_TRANSIT%'
                      FOR UPDATE",
                     [$cid, (int)$variantId]
                 );
@@ -2216,10 +2380,11 @@ class SalesController extends Controller {
 
             // 4. Record invoice lines before deducting the grouped variant quantities.
             foreach ($calculatedItems as $item) {
+                $isCouponItem = ($appliedCouponId > 0 && $couponMode === 'PRODUCT_BUY' && !empty($item['is_coupon_applied'])) ? 1 : 0;
                 DB::query(
-                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, total_price, gst_rate, gst_amount, scanned_codes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $item['scanned_codes']]
+                    "INSERT INTO sales_invoice_items (concern_id, sales_invoice_id, variant_id, production_batch_id, qty, unit_price, mrp_price, total_price, gst_rate, gst_amount, is_coupon_applied, scanned_codes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [$cid, $invoiceId, $item['variant_id'], $item['production_batch_id'], $item['qty'], $item['unit_price'], $item['mrp_price'], $item['total_price'], $item['gst_rate'], $item['gst_amount'], $isCouponItem, $item['scanned_codes']]
                 );
             }
 
@@ -2233,7 +2398,7 @@ class SalesController extends Controller {
                        AND location NOT LIKE '%:DAMAGED%'
                        AND location NOT LIKE '%:QUARANTINE%'
                        AND location NOT LIKE '%:RESERVED%'
-                       AND location NOT LIKE '%:IN_TRANSIT%'
+                       AND location NOT LIKE '%IN_TRANSIT%'
                      ORDER BY CASE
                          WHEN location = 'Main Store' THEN 0
                          WHEN location = 'Main Store (WH-01)' THEN 1
@@ -2321,8 +2486,18 @@ class SalesController extends Controller {
         if (DB::fetchValue("SELECT id FROM outwards WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])) {
             return 'This invoice is linked to an outward record and cannot be edited or voided.';
         }
-        if (DB::fetchValue("SELECT id FROM production_returns WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])
-            || DB::fetchValue("SELECT id FROM returns_exchanges WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])) {
+        if (DB::fetchValue("SELECT id FROM production_returns WHERE sales_invoice_id = ? AND concern_id = ? AND status <> 'CANCELLED' LIMIT 1", [$invoiceId, $concernId])
+            || DB::fetchValue(
+                "SELECT re.id
+                 FROM returns_exchanges re
+                 LEFT JOIN production_returns linked_pr
+                   ON linked_pr.return_no = re.return_no
+                  AND linked_pr.concern_id = re.concern_id
+                 WHERE re.sales_invoice_id = ? AND re.concern_id = ?
+                   AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                 LIMIT 1",
+                [$invoiceId, $concernId]
+            )) {
             return 'This invoice has return or exchange activity and cannot be edited or voided.';
         }
         return null;
@@ -3467,6 +3642,189 @@ class SalesController extends Controller {
         $this->renderJson(['success' => true, 'variant' => $variant]);
     }
 
+    private function loadPosInvoicePrintData(int $printId, ?int $concernId = null): array {
+        if ($printId <= 0) {
+            return ['invoice' => null, 'items' => []];
+        }
+        \App\Services\CouponService::ensureSchema();
+        $printWhere = 'WHERE si.id = ?';
+        $printParams = [$printId];
+        if ($concernId) {
+            $printWhere .= ' AND si.concern_id = ?';
+            $printParams[] = $concernId;
+        }
+        $printInvoice = DB::fetch(
+            "SELECT si.*,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                    COALESCE(si.billing_company_email, c.email) AS customer_email,
+                    COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
+                    COALESCE(si.billing_company_address, c.address) AS customer_address,
+                    con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address, con.phone AS concern_phone, con.logo AS concern_logo
+             FROM sales_invoices si
+             JOIN customers c ON si.customer_id = c.id
+             LEFT JOIN concerns con ON si.concern_id = con.id
+             {$printWhere}",
+            $printParams
+        );
+        if (!$printInvoice) {
+            return ['invoice' => null, 'items' => []];
+        }
+
+        $printItems = DB::fetchAll(
+            "SELECT sii.*, v.product_code,
+                    COALESCE(sii.gst_amount,
+                        CASE WHEN si.total_amount > 0
+                            THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                            ELSE 0
+                        END
+                    ) AS line_gst_amount,
+                    COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
+                    v.mrp AS current_variant_mrp, v.price AS current_variant_price,
+                    v.id AS current_variant_id, v.concern_id AS current_variant_concern_id,
+                    v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
+                    v.size AS current_variant_size, v.attributes AS variant_attributes,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
+                    sii.mrp_price AS saved_mrp_price,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name, v.size, b.batch_no
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN variants v ON sii.variant_id = v.id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
+             LEFT JOIN batches b ON b.id = sii.production_batch_id
+             WHERE sii.sales_invoice_id = ?",
+            [$printId]
+        );
+        foreach ($printItems as &$printItem) {
+            $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $printItem['hsn_code'] = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($printItem['hsn_code'] === '') {
+                $printItem['hsn_code'] = trim((string)($printItem['catalog_hsn'] ?? ''));
+            }
+            if ($printItem['hsn_code'] === '') {
+                $printItem['hsn_code'] = trim((string)($printItem['category_hsn'] ?? ''));
+            }
+            $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
+            $printItem['mrp_price'] = $savedMrp > 0
+                ? $savedMrp
+                : $this->resolvePosVariantMrp([
+                    'id' => $printItem['current_variant_id'],
+                    'concern_id' => $printItem['current_variant_concern_id'],
+                    'catalog_id' => $printItem['current_variant_catalog_id'],
+                    'product_code' => $printItem['current_variant_product_code'],
+                    'size' => $printItem['current_variant_size'],
+                    'mrp' => $printItem['current_variant_mrp'],
+                    'price' => $printItem['current_variant_price'],
+                ]);
+            $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
+            $scannedCodeLabels = [];
+            if (is_array($scannedCodes)) {
+                foreach ($scannedCodes as $scannedCode) {
+                    if (is_string($scannedCode) && trim($scannedCode) !== '') {
+                        $scannedCodeLabels[] = $scannedCode;
+                    }
+                }
+            }
+            $printItem['scanned_code_display'] = implode(', ', $scannedCodeLabels);
+        }
+        unset($printItem);
+
+        return ['invoice' => $printInvoice, 'items' => $printItems];
+    }
+
+    private function loadReturnPrintData(int $productionReturnId, ?int $concernId = null): ?array {
+        if ($productionReturnId <= 0) {
+            return null;
+        }
+        $where = 'WHERE pr.id = ?';
+        $params = [$productionReturnId];
+        if ($concernId) {
+            $where .= ' AND pr.concern_id = ?';
+            $params[] = $concernId;
+        }
+        $returnRecord = DB::fetch(
+            "SELECT pr.*,
+                    c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+                    c.gstin AS customer_gstin, c.address AS customer_address,
+                    con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address,
+                    con.phone AS concern_phone, con.logo AS concern_logo,
+                    u.name AS processed_by_name
+             FROM production_returns pr
+             LEFT JOIN customers c ON pr.customer_id = c.id
+             LEFT JOIN concerns con ON pr.concern_id = con.id
+             LEFT JOIN users u ON pr.created_by = u.id
+             {$where}",
+            $params
+        );
+        if (!$returnRecord) {
+            return null;
+        }
+
+        $rawItems = DB::fetchAll(
+            "SELECT prei.*,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name, v.size, v.product_code, v.attributes AS variant_attributes,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn
+             FROM production_return_exchange_items prei
+             JOIN variants v ON prei.variant_id = v.id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
+             WHERE prei.return_id = ?
+             ORDER BY prei.direction ASC, prei.id ASC",
+            [$productionReturnId]
+        );
+
+        $inItems = [];
+        $outItems = [];
+        foreach ($rawItems as $item) {
+            $variantAttributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $hsnCode = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($item['catalog_hsn'] ?? ''));
+            }
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($item['category_hsn'] ?? ''));
+            }
+            $item['hsn_code'] = $hsnCode;
+
+            $scannedLabels = [];
+            $decodedCodes = json_decode((string)($item['scanned_codes'] ?? ''), true);
+            if (is_array($decodedCodes)) {
+                foreach ($decodedCodes as $code) {
+                    if (is_string($code) && trim($code) !== '') {
+                        $scannedLabels[] = trim($code);
+                    }
+                }
+            } elseif (!empty($item['tag_code'])) {
+                $scannedLabels[] = trim((string)$item['tag_code']);
+            }
+            $item['scanned_code_display'] = implode(', ', $scannedLabels);
+
+            if (strtoupper((string)($item['direction'] ?? '')) === 'OUT') {
+                $outItems[] = $item;
+            } else {
+                $inItems[] = $item;
+            }
+        }
+
+        $returnRecord['in_items'] = $inItems;
+        $returnRecord['out_items'] = $outItems;
+
+        $invoiceData = !empty($returnRecord['sales_invoice_id'])
+            ? $this->loadPosInvoicePrintData((int)$returnRecord['sales_invoice_id'], $concernId)
+            : ['invoice' => null, 'items' => []];
+
+        return [
+            'return' => $returnRecord,
+            'invoice' => $invoiceData['invoice'],
+            'items' => $invoiceData['items'],
+        ];
+    }
+
     public function returnExchange(): void {
         ReturnExchangeSchema::ensure();
         $cid = Auth::concernId();
@@ -3525,12 +3883,18 @@ class SalesController extends Controller {
         }
         unset($return);
 
+        $printRmaId = (int)($_GET['print_rma'] ?? 0);
+        $printData = $printRmaId > 0 ? $this->loadReturnPrintData($printRmaId, Auth::isSuperAdmin() ? null : $cid) : null;
+
         $this->render('concern/return_exchange', [
             'pageTitle'     => 'Shop Returns & Exchanges',
             'currentModule' => 'return_exchange',
             'returns'       => $returns,
             'selectedCid'   => $cid,
             'editRmaId'     => \App\Core\Auth::can('return_exchange', 'edit') ? (int)($_GET['edit_rma'] ?? 0) : 0,
+            'printReturn'   => $printData['return'] ?? null,
+            'printInvoice'  => $printData['invoice'] ?? null,
+            'printItems'    => $printData['items'] ?? [],
         ]);
     }
 
@@ -3833,6 +4197,7 @@ class SalesController extends Controller {
     }
 
     public function exportRequests(): void {
+        ModuleGuard::enforce('request', 'export');
         $cid = Auth::concernId();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
@@ -4018,6 +4383,11 @@ class SalesController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['si.invoice_no', 'c.name', 'c.phone', 'si.customer_channel']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_status', 'si.payment_status');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_method', 'si.payment_method');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'channel', 'si.customer_channel');
+        \App\Services\ExportService::applyExactFilter($where, $params, 'customer_id', 'si.customer_id', true);
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
@@ -4270,6 +4640,8 @@ class SalesController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['re.return_no', 'c.name', 'v1.name', 'v1.product_code', 'v2.name', 'v2.product_code', 're.reason']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'type', 're.type');
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }

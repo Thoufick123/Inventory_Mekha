@@ -16,6 +16,14 @@ $checks['StockController includes fallback for qc_inspection_items, stitching_it
     && strpos($controllerSource, "FROM stitching_items") !== false
     && strpos($controllerSource, "FROM batches") !== false;
 
+$productionSource = file_get_contents(__DIR__ . '/../app/controllers/ProductionController.php');
+$checks['QC resolves missing variant IDs through shared matching and persists them to stitching items'] =
+    strpos($productionSource, 'VariantService::findOrCreate') !== false
+    && strpos($productionSource, 'UPDATE stitching_items') !== false
+    && strpos($productionSource, 'LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id') !== false
+    && strpos($productionSource, 'resolved_sub_sub_category_id') !== false
+    && strpos($productionSource, '$qcId, $catalogId, $variantId, $stitchingItemId') !== false;
+
 // 2. Check stockAdjustmentModule handles Production QC
 $reflection = new ReflectionClass(\App\Controllers\StockController::class);
 $method = $reflection->getMethod('stockAdjustmentModule');
@@ -40,7 +48,10 @@ $stocks = [
     [
         'stock_source' => 'own',
         'product_code' => 'COT-B-MI-Free Size',
-        'variant_name' => 'cotton (brown) - Free Size',
+        'variant_name' => '',
+        'product_name' => 'Product',
+        'sub_subcategory_name' => 'QC Tunic',
+        'subcategory_name' => 'Tops',
         'variant_attributes' => json_encode(['color' => 'brown', 'size' => 'Free Size']),
         'size' => 'Free Size',
         'weight' => 0.4,
@@ -58,7 +69,10 @@ $stocks = [
     [
         'stock_source' => 'own',
         'product_code' => 'COT-B-MI-XXL',
-        'variant_name' => 'cotton (brown) - XXL',
+        'variant_name' => 'Product',
+        'product_name' => 'Product',
+        'sub_subcategory_name' => '-',
+        'subcategory_name' => 'QC Shirts',
         'variant_attributes' => json_encode(['color' => 'brown', 'size' => 'XXL']),
         'size' => 'XXL',
         'weight' => 0.4,
@@ -85,18 +99,14 @@ ob_start();
 include __DIR__ . '/../app/views/concern/stocks.php';
 $html = ob_get_clean();
 
-$checks['Own Products tab displays correct count badge'] =
-    strpos($html, 'data-stock-source-tab="own"') !== false
-    && preg_match('/data-stock-source-tab="own"[^>]*>.*?Own Products.*?<span[^>]*>2<\/span>/s', $html) === 1;
+$checks['Own and purchase products use one combined stock list without tabs'] =
+    strpos($html, 'data-stock-source-tab') === false
+    && strpos($html, 'data-stock-source="own"') !== false
+    && strpos($html, 'data-stock-source="purchase"') !== false;
 
-$checks['Own Products tab is selected by default when own products exist'] =
-    preg_match('/class="nav-link[^"]*active[^"]*"[^>]*data-stock-source-tab="own"/', $html) === 1;
-
-$checks['QC products render with data-stock-source="own" and are not marked d-none initially'] =
-    preg_match('/<tr data-stock-source="own" class="">.*?COT-B-MI-Free Size/s', $html) === 1;
-
-$checks['Other Sources tab shows 0 when only own products exist'] =
-    preg_match('/data-stock-source-tab="other"[^>]*>.*?Other Sources.*?<span[^>]*>0<\/span>/s', $html) === 1;
+$checks['QC stock without a product name falls back to sub-subcategory, then subcategory'] =
+    strpos($html, '>QC Tunic</span>') !== false
+    && strpos($html, '>QC Shirts</span>') !== false;
 
 $allPassed = true;
 foreach ($checks as $name => $passed) {

@@ -248,9 +248,27 @@ class OutwardController extends Controller {
                        v.id AS variant_id,
                        COALESCE(oat.asset_codes, NULLIF(v.product_code, ''), CAST(v.id AS CHAR)) AS product_code, v.size,
                        COALESCE(oat.asset_count, 0) AS asset_count,
+                       COALESCE((
+                           SELECT SUM(COALESCE(ii.accepted_qty, ii.qty, 0))
+                           FROM inward_items ii
+                           JOIN inwards i ON i.id = ii.inward_id
+                           WHERE i.outward_id = o.id
+                       ), 0) AS inward_accepted_qty,
+                       COALESCE((
+                           SELECT SUM(COALESCE(ii.rejected_qty, 0))
+                           FROM inward_items ii
+                           JOIN inwards i ON i.id = ii.inward_id
+                           WHERE i.outward_id = o.id
+                       ), 0) AS inward_rejected_qty,
+                       COALESCE((
+                           SELECT COUNT(*)
+                           FROM inward_asset_items iai
+                           JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
+                           WHERE oai.outward_id = o.id
+                       ), 0) AS inward_asset_count,
                        p.program_no,
                        pu.name AS production_unit_name, pu.code AS production_unit_code,
-                       COALESCE(o.vehicle_number, 'rtt31232') AS display_vehicle,
+                       COALESCE(NULLIF(o.vehicle_number, ''), '-') AS display_vehicle,
                        COALESCE(o.dispatched_by_name, 'System Administrator') AS display_dispatched_by,
                        COALESCE(o.warehouse_name, b.warehouse_name, 'wareouse (WH-01)') AS display_warehouse_name,
                        COALESCE(o.dispatched_at, o.created_at) AS display_dispatched_at
@@ -499,7 +517,7 @@ class OutwardController extends Controller {
         $compactVehicleNumber = preg_replace('/[\s-]+/', '', strtoupper(trim($vehicleNumber)));
         if (
             $compactVehicleNumber === null
-            || !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber)
+            || ($compactVehicleNumber !== '' && !preg_match('/^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$/D', $compactVehicleNumber))
         ) {
             throw new Exception('Enter a valid vehicle registration number, such as TN 12 AB 1234.');
         }
@@ -805,7 +823,8 @@ class OutwardController extends Controller {
             DB::commit();
             $transactionStarted = false;
             $totalQuantity = array_sum($combinedItems);
-            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched via {$vehicleNumber}! ({$totalQuantity} pcs, {$boxes} boxes)");
+            $vehicleSummary = $vehicleNumber !== '' ? " via {$vehicleNumber}" : '';
+            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched{$vehicleSummary}! ({$totalQuantity} pcs, {$boxes} boxes)");
             $this->redirect('/production/outward');
             return;
         } catch (\Throwable $e) {
@@ -1169,7 +1188,8 @@ class OutwardController extends Controller {
 
             DB::commit();
             $handoffCompleted = $posInvoiceId > 0;
-            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched via {$vehicleNumber}! ({$qty} pcs, {$boxes} box)");
+            $vehicleSummary = $vehicleNumber !== '' ? " via {$vehicleNumber}" : '';
+            $this->flash('success', "Outward Manifest {$outwardNo} successfully dispatched{$vehicleSummary}! ({$qty} pcs, {$boxes} box)");
         } catch (\Throwable $e) {
             DB::rollBack();
             $this->flash('error', "Dispatch failed: " . $e->getMessage());
@@ -1251,24 +1271,31 @@ class OutwardController extends Controller {
 
     public function storeAssetTransfer(): void {
         $this->validateCsrf();
-        $assetId = (int)($_POST['asset_id'] ?? 0);
+        $rawAssetIds = $_POST['asset_ids'] ?? [];
+        if (!is_array($rawAssetIds)) {
+            $rawAssetIds = [$rawAssetIds];
+        }
+        if (empty($rawAssetIds) && !empty($_POST['asset_id'])) {
+            $rawAssetIds = [$_POST['asset_id']];
+        }
+        $assetIds = array_values(array_unique(array_filter(array_map('intval', $rawAssetIds), fn($id) => $id > 0)));
         $postedSourceId = (int)($_POST['source_concern_id'] ?? 0);
         $authConcernId = Auth::concernId();
         $sourceConcernId = Auth::isSuperAdmin()
-            ? $postedSourceId
+            ? ($postedSourceId ?: (int)($authConcernId ?? 0))
             : (int)($authConcernId ?? 0);
         $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $driverContact = trim((string)($_POST['driver_contact'] ?? ''));
 
         try {
-            if ($assetId <= 0 || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
-                throw new Exception('Select an asset, source concern, and destination concern.');
+            if (empty($assetIds) || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
+                throw new Exception('Select at least one asset, source concern, and destination concern.');
             }
-            if (!preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
+            if ($driverName !== '' && !preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
                 throw new Exception('Enter a valid driver name (2-150 letters, spaces, apostrophes, periods, or hyphens).');
             }
-            if (!preg_match('/^[6-9][0-9]{9}$/D', $driverContact)) {
+            if ($driverContact !== '' && !preg_match('/^[6-9][0-9]{9}$/D', $driverContact)) {
                 throw new Exception('Driver contact must be a valid 10-digit Indian mobile number.');
             }
             if (!Auth::isSuperAdmin() && $authConcernId && $authConcernId !== $sourceConcernId) {
@@ -1279,58 +1306,69 @@ class OutwardController extends Controller {
             }
 
             DB::beginTransaction();
-            $asset = DB::fetch("SELECT id, asset_code, name, concern_id, status FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
-            if (!$asset || $asset['status'] !== 'active') {
-                throw new Exception('The selected asset was not found or is not active.');
-            }
-            if ($asset['concern_id'] === null || (int)$asset['concern_id'] !== $sourceConcernId) {
-                throw new Exception('The selected asset must be assigned to the selected source concern before dispatch.');
-            }
             if (!DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$sourceConcernId])) {
                 throw new Exception('The selected source concern does not exist or is inactive.');
             }
             if (!DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$destinationConcernId])) {
                 throw new Exception('The selected destination concern does not exist or is inactive.');
             }
-            if (DB::fetchValue(
-                "SELECT oai.id
-                 FROM outward_asset_items oai
-                 LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
-                 WHERE oai.asset_id = ? AND iai.id IS NULL
-                 LIMIT 1",
-                [$assetId]
-            )) {
-                throw new Exception('This asset already has an outward transfer awaiting inward receipt.');
+
+            $verifiedAssets = [];
+            foreach ($assetIds as $assetId) {
+                $asset = DB::fetch("SELECT id, asset_code, name, concern_id, status FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
+                if (!$asset || $asset['status'] !== 'active') {
+                    throw new Exception('One of the selected assets was not found or is not active.');
+                }
+                if ($asset['concern_id'] === null || (int)$asset['concern_id'] !== $sourceConcernId) {
+                    throw new Exception("Asset {$asset['asset_code']} must be assigned to the selected source concern before dispatch.");
+                }
+                if (DB::fetchValue(
+                    "SELECT oai.id
+                     FROM outward_asset_items oai
+                     LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                     WHERE oai.asset_id = ? AND iai.id IS NULL
+                     LIMIT 1",
+                    [$assetId]
+                )) {
+                    throw new Exception("Asset {$asset['asset_code']} already has an outward transfer awaiting inward receipt.");
+                }
+                $verifiedAssets[] = $asset;
             }
 
             $outwardNo = self::nextOutwardNo();
             $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
             $notes = trim((string)($_POST['notes'] ?? ''));
+            $assetCodes = array_map(fn($a) => (string)$a['asset_code'], $verifiedAssets);
             DB::query(
                 "INSERT INTO outwards
                     (concern_id, outward_no, transfer_type, destination_concern_id, outward_date,
                      vehicle_number, driver_name, driver_contact, total_boxes, notes, gate_pass_no, status, dispatched_at, created_by)
-                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, ?, ?, 1, ?, ?, 'dispatched', NOW(), ?)",
+                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, ?, ?, ?, ?, ?, 'dispatched', NOW(), ?)",
                 [
                     $sourceConcernId,
                     $outwardNo,
                     $destinationConcernId,
                     $vehicleNumber !== '' ? $vehicleNumber : null,
-                    $driverName,
-                    $driverContact,
-                    $notes !== '' ? $notes : "Fixed asset transfer: {$asset['asset_code']}",
+                    $driverName !== '' ? $driverName : null,
+                    $driverContact !== '' ? $driverContact : null,
+                    count($verifiedAssets),
+                    $notes !== '' ? $notes : ('Fixed asset transfer: ' . implode(', ', $assetCodes)),
                     'GP-' . date('Ymd') . '-' . substr($outwardNo, 4),
                     Auth::id(),
                 ]
             );
             $outwardId = (int)DB::lastInsertId();
-            DB::query(
-                "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
-                 VALUES (?, ?, ?, ?)",
-                [$sourceConcernId, $outwardId, $assetId, $sourceConcernId]
-            );
+            foreach ($verifiedAssets as $asset) {
+                DB::query(
+                    "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
+                     VALUES (?, ?, ?, ?)",
+                    [$sourceConcernId, $outwardId, (int)$asset['id'], $sourceConcernId]
+                );
+            }
             DB::commit();
-            $this->flash('success', "Asset {$asset['asset_code']} dispatched to the selected concern.");
+            $this->flash('success', count($verifiedAssets) === 1
+                ? "Asset {$verifiedAssets[0]['asset_code']} dispatched to the selected concern."
+                : count($verifiedAssets) . ' assets (' . implode(', ', $assetCodes) . ') dispatched to the selected concern.');
         } catch (\Throwable $e) {
             if (DB::pdo()->inTransaction()) {
                 DB::rollBack();

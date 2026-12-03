@@ -40,7 +40,7 @@ class AdminController extends Controller {
             );
         }
 
-        $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles', 'admin_reports'];
+        $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'];
         foreach ($obsoleteCodes as $obsCode) {
             $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
             if ($obsMod) {
@@ -163,7 +163,7 @@ class AdminController extends Controller {
             DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
 
             // Purge obsolete modules
-            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'catalog_mapping', 'staff_create', 'staff_roles'];
+            $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles'];
             foreach ($obsoleteCodes as $obsCode) {
                 $obsMod = DB::fetch("SELECT id FROM modules WHERE code = ?", [$obsCode]);
                 if ($obsMod) {
@@ -188,6 +188,21 @@ class AdminController extends Controller {
         $this->flash('success', $concernId > 0 ? 'Switched active workspace view to concern.' : 'Switched to Consolidated View (All Concerns).');
         
         $referer = $_SERVER['HTTP_REFERER'] ?? self::url('/admin/dashboard');
+        $refererParts = parse_url($referer);
+        $refererPath = is_array($refererParts) ? (string)($refererParts['path'] ?? '') : '';
+        if (preg_match('~(?:^|/)m/concern_damage(?:/|$)~', $refererPath)) {
+            $refererQuery = [];
+            parse_str((string)($refererParts['query'] ?? ''), $refererQuery);
+            unset($refererQuery['concern_id']);
+
+            $referer = $refererPath;
+            if ($refererQuery) {
+                $referer .= '?' . http_build_query($refererQuery);
+            }
+            if (!empty($refererParts['fragment'])) {
+                $referer .= '#' . $refererParts['fragment'];
+            }
+        }
         header('Location: ' . $referer);
         exit;
     }
@@ -898,7 +913,7 @@ class AdminController extends Controller {
         $this->ensureAssetCategorySchema();
         $isSuperAdmin = Auth::isSuperAdmin();
         $cid = Auth::concernId();
-        if (!$isSuperAdmin && $cid) {
+        if ($cid) {
             $assets = DB::fetchAll(
                 "SELECT a.*, c.name AS concern_name,
                         EXISTS(
@@ -939,7 +954,7 @@ class AdminController extends Controller {
             $concerns = [];
         }
         $assetTransferConcerns = DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC");
-        $assetTransferSourceConcerns = $isSuperAdmin ? $assetTransferConcerns : $concerns;
+        $assetTransferSourceConcerns = ($isSuperAdmin && !$cid) ? $assetTransferConcerns : $concerns;
 
         $assetCategories = array_column(
             DB::fetchAll("SELECT name FROM asset_categories WHERE is_active = 1 ORDER BY name ASC"),
@@ -1040,7 +1055,7 @@ class AdminController extends Controller {
         $date      = $_POST['purchase_date'] ?: date('Y-m-d');
         $location  = trim($_POST['location'] ?? '');
         $concernId = Auth::isSuperAdmin()
-            ? (int)($_POST['concern_id'] ?? 0)
+            ? ((int)($_POST['concern_id'] ?? 0) ?: (int)(Auth::concernId() ?? 0))
             : (int)(Auth::concernId() ?? 0);
         $notes     = trim($_POST['notes'] ?? '');
 
@@ -1098,9 +1113,10 @@ class AdminController extends Controller {
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
-        $asset = $isSuperAdmin
+        $cid = Auth::concernId();
+        $asset = ($isSuperAdmin && !$cid)
             ? DB::fetch("SELECT * FROM assets WHERE id = ?", [$id])
-            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, Auth::concernId()]);
+            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, $cid]);
         if (!$asset) {
             $this->flash('error', 'Asset not found.');
             $this->redirect('/admin/assets');
@@ -1243,12 +1259,13 @@ class AdminController extends Controller {
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
+        $cid = Auth::concernId();
 
         try {
             DB::beginTransaction();
-            $asset = $isSuperAdmin
+            $asset = ($isSuperAdmin && !$cid)
                 ? DB::fetch("SELECT * FROM assets WHERE id = ? FOR UPDATE", [$id])
-                : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ? FOR UPDATE", [$id, Auth::concernId()]);
+                : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ? FOR UPDATE", [$id, $cid]);
             if (!$asset) {
                 throw new \RuntimeException('Asset not found.');
             }
@@ -1351,6 +1368,8 @@ class AdminController extends Controller {
             if ($userCid) {
                 $selectedConcernIds = [$userCid];
             }
+        } elseif (empty($selectedConcernIds) && Auth::concernId()) {
+            $selectedConcernIds = [(int)Auth::concernId()];
         }
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
@@ -2189,14 +2208,16 @@ class AdminController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
-        if (!Auth::isSuperAdmin()) {
-            if (Auth::concernId()) {
-                $whereClauses[] = "a.concern_id = ?";
-                $params[] = Auth::concernId();
-            } else {
-                $whereClauses[] = "1 = 0";
-            }
+        $exportCid = Auth::exportConcernId();
+        if ($exportCid) {
+            $whereClauses[] = "a.concern_id = ?";
+            $params[] = $exportCid;
+        } elseif (!Auth::isSuperAdmin()) {
+            $whereClauses[] = "1 = 0";
         }
+        \App\Services\ExportService::applySearchFilter($whereClauses, $params, ['a.asset_code', 'a.name', 'a.category', 'a.location']);
+        \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'status', 'a.status');
+        \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'category', 'a.category');
         if (!empty($whereClauses)) {
             $sql .= " WHERE " . implode(" AND ", $whereClauses);
         }
@@ -2211,7 +2232,7 @@ class AdminController extends Controller {
         $rows = [];
         $totCost = 0; $totCurrent = 0;
         foreach ($assets as $a) {
-            $cost = (float)($a['cost_value'] ?? 0);
+            $cost = (float)($a['purchase_cost'] ?? ($a['cost_value'] ?? 0));
             $curr = (float)($a['current_value'] ?? 0);
             $totCost += $cost; $totCurrent += $curr;
 

@@ -10,6 +10,7 @@ $staffCreateView = file_get_contents(__DIR__ . '/../app/views/concern/staff_crea
 $roleCreateView = file_get_contents(__DIR__ . '/../app/views/concern/role_create.php');
 $staffCrudModals = file_get_contents(__DIR__ . '/../app/views/concern/_staff_crud_modals.php');
 $mainLayout = file_get_contents(__DIR__ . '/../app/views/layouts/main.php');
+$coreController = file_get_contents(__DIR__ . '/../app/core/Controller.php');
 $schema = file_get_contents(__DIR__ . '/../database/schema.sql');
 $storeRoleStart = strpos($staffController, 'public function storeRole(): void {');
 $storeRoleEnd = strpos($staffController, 'public function updateRole(): void {', $storeRoleStart);
@@ -66,10 +67,26 @@ $checks = [
         strpos($staffRolesView, 'const availableModuleIds = getConcernAvailableModuleIds(role.concern_id)') !== false
         && strpos($staffRolesView, 'if (!availableModuleIds.has(Number(m.id))) return false;') !== false
         && strpos($staffRolesView, 'const isAllowed = allowed.has(mid);') !== false,
+    'Super Admin sidebar uses only modules enabled for the selected concern' =>
+        strpos($coreController, 'if ($selectedConcernId !== null) {') !== false
+        && strpos($coreController, 'WHERE cm.concern_id = ? AND cm.enabled = 1 AND m.is_super_admin_only = 0') !== false
+        && strpos($coreController, '$sidebarModules = array_values(array_filter(') !== false
+        && strpos($coreController, "['admin_dashboard', 'admin_assets']") !== false
+        && strpos($mainLayout, '$selectedConcernId === null || $hasEnabledStaffModule') !== false
+        && strpos($mainLayout, '$isSuperAdmin && $selectedConcernId === null && $m[\'code\'] === \'admin_dashboard\'') !== false
+        && strpos($mainLayout, '<?php if ($isSuperAdmin && $selectedConcernId === null): ?>') !== false
+        && strpos($mainLayout, '<span>Concern Management</span>') !== false,
     'Role creation and staff editing scope module rows to enabled concerns' =>
         strpos($roleCreateView, 'const isAllowed = concernId > 0 && allowedModuleIds.has(mid);') !== false
         && strpos($staffCrudModals, 'const allowedConcern = (window.concernModules[cid] || []).map(Number);') !== false
         && strpos($staffCrudModals, 'const allowed = allowedConcern;') !== false,
+    'Staff detail view hides department, salary, and address' =>
+        strpos($staffCrudModals, 'id="view_staff_department"') === false
+        && strpos($staffCrudModals, 'id="view_staff_salary"') === false
+        && strpos($staffCrudModals, 'id="view_staff_address"') === false
+        && strpos($staffCrudModals, "setTxt('view_staff_department'") === false
+        && strpos($staffCrudModals, "setTxt('view_staff_salary'") === false
+        && strpos($staffCrudModals, "setTxt('view_staff_address'") === false,
     'Role creation hides description and persists the default description' =>
         strpos($roleCreateView, 'name="description"') === false
         && strpos($roleCreateView, 'name="status"') !== false

@@ -280,8 +280,12 @@
             $grouped = [];
             $combinedSidebarGroups = ['Stock', 'Shop', 'Sales', 'Finance'];
             foreach ($sidebarModules as $m) {
-                if ($m['code'] === 'variants' || $m['code'] === 'suppliers' || $m['code'] === 'customers' || $m['code'] === 'catalog_mapping' || $m['code'] === 'purchase_damage' || $m['code'] === 'label_generation' || $m['code'] === 'concern_dashboard' || $m['code'] === 'admin_concerns' || $m['code'] === 'dispatch' || $m['group_name'] === 'Masters') continue;
+                if ($m['code'] === 'variants' || $m['code'] === 'suppliers' || $m['code'] === 'customers' || $m['code'] === 'purchase_damage' || $m['code'] === 'label_generation' || $m['code'] === 'concern_dashboard' || $m['code'] === 'admin_concerns' || $m['code'] === 'dispatch' || $m['group_name'] === 'Masters') continue;
                 $groupName = $m['code'] === 'catalog_mapping' ? 'Purchase' : $m['group_name'];
+                if ($m['code'] === 'catalog_mapping') {
+                    $m['name'] = 'Catalog Management';
+                    $m['icon'] = 'bi-diagram-3-fill';
+                }
                 if ($isSuperAdmin && $m['code'] === 'admin_assets') {
                     $groupName = 'Super Admin';
                 }
@@ -395,7 +399,7 @@
                             <i class="bi <?= htmlspecialchars($m['icon']) ?>"></i>
                             <span><?= htmlspecialchars($m['name']) ?></span>
                         </a>
-                        <?php if ($isSuperAdmin && $m['code'] === 'admin_dashboard'): ?>
+                        <?php if ($isSuperAdmin && $selectedConcernId === null && $m['code'] === 'admin_dashboard'): ?>
                         <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') ? 'active' : '' ?>">
                             <i class="bi bi-gear"></i>
                             <span>Backup</span>
@@ -405,7 +409,13 @@
                 <?php endforeach; ?>
             <?php endforeach; ?>
 
-            <?php if ($isSuperAdmin || \App\Core\Auth::can('staff', 'view')): 
+            <?php
+                $hasEnabledStaffModule = in_array('staff', array_column($sidebarModules, 'code'), true);
+                $showStaffModule = $isSuperAdmin
+                    ? ($selectedConcernId === null || $hasEnabledStaffModule)
+                    : \App\Core\Auth::can('staff', 'view');
+            ?>
+            <?php if ($showStaffModule):
                 $isConcernsActive = (str_contains($activeRoute, 'admin/concerns') || (isset($currentModule) && $currentModule === 'admin_concerns'));
                 $isStaffActive = (isset($currentModule) && $currentModule === 'staff') || str_contains($activeRoute, '/m/staff') || $isConcernsActive;
                 $isAddStaffActive = (isset($currentModule) && $currentModule === 'staff' && isset($currentSubModule) && $currentSubModule === 'create') || str_contains($activeRoute, '/m/staff/create');
@@ -419,7 +429,7 @@
                 <i class="bi bi-chevron-down arrow-icon"></i>
             </button>
             <div class="collapse <?= $isStaffActive ? 'show' : '' ?>" id="submenuStaff">
-                <?php if ($isSuperAdmin): ?>
+                <?php if ($isSuperAdmin && $selectedConcernId === null): ?>
                 <a href="<?= \App\Core\Controller::url('/admin/concerns') ?>" class="nav-sublink <?= $isConcernsActive ? 'active' : '' ?>">
                     <span>Concern Management</span>
                 </a>
@@ -564,7 +574,6 @@
         </header>
 
         <!-- FLASH NOTIFICATIONS -->
-        <?php if (($currentModule ?? '') !== 'staff'): ?>
         <div class="px-4 pt-3">
             <?php if (!empty($flashSuccess)): ?>
                 <div class="alert alert-success alert-dismissible fade show d-flex align-items-center shadow-sm" role="alert">
@@ -590,6 +599,34 @@
                 </div>
             <?php endif; ?>
         </div>
+
+        <?php if (($currentModule ?? '') === 'staff'): ?>
+            <div id="staffInlineFeedback" class="px-4" aria-live="polite"></div>
+            <script>
+                window.showStaffInlineNotification = function(message, type) {
+                    var region = document.getElementById('staffInlineFeedback');
+                    if (!region) return;
+
+                    var notification = document.createElement('div');
+                    notification.className = 'alert alert-' + (type || 'danger') + ' alert-dismissible fade show d-flex align-items-center shadow-sm';
+                    notification.setAttribute('role', 'alert');
+
+                    var text = document.createElement('div');
+                    text.textContent = message;
+                    notification.appendChild(text);
+
+                    var close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'btn-close';
+                    close.setAttribute('data-bs-dismiss', 'alert');
+                    close.setAttribute('aria-label', 'Close');
+                    notification.appendChild(close);
+
+                    region.textContent = '';
+                    region.appendChild(notification);
+                    notification.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                };
+            </script>
         <?php endif; ?>
 
         <!-- CONTENT BODY -->
@@ -605,7 +642,7 @@
     <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
     <script src="<?= \App\Core\Controller::url('/assets/js/html5-qrcode.min.js') ?>"></script>
 
-    <?php if (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess)): ?>
+    <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
         <!-- FLASH ALERT POPUP MODAL -->
         <div class="modal fade" id="modalFlashAlertPopup" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
             <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
@@ -756,7 +793,7 @@
             const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
             if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier)) return;
             normalizedPriceInputs.add(input);
-            if (input.type === 'number') input.step = isPercentageDiscount(input) ? 'any' : '1';
+            if (input.type === 'number') input.step = 'any';
             else input.inputMode = 'numeric';
             function roundValue() {
                 if (isPercentageDiscount(input)) return;

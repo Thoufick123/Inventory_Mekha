@@ -122,6 +122,13 @@ class ProductionReturnController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        $extraWhere = [];
+        ExportService::applySearchFilter($extraWhere, $params, ['pr.return_no', 'c.name', 'c.phone', 'pr.reason']);
+        ExportService::applyExactFilter($extraWhere, $params, 'type', 'pr.type');
+        ExportService::applyExactFilter($extraWhere, $params, 'status', 'pr.status');
+        if (!empty($extraWhere)) {
+            $sql .= " AND " . implode(" AND ", $extraWhere);
+        }
         $sql .= " ORDER BY pr.id DESC";
         $returns = DB::fetchAll($sql, $params);
 
@@ -1270,7 +1277,7 @@ class ProductionReturnController extends Controller {
             }
 
             $this->flash('success', "Return/Exchange '{$returnNo}' processed successfully and stock ledger balanced.");
-            $this->redirect($shopWorkflow ? '/m/return_exchange' : '/production/returns/view/' . $returnId);
+            $this->redirect($shopWorkflow ? '/m/return_exchange?print_rma=' . $returnId : '/production/returns/view/' . $returnId);
         } catch (\Throwable $e) {
             if (!$hasActiveTx) {
                 DB::rollBack();

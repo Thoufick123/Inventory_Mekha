@@ -1,3 +1,11 @@
+<?php
+$canEditRequest   = $canEditRequest ?? \App\Core\Auth::can('request', 'edit');
+$canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete');
+$reqStatusUpper   = strtoupper((string)($request['status'] ?? 'PENDING'));
+$isEditableReq    = !in_array($reqStatusUpper, ['DISPATCHED', 'IN_TRANSIT', 'RECEIVED', 'SHORTAGE'], true) && (float)($request['dispatched_qty'] ?? 0) <= 0 && (float)($request['in_transit_qty'] ?? 0) <= 0;
+$isCancellableReq = !in_array($reqStatusUpper, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
+$isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) && (float)($request['in_transit_qty'] ?? 0) <= 0;
+?>
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div class="d-flex align-items-center gap-3">
@@ -13,11 +21,26 @@
             </span>
         </div>
         <div class="d-flex gap-2">
-            <!-- Action: Cancel / Reject -->
-            <?php if ((\App\Core\Auth::can('request', 'delete') || \App\Core\Auth::can('request', 'edit')) && !in_array($request['status'], ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true)): ?>
+            <?php if ($canEditRequest && $isEditableReq): ?>
+                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$request['id']) ?>" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil me-1"></i> Edit
+                </a>
+            <?php endif; ?>
+            <!-- Action: Cancel / Delete -->
+            <?php if ($canDeleteRequest && $isCancellableReq): ?>
                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalCancelRequest">
                     <i class="bi bi-x-circle me-1"></i> Cancel
                 </button>
+            <?php elseif ($canDeleteRequest && $isDeletableReq): ?>
+                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/delete') ?>"
+                      onsubmit="return confirm('Permanently delete this cancelled or rejected requisition? This cannot be undone.');">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                    <input type="hidden" name="id" value="<?= (int)$request['id'] ?>">
+                    <input type="hidden" name="redirect_tab" value="send">
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-1"></i> Delete
+                    </button>
+                </form>
             <?php endif; ?>
         </div>
     </div>
@@ -94,7 +117,7 @@
             }
         }
     ?>
-    <?php if (!$hasReplied && !in_array($request['status'], ['REPLIED', 'CANCELLED', 'REJECTED'], true)): ?>
+    <?php if ($canEditRequest && !$hasReplied && !in_array($request['status'], ['REPLIED', 'CANCELLED', 'REJECTED'], true)): ?>
     <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-header bg-white py-3 border-bottom">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-reply me-2 text-primary"></i>Staff Reply / Notes</h6>
@@ -142,6 +165,7 @@
 </div>
 
 <!-- Modal: Cancel Request -->
+<?php if ($canDeleteRequest && $isCancellableReq): ?>
 <div class="modal fade" id="modalCancelRequest" tabindex="-1">
     <div class="modal-dialog">
         <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>" class="modal-content">
@@ -167,3 +191,4 @@
         </form>
     </div>
 </div>
+<?php endif; ?>

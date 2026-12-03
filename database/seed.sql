@@ -1,12 +1,13 @@
 -- ========================================================
 -- INVENTO: Live-safe baseline seed
 -- Preserves all concern, inventory, sales and operational data.
+-- Transactional damage and outward image URLs are recorded at runtime, not seeded.
 -- Includes master modules, Super Admin role/user, managed asset categories, and 95 HSN/SAC GST rows.
 -- ========================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
 
--- 2. MASTER MODULE REGISTRY
+-- 2. MASTER MODULE REGISTRY (current registry plus route-specific compatibility modules)
 INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_super_admin_only`) VALUES
 ('admin_dashboard', 'Dashboard', 'bi-speedometer2', 1, 'Super Admin', 1),
 ('admin_concerns', 'Concern Management', 'bi-buildings', 2, 'Super Admin', 1),
@@ -18,7 +19,7 @@ INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_s
 ('purchase_stocks', 'Purchase Stocks', 'bi-boxes', 22, 'Purchase', 0),
 ('catalog_mapping', 'Catalog Hierarchy', 'bi-diagram-3-fill', 24, 'Purchase', 0),
 ('product_adding', 'Product Adding', 'bi-plus-square-dotted', 25, 'Purchase', 0),
-('catalog_program', 'Catalog & Program', 'bi-journal-bookmark', 30, 'Production', 0),
+('catalog_program', 'Programs', 'bi-journal-bookmark', 30, 'Production', 0),
 ('cutting_wastage', 'Cutting & Wastage', 'bi-scissors', 31, 'Production', 0),
 ('stitching_wastage', 'Stitching & Wastage', 'bi-layers', 32, 'Production', 0),
 ('label_generation', 'Label Generation', 'bi-qr-code', 33, 'Production', 0),

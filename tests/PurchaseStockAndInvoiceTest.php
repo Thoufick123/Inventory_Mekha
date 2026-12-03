@@ -51,6 +51,17 @@ assertCheck("purchase_damage sort order is 23", $damSort === 23);
 // TEST GROUP 2: PurchaseStockController Logic & 3 Sections
 // -----------------------------------------------------------
 echo "\n--- Group 2: PurchaseStockController & 3 Sections Data ---\n";
+$purchaseStockViewSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_stocks.php');
+assertCheck(
+    "Consolidated roll details show the item name",
+    strpos($purchaseStockViewSource, "detailCard('col-md-3', 'Item Name'") !== false
+        && strpos($purchaseStockViewSource, 'item.last_item_name') !== false
+);
+assertCheck(
+    "Consolidated roll list shows the fabric name",
+    strpos($purchaseStockViewSource, '<th class="text-start">Fabric Name</th>') !== false
+        && strpos($purchaseStockViewSource, 'htmlspecialchars($labelFabric, ENT_QUOTES, \'UTF-8\')') !== false
+);
 
 // Set session as Super Admin
 $_SESSION['user'] = [
@@ -62,6 +73,26 @@ $_SESSION['user'] = [
 ];
 
 $controller = new PurchaseStockController();
+
+$_SESSION['super_admin_concern_id'] = 1;
+$_GET = ['tab' => 'damage'];
+ob_start();
+$controller->index();
+$activeConcernDamageHtml = ob_get_clean();
+assertCheck(
+    "Purchase Damage inherits the active global concern when no page filter is set",
+    strpos($activeConcernDamageHtml, 'tab=damage&concern_id=1" class="btn btn-sm btn-primary') !== false
+);
+
+$_GET = ['tab' => 'damage', 'concern_id' => ''];
+ob_start();
+$controller->index();
+$allConcernsDamageHtml = ob_get_clean();
+assertCheck(
+    "Purchase Damage can still explicitly select All Concerns",
+    strpos($allConcernsDamageHtml, 'tab=damage&concern_id=0" class="btn btn-sm btn-primary') !== false
+);
+unset($_SESSION['super_admin_concern_id']);
 
 // Test Tab 1: Rolls
 $_GET['tab'] = 'rolls';

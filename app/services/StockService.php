@@ -232,6 +232,51 @@ class StockService {
         return self::move($concernId, $variantId, $location, $qtyIn, $qtyOut, $refModule, $refId, $note, $userId);
     }
 
+    public static function recordAudit(
+        int $concernId,
+        int $variantId,
+        string $location,
+        string $refModule,
+        ?int $refId,
+        string $note,
+        ?int $userId = null
+    ): void {
+        $note = trim($note);
+        if ($note === '') {
+            throw new Exception('A note is required for a stock audit entry.');
+        }
+
+        $userId = $userId ?? Auth::id();
+        $location = trim($location) ?: 'Main Store';
+        self::ensureLedgerValuationSchema();
+
+        $variant = DB::fetch(
+            "SELECT cost_price, mrp, price FROM variants WHERE id = ? AND concern_id = ?",
+            [$variantId, $concernId]
+        );
+        if (!$variant) {
+            throw new Exception("Variant #{$variantId} does not belong to concern #{$concernId}.");
+        }
+
+        DB::query(
+            "INSERT INTO stock_ledger
+                (concern_id, variant_id, location, qty_in, qty_out, unit_cost, mrp, selling_price, ref_module, ref_id, note, created_by, created_at)
+             VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, NOW())",
+            [
+                $concernId,
+                $variantId,
+                $location,
+                (float)$variant['cost_price'],
+                (float)$variant['mrp'],
+                (float)$variant['price'],
+                $refModule,
+                $refId,
+                $note,
+                $userId,
+            ]
+        );
+    }
+
     /**
      * Atomically transfer multiple stock lines across locations in a single transaction.
      * Prevents partial dispatches / receipts and guarantees double-entry ledger balance.

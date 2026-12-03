@@ -1,15 +1,21 @@
+<?php $isEditDamage = !empty($editDamage) && !empty($editItem); ?>
 <div class="container-fluid px-0">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
-            <h4 class="fw-bold mb-1 text-dark"><i class="bi bi-qr-code text-danger me-2"></i>Log Damaged Stock &amp; Returns Entry</h4>
-            <p class="text-secondary small mb-0">Scan a stock label, confirm available pieces, then quarantine damaged units or send them for rework.</p>
+            <h4 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-qr-code text-danger me-2"></i>
+                <?= $isEditDamage ? 'Edit Damaged Stock Entry — ' . htmlspecialchars((string)$editDamage['damage_no']) : 'Log Damaged Stock &amp; Returns Entry' ?>
+            </h4>
+            <p class="text-secondary small mb-0">
+                <?= $isEditDamage ? 'Update the damage reason, image, or quarantined quantity using the same entry layout.' : 'Scan a stock label, confirm available pieces, then quarantine damaged units or send them for rework.' ?>
+            </p>
         </div>
         <a href="<?= \App\Core\Controller::url('/m/concern_damage' . ($isSuperAdmin && $selectedCid ? '?concern_id=' . (int)$selectedCid : '')) ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Damage List
         </a>
     </div>
 
-    <?php if ($isSuperAdmin): ?>
+    <?php if ($isSuperAdmin && !$isEditDamage): ?>
         <form method="GET" action="<?= \App\Core\Controller::url('/m/concern_damage/new') ?>" class="card border-0 shadow-sm mb-3">
             <div class="card-body">
                 <label class="form-label small fw-semibold" for="entryConcernId">Concern *</label>
@@ -40,18 +46,23 @@
         <div class="alert alert-warning border-0 shadow-sm">No available stock locations were found for this concern.</div>
     <?php else: ?>
         <form method="POST"
-              action="<?= \App\Core\Controller::url('/m/concern_damage/store') ?>"
+              action="<?= \App\Core\Controller::url($isEditDamage ? '/m/concern_damage/update' : '/m/concern_damage/store') ?>"
+              enctype="multipart/form-data"
               id="concernDamageForm"
               data-scan-url="<?= htmlspecialchars(\App\Core\Controller::url('/m/concern_damage/scan'), ENT_QUOTES, 'UTF-8') ?>"
               data-csrf-token="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"
               data-concern-id="<?= (int)$selectedCid ?>">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <?php if ($isEditDamage): ?>
+                <input type="hidden" name="id" value="<?= (int)$editDamage['id'] ?>">
+                <input type="hidden" name="location" value="<?= htmlspecialchars((string)$editDamage['location'], ENT_QUOTES, 'UTF-8') ?>">
+            <?php endif; ?>
             <?php if ($isSuperAdmin): ?>
                 <input type="hidden" name="concern_id" value="<?= (int)$selectedCid ?>">
             <?php endif; ?>
             <input type="hidden" name="scanned_items" id="scannedDamageItems">
 
-            <div class="card border-0 shadow-sm damage-scanner-card mb-3">
+            <div class="card border-0 shadow-sm damage-scanner-card mb-3 <?= $isEditDamage ? 'd-none' : '' ?>">
                 <div class="card-body p-3">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                         <div class="d-flex align-items-center gap-2">
@@ -99,6 +110,7 @@
                                 <th>Size</th>
                                 <th>Available</th>
                                 <th>Damage Reason *</th>
+                                <th>Damage Image (optional)</th>
                                 <th>Qty (pcs) *</th>
                                 <th>Unit (₹)</th>
                                 <th>Loss (₹)</th>
@@ -107,7 +119,7 @@
                         </thead>
                         <tbody id="scannedConcernDamageRows">
                             <tr id="emptyConcernDamageRow">
-                                <td colspan="10" class="text-center py-5">
+                                <td colspan="11" class="text-center py-5">
                                     <div class="damage-empty-icon"><i class="bi bi-upc-scan"></i></div>
                                     <div class="fw-semibold mt-2">No items scanned in queue</div>
                                     <small class="text-muted">Scan a QR tag above to add a damaged or rework item.</small>
@@ -119,7 +131,7 @@
                 <div class="card-footer bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <small class="text-muted">Available quantity is checked again before stock moves to quarantine.</small>
                     <button type="submit" class="btn btn-danger fw-semibold px-4" id="saveConcernDamageButton" disabled>
-                        <i class="bi bi-shield-check me-1"></i> Log Damage &amp; Quarantine
+                        <i class="bi bi-shield-check me-1"></i> <?= $isEditDamage ? 'Save Damage Changes' : 'Log Damage &amp; Quarantine' ?>
                     </button>
                 </div>
             </div>
@@ -132,7 +144,7 @@
     .damage-scanner-icon { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #dc3545; background: #fee2e2; font-size: 1.15rem; }
     .damage-scanner-input { box-shadow: 0 2px 6px rgba(220, 53, 69, .08); }
     .damage-scanner-input .form-control { font-size: 1rem; }
-    .damage-queue-table { min-width: 1120px; }
+    .damage-queue-table { min-width: 1380px; }
     .damage-empty-icon { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: flex; align-items: center; justify-content: center; background: #f8f9fa; color: #dc3545; font-size: 1.5rem; }
 </style>
 
@@ -195,6 +207,34 @@
         reasonCell.appendChild(reasonInput);
         row.appendChild(reasonCell);
 
+        const imageCell = document.createElement('td');
+        if (item.photo_url) {
+            const existingLink = document.createElement('a');
+            existingLink.href = item.photo_url;
+            existingLink.target = '_blank';
+            existingLink.rel = 'noopener';
+            existingLink.className = 'd-inline-flex align-items-center gap-1 small text-primary text-decoration-none mb-1';
+            existingLink.innerHTML = `<img src="${item.photo_url}" alt="Damage image" class="rounded border" style="width:28px;height:28px;object-fit:cover;"> <span>Current</span>`;
+            imageCell.appendChild(existingLink);
+        }
+        const imageInput = document.createElement('input');
+        imageInput.type = 'file';
+        imageInput.name = `concern_damage_images[${item.variant_id}]`;
+        imageInput.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+        imageInput.className = 'form-control form-control-sm';
+        imageInput.title = 'Optional; JPG, PNG, or WEBP up to 5 MB';
+        imageInput.setAttribute('aria-label', `Damage image for ${item.variant_name}`);
+        imageInput.addEventListener('change', () => {
+            item.damageImage = imageInput.files && imageInput.files[0] ? imageInput.files[0] : null;
+        });
+        if (item.damageImage) {
+            const transfer = new DataTransfer();
+            transfer.items.add(item.damageImage);
+            imageInput.files = transfer.files;
+        }
+        imageCell.appendChild(imageInput);
+        row.appendChild(imageCell);
+
         const qtyCell = document.createElement('td');
         const qtyInput = document.createElement('input');
         qtyInput.type = 'number';
@@ -240,7 +280,7 @@
     }
 
     function updateRowLoss(row, item) {
-        const lossCell = row.children[8];
+        const lossCell = row.children[9];
         lossCell.textContent = `₹${formatMoney(item.unit_price * item.qty)}`;
     }
 
@@ -326,7 +366,13 @@
             reason: item.reason.trim(),
         })));
     });
-    updateSummary();
-    if (document.getElementById('continuousDamageFocus').checked) tagInput.focus();
+    const initialEditItem = <?= $isEditDamage ? json_encode($editItem, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) : 'null' ?>;
+    if (initialEditItem && initialEditItem.variant_id) {
+        queuedItems.set(initialEditItem.variant_id, initialEditItem);
+        renderQueue();
+    } else {
+        updateSummary();
+        if (document.getElementById('continuousDamageFocus')?.checked) tagInput?.focus();
+    }
 })();
 </script>

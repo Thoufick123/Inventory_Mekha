@@ -80,6 +80,11 @@ class CouponService
                 DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `coupon_mode` VARCHAR(20) NULL AFTER `coupon_discount_amount`");
             }
 
+            $siiCols = array_column(DB::fetchAll("DESCRIBE `sales_invoice_items`"), 'Field');
+            if (!in_array('is_coupon_applied', $siiCols, true)) {
+                DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `is_coupon_applied` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_amount`");
+            }
+
             // Auto-expire past-due active coupons
             DB::query("UPDATE `pos_coupons` SET `status` = 'EXPIRED' WHERE `status` = 'ACTIVE' AND `expires_at` IS NOT NULL AND `expires_at` < CURDATE()");
 

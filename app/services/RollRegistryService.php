@@ -8,7 +8,7 @@ class RollRegistryService {
     private static bool $tableChecked = false;
 
     /**
-     * Ensure fabric_roll_specs table exists
+     * Ensure fabric_roll_specs and fabric_roll_spec_overrides tables exist and include spec_qty / spec_weight keys.
      */
     public static function initTable(): void {
         if (self::$tableChecked || DB::pdo()->inTransaction()) {
@@ -20,6 +20,8 @@ class RollRegistryService {
             `concern_id` INT NOT NULL,
             `color` VARCHAR(100) NOT NULL,
             `design_name` VARCHAR(150) NOT NULL,
+            `spec_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `spec_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `net_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `unit` VARCHAR(50) NOT NULL DEFAULT 'Rolls',
@@ -31,15 +33,34 @@ class RollRegistryService {
             `hsn_code` VARCHAR(50) NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY `uk_concern_color_design` (`concern_id`, `color`, `design_name`),
+            UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`, `color`, `design_name`, `spec_qty`, `spec_weight`),
             INDEX `idx_frs_concern` (`concern_id`),
             CONSTRAINT `fk_frs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $specCols = array_column(DB::fetchAll('SHOW COLUMNS FROM `fabric_roll_specs`'), 'Field');
+        if (!in_array('spec_qty', $specCols, true)) {
+            DB::query('ALTER TABLE `fabric_roll_specs` ADD COLUMN `spec_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `design_name`');
+        }
+        if (!in_array('spec_weight', $specCols, true)) {
+            DB::query('ALTER TABLE `fabric_roll_specs` ADD COLUMN `spec_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `spec_qty`');
+        }
+        $specIdxRows = DB::fetchAll('SHOW INDEX FROM `fabric_roll_specs`');
+        $specIdxNames = array_unique(array_column($specIdxRows, 'Key_name'));
+        if (in_array('uk_concern_color_design', $specIdxNames, true)) {
+            DB::query('ALTER TABLE `fabric_roll_specs` DROP INDEX `uk_concern_color_design`');
+        }
+        if (!in_array('uk_concern_color_design_qty_wt', $specIdxNames, true)) {
+            DB::query('ALTER TABLE `fabric_roll_specs` ADD UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`, `color`, `design_name`, `spec_qty`, `spec_weight`)');
+        }
+
         DB::query("CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
             `concern_id` INT NOT NULL,
             `source_color` VARCHAR(100) NOT NULL,
             `source_design_name` VARCHAR(150) NOT NULL,
+            `source_spec_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `source_spec_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `color` VARCHAR(100) NOT NULL,
             `design_name` VARCHAR(150) NOT NULL,
             `hsn_code` VARCHAR(50) NOT NULL DEFAULT '',
@@ -49,21 +70,38 @@ class RollRegistryService {
             `unit` VARCHAR(50) NOT NULL DEFAULT 'Rolls',
             `last_unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `total_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '',
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY `uk_frso_source` (`concern_id`, `source_color`, `source_design_name`),
+            UNIQUE KEY `uk_frso_source` (`concern_id`, `source_color`, `source_design_name`, `source_spec_qty`, `source_spec_weight`),
             INDEX `idx_frso_concern` (`concern_id`),
             CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
         $overrideColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM `fabric_roll_spec_overrides`'), 'Field');
         if (!in_array('qty_adjustment', $overrideColumns, true)) {
             DB::query('ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `qty_adjustment` DECIMAL(12,2) NULL DEFAULT NULL AFTER `qty`');
+        }
+        if (!in_array('source_spec_qty', $overrideColumns, true)) {
+            DB::query('ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `source_spec_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `source_design_name`');
+        }
+        if (!in_array('source_spec_weight', $overrideColumns, true)) {
+            DB::query('ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `source_spec_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `source_spec_qty`');
+        }
+        if (!in_array('edit_reason', $overrideColumns, true)) {
+            DB::query("ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '' AFTER `total_value`");
+        }
+        $overrideIdxRows = DB::fetchAll('SHOW INDEX FROM `fabric_roll_spec_overrides` WHERE Key_name = "uk_frso_source"');
+        $overrideIdxCols = array_column($overrideIdxRows, 'Column_name');
+        if (!empty($overrideIdxCols) && !in_array('source_spec_qty', $overrideIdxCols, true)) {
+            DB::query('ALTER TABLE `fabric_roll_spec_overrides` DROP INDEX `uk_frso_source`, ADD UNIQUE KEY `uk_frso_source` (`concern_id`, `source_color`, `source_design_name`, `source_spec_qty`, `source_spec_weight`)');
         }
     }
 
     /**
      * Synchronize and consolidate fabric_roll_specs from purchase_bill_items.
-     * Consolidates duplicate color & design entries by accumulating their quantities and weights.
+     * Accumulates rolls ONLY when Color, Pattern/Design, Per-Roll Qty, and Weight match;
+     * keeps rows with different Qty or Weight separate.
      */
     public static function syncSpecs(?int $concernId = null): void {
         self::initTable();
@@ -72,6 +110,9 @@ class RollRegistryService {
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
         ) > 0;
+        if ($hasStockOverrides) {
+            PurchaseStockItemOverrideService::initTable();
+        }
         $stockQty = $hasStockOverrides ? 'COALESCE(stock_override.qty, pbi.qty)' : 'pbi.qty';
         $stockUnit = $hasStockOverrides
             ? "COALESCE(NULLIF(TRIM(stock_override.unit), ''), NULLIF(TRIM(pbi.unit), ''), 'Rolls')"
@@ -79,6 +120,21 @@ class RollRegistryService {
         $stockUnitPrice = $hasStockOverrides
             ? 'COALESCE(stock_override.unit_price, pbi.unit_price)'
             : 'pbi.unit_price';
+        $stockColor = $hasStockOverrides
+            ? "UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD')))"
+            : "UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD')))";
+        $stockDesign = $hasStockOverrides
+            ? "UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name)))"
+            : "UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name)))";
+        $stockSpecQty = $hasStockOverrides
+            ? "ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), {$stockQty}, 0), 2)"
+            : 'ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2)';
+        $stockNetWeight = $hasStockOverrides
+            ? 'COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0.00)'
+            : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0.00)';
+        $stockHsn = $hasStockOverrides
+            ? "COALESCE(stock_override.hsn_code, pbi.hsn_code, '')"
+            : "COALESCE(pbi.hsn_code, '')";
         $overrideJoin = $hasStockOverrides
             ? "LEFT JOIN purchase_stock_item_overrides stock_override
                  ON stock_override.purchase_bill_item_id = pbi.id
@@ -93,20 +149,21 @@ class RollRegistryService {
             $params[] = $concernId;
         }
 
-        // Aggregate unique (concern_id, color, design_name) from purchase_bill_items
-        // Deducting rolls allocated to production programs and rolls quarantined as damages
+        // Aggregate (concern_id, color, design_name, spec_qty, spec_weight) from stocked purchase_bill_items
         $sql = "SELECT pbi.concern_id,
-                       UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) AS color,
-                       UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) AS design_name,
+                       {$stockColor} AS color,
+                       {$stockDesign} AS design_name,
+                       {$stockSpecQty} AS spec_qty,
+                       ROUND({$stockNetWeight}, 2) AS spec_weight,
                        SUM(GREATEST(0.00, {$stockQty} - COALESCE(prog.allocated_qty, 0.00) - COALESCE(dmg.damaged_qty, 0.00))) AS total_qty,
-                       SUM(GREATEST(0.00, COALESCE(pbi.net_weight, 0.00) - COALESCE(prog.allocated_weight, 0.00) - COALESCE(dmg.damaged_weight, 0.00))) AS total_weight,
+                       SUM(GREATEST(0.00, {$stockNetWeight} - COALESCE(prog.allocated_weight, 0.00) - COALESCE(dmg.damaged_weight, 0.00))) AS total_weight,
                        SUBSTRING_INDEX(GROUP_CONCAT({$stockUnit} ORDER BY pbi.id DESC), ',', 1) AS unit,
                        SUBSTRING_INDEX(GROUP_CONCAT({$stockUnitPrice} ORDER BY pbi.id DESC), ',', 1) AS last_price,
                        SUM(GREATEST(0.00, (GREATEST(0.00, {$stockQty} - COALESCE(prog.allocated_qty, 0.00) - COALESCE(dmg.damaged_qty, 0.00))) * {$stockUnitPrice})) AS total_val,
                        COUNT(DISTINCT pb.id) AS bills_count,
                        SUBSTRING_INDEX(GROUP_CONCAT(pb.bill_no ORDER BY pb.id DESC), ',', 1) AS last_bill,
                        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(s.name, '') ORDER BY pb.id DESC), ',', 1) AS last_supplier,
-                       SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(pbi.hsn_code, '') ORDER BY pbi.id DESC), ',', 1) AS last_hsn
+                       SUBSTRING_INDEX(GROUP_CONCAT({$stockHsn} ORDER BY pbi.id DESC), ',', 1) AS last_hsn
                 FROM purchase_bill_items pbi
                 JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                 LEFT JOIN suppliers s ON pb.supplier_id = s.id
@@ -132,11 +189,14 @@ class RollRegistryService {
                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
                   AND (TRIM(COALESCE(pbi.pattern, '')) != '' OR TRIM(COALESCE(pbi.item_name, '')) != '')
                   {$whereClause}
-                GROUP BY pbi.concern_id, UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))), UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name)))";
+                GROUP BY pbi.concern_id,
+                         {$stockColor},
+                         {$stockDesign},
+                         {$stockSpecQty},
+                         ROUND({$stockNetWeight}, 2)";
 
         $rows = DB::fetchAll($sql, $params);
 
-        // Fetch unlinked spec-level roll damage quarantine (where purchase_bill_item_id is null)
         $unlinkedDamageSql = "SELECT concern_id,
                                      UPPER(TRIM(roll_source_color)) AS color,
                                      UPPER(TRIM(roll_source_design_name)) AS design_name,
@@ -167,6 +227,8 @@ class RollRegistryService {
             $d = trim($r['design_name']);
             if (empty($c) || empty($d)) continue;
 
+            $specQty = round((float)($r['spec_qty'] ?? 0), 2);
+            $specWeight = round((float)($r['spec_weight'] ?? 0), 2);
             $unit = ($r['unit'] === 'RQ' || empty($r['unit'])) ? 'Rolls' : $r['unit'];
             $tQty = (float)$r['total_qty'];
             $tWeight = (float)$r['total_weight'];
@@ -179,12 +241,13 @@ class RollRegistryService {
                 $tQty = max(0.00, $tQty - (float)$ud['unlinked_qty']);
                 $tWeight = max(0.00, $tWeight - (float)$ud['unlinked_weight']);
                 $tVal = max(0.00, $tVal - (float)($ud['unlinked_loss'] ?: ($ud['unlinked_qty'] * $lastPrice)));
+                unset($unlinkedDmgMap[$key]);
             }
 
             DB::query(
                 "INSERT INTO fabric_roll_specs 
-                 (concern_id, color, design_name, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_bill_no, last_supplier_name, hsn_code, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                 (concern_id, color, design_name, spec_qty, spec_weight, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_bill_no, last_supplier_name, hsn_code, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                  ON DUPLICATE KEY UPDATE 
                     qty = VALUES(qty),
                     net_weight = VALUES(net_weight),
@@ -200,6 +263,8 @@ class RollRegistryService {
                     (int)$r['concern_id'],
                     $c,
                     $d,
+                    $specQty,
+                    $specWeight,
                     $tQty,
                     $tWeight,
                     $unit,
@@ -219,6 +284,8 @@ class RollRegistryService {
                ON frs.concern_id = fro.concern_id
               AND frs.color = fro.source_color
               AND frs.design_name = fro.source_design_name
+              AND frs.spec_qty = fro.source_spec_qty
+              AND frs.spec_weight = fro.source_spec_weight
              SET fro.qty_adjustment = fro.qty - frs.qty - COALESCE((
                  SELECT SUM(pr.allocated_qty)
                  FROM program_rolls pr
@@ -228,6 +295,8 @@ class RollRegistryService {
                    AND pbi.section_type = 'rolls'
                    AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = fro.source_color
                    AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = fro.source_design_name
+                   AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) = fro.source_spec_qty
+                   AND ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) = fro.source_spec_weight
                    AND pp.status != 'cancelled'
                    AND pr.created_at > fro.updated_at
              ), 0.00)
@@ -237,8 +306,7 @@ class RollRegistryService {
 
     /**
      * Record a newly entered roll item into the registry.
-     * If the same Color & Design already exists for this concern,
-     * the new quantity and weight will add to the previous count.
+     * Accumulates ONLY when concern, color, design_name, per-roll qty, and weight match.
      */
     public static function recordRoll(
         int $concernId,
@@ -264,26 +332,21 @@ class RollRegistryService {
             $unit = 'Rolls';
         }
 
-        // Fetch existing record to calculate previous count
+        $specQty = round($qty, 2);
+        $specWeight = round($netWeight, 2);
+
         $existing = DB::fetch(
-            "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ?",
-            [$concernId, $c, $d]
+            "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ? AND spec_qty = ? AND spec_weight = ?",
+            [$concernId, $c, $d, $specQty, $specWeight]
         );
 
         $prevQty = $existing ? (float)$existing['qty'] : 0.0;
         $prevWeight = $existing ? (float)$existing['net_weight'] : 0.0;
-        $prevValue = $existing ? (float)$existing['total_value'] : 0.0;
-        $prevBills = $existing ? (int)$existing['bills_count'] : 0;
-
-        $newQty = $prevQty + $qty;
-        $newWeight = $prevWeight + $netWeight;
-        $newValue = $prevValue + ($qty * $unitPrice);
-        $newBills = $prevBills + 1;
 
         DB::query(
             "INSERT INTO fabric_roll_specs 
-             (concern_id, color, design_name, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_bill_no, last_supplier_name, hsn_code, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+             (concern_id, color, design_name, spec_qty, spec_weight, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_bill_no, last_supplier_name, hsn_code, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
              ON DUPLICATE KEY UPDATE 
                 qty = qty + VALUES(qty),
                 net_weight = net_weight + VALUES(net_weight),
@@ -298,6 +361,8 @@ class RollRegistryService {
                 $concernId,
                 $c,
                 $d,
+                $specQty,
+                $specWeight,
                 $qty,
                 $netWeight,
                 $unit,
@@ -316,21 +381,21 @@ class RollRegistryService {
             'design_name'   => $d,
             'previous_qty'  => $prevQty,
             'added_qty'     => $qty,
-            'new_total_qty' => $newQty,
-            'new_weight'    => $newWeight,
+            'new_total_qty' => $prevQty + $qty,
+            'new_weight'    => $prevWeight + $netWeight,
         ];
     }
 
     /**
-     * Get all saved unique roll specifications for quick selection and auto-fill in Purchase Billing Create
+     * Get all saved unique roll specifications for matching notices in Purchase Billing Create.
      */
     public static function getSavedSpecs(int $concernId): array {
         self::initTable();
         return DB::fetchAll(
-            "SELECT id, color, design_name, qty, net_weight, unit, last_unit_price, hsn_code, bills_count, last_bill_no, last_supplier_name 
+            "SELECT id, color, design_name, spec_qty, spec_weight, qty, net_weight, unit, last_unit_price, hsn_code, bills_count, last_bill_no, last_supplier_name 
              FROM fabric_roll_specs 
              WHERE concern_id = ? 
-             ORDER BY design_name ASC, color ASC",
+             ORDER BY design_name ASC, color ASC, spec_qty ASC, spec_weight ASC",
             [$concernId]
         );
     }
@@ -342,17 +407,30 @@ class RollRegistryService {
         int $concernId,
         string $sourceColor,
         string $sourceDesignName,
-        array $values
+        array $values,
+        ?float $sourceSpecQty = null,
+        ?float $sourceSpecWeight = null
     ): ?array {
         self::initTable();
 
-        $source = DB::fetch(
-            "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ?",
-            [$concernId, $sourceColor, $sourceDesignName]
-        );
+        if ($sourceSpecQty !== null && $sourceSpecWeight !== null) {
+            $source = DB::fetch(
+                "SELECT * FROM fabric_roll_specs
+                 WHERE concern_id = ? AND color = ? AND design_name = ? AND spec_qty = ? AND spec_weight = ?",
+                [$concernId, $sourceColor, $sourceDesignName, round($sourceSpecQty, 2), round($sourceSpecWeight, 2)]
+            );
+        } else {
+            $source = DB::fetch(
+                "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ? ORDER BY id DESC LIMIT 1",
+                [$concernId, $sourceColor, $sourceDesignName]
+            );
+        }
         if (!$source) {
             return null;
         }
+
+        $sQty = round((float)$source['spec_qty'], 2);
+        $sWeight = round((float)$source['spec_weight'], 2);
 
         $collisionCount = (int)DB::fetchValue(
             "SELECT COUNT(*)
@@ -361,16 +439,24 @@ class RollRegistryService {
                ON fro.concern_id = frs.concern_id
               AND fro.source_color = frs.color
               AND fro.source_design_name = frs.design_name
+              AND fro.source_spec_qty = frs.spec_qty
+              AND fro.source_spec_weight = frs.spec_weight
              WHERE frs.concern_id = ?
                AND COALESCE(fro.color, frs.color) = ?
                AND COALESCE(fro.design_name, frs.design_name) = ?
-               AND NOT (frs.color = ? AND frs.design_name = ?)",
+               AND frs.spec_qty = ?
+               AND frs.spec_weight = ?
+               AND NOT (frs.color = ? AND frs.design_name = ? AND frs.spec_qty = ? AND frs.spec_weight = ?)",
             [
                 $concernId,
                 $values['color'],
                 $values['design_name'],
+                $sQty,
+                $sWeight,
                 $sourceColor,
                 $sourceDesignName,
+                $sQty,
+                $sWeight,
             ]
         );
         if ($collisionCount > 0) {
@@ -379,8 +465,8 @@ class RollRegistryService {
 
         $existing = DB::fetch(
             "SELECT * FROM fabric_roll_spec_overrides
-             WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
-            [$concernId, $sourceColor, $sourceDesignName]
+             WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_spec_qty = ? AND source_spec_weight = ?",
+            [$concernId, $sourceColor, $sourceDesignName, $sQty, $sWeight]
         );
         $before = $existing ?: [
             'color' => $source['color'],
@@ -391,12 +477,13 @@ class RollRegistryService {
             'unit' => $source['unit'],
             'last_unit_price' => $source['last_unit_price'],
             'total_value' => $source['total_value'],
+            'edit_reason' => '',
         ];
 
         DB::query(
             "INSERT INTO fabric_roll_spec_overrides
-             (concern_id, source_color, source_design_name, color, design_name, hsn_code, qty, qty_adjustment, net_weight, unit, last_unit_price, total_value)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (concern_id, source_color, source_design_name, source_spec_qty, source_spec_weight, color, design_name, hsn_code, qty, qty_adjustment, net_weight, unit, last_unit_price, total_value, edit_reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 color = VALUES(color),
                 design_name = VALUES(design_name),
@@ -407,11 +494,14 @@ class RollRegistryService {
                 unit = VALUES(unit),
                 last_unit_price = VALUES(last_unit_price),
                 total_value = VALUES(total_value),
+                edit_reason = VALUES(edit_reason),
                 updated_at = NOW()",
             [
                 $concernId,
                 $sourceColor,
                 $sourceDesignName,
+                $sQty,
+                $sWeight,
                 $values['color'],
                 $values['design_name'],
                 $values['hsn_code'],
@@ -421,13 +511,14 @@ class RollRegistryService {
                 $values['unit'],
                 $values['last_unit_price'],
                 $values['total_value'],
+                (string)($values['edit_reason'] ?? ''),
             ]
         );
 
         $saved = DB::fetch(
             "SELECT * FROM fabric_roll_spec_overrides
-             WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
-            [$concernId, $sourceColor, $sourceDesignName]
+             WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_spec_qty = ? AND source_spec_weight = ?",
+            [$concernId, $sourceColor, $sourceDesignName, $sQty, $sWeight]
         );
         if (!$saved) {
             return null;
@@ -461,9 +552,12 @@ class RollRegistryService {
             return ['success' => false, 'message' => 'Both Color / Shade and Design Name / Pattern are required.'];
         }
 
+        $specQty = round($initialQty, 2);
+        $specWeight = round($netWeight, 2);
+
         $existing = DB::fetch(
-            "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ?",
-            [$concernId, $c, $d]
+            "SELECT * FROM fabric_roll_specs WHERE concern_id = ? AND color = ? AND design_name = ? AND spec_qty = ? AND spec_weight = ?",
+            [$concernId, $c, $d, $specQty, $specWeight]
         );
 
         if ($existing) {
@@ -496,12 +590,14 @@ class RollRegistryService {
         } else {
             DB::query(
                 "INSERT INTO fabric_roll_specs 
-                 (concern_id, color, design_name, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_supplier_name, hsn_code, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'Rolls', ?, ?, ?, ?, ?, NOW(), NOW())",
+                 (concern_id, color, design_name, spec_qty, spec_weight, qty, net_weight, unit, last_unit_price, total_value, bills_count, last_supplier_name, hsn_code, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'Rolls', ?, ?, ?, ?, ?, NOW(), NOW())",
                 [
                     $concernId,
                     $c,
                     $d,
+                    $specQty,
+                    $specWeight,
                     $initialQty,
                     $netWeight,
                     $unitPrice,
@@ -552,6 +648,49 @@ class RollRegistryService {
      */
     public static function getConsolidatedStock(?int $concernId = null, string $search = ''): array {
         self::initTable();
+        $hasStockOverrides = (int)DB::fetchValue(
+            "SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+        ) > 0;
+        if ($hasStockOverrides) {
+            PurchaseStockItemOverrideService::initTable();
+        }
+        $latestItemOverrideJoin = $hasStockOverrides
+            ? "LEFT JOIN purchase_stock_item_overrides latest_item_override
+                 ON latest_item_override.purchase_bill_item_id = latest_item.id
+                AND latest_item_override.concern_id = latest_item.concern_id
+                AND latest_item_override.section_type = 'rolls'"
+            : '';
+        $candidateOverrideJoin = $hasStockOverrides
+            ? "LEFT JOIN purchase_stock_item_overrides candidate_override
+                 ON candidate_override.purchase_bill_item_id = pbi.id
+                AND candidate_override.concern_id = pbi.concern_id
+                AND candidate_override.section_type = 'rolls'"
+            : '';
+        $candidateColor = $hasStockOverrides
+            ? "COALESCE(NULLIF(candidate_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD')"
+            : "COALESCE(NULLIF(pbi.color, ''), 'STANDARD')";
+        $candidateDesign = $hasStockOverrides
+            ? "COALESCE(NULLIF(candidate_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name)"
+            : "COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name)";
+        $candidateQty = $hasStockOverrides
+            ? 'COALESCE(NULLIF(pbi.rq_qty, 0), candidate_override.qty, pbi.qty, 0)'
+            : 'COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0)';
+        $candidateWeight = $hasStockOverrides
+            ? 'COALESCE(candidate_override.net_weight, pbi.net_weight, pbi.gross_weight, 0)'
+            : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0)';
+        $latestItemName = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.item_name, ''), latest_item.item_name)"
+            : 'latest_item.item_name';
+        $latestItemColor = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.color, ''), latest_item.color)"
+            : 'latest_item.color';
+        $latestItemPattern = $hasStockOverrides
+            ? "COALESCE(NULLIF(latest_item_override.pattern, ''), latest_item.pattern)"
+            : 'latest_item.pattern';
+        $latestItemUnitPrice = $hasStockOverrides
+            ? 'COALESCE(latest_item_override.unit_price, latest_item.unit_price)'
+            : 'latest_item.unit_price';
 
         $where = [];
         $params = [];
@@ -580,13 +719,14 @@ class RollRegistryService {
                     fro.unit AS override_unit,
                     fro.last_unit_price AS override_last_unit_price,
                     fro.total_value AS override_total_value,
+                    fro.edit_reason AS override_edit_reason,
                     latest_item.id AS last_item_id,
-                    latest_item.item_name AS last_item_name,
+                    {$latestItemName} AS last_item_name,
                     latest_item.item_code AS last_item_code,
-                    latest_item.color AS last_item_color,
-                    latest_item.pattern AS last_item_pattern,
+                    {$latestItemColor} AS last_item_color,
+                    {$latestItemPattern} AS last_item_pattern,
                     latest_item.specification AS last_item_specification,
-                    latest_item.unit_price AS last_item_unit_price,
+                    {$latestItemUnitPrice} AS last_item_unit_price,
                     latest_item.mrp AS last_item_mrp,
                     latest_item.purchase_bill_id AS last_item_bill_id
              FROM fabric_roll_specs frs
@@ -595,28 +735,38 @@ class RollRegistryService {
                ON fro.concern_id = frs.concern_id
               AND fro.source_color = frs.color
               AND fro.source_design_name = frs.design_name
+              AND fro.source_spec_qty = frs.spec_qty
+              AND fro.source_spec_weight = frs.spec_weight
              LEFT JOIN purchase_bill_items latest_item ON latest_item.id = (
                  SELECT pbi.id
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 {$candidateOverrideJoin}
                  WHERE pbi.concern_id = frs.concern_id
                    AND pbi.section_type = 'rolls'
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = frs.color
-                   AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = frs.design_name
+                   AND UPPER(TRIM({$candidateColor})) = frs.color
+                   AND UPPER(TRIM({$candidateDesign})) = frs.design_name
+                   AND ROUND({$candidateQty}, 2) = frs.spec_qty
+                   AND ROUND({$candidateWeight}, 2) = frs.spec_weight
                  ORDER BY pbi.id DESC
                  LIMIT 1
              )
+             {$latestItemOverrideJoin}
              {$whereClause}
              ORDER BY COALESCE(fro.qty_adjustment + frs.qty, fro.qty, frs.qty) DESC,
                       COALESCE(fro.design_name, frs.design_name) ASC,
-                      COALESCE(fro.color, frs.color) ASC",
+                      COALESCE(fro.color, frs.color) ASC,
+                      frs.spec_qty ASC,
+                      frs.spec_weight ASC",
             $params
         );
 
         foreach ($rows as &$row) {
             $row['source_color'] = $row['color'];
             $row['source_design_name'] = $row['design_name'];
+            $row['source_spec_qty'] = (float)$row['spec_qty'];
+            $row['source_spec_weight'] = (float)$row['spec_weight'];
             if ($row['override_id'] !== null) {
                 $row['color'] = $row['override_color'];
                 $row['design_name'] = $row['override_design_name'];
@@ -628,6 +778,7 @@ class RollRegistryService {
                 $row['unit'] = $row['override_unit'];
                 $row['last_unit_price'] = $row['override_last_unit_price'];
                 $row['total_value'] = $row['override_total_value'];
+                $row['edit_reason'] = (string)($row['override_edit_reason'] ?? '');
             }
         }
         unset($row);

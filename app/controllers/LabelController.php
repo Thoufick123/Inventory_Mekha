@@ -665,8 +665,8 @@ class LabelController extends Controller {
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
                     fg_concern.name AS item_concern_name,
                     v.product_code, v.name AS variant_name, v.size AS variant_size,
-                    COALESCE(v.label_price_snapshot, v.price) AS variant_price,
-                    COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
+                    COALESCE(NULLIF(v.label_price_snapshot, 0), v.price) AS variant_price,
+                    COALESCE(NULLIF(v.label_mrp_snapshot, 0), v.mrp) AS variant_mrp,
                     v.attributes AS variant_attributes,
                     ssc.name AS sub_subcategory_name
              FROM purchase_bill_items pbi
@@ -718,8 +718,8 @@ class LabelController extends Controller {
                     if ($variantId > 0) {
                         $refreshedVar = DB::fetch(
                             "SELECT id, product_code, name, size,
-                                    COALESCE(label_price_snapshot, price) AS price,
-                                    COALESCE(label_mrp_snapshot, mrp) AS mrp,
+                                    COALESCE(NULLIF(label_price_snapshot, 0), price) AS price,
+                                    COALESCE(NULLIF(label_mrp_snapshot, 0), mrp) AS mrp,
                                     attributes
                              FROM variants WHERE id = ?",
                             [$variantId]
@@ -752,7 +752,18 @@ class LabelController extends Controller {
                     ?: trim((string)($item['pattern'] ?? ''))
                     ?: trim((string)($item['specification'] ?? ''))
                     ?: 'STANDARD';
-                $price = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']))));
+                $price = self::firstPositiveLabelPrice([
+                    $item['selling_price'] ?? null,
+                    $item['variant_price'] ?? null,
+                    $item['variant_mrp'] ?? null,
+                    $item['mrp'] ?? null,
+                    $item['unit_price'] ?? null,
+                ]);
+                $mrp = self::firstPositiveLabelPrice([
+                    $item['variant_mrp'] ?? null,
+                    $item['mrp'] ?? null,
+                    $price,
+                ]);
                 $productCodeBadge = trim((string)($item['product_code'] ?? '')) ?: (string)$variantId;
                 $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                 $lineLabel = [
@@ -771,7 +782,7 @@ class LabelController extends Controller {
                     'label_4_name' => 'Price',
                     'label_4_val' => '₹' . number_format($price, 2),
                     'price' => $price,
-                    'price_mrp' => (float)($item['variant_mrp'] ?: ($item['mrp'] ?: $price)),
+                    'price_mrp' => $mrp,
                     'tag_code' => $tagCode,
                     'qr_payload' => $tagCode,
                     'section_title' => 'PURCHASE FINISHED GOODS',
@@ -1134,7 +1145,7 @@ class LabelController extends Controller {
         // ----------------------------------------------------
         elseif ($labelType === 'purchase_fg') {
             $item = DB::fetch(
-                "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name, s.company_name AS supplier_company,
+                "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.source_module, s.name AS supplier_name, s.company_name AS supplier_company,
                         fg_concern.name AS item_concern_name,
                         v.product_code, v.name AS variant_name, v.size AS variant_size,
                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
@@ -1204,6 +1215,7 @@ class LabelController extends Controller {
             }
             $qrText = $tagCode;
             $mrp = (float)($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
+            $sellingPrice = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($mrp ?: $item['unit_price'])));
 
             $labelData = [
                 'concern_name'   => $concernName,
@@ -1214,9 +1226,9 @@ class LabelController extends Controller {
                 'label_2_name'   => 'Color',
                 'label_2_val'    => $labelColor,
                 'variant_attributes' => $labelVariantAttributes,
-                'label_4_name'   => 'Price',
-                'label_4_val'    => '₹' . number_format($mrp, 2),
-                'price'          => $mrp,
+                'label_4_name'   => 'Discount Price',
+                'label_4_val'    => '₹' . number_format($sellingPrice, 2),
+                'price'          => $sellingPrice,
                 'price_mrp'      => $mrp,
                 'variant_id'     => $varId,
                 'tag_code'       => $tagCode,
@@ -1233,7 +1245,8 @@ class LabelController extends Controller {
                 'stock_tab'      => 'finished_goods',
                 'inward_status'  => $item['inward_status'] ?? 'pending',
                 'extra_details'  => [
-                    'Price'      => '₹' . number_format($mrp, 2),
+                    'MRP'        => '₹' . number_format($mrp, 2),
+                    'Discount Price' => '₹' . number_format($sellingPrice, 2),
                     'Bill No'    => $item['bill_no'],
                     'Supplier'   => $item['supplier_name'],
                     'Product Code'=> $item['product_code'] ?: 'Not Mapped',
@@ -1248,15 +1261,31 @@ class LabelController extends Controller {
                 );
             }
             if ($mappedCatalogId > 0) {
+                $mappedPriceSql = 'COALESCE(label_price_snapshot, price)';
+                $mappedVariantParams = [$cid, $mappedCatalogId];
+                if (($item['source_module'] ?? '') === 'product_adding') {
+                    $mappedPriceSql = "COALESCE(
+                        (SELECT NULLIF(pbi_label.selling_price, 0)
+                         FROM purchase_bill_items pbi_label
+                         WHERE pbi_label.purchase_bill_id = ?
+                           AND pbi_label.concern_id = variants.concern_id
+                           AND pbi_label.variant_id = variants.id
+                           AND pbi_label.section_type = 'finished_goods'
+                         ORDER BY pbi_label.id DESC
+                         LIMIT 1),
+                        COALESCE(label_price_snapshot, price)
+                    )";
+                    array_unshift($mappedVariantParams, (int)$item['purchase_bill_id']);
+                }
                 $mappedVariants = DB::fetchAll(
                     "SELECT id, product_code, name, size,
-                            COALESCE(label_price_snapshot, price) AS price,
+                            {$mappedPriceSql} AS price,
                             COALESCE(label_mrp_snapshot, mrp) AS mrp,
                             attributes
                      FROM variants
                      WHERE concern_id = ? AND catalog_id = ? AND status = 'active'
                      ORDER BY id ASC",
-                    [$cid, $mappedCatalogId]
+                    $mappedVariantParams
                 );
                 if (
                     $previewOnly &&
@@ -1314,6 +1343,9 @@ class LabelController extends Controller {
                         }
                         $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                         $variantMrp = (float) ($mappedVariant['mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
+                        $variantPrice = (int)$mappedVariant['id'] === $varId
+                            ? (float)($item['selling_price'] ?: ($mappedVariant['price'] ?: $variantMrp))
+                            : (float)($mappedVariant['price'] ?: $variantMrp);
                         $variantTagCode = QrService::generateFinishedGoodsCode((int)$mappedVariant['id']);
                         if ($variantTagCode === null) {
                             $this->flash('error', 'Could not generate a product code for a mapped variant.');
@@ -1329,8 +1361,8 @@ class LabelController extends Controller {
                         $variantLabel['label_2_val'] = $variantColor;
                         $variantLabel['variant_size'] = $variantSize;
                         $variantLabel['variant_attributes'] = $variantAttributes;
-                        $variantLabel['label_4_val'] = '₹' . number_format($variantMrp, 2);
-                        $variantLabel['price'] = $variantMrp;
+                        $variantLabel['label_4_val'] = '₹' . number_format($variantPrice, 2);
+                        $variantLabel['price'] = $variantPrice;
                         $variantLabel['price_mrp'] = $variantMrp;
                         $variantLabel['tag_code'] = $variantTagCode;
                         $variantLabel['item_code'] = $variantTagCode;
@@ -2019,6 +2051,17 @@ class LabelController extends Controller {
         return $labelAttributes;
     }
 
+    private static function firstPositiveLabelPrice(array $candidates): float
+    {
+        foreach ($candidates as $candidate) {
+            if (is_numeric($candidate) && (float)$candidate > 0) {
+                return (float)$candidate;
+            }
+        }
+
+        return 0.0;
+    }
+
     public function scanPage(): void {
         $this->render('concern/scan', [
             'pageTitle'     => 'Live QR / Barcode Scanner',
@@ -2189,6 +2232,7 @@ class LabelController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'lj.barcode_type']);
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
@@ -2715,6 +2759,123 @@ class LabelController extends Controller {
         }
         $_POST['product_adding'] = '1';
         $this->addToStock();
+    }
+
+    public function updateProductAddingLabelStock(): void
+    {
+        $this->validateCsrf();
+        PurchaseBillSourceService::ensureSchema();
+        PurchaseStockItemOverrideService::initTable();
+        StockService::ensureLedgerValuationSchema();
+
+        $billId = (int)($_POST['bill_id'] ?? 0);
+        $itemId = (int)($_POST['item_id'] ?? 0);
+        $concernId = Auth::concernId();
+        $redirectUrl = $billId > 0 ? '/m/product_adding?bill_id=' . $billId : '/m/product_adding';
+
+        try {
+            if ($billId <= 0 || $itemId <= 0) {
+                throw new Exception('A valid Product Adding line is required.');
+            }
+
+            $itemName = trim((string)($_POST['item_name'] ?? ''));
+            $mrp = max(0, round((float)($_POST['mrp'] ?? 0), 2));
+            $sellingPrice = max(0, round((float)($_POST['selling_price'] ?? 0), 2));
+            $newStockQty = max(0, round((float)($_POST['stock_qty'] ?? 0), 2));
+
+            DB::beginTransaction();
+            $itemSql = "SELECT pbi.*, pb.bill_no, pb.source_module
+                        FROM purchase_bill_items pbi
+                        JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                        WHERE pb.id = ? AND pbi.id = ?";
+            $itemParams = [$billId, $itemId];
+            if ($concernId) {
+                $itemSql .= ' AND pbi.concern_id = ?';
+                $itemParams[] = $concernId;
+            }
+            $itemSql .= ' FOR UPDATE';
+            $item = DB::fetch($itemSql, $itemParams);
+            if (!$item) {
+                throw new Exception('Product Adding line not found or access denied.');
+            }
+
+            $itemConcernId = (int)$item['concern_id'];
+            $finalName = $itemName !== '' ? $itemName : (string)$item['item_name'];
+
+            DB::query(
+                "UPDATE purchase_bill_items SET item_name = ?, mrp = ?, selling_price = ? WHERE id = ?",
+                [$finalName, $mrp, $sellingPrice, $itemId]
+            );
+
+            $overrideBefore = DB::fetch(
+                'SELECT * FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? FOR UPDATE',
+                [$itemConcernId, $itemId]
+            );
+            $oldStockQty = round((float)($overrideBefore['qty'] ?? $item['qty'] ?? 0), 2);
+            $delta = round($newStockQty - $oldStockQty, 2);
+
+            $variantId = (int)($item['variant_id'] ?? 0);
+            if ($variantId > 0) {
+                DB::query(
+                    "UPDATE variants SET name = ?, mrp = ?, price = ? WHERE id = ? AND concern_id = ?",
+                    [$finalName, $mrp, $sellingPrice > 0 ? $sellingPrice : $mrp, $variantId, $itemConcernId]
+                );
+                if ($delta != 0.0 && ($item['inward_status'] ?? 'pending') === 'completed') {
+                    StockService::move(
+                        $itemConcernId,
+                        $variantId,
+                        'Main Store',
+                        $delta > 0 ? $delta : 0.0,
+                        $delta < 0 ? abs($delta) : 0.0,
+                        'Product Adding Label & Stock Edit',
+                        $itemId,
+                        "Adjusted stocked qty from {$oldStockQty} to {$newStockQty}"
+                    );
+                }
+            }
+
+            $unitPrice = round((float)($item['unit_price'] ?? 0), 2);
+            $totalValue = round($newStockQty * $unitPrice, 2);
+            if ($overrideBefore) {
+                DB::query(
+                    "UPDATE purchase_stock_item_overrides
+                     SET item_name = ?, qty = ?, mrp = ?, total_value = ?, updated_by = ?
+                     WHERE id = ?",
+                    [$finalName, $newStockQty, $mrp, $totalValue, Auth::id(), (int)$overrideBefore['id']]
+                );
+            } else {
+                DB::query(
+                    "INSERT INTO purchase_stock_item_overrides
+                     (concern_id, purchase_bill_item_id, section_type, item_name, item_code, specification, color, unit, qty, unit_price, mrp, total_value, updated_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        $itemConcernId,
+                        $itemId,
+                        (string)$item['section_type'],
+                        $finalName,
+                        (string)($item['item_code'] ?? ''),
+                        (string)($item['specification'] ?? ''),
+                        (string)($item['color'] ?? ''),
+                        (string)($item['unit'] ?? 'Pieces'),
+                        $newStockQty,
+                        $unitPrice,
+                        $mrp,
+                        $totalValue,
+                        Auth::id(),
+                    ]
+                );
+            }
+
+            DB::commit();
+            $this->flash('success', "Updated label & stock for '{$finalName}' (Stock: {$newStockQty}, MRP: ₹{$mrp}, Price: ₹{$sellingPrice}).");
+        } catch (Exception $e) {
+            if (DB::inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to update label & stock: ' . $e->getMessage());
+        }
+
+        $this->redirect($redirectUrl);
     }
 
     public function correctProductAddingStockQuantity(): void

@@ -539,9 +539,8 @@ class FinanceController extends Controller {
     }
 
     public function exportExpenses(): void {
-        $cid = Auth::concernId();
         $format          = strtolower(trim($_GET['format'] ?? 'excel'));
-        $filterConcernId = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : ($cid ?: null);
+        $filterConcernId = Auth::exportConcernId();
         $period          = trim($_GET['period'] ?? '');
         $singleDate      = trim($_GET['single_date'] ?? '');
         $rawFromDate     = trim($_GET['from_date'] ?? '');
@@ -1469,6 +1468,12 @@ class FinanceController extends Controller {
             $sql .= " AND ct.txn_date >= ? AND ct.txn_date <= ?";
             $params[] = $range['start_date'];
             $params[] = $range['end_date'];
+        }
+        $extraWhere = [];
+        \App\Services\ExportService::applySearchFilter($extraWhere, $params, ['ca.name', 'ct.ref_module', 'ct.description']);
+        \App\Services\ExportService::applyExactFilter($extraWhere, $params, 'type', 'ct.type');
+        if (!empty($extraWhere)) {
+            $sql .= " AND " . implode(" AND ", $extraWhere);
         }
 
         $sql .= " ORDER BY ct.txn_date DESC, ct.id DESC";

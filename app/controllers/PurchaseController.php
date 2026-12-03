@@ -323,10 +323,7 @@ class PurchaseController extends Controller
     {
         ModuleGuard::enforce('purchase_billing', 'view');
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $cid = $isSuperAdmin
-            ? (int) ($_GET['concern_id'] ?? 0)
-            : Auth::concernId();
+        $cid = Auth::exportConcernId();
         $format = strtolower(trim((string) ($_GET['format'] ?? 'excel')));
         $period = is_scalar($_GET['period'] ?? null) ? (string) $_GET['period'] : 'all';
         $singleDate = is_scalar($_GET['single_date'] ?? null) ? (string) $_GET['single_date'] : null;
@@ -350,6 +347,10 @@ class PurchaseController extends Controller
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
+        ExportService::applySearchFilter($where, $params, ['pb.bill_no', 'pb.supplier_invoice_no', 's.name']);
+        ExportService::applyExactFilter($where, $params, 'supplier_id', 'pb.supplier_id', true);
+        ExportService::applyExactFilter($where, $params, 'payment_status', 'pb.payment_status');
+        ExportService::applyExactFilter($where, $params, 'inward_status', 'pb.inward_status');
         $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY pb.id DESC';
         $bills = DB::fetchAll($sql, $params);
@@ -488,6 +489,7 @@ class PurchaseController extends Controller
             'quickSupplierDeleteUrl' => \App\Core\Controller::url('/m/purchase_billing/suppliers/delete'),
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
+            'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
         ]);
     }
 
@@ -527,36 +529,32 @@ class PurchaseController extends Controller
             return;
         }
 
-        if ($isProductAddingEdit) {
-            $stockedCount = (int) DB::fetchValue(
-                "SELECT COUNT(*)
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                 WHERE pbi.purchase_bill_id = ?
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                [$id]
-            );
-            if (($bill['inward_status'] ?? 'pending') === 'completed' || $stockedCount > 0) {
-                $this->flash('error', 'This invoice has already had stock added and can no longer be edited.');
-                $this->redirect('/m/product_adding');
-                return;
-            }
-        }
-
         $items = DB::fetchAll(
             'SELECT pbi.*,
+                    COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id,
+                    v.name AS variant_name,
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    COALESCE(v.category_id, c.category_id) AS resolved_category_id,
+                    COALESCE(v.subcategory_id, c.subcategory_id) AS resolved_subcategory_id,
+                    COALESCE(v.sub_sub_category_id, c.sub_sub_category_id) AS resolved_sub_sub_category_id,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
-                    c.name AS catalog_name
+                    c.name AS catalog_name,
+                    cat.name AS catalog_category_name,
+                    sub.name AS catalog_subcategory_name,
+                    ssub.name AS catalog_sub_subcategory_name
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
              LEFT JOIN catalogs c ON COALESCE(pbi.catalog_id, v.catalog_id) = c.id
+             LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+             LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
+             LEFT JOIN sub_subcategories ssub ON ssub.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
              WHERE pbi.purchase_bill_id = ?
              ORDER BY pbi.id ASC',
             [$id]
@@ -632,6 +630,7 @@ class PurchaseController extends Controller
             'formAction' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/update_purchase_bill' : '/m/purchase_billing/update'),
             'hsnSaveUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/save_hsn' : '/m/purchase_billing/save_hsn'),
             'rollSpecSaveUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/save_roll_spec' : '/m/purchase_billing/save_roll_spec'),
+            'rollPhotoLookupUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/roll_photo_lookup' : '/m/purchase_billing/roll_photo_lookup'),
             'quickCategorySaveUrl' => $isProductAddingEdit ? \App\Core\Controller::url('/m/product_adding/categories/store') : '',
             'quickAttributeSaveUrl' => $isProductAddingEdit ? \App\Core\Controller::url('/m/product_adding/attributes/store') : '',
             'backUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding' : '/m/purchase_billing'),
@@ -713,6 +712,92 @@ class PurchaseController extends Controller
         exit;
     }
 
+    public function lookupRollPhotoAjax(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $cid = Auth::concernId() ?: (int)($_GET['concern_id'] ?? 0);
+        $color = trim((string)($_GET['color'] ?? ''));
+        $pattern = trim((string)($_GET['pattern'] ?? ''));
+        $qty = round((float)($_GET['qty'] ?? 0), 2);
+        $weight = round((float)($_GET['weight'] ?? 0), 2);
+
+        if ($color === '' || $pattern === '' || $qty <= 0 || $weight <= 0) {
+            echo json_encode(['success' => true, 'found' => false]);
+            exit;
+        }
+
+        $sql = "SELECT pbi.photo_path
+                FROM purchase_bill_items pbi
+                WHERE pbi.section_type = 'rolls'
+                  AND pbi.photo_path IS NOT NULL
+                  AND TRIM(pbi.photo_path) != ''
+                  AND UPPER(TRIM(COALESCE(pbi.color, ''))) = UPPER(TRIM(?))
+                  AND UPPER(TRIM(COALESCE(pbi.pattern, ''))) = UPPER(TRIM(?))
+                  AND ABS(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0) - ?) < 0.01
+                  AND ABS(COALESCE(pbi.net_weight, pbi.gross_weight, 0) - ?) < 0.01";
+        $params = [$color, $pattern, $qty, $weight];
+        if ($cid > 0) {
+            $sql .= ' AND pbi.concern_id = ?';
+            $params[] = $cid;
+        }
+        $sql .= ' ORDER BY pbi.id DESC LIMIT 1';
+
+        $photoPath = DB::fetchValue($sql, $params);
+        if (!$photoPath) {
+            echo json_encode(['success' => true, 'found' => false]);
+            exit;
+        }
+
+        $photoPathStr = trim((string)$photoPath);
+        $photoUrl = (str_starts_with($photoPathStr, 'http://') || str_starts_with($photoPathStr, 'https://'))
+            ? $photoPathStr
+            : \App\Core\Controller::url('/' . ltrim($photoPathStr, '/'));
+        $parts = explode('/', $photoPathStr);
+        $photoName = end($parts) ?: 'Previous Roll Photo';
+
+        echo json_encode([
+            'success' => true,
+            'found' => true,
+            'photo_path' => $photoPathStr,
+            'photo_url' => $photoUrl,
+            'photo_name' => $photoName,
+        ]);
+        exit;
+    }
+
+    private function resolveRollPhotoWithPreviousFallback(int $cid, string $color, string $pattern, int $qty, float $weight, ?string $currentPhoto, array &$billPhotos): ?string
+    {
+        $specKey = strtoupper(trim($color)) . '|' . strtoupper(trim($pattern)) . '|' . $qty . '|' . number_format($weight, 2, '.', '');
+        if (!empty($currentPhoto)) {
+            $billPhotos[$specKey] = $currentPhoto;
+            return $currentPhoto;
+        }
+        if (!empty($billPhotos[$specKey])) {
+            return $billPhotos[$specKey];
+        }
+        if ($color === '' || $pattern === '' || $qty <= 0 || $weight <= 0) {
+            return null;
+        }
+        $prev = DB::fetchValue(
+            "SELECT pbi.photo_path
+             FROM purchase_bill_items pbi
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'rolls'
+               AND pbi.photo_path IS NOT NULL AND TRIM(pbi.photo_path) != ''
+               AND UPPER(TRIM(COALESCE(pbi.color, ''))) = UPPER(TRIM(?))
+               AND UPPER(TRIM(COALESCE(pbi.pattern, ''))) = UPPER(TRIM(?))
+               AND ABS(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0) - ?) < 0.01
+               AND ABS(COALESCE(pbi.net_weight, pbi.gross_weight, 0) - ?) < 0.01
+             ORDER BY pbi.id DESC LIMIT 1",
+            [$cid, $color, $pattern, $qty, $weight]
+        );
+        if ($prev) {
+            $billPhotos[$specKey] = trim((string)$prev);
+            return $billPhotos[$specKey];
+        }
+        return null;
+    }
+
     public function saveRollSpecAjax(): void
     {
         header('Content-Type: application/json; charset=utf-8');
@@ -790,6 +875,7 @@ class PurchaseController extends Controller
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -856,6 +942,7 @@ class PurchaseController extends Controller
                     v.product_code AS variant_product_code,
                     v.size AS variant_size,
                     v.attributes AS variant_attributes,
+                    v.cost_price AS variant_cost_price,
                     v.price AS variant_selling_price,
                     v.mrp AS variant_mrp,
                     v.weight AS variant_weight,
@@ -1342,6 +1429,8 @@ class PurchaseController extends Controller
                     $rawRollCode = trim($r['roll_code'] ?? '');
                     $rollPattern = trim($r['pattern'] ?? ($r['design_name'] ?? ''));
                     $rollColor = trim($r['color'] ?? ($r['shade'] ?? ''));
+                    $sameBillRollPhotos = $sameBillRollPhotos ?? [];
+                    $rollPhotoPath = $this->resolveRollPhotoWithPreviousFallback($cid, $rollColor, $rollPattern, $rq, $netWt, $rollPhotoPath, $sameBillRollPhotos);
                     $rollShade = trim($r['shade'] ?? '');
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
@@ -1484,6 +1573,9 @@ class PurchaseController extends Controller
                     $color = '';
                     $mrp = (float) ($f['mrp'] ?? 0);
                     $sellingPrice = (float) ($f['selling_price'] ?? 0);
+                    $purchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== ''
+                        ? max(0.0, (float) $f['purchase_cost'])
+                        : 0.0;
                     $catalogGstRate = (float) ($f['catalog_gst_rate'] ?? 0);
 
                     $catalogDraft = null;
@@ -1491,27 +1583,35 @@ class PurchaseController extends Controller
                         $categoryId = (int) ($f['category_id'] ?? 0);
                         $subcategoryId = (int) ($f['subcategory_id'] ?? 0) ?: null;
                         $subSubcategoryId = (int) ($f['sub_sub_category_id'] ?? 0) ?: null;
+                        $categoryTypedName = trim((string) ($f['category_name'] ?? ($f['category'] ?? '')));
+                        $subcategoryTypedName = trim((string) ($f['subcategory_name'] ?? ''));
+                        $subSubcategoryTypedName = trim((string) ($f['sub_subcategory_name'] ?? ''));
                         $size = trim((string) ($f['size'] ?? ''));
                         $color = trim((string) ($f['color'] ?? ''));
                         $hsnCode = strtoupper(trim((string) ($f['hsn'] ?? '')));
-                        $hsnMaster = DB::fetch(
-                            "SELECT gst_rate FROM hsn_masters
-                             WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-                               AND (concern_id = ? OR concern_id IS NULL)
-                             ORDER BY concern_id IS NULL ASC LIMIT 1",
-                            [$hsnCode, $cid]
-                        );
-                        if (!$hsnMaster ||
-                                $hsnMaster['gst_rate'] === null ||
-                                $hsnMaster['gst_rate'] === '' ||
-                                !is_numeric($hsnMaster['gst_rate']) ||
-                                (float) $hsnMaster['gst_rate'] < 0 ||
-                                (float) $hsnMaster['gst_rate'] > 100) {
-                            $this->flash('error', 'Choose a registered HSN with a valid GST rate for every finished-goods variant.');
-                            $this->redirect($createRedirect);
-                            return;
+                        $catalogGstRate = 0.0;
+                        if ($hsnCode !== '') {
+                            $hsnMaster = DB::fetch(
+                                "SELECT gst_rate FROM hsn_masters
+                                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
+                                   AND (concern_id = ? OR concern_id IS NULL)
+                                 ORDER BY concern_id IS NULL ASC LIMIT 1",
+                                [$hsnCode, $cid]
+                            );
+                            if (
+                                $hsnMaster &&
+                                $hsnMaster['gst_rate'] !== null &&
+                                $hsnMaster['gst_rate'] !== '' &&
+                                is_numeric($hsnMaster['gst_rate']) &&
+                                (float) $hsnMaster['gst_rate'] >= 0 &&
+                                (float) $hsnMaster['gst_rate'] <= 100
+                            ) {
+                                $catalogGstRate = (float) $hsnMaster['gst_rate'];
+                            } else {
+                                $submittedRate = (float) ($f['catalog_gst_rate'] ?? 0);
+                                $catalogGstRate = ($submittedRate >= 0 && $submittedRate <= 100) ? $submittedRate : 0.0;
+                            }
                         }
-                        $catalogGstRate = (float) $hsnMaster['gst_rate'];
                         $styleCode = strtoupper(trim((string) ($f['style_code'] ?? '')));
                         $styleName = trim((string) ($f['catalog_style_name'] ?? $productName));
                         $variantName = trim((string) ($f['variant_name'] ?? $productName));
@@ -1540,6 +1640,9 @@ class PurchaseController extends Controller
                             'category_id',
                             'subcategory_id',
                             'sub_sub_category_id',
+                            'category_name',
+                            'subcategory_name',
+                            'sub_subcategory_name',
                             'catalog_gst_rate',
                             'tax_mode',
                             'gst',
@@ -1551,6 +1654,7 @@ class PurchaseController extends Controller
                             'igst',
                             'mrp',
                             'selling_price',
+                            'purchase_cost',
                             'weight',
                             'catalog_style_name',
                             'variant_name',
@@ -1573,6 +1677,9 @@ class PurchaseController extends Controller
                             'category_id' => $categoryId,
                             'subcategory_id' => $subcategoryId,
                             'sub_sub_category_id' => $subSubcategoryId,
+                            'category_name' => $categoryTypedName,
+                            'subcategory_name' => $subcategoryTypedName,
+                            'sub_subcategory_name' => $subSubcategoryTypedName,
                             'size' => $size,
                             'color' => $color,
                             'hsn_code' => $hsnCode,
@@ -1590,6 +1697,10 @@ class PurchaseController extends Controller
                     $sgstVal = (float) ($f['sgst'] ?? 0);
                     $cgstVal = (float) ($f['cgst'] ?? 0);
                     $igstVal = (float) ($f['igst'] ?? 0);
+                    if ($isProductAddingInvoice && $catalogGstRate > 0) {
+                        $gstType = 'Both (CGST and SGST)';
+                        $taxType = 'Percentage';
+                    }
                     if (!in_array($taxType, ['Amount', 'Amount (₹)'], true) &&
                             $catalogGstRate >= 0 &&
                             $catalogGstRate <= 100) {
@@ -1615,6 +1726,7 @@ class PurchaseController extends Controller
                     $totalTax += $itemTax;
 
                     $itemsToInsert[] = [
+                        'bill_item_id' => !empty($f['bill_item_id']) ? (int) $f['bill_item_id'] : null,
                         'section_type' => 'finished_goods',
                         'variant_id' => $variantId,
                         'catalog_id' => $catalogId,
@@ -1642,6 +1754,7 @@ class PurchaseController extends Controller
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => $mrp,
                         'selling_price' => $sellingPrice,
+                        'purchase_cost' => $purchaseCost,
                     ];
                 }
             }
@@ -1731,7 +1844,9 @@ class PurchaseController extends Controller
                     $mappedProduct = $this->createProductAddingCatalogVariant(
                         $cid,
                         $item['catalog_draft'],
-                        (float) $item['unit_price'],
+                        (!empty($item['purchase_cost']) && (float) $item['purchase_cost'] > 0)
+                            ? (float) $item['purchase_cost']
+                            : (float) $item['unit_price'],
                         $catalogCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
@@ -1930,9 +2045,13 @@ class PurchaseController extends Controller
         if ($requestedCode !== '' && strlen($requestedCode) > 50) {
             throw new Exception('Product Code must be 50 characters or fewer.');
         }
-        if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
-            throw new Exception('Select or create a valid 4-, 6-, or 8-digit HSN code.');
+        if ($hsnCode !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
+            throw new Exception('Enter a valid 4-, 6-, or 8-digit HSN code.');
         }
+
+        $categoryNameInput = trim((string) ($draft['category_name'] ?? ''));
+        $subcategoryNameInput = trim((string) ($draft['subcategory_name'] ?? ''));
+        $subSubcategoryNameInput = trim((string) ($draft['sub_subcategory_name'] ?? ''));
 
         $category = $categoryId > 0 ? DB::fetch(
             "SELECT id, name FROM categories
@@ -1940,6 +2059,26 @@ class PurchaseController extends Controller
                AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
             [$categoryId, $concernId]
         ) : null;
+        if (!$category && $categoryNameInput !== '') {
+            $category = DB::fetch(
+                "SELECT id, name FROM categories
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$categoryNameInput, $concernId, $concernId]
+            );
+            if ($category) {
+                $categoryId = (int) $category['id'];
+            } else {
+                $catCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $categoryNameInput) ?: 'CAT', 0, 10));
+                DB::query(
+                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
+                    [$concernId, $categoryNameInput, $catCode]
+                );
+                $categoryId = (int) DB::lastInsertId();
+                $category = ['id' => $categoryId, 'name' => $categoryNameInput];
+            }
+        }
         if (!$category) {
             $category = DB::fetch(
                 "SELECT id, name FROM categories
@@ -1956,6 +2095,7 @@ class PurchaseController extends Controller
                 $category = ['id' => $categoryId, 'name' => 'General'];
             }
         }
+
         $subcategory = null;
         if ($subcategoryId) {
             $subcategory = DB::fetch(
@@ -1967,7 +2107,27 @@ class PurchaseController extends Controller
             if (!$subcategory) {
                 throw new Exception('The selected subcategory does not belong to the chosen main category.');
             }
+        } elseif ($subcategoryNameInput !== '') {
+            $subcategory = DB::fetch(
+                "SELECT id, name FROM subcategories
+                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$categoryId, $subcategoryNameInput, $concernId, $concernId]
+            );
+            if ($subcategory) {
+                $subcategoryId = (int) $subcategory['id'];
+            } else {
+                $subCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcategoryNameInput) ?: 'SUB', 0, 10));
+                DB::query(
+                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $categoryId, $subcategoryNameInput, $subCode]
+                );
+                $subcategoryId = (int) DB::lastInsertId();
+                $subcategory = ['id' => $subcategoryId, 'name' => $subcategoryNameInput];
+            }
         }
+
         $subSubcategory = null;
         if ($subSubcategoryId) {
             if (!$subcategoryId) {
@@ -1982,23 +2142,45 @@ class PurchaseController extends Controller
             if (!$subSubcategory) {
                 throw new Exception('The selected sub-subcategory does not belong to the chosen subcategory.');
             }
+        } elseif ($subSubcategoryNameInput !== '') {
+            if (!$subcategoryId) {
+                throw new Exception('Enter a subcategory before entering a sub-subcategory.');
+            }
+            $subSubcategory = DB::fetch(
+                "SELECT id, name FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcategoryId, $subSubcategoryNameInput, $concernId, $concernId]
+            );
+            if ($subSubcategory) {
+                $subSubcategoryId = (int) $subSubcategory['id'];
+            } else {
+                $subSubCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcategoryNameInput) ?: 'SSUB', 0, 10));
+                DB::query(
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
+                    [$concernId, $subcategoryId, $subSubcategoryNameInput, $subSubCode]
+                );
+                $subSubcategoryId = (int) DB::lastInsertId();
+                $subSubcategory = ['id' => $subSubcategoryId, 'name' => $subSubcategoryNameInput];
+            }
         }
 
-        $hsn = DB::fetch(
-            "SELECT gst_rate FROM hsn_masters
-             WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-               AND (concern_id = ? OR concern_id IS NULL)
-             ORDER BY concern_id IS NULL ASC LIMIT 1",
-            [$hsnCode, $concernId]
-        );
-        if (!$hsn) {
-            throw new Exception('The selected HSN is not registered. Use Add HSN to create it first.');
-        }
-        $gstRate = $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== ''
-            ? (float) $hsn['gst_rate']
-            : (float) ($draft['gst_rate'] ?? -1);
-        if ($gstRate < 0 || $gstRate > 100) {
-            throw new Exception('Enter a valid GST rate for the selected HSN code.');
+        $gstRate = 0.0;
+        if ($hsnCode !== '') {
+            $hsn = DB::fetch(
+                "SELECT gst_rate FROM hsn_masters
+                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
+                   AND (concern_id = ? OR concern_id IS NULL)
+                 ORDER BY concern_id IS NULL ASC LIMIT 1",
+                [$hsnCode, $concernId]
+            );
+            if ($hsn && $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== '') {
+                $gstRate = (float) $hsn['gst_rate'];
+            } else {
+                $fallbackRate = (float) ($draft['gst_rate'] ?? 0);
+                $gstRate = ($fallbackRate >= 0 && $fallbackRate <= 100) ? $fallbackRate : 0.0;
+            }
         }
 
         $customAttributes = $draft['custom_attributes'] ?? [];
@@ -2280,22 +2462,6 @@ class PurchaseController extends Controller
             return;
         }
 
-        if ($isProductAddingEdit) {
-            $inwardedItemCount = (int) DB::fetchValue(
-                "SELECT COUNT(*)
-                 FROM purchase_bill_items pbi
-                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                 WHERE pbi.purchase_bill_id = ?
-                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                [$billId]
-            );
-            if (($bill['inward_status'] ?? 'pending') === 'completed' || $inwardedItemCount > 0) {
-                $this->flash('error', 'This bill has items already added to stock and can no longer be edited.');
-                $this->redirect($billListUrl);
-                return;
-            }
-        }
-
         $supplierId = (int) ($_POST['supplier_id'] ?? $bill['supplier_id']);
         if (!$supplierId) {
             $this->flash('error', 'Please select a registered supplier.');
@@ -2315,7 +2481,8 @@ class PurchaseController extends Controller
             $this->redirect($editBillUrl);
             return;
         }
-        if ($this->supplierInvoiceNumberExists($cid, $supplierId, $supplierInvoiceNo, $billId)) {
+        $billSourceModule = trim((string) ($bill['source_module'] ?? '')) ?: 'purchase_billing';
+        if ($this->supplierInvoiceNumberExists($cid, $supplierId, $supplierInvoiceNo, $billId, $billSourceModule)) {
             $this->flash('error', 'This supplier invoice number has already been recorded for the selected supplier.');
             $this->redirect($editBillUrl);
             return;
@@ -2382,6 +2549,8 @@ class PurchaseController extends Controller
                     $rawRollCode = trim($r['roll_code'] ?? '');
                     $rollPattern = trim($r['pattern'] ?? ($r['design_name'] ?? ''));
                     $rollColor = trim($r['color'] ?? ($r['shade'] ?? ''));
+                    $sameBillRollPhotos = $sameBillRollPhotos ?? [];
+                    $rollPhotoPath = $this->resolveRollPhotoWithPreviousFallback($cid, $rollColor, $rollPattern, $rq, $netWt, $rollPhotoPath, $sameBillRollPhotos);
                     $rollShade = trim($r['shade'] ?? '');
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
@@ -2471,6 +2640,96 @@ class PurchaseController extends Controller
             }
         }
 
+        if ($isProductAddingEdit && is_array($finishedRaw)) {
+            $existingFinishedItems = DB::fetchAll(
+                'SELECT pbi.*, COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id
+                 FROM purchase_bill_items pbi
+                 LEFT JOIN variants v ON v.id = pbi.variant_id
+                 WHERE pbi.purchase_bill_id = ? AND pbi.concern_id = ?
+                   AND pbi.section_type = \'finished_goods\'',
+                [$billId, $cid]
+            );
+            $existingFinishedItemsById = [];
+            foreach ($existingFinishedItems as $existingFinishedItem) {
+                $existingFinishedItemsById[(int) $existingFinishedItem['id']] = $existingFinishedItem;
+            }
+
+            $expandedFinishedItems = [];
+            $submittedFinishedItemIds = [];
+            foreach ($finishedRaw as $finishedItem) {
+                $variantRows = is_array($finishedItem) ? ($finishedItem['variants'] ?? []) : [];
+                if (!is_array($variantRows) || empty($variantRows)) {
+                    $this->flash('error', 'Each finished-goods style must contain at least one saved variant row.');
+                    $this->redirect($editBillUrl);
+                    return;
+                }
+
+                foreach ($variantRows as $variantRow) {
+                    if (!is_array($variantRow)) {
+                        continue;
+                    }
+                    $purchaseItemId = (int) ($variantRow['bill_item_id'] ?? 0);
+                    if (
+                        $purchaseItemId <= 0 ||
+                        !isset($existingFinishedItemsById[$purchaseItemId]) ||
+                        isset($submittedFinishedItemIds[$purchaseItemId])
+                    ) {
+                        $this->flash('error', 'A finished-goods row no longer matches an item on this bill. Reload the edit page and try again.');
+                        $this->redirect($editBillUrl);
+                        return;
+                    }
+
+                    $submittedFinishedItemIds[$purchaseItemId] = true;
+                    $existingFinishedItem = $existingFinishedItemsById[$purchaseItemId];
+                    if (($existingFinishedItem['inward_status'] ?? '') === 'completed') {
+                        // Preserve already-stocked item completely untouched
+                        $expandedItem = [
+                            'bill_item_id' => $purchaseItemId,
+                            'product' => (string) ($existingFinishedItem['item_name'] ?? ''),
+                            'item_name' => (string) ($existingFinishedItem['item_name'] ?? ''),
+                            'sku' => (string) ($existingFinishedItem['item_code'] ?? ''),
+                            'hsn' => (string) ($existingFinishedItem['hsn_code'] ?? ''),
+                            'size' => (string) ($existingFinishedItem['specification'] ?? ''),
+                            'color' => (string) ($existingFinishedItem['color'] ?? ''),
+                            'weight' => (float) ($existingFinishedItem['net_weight'] ?? 0),
+                            'quantity' => (float) ($existingFinishedItem['qty'] ?? 0),
+                            'selling_price' => (float) ($existingFinishedItem['selling_price'] ?? $existingFinishedItem['unit_price'] ?? 0),
+                            'mrp' => (float) ($existingFinishedItem['mrp'] ?? 0),
+                            'tax_mode' => (string) ($existingFinishedItem['tax_mode'] ?? 'Exclude GST'),
+                            'gst_type' => (string) ($existingFinishedItem['gst_type'] ?? 'Exempted'),
+                            'gst_rate' => $existingFinishedItem['gst_rate'],
+                            'category' => (string) ($existingFinishedItem['category_name'] ?? 'Apparel Finished Goods'),
+                            'product_type' => (string) ($existingFinishedItem['product_type'] ?? 'Individual Piece'),
+                            'variant_id' => !empty($existingFinishedItem['variant_id']) ? (int) $existingFinishedItem['variant_id'] : null,
+                            'catalog_id' => !empty($existingFinishedItem['resolved_catalog_id']) ? (int) $existingFinishedItem['resolved_catalog_id'] : (!empty($existingFinishedItem['catalog_id']) ? (int) $existingFinishedItem['catalog_id'] : null),
+                        ];
+                        $expandedFinishedItems[] = $expandedItem;
+                        continue;
+                    }
+                    $variantName = trim((string) ($variantRow['variant_name'] ?? ''));
+                    $expandedItem = array_merge($finishedItem, $variantRow);
+                    $expandedItem['product'] = $variantName;
+                    $expandedItem['item_name'] = $variantName;
+                    $expandedItem['sku'] = (string) ($existingFinishedItem['item_code'] ?? '');
+                    $expandedItem['quantity'] = $variantRow['quantity'] ?? 0;
+                    if (trim((string) ($expandedItem['size'] ?? '')) === '') {
+                        $expandedItem['size'] = (string) ($existingFinishedItem['specification'] ?? '');
+                    }
+                    if (trim((string) ($expandedItem['color'] ?? '')) === '') {
+                        $expandedItem['color'] = (string) ($existingFinishedItem['color'] ?? '');
+                    }
+                    $expandedItem['variant_id'] = !empty($existingFinishedItem['variant_id'])
+                        ? (int) $existingFinishedItem['variant_id']
+                        : null;
+                    $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
+                        ? (int) $existingFinishedItem['catalog_id']
+                        : null;
+                    $expandedFinishedItems[] = $expandedItem;
+                }
+            }
+            $finishedRaw = $expandedFinishedItems;
+        }
+
         // 3. Finished Goods (Exact same GST and HSN fields)
         if (is_array($finishedRaw)) {
             foreach ($finishedRaw as $idx => $f) {
@@ -2484,7 +2743,15 @@ class PurchaseController extends Controller
                     $sgstVal = (float) ($f['sgst'] ?? 0);
                     $cgstVal = (float) ($f['cgst'] ?? 0);
                     $igstVal = (float) ($f['igst'] ?? 0);
-                    $fallback = (float) ($f['gst_rate'] ?? 0);
+                    $fallback = $isProductAddingEdit
+                        ? (float) ($f['catalog_gst_rate'] ?? ($f['gst_rate'] ?? 0))
+                        : (float) ($f['gst_rate'] ?? 0);
+                    if ($isProductAddingEdit && $fallback > 0 && $fallback <= 100) {
+                        $gstType = 'Both (CGST and SGST)';
+                        $taxType = 'Percentage';
+                        $sgstVal = $fallback / 2;
+                        $cgstVal = $fallback / 2;
+                    }
 
                     $calc = $this->calculateLineTax($qty, $price, $taxMode, $gstType, $taxType, $sgstVal, $cgstVal, $igstVal, $fallback);
                     $itemBase = $calc['itemBase'];
@@ -2495,13 +2762,15 @@ class PurchaseController extends Controller
                     $totalTax += $itemTax;
 
                     $itemsToInsert[] = [
+                        'bill_item_id' => !empty($f['bill_item_id']) ? (int) $f['bill_item_id'] : null,
                         'section_type' => 'finished_goods',
                         'variant_id' => !empty($f['variant_id']) ? (int) $f['variant_id'] : null,
+                        'catalog_id' => !empty($f['catalog_id']) ? (int) $f['catalog_id'] : null,
                         'item_name' => trim($f['product'] ?? ($f['item_name'] ?? 'Finished Garment')),
                         'item_code' => trim($f['sku'] ?? ($f['item_code'] ?? '')),
                         'hsn_code' => trim($f['hsn'] ?? ''),
                         'specification' => trim($f['variant'] ?? ($f['size'] ?? '')),
-                        'color' => null,
+                        'color' => trim((string) ($f['color'] ?? '')) ?: null,
                         'pattern' => null,
                         'designs_count' => 1,
                         'rq_qty' => 1,
@@ -2520,6 +2789,7 @@ class PurchaseController extends Controller
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => (float) ($f['mrp'] ?? 0),
                         'selling_price' => (float) ($f['selling_price'] ?? 0),
+                        'purchase_cost' => isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0,
                     ];
                 }
             }
@@ -2579,20 +2849,6 @@ class PurchaseController extends Controller
             ) {
                 throw new \RuntimeException('Purchase Bill not found or access denied.');
             }
-            if ($isProductAddingEdit) {
-                $lockedStockedCount = (int) DB::fetchValue(
-                    "SELECT COUNT(*)
-                     FROM purchase_bill_items pbi
-                     JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                     WHERE pbi.purchase_bill_id = ?
-                       AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'",
-                    [$billId]
-                );
-                if (($lockedBill['inward_status'] ?? 'pending') === 'completed' || $lockedStockedCount > 0) {
-                    throw new \RuntimeException('This invoice has already had stock added and can no longer be edited.');
-                }
-            }
-
             PurchaseBillSourceService::ensureSchema();
             DB::query(
                 "UPDATE purchase_bills
@@ -2614,20 +2870,50 @@ class PurchaseController extends Controller
                 ]
             );
 
+            $prevItems = DB::fetchAll(
+                'SELECT id, section_type, variant_id, item_code, item_name, inward_status
+                 FROM purchase_bill_items
+                 WHERE purchase_bill_id = ?',
+                [$billId]
+            );
+            $completedItemIds = [];
+            $completedItemKeys = [];
+            foreach ($prevItems as $prevItem) {
+                if (($prevItem['inward_status'] ?? '') === 'completed') {
+                    $completedItemIds[(int) $prevItem['id']] = true;
+                    $prevKey = ($prevItem['section_type'] ?? '') . '|' . (int) ($prevItem['variant_id'] ?? 0) . '|' . trim((string) ($prevItem['item_code'] ?? '')) . '|' . trim((string) ($prevItem['item_name'] ?? ''));
+                    $completedItemKeys[$prevKey] = true;
+                }
+            }
+
             // Re-insert items
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
 
             foreach ($itemsToInsert as $item) {
+                $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
+                if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] > 0) {
+                    DB::query(
+                        'UPDATE variants SET cost_price = ? WHERE id = ? AND concern_id = ?',
+                        [(float) $item['purchase_cost'], $variantIdForCost, $cid]
+                    );
+                }
+                $itemBillItemId = (int) ($item['bill_item_id'] ?? 0);
+                $itemKey = ($item['section_type'] ?? '') . '|' . (int) ($item['variant_id'] ?? 0) . '|' . trim((string) ($item['item_code'] ?? '')) . '|' . trim((string) ($item['item_name'] ?? ''));
+                $itemInwardStatus = ($itemBillItemId > 0 && isset($completedItemIds[$itemBillItemId])) || isset($completedItemKeys[$itemKey])
+                    ? 'completed'
+                    : $inwardStatus;
+
                 DB::query(
                     'INSERT INTO purchase_bill_items (
-                        concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
+                        concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
                         photo_path, category_name, product_type, mrp, selling_price
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
+                        $item['catalog_id'] ?? null,
                         $item['variant_id'],
                         $item['section_type'],
                         $item['item_name'],
@@ -2642,7 +2928,7 @@ class PurchaseController extends Controller
                         $item['gross_weight'],
                         $item['net_weight'],
                         $item['qty'],
-                        $inwardStatus,
+                        $itemInwardStatus,
                         $item['unit_price'],
                         $item['gst_rate'],
                         $item['gst_type'],
@@ -2676,7 +2962,7 @@ class PurchaseController extends Controller
             RollRegistryService::syncSpecs($cid);
 
             $this->flash('success', "Purchase Bill '#{$bill['bill_no']}' updated successfully for ₹" . number_format($netAmount, 2) . ' (' . count($itemsToInsert) . ' items)!');
-            $this->redirect($isProductAddingEdit ? '/m/product_adding/create?bill_id=' . $billId : '/m/purchase_billing');
+            $this->redirect($isProductAddingEdit ? '/m/product_adding?bill_id=' . $billId : '/m/purchase_billing');
         } catch (\Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Error updating purchase bill: ' . $e->getMessage());
@@ -3025,6 +3311,39 @@ class PurchaseController extends Controller
         }
         $sql .= ' ORDER BY damage_history.created_at DESC LIMIT 200';
         $damages = DB::fetchAll($sql, $params);
+        $quarantineIds = [];
+        foreach ($damages as $damage) {
+            if (($damage['history_source'] ?? '') === 'quarantine') {
+                $quarantineIds[] = (int) $damage['record_id'];
+            }
+        }
+        if ($quarantineIds) {
+            $placeholders = implode(',', array_fill(0, count($quarantineIds), '?'));
+            $photoRows = DB::fetchAll(
+                "SELECT damage_id, photo_url
+                 FROM purchase_damage_quarantine_photos
+                 WHERE damage_id IN ({$placeholders})
+                 ORDER BY damage_id, unit_number",
+                $quarantineIds
+            );
+            $photoUrlsByDamage = [];
+            foreach ($photoRows as $photoRow) {
+                $photoUrlsByDamage[(int) $photoRow['damage_id']][] = $photoRow['photo_url'];
+            }
+            foreach ($damages as &$damage) {
+                $recordId = (int) ($damage['record_id'] ?? 0);
+                $damage['photo_urls'] = $photoUrlsByDamage[$recordId] ?? [];
+                if (!$damage['photo_urls'] && !empty($damage['photo_url'])) {
+                    $damage['photo_urls'][] = $damage['photo_url'];
+                }
+            }
+            unset($damage);
+        } else {
+            foreach ($damages as &$damage) {
+                $damage['photo_urls'] = !empty($damage['photo_url']) ? [$damage['photo_url']] : [];
+            }
+            unset($damage);
+        }
         $damageReasons = $cid ? PurchaseDamageService::getDamageReasons((int) $cid) : [];
         return [
             'damages' => $damages,
@@ -3036,10 +3355,13 @@ class PurchaseController extends Controller
     {
         $isSuperAdmin = Auth::isSuperAdmin();
         $cid = Auth::concernId();
-        if ($isSuperAdmin) {
-            $cid = (int) ($_GET['concern_id'] ?? 0) ?: null;
+        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+            $requestedConcernId = $_GET['concern_id'];
+            $cid = is_scalar($requestedConcernId) && trim((string) $requestedConcernId) !== ''
+                ? (int) $requestedConcernId
+                : null;
         }
-        $this->redirect('/m/purchase_stocks?tab=damage' . ($isSuperAdmin && $cid ? '&concern_id=' . $cid : ''));
+        $this->redirect('/m/purchase_stocks?tab=damage' . ($isSuperAdmin ? '&concern_id=' . (int) ($cid ?? 0) : ''));
     }
 
     public function exportDamage(): void
@@ -3047,10 +3369,7 @@ class PurchaseController extends Controller
         ModuleGuard::enforce('purchase_stocks', 'view');
         PurchaseDamageService::initTable();
 
-        $isSuperAdmin = Auth::isSuperAdmin();
-        $cid = $isSuperAdmin
-            ? (int) ($_GET['concern_id'] ?? 0)
-            : Auth::concernId();
+        $cid = Auth::exportConcernId();
         $format = is_scalar($_GET['format'] ?? null)
             ? strtolower(trim((string) $_GET['format']))
             : 'excel';
@@ -3273,7 +3592,8 @@ class PurchaseController extends Controller
                 $scannedItems,
                 trim((string) ($_POST['reason'] ?? '')),
                 trim((string) ($_POST['notes'] ?? '')),
-                Auth::id()
+                Auth::id(),
+                $_FILES['damage_images'] ?? []
             );
 
             $quarantinedQty = number_format((float) $result['count'], 2);

@@ -82,7 +82,8 @@ class DamageService {
         int $inwardId,
         float $qty,
         string $reason,
-        ?int $userId = null
+        ?int $userId = null,
+        ?string $photoUrl = null
     ): array {
         if ($qty <= 0) {
             throw new Exception('Transferred damage quantity must be greater than zero.');
@@ -97,11 +98,12 @@ class DamageService {
         try {
             $damageNo = DocumentNumberService::generate('DAMAGE_CONCERN', $concernId);
             $reason = trim($reason) ?: 'Damaged stock received from another concern.';
+            $photoUrl = ($photoUrl !== null && trim($photoUrl) !== '') ? trim($photoUrl) : null;
             DB::query(
                 "INSERT INTO concern_damages
-                    (concern_id, damage_no, variant_id, qty, location, reason, severity, status, created_by, created_at)
-                 VALUES (?, ?, ?, ?, 'Main Store', ?, 'MODERATE', 'LOGGED', ?, NOW())",
-                [$concernId, $damageNo, $variantId, $qty, $reason, $userId]
+                    (concern_id, damage_no, variant_id, qty, location, reason, severity, status, photo_url, created_by, created_at)
+                 VALUES (?, ?, ?, ?, 'Main Store', ?, 'MODERATE', 'LOGGED', ?, ?, NOW())",
+                [$concernId, $damageNo, $variantId, $qty, $reason, $photoUrl, $userId]
             );
             $damageId = (int)DB::lastInsertId();
 

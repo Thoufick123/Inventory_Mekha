@@ -145,8 +145,45 @@ window.ProgramRollPicker = (function() {
 
     function getRollSpecTitle(roll) {
         const name = (roll.design_name || roll.pattern || roll.item_name || 'Fabric Roll').toUpperCase();
-        const color = (roll.color || 'STANDARD').toUpperCase();
+        const color = getRollColor(roll).toUpperCase();
         return `${name} • ${color}`;
+    }
+
+    function getRollColor(roll) {
+        let color = roll.color;
+        if (color === null || color === undefined || color === '') {
+            color = roll.source_color;
+        }
+        if (color === null || color === undefined || color === '') {
+            color = 'STANDARD';
+        }
+        return String(color).trim();
+    }
+
+    function getRollSpecWeight(roll) {
+        const weight = roll.net_weight !== null && roll.net_weight !== undefined && roll.net_weight !== ''
+            ? roll.net_weight
+            : roll.gross_weight;
+        return Number(weight || 0);
+    }
+
+    function getRollGroupKey(roll) {
+        const specQty = Number(roll.spec_qty || roll.total_qty || roll.qty || 0);
+        const specWeight = getRollSpecWeight(roll);
+        return [
+            roll.concern_id || '',
+            getRollColor(roll).toUpperCase(),
+            String(roll.pattern || roll.item_name || '').trim().toUpperCase(),
+            specQty.toFixed(2),
+            specWeight.toFixed(2)
+        ].join('|');
+    }
+
+    function getRollGroupLabel(roll) {
+        const specQty = Number(roll.spec_qty || roll.total_qty || roll.qty || 0);
+        const specWeight = getRollSpecWeight(roll);
+        const unit = roll.unit || 'Rolls';
+        return `${getRollSpecTitle(roll)} • Spec: ${specQty.toFixed(2)} ${unit} / ${specWeight.toFixed(2)} kg`;
     }
 
     function getRollCode(roll) {
@@ -161,75 +198,88 @@ window.ProgramRollPicker = (function() {
         const groups = [];
         const map = new Map();
         (rollsData || []).forEach(function(r) {
-            const title = getRollSpecTitle(r);
-            if (!map.has(title)) {
+            const key = getRollGroupKey(r);
+            if (!map.has(key)) {
                 const entry = {
-                    title: title,
-                    totalStock: parseFloat(r.design_accumulated_stock ?? r.remaining_qty ?? 0) || 0,
+                    key: key,
+                    title: getRollGroupLabel(r),
+                    totalStock: 0,
+                    totalQty: 0,
                     unit: r.unit || 'Rolls',
                     rolls: []
                 };
-                map.set(title, entry);
+                map.set(key, entry);
                 groups.push(entry);
             }
-            map.get(title).rolls.push(r);
+            const group = map.get(key);
+            group.rolls.push(r);
+            group.totalStock += parseFloat(r.remaining_qty || 0) || 0;
+            group.totalQty += parseFloat(r.total_qty || r.qty || 0) || 0;
         });
         return groups;
     }
 
     function buildSelectOptionsHtml(rollsData, preselectedId) {
-        const filteredRolls = (rollsData || []).filter(function(r) {
-            const rem = parseFloat(r.remaining_qty || 0) || 0;
-            return rem > 0 || (preselectedId && String(preselectedId) === String(r.id));
+        const preselectedRoll = (rollsData || []).find(function(r) {
+            return preselectedId && String(preselectedId) === String(r.id);
         });
-        const groups = buildGroupedRolls(filteredRolls);
+        const preselectedGroupKey = preselectedRoll ? getRollGroupKey(preselectedRoll) : '';
+        const groups = buildGroupedRolls(rollsData || []);
         let html = '<option value="">-- Select Fabric Roll --</option>';
         groups.forEach(function(grp) {
+            const eligibleRolls = grp.rolls.filter(function(r) {
+                return (parseFloat(r.remaining_qty || 0) || 0) > 0 || grp.key === preselectedGroupKey;
+            });
+            if (eligibleRolls.length === 0) return;
+            const roll = eligibleRolls[0];
+            const isSel = grp.key === preselectedGroupKey ? 'selected' : '';
+            const billCount = new Set(grp.rolls.map(function(r) { return r.bill_no; }).filter(Boolean)).size;
+            const sourceCount = grp.rolls.length;
             const optgroupLabel = `${grp.title} (Total: ${grp.totalStock.toFixed(2)} ${grp.unit})`;
             html += `<optgroup label="${escapeHtml(optgroupLabel)}">`;
-            grp.rolls.forEach(function(r) {
-                const isSel = preselectedId && String(preselectedId) === String(r.id) ? 'selected' : '';
-                const code = getRollCode(r);
-                const supplier = getSupplierLabel(r);
-                const bill = r.bill_no ? ` • Bill #${r.bill_no}` : '';
-                const rem = (parseFloat(r.remaining_qty || 0) || 0).toFixed(2);
-                html += `<option value="${escapeHtml(r.id)}" ${isSel}
-                    data-id="${escapeHtml(r.id)}"
-                    data-code="${escapeHtml(code)}"
-                    data-name="${escapeHtml(r.item_name || '')}"
-                    data-pattern="${escapeHtml(r.pattern || '')}"
-                    data-design="${escapeHtml(r.design_name || r.pattern || r.item_name || '')}"
-                    data-color="${escapeHtml(r.color || '')}"
-                    data-unit="${escapeHtml(r.unit || 'kg')}"
-                    data-total="${escapeHtml(r.total_qty ?? 0)}"
-                    data-allocated="${escapeHtml(r.allocated_qty ?? 0)}"
-                    data-remaining="${escapeHtml(r.remaining_qty ?? 0)}"
-                    data-stock="${escapeHtml(r.remaining_qty ?? 0)}"
-                    data-accumulated="${escapeHtml(r.design_accumulated_stock || r.remaining_qty || 0)}"
-                    data-weight="${escapeHtml(r.weight || 0)}"
-                    data-price="${escapeHtml(r.unit_price || 0)}"
-                    data-supplier="${escapeHtml(supplier)}"
-                    data-bill="${escapeHtml(r.bill_no || '')}"
-                    data-catalog-id="${escapeHtml(r.catalog_id || '')}"
-                    data-catalog-code="${escapeHtml(r.catalog_style_code || '')}"
-                    data-catalog-name="${escapeHtml(r.catalog_name || '')}"
-                    data-category-id="${escapeHtml(r.category_id || '')}"
-                    data-subcategory-id="${escapeHtml(r.subcategory_id || '')}"
-                    data-subsubcategory-id="${escapeHtml(r.sub_sub_category_id || '')}"
-                    data-hierarchy="${escapeHtml(r.hierarchy_path || '')}">${escapeHtml(grp.title)} • ${escapeHtml(supplier)}${escapeHtml(bill)} • Stock: ${rem} ${escapeHtml(r.unit || 'kg')}</option>`;
-            });
+            const code = getRollCode(roll);
+            const suppliers = [...new Set(grp.rolls.map(getSupplierLabel))];
+            const supplier = suppliers.length > 1 ? 'Multiple suppliers' : suppliers[0];
+            const rem = grp.totalStock.toFixed(2);
+            html += `<option value="${escapeHtml(roll.id)}" ${isSel}
+                data-id="${escapeHtml(roll.id)}"
+                data-group-key="${escapeHtml(grp.key)}"
+                data-code="${escapeHtml(code)}"
+                data-name="${escapeHtml(roll.item_name || '')}"
+                data-pattern="${escapeHtml(roll.pattern || '')}"
+                data-design="${escapeHtml(roll.design_name || roll.pattern || roll.item_name || '')}"
+                data-color="${escapeHtml(getRollColor(roll))}"
+                data-unit="${escapeHtml(grp.unit || 'kg')}"
+                data-total="${escapeHtml(grp.totalQty)}"
+                data-allocated="0"
+                data-remaining="${escapeHtml(grp.totalStock)}"
+                data-stock="${escapeHtml(grp.totalStock)}"
+                data-accumulated="${escapeHtml(grp.totalStock)}"
+                data-weight="${escapeHtml(roll.weight || 0)}"
+                data-price="${escapeHtml(roll.unit_price || 0)}"
+                data-supplier="${escapeHtml(supplier)}"
+                data-bill="${escapeHtml(billCount > 1 ? `${billCount} bills` : (roll.bill_no || ''))}"
+                data-catalog-id="${escapeHtml(roll.catalog_id || '')}"
+                data-catalog-code="${escapeHtml(roll.catalog_style_code || '')}"
+                data-catalog-name="${escapeHtml(roll.catalog_name || '')}"
+                data-category-id="${escapeHtml(roll.category_id || '')}"
+                data-subcategory-id="${escapeHtml(roll.subcategory_id || '')}"
+                data-subsubcategory-id="${escapeHtml(roll.sub_sub_category_id || '')}"
+                data-hierarchy="${escapeHtml(roll.hierarchy_path || '')}">${escapeHtml(grp.title)} • ${escapeHtml(code)} • ${sourceCount} invoice line(s) • Stock: ${rem} ${escapeHtml(grp.unit || 'kg')}</option>`;
             html += '</optgroup>';
         });
         return html;
     }
 
-    function getUsedRollIds(currentCard) {
-        // Returns a Set of roll IDs already selected in OTHER cards
+    function getUsedRollIds(currentCard, rollsData) {
         const usedIds = new Set();
         document.querySelectorAll('.roll-card').forEach(function(c) {
             if (c === currentCard) return;
             const s = c.querySelector('.select-roll-item');
-            if (s && s.value) usedIds.add(String(s.value));
+            const roll = s && s.value
+                ? (rollsData || []).find(function(r) { return String(r.id) === String(s.value); })
+                : null;
+            if (roll) usedIds.add(getRollGroupKey(roll));
         });
         return usedIds;
     }
@@ -255,92 +305,79 @@ window.ProgramRollPicker = (function() {
         const selectedId = String(sel.value || '');
         const needle = String(queryText || '').trim().toLowerCase();
         const supFilter = String(supplierFilter || '').trim();
-        const usedIds = getUsedRollIds(card);
+        const usedIds = getUsedRollIds(card, rollsData);
         const groups = buildGroupedRolls(rollsData);
 
         let html = '';
         let matchCount = 0;
 
         groups.forEach(function(grp) {
-            const matchingRolls = grp.rolls.filter(function(r) {
-                const isSelected = selectedId !== '' && selectedId === String(r.id);
-                const info = getEffectiveStock(r.id);
-                const rem = parseFloat(info.remainingForCard || 0) || 0;
-                // Exclude rolls that are already programmed and have 0 remaining stock (unless currently selected on this card)
-                if (rem <= 0 && !isSelected) return false;
-                // Supplier filter
-                if (supFilter && getSupplierLabel(r) !== supFilter) return false;
-                // Text search
-                if (!needle) return true;
+            const representative = grp.rolls[0];
+            const selectedRoll = (rollsData || []).find(function(r) {
+                return selectedId !== '' && String(r.id) === selectedId;
+            });
+            const isSelected = selectedRoll && getRollGroupKey(selectedRoll) === grp.key;
+            const info = getEffectiveStock(representative.id);
+            const rem = parseFloat(info.remainingForCard || 0) || 0;
+            if (rem <= 0 && !isSelected) return;
+            if (supFilter && !grp.rolls.some(function(r) { return getSupplierLabel(r) === supFilter; })) return;
+
+            const searchMatches = !needle || grp.rolls.some(function(r) {
                 const haystack = [
-                    r.design_name, r.pattern, r.item_name, r.color,
+                    r.design_name, r.pattern, r.item_name, getRollColor(r),
                     r.tag_code, r.item_code, r.bill_no,
                     getSupplierLabel(r), grp.title
                 ].join(' ').toLowerCase();
                 return haystack.includes(needle);
             });
-
-            if (matchingRolls.length === 0) return;
+            if (!searchMatches) return;
 
             html += `
                 <div class="roll-picker-group-header">
                     <span class="text-truncate">${escapeHtml(grp.title)}</span>
-                    <span class="badge bg-white text-dark border fw-semibold">${grp.totalStock.toFixed(2)} ${escapeHtml(grp.unit)} total</span>
+                    <span class="badge bg-white text-dark border fw-semibold">${rem.toFixed(2)} ${escapeHtml(info.unit || grp.unit)} avail</span>
                 </div>
             `;
 
-            matchingRolls.forEach(function(r, idx) {
-                matchCount++;
-                const isSelected = selectedId !== '' && selectedId === String(r.id);
-                const info = getEffectiveStock(r.id);
-                const rem = parseFloat(info.remainingForCard || 0) || 0;
-                const unit = info.unit || r.unit || 'kg';
-                const supplier = getSupplierLabel(r);
-                const code = getRollCode(r);
-                const rate = parseFloat(r.unit_price || 0) || 0;
-                const itemName = (r.item_name || '').trim();
-                const showFabricName = itemName && itemName.toUpperCase() !== (r.design_name || r.pattern || '').toUpperCase();
-                const batchNote = grp.rolls.length > 1 ? `Batch #${idx + 1}` : '';
+            matchCount++;
+            const unit = info.unit || grp.unit || 'kg';
+            const suppliers = [...new Set(grp.rolls.map(getSupplierLabel))];
+            const supplier = suppliers.length > 1 ? 'Multiple suppliers' : suppliers[0];
+            const billCount = new Set(grp.rolls.map(function(r) { return r.bill_no; }).filter(Boolean)).size;
+            const code = getRollCode(representative);
+            const isUsedOut = usedIds.has(grp.key) && rem <= 0;
+            const stockPill = rem > 0
+                ? `<span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold">${rem.toFixed(2)} ${escapeHtml(unit)} avail</span>`
+                : `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-semibold">0.00 ${escapeHtml(unit)}</span>`;
+            const secondaryParts = [
+                `${grp.rolls.length} invoice line(s)`,
+                `${billCount || grp.rolls.length} purchase bill(s)`,
+                suppliers.length > 1 ? `${suppliers.length} suppliers` : supplier
+            ];
+            if (info.allocatedInOthers > 0) {
+                secondaryParts.push(`${info.allocatedInOthers.toFixed(2)} ${escapeHtml(unit)} used in other roll`);
+            }
+            if (isUsedOut) secondaryParts.push('Already used in this program');
 
-                // Used in another card AND zero stock → block it
-                const isUsedOut = usedIds.has(String(r.id)) && rem <= 0;
-
-                const stockPill = rem > 0
-                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold">${rem.toFixed(2)} ${escapeHtml(unit)} avail</span>`
-                    : `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-semibold">0.00 ${escapeHtml(unit)}</span>`;
-
-                const secondaryParts = [];
-                if (showFabricName) secondaryParts.push(escapeHtml(itemName));
-                if (r.bill_no) secondaryParts.push(`Bill #${escapeHtml(r.bill_no)}`);
-                if (rate > 0) secondaryParts.push(`${formatInr(rate)}/${escapeHtml(unit)}`);
-                if (info.allocatedInOthers > 0) {
-                    secondaryParts.push(`${info.allocatedInOthers.toFixed(2)} ${escapeHtml(unit)} used in other roll`);
-                }
-                if (isUsedOut) {
-                    secondaryParts.push('Already used in this program');
-                }
-
-                html += `
-                    <button type="button"
-                            class="roll-picker-option${isSelected ? ' is-selected' : ''}${rem <= 0 && !isSelected ? ' is-empty' : ''}${isUsedOut ? ' is-used-out' : ''}"
-                            data-roll-id="${escapeHtml(r.id)}"
-                            ${isUsedOut ? 'disabled title="This roll is already added to another slot and has no remaining stock."' : ''}>
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <div class="d-flex align-items-center gap-1 flex-wrap" style="min-width: 0;">
-                                <i class="bi ${isSelected ? 'bi-check-circle-fill text-primary' : 'bi-person-badge text-primary'} flex-shrink-0"></i>
-                                <span class="fw-bold text-dark small">${escapeHtml(supplier)}</span>
-                                <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.68rem;">${escapeHtml(code)}</span>
-                                ${batchNote ? `<span class="badge bg-light text-muted border" style="font-size: 0.66rem;">${escapeHtml(batchNote)}</span>` : ''}
-                                ${isUsedOut ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.66rem;">Used</span>` : ''}
-                            </div>
-                            <div class="flex-shrink-0">${stockPill}</div>
+            html += `
+                <button type="button"
+                        class="roll-picker-option${isSelected ? ' is-selected' : ''}${rem <= 0 && !isSelected ? ' is-empty' : ''}${isUsedOut ? ' is-used-out' : ''}"
+                        data-roll-id="${escapeHtml(representative.id)}"
+                        ${isUsedOut ? 'disabled title="This fabric specification has no stock remaining for another roll slot."' : ''}>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-1 flex-wrap" style="min-width: 0;">
+                            <i class="bi ${isSelected ? 'bi-check-circle-fill text-primary' : 'bi-person-badge text-primary'} flex-shrink-0"></i>
+                            <span class="fw-bold text-dark small">${escapeHtml(supplier)}</span>
+                            <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.68rem;">${escapeHtml(code)}</span>
+                            <span class="badge bg-light text-muted border" style="font-size: 0.66rem;">Combined stock</span>
                         </div>
-                        <div class="text-muted mt-1 text-truncate" style="font-size: 0.74rem;">
-                            ${secondaryParts.join(' &bull; ')}
-                        </div>
-                    </button>
-                `;
-            });
+                        <div class="flex-shrink-0">${stockPill}</div>
+                    </div>
+                    <div class="text-muted mt-1 text-truncate" style="font-size: 0.74rem;">
+                        ${secondaryParts.join(' &bull; ')}
+                    </div>
+                </button>
+            `;
         });
 
         if (matchCount === 0) {
@@ -370,13 +407,26 @@ window.ProgramRollPicker = (function() {
         }
 
         btn.classList.remove('is-invalid');
+        const groupKey = getRollGroupKey(roll);
+        const group = buildGroupedRolls(rollsData).find(function(candidate) {
+            return candidate.key === groupKey;
+        });
         const info = getEffectiveStock(roll.id);
         const rem = parseFloat(info.remainingForCard || 0) || 0;
         const unit = info.unit || roll.unit || 'kg';
-        const supplier = getSupplierLabel(roll);
+        const suppliers = [...new Set((group ? group.rolls : [roll]).map(getSupplierLabel))];
+        const supplier = suppliers.length > 1 ? 'Multiple suppliers' : suppliers[0];
         const code = getRollCode(roll);
-        const specTitle = getRollSpecTitle(roll);
-        const rate = parseFloat(roll.unit_price || 0) || 0;
+        const specTitle = getRollGroupLabel(roll);
+        const groupRolls = group ? group.rolls : [roll];
+        const rateQty = groupRolls.reduce(function(sum, item) {
+            return sum + (parseFloat(item.remaining_qty || 0) || 0);
+        }, 0);
+        const rateTotal = groupRolls.reduce(function(sum, item) {
+            return sum + ((parseFloat(item.remaining_qty || 0) || 0) * (parseFloat(item.unit_price || 0) || 0));
+        }, 0);
+        const rate = rateQty > 0 ? rateTotal / rateQty : (parseFloat(roll.unit_price || 0) || 0);
+        const billCount = new Set(groupRolls.map(function(item) { return item.bill_no; }).filter(Boolean)).size;
 
         btnMain.innerHTML = `
             <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
@@ -399,7 +449,7 @@ window.ProgramRollPicker = (function() {
                 <div class="col-sm-4">
                     <div class="text-muted" style="font-size: 0.69rem;">Supplier &amp; Purchase Bill</div>
                     <div class="fw-semibold text-primary text-truncate" title="${escapeHtml(supplier)}">
-                        ${escapeHtml(supplier)}${roll.bill_no ? ` <span class="text-muted font-monospace">&bull; ${escapeHtml(roll.bill_no)}</span>` : ''}
+                        ${escapeHtml(supplier)} <span class="text-muted font-monospace">&bull; ${billCount || groupRolls.length} bill(s)</span>
                     </div>
                 </div>
                 <div class="col-sm-4 text-sm-end">
@@ -534,6 +584,7 @@ window.ProgramRollPicker = (function() {
     return {
         buildSelectOptionsHtml: buildSelectOptionsHtml,
         buildSupplierOptions: buildSupplierOptions,
+        getGroupKey: getRollGroupKey,
         attach: attach,
         refreshCard: refreshCard,
         syncCardDisplay: syncCardDisplay,

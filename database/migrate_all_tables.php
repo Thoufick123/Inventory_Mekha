@@ -50,6 +50,21 @@ if (!in_array('damage_transfer', $cols)) {
     echo "  . `damage_transfer` already exists\n";
 }
 
+if (!in_array('damage_photo_url', $cols)) {
+    DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+    echo "  + Added `damage_photo_url` to `outwards`\n";
+} else {
+    echo "  . `damage_photo_url` already exists\n";
+}
+
+$itemCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `outward_items`"), 'Field');
+if (!in_array('damage_photo_url', $itemCols)) {
+    DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+    echo "  + Added `damage_photo_url` to `outward_items`\n";
+} else {
+    echo "  . `outward_items.damage_photo_url` already exists\n";
+}
+
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `customer_id` INT NULL");
 DB::query("ALTER TABLE `outwards` MODIFY COLUMN `status` VARCHAR(50) NOT NULL DEFAULT 'prepared'");
 echo "  + Ensured `customer_id` is nullable and flexible `status` on `outwards`\n";
@@ -326,7 +341,7 @@ $cdMissing = [
     'resolution_reason'       => "VARCHAR(255) NULL AFTER `resolution_action`",
     'resolution_notes'        => "TEXT NULL AFTER `resolution_reason`",
     'loss_amount'             => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `resolution_notes`",
-    'photo_url'               => "VARCHAR(255) NULL AFTER `loss_amount`",
+    'photo_url'               => "VARCHAR(1000) NULL AFTER `loss_amount`",
     'replacement_variant_id'  => "INT NULL AFTER `photo_url`",
     'replacement_qr_code'     => "VARCHAR(100) NULL AFTER `replacement_variant_id`",
     'replacement_inwarded_at' => "DATETIME NULL AFTER `replacement_qr_code`",
@@ -342,6 +357,7 @@ foreach ($cdMissing as $col => $def) {
         echo "  + Added `{$col}` to `concern_damages`\n";
     }
 }
+DB::query("ALTER TABLE `concern_damages` MODIFY COLUMN `photo_url` VARCHAR(1000) NULL");
 
 // 14. WAREHOUSE & SHOP DAMAGES
 echo "\n14. Checking `warehouse_damages` & `shop_damages`...\n";
@@ -691,6 +707,10 @@ if (!in_array('gst_rate', $salesItemCols, true)) {
 if (!in_array('gst_amount', $salesItemCols, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `gst_rate`");
     echo "  + Added `gst_amount` to `sales_invoice_items`\n";
+}
+if (!in_array('mrp_price', $salesItemCols, true)) {
+    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `mrp_price` DECIMAL(12,2) NULL AFTER `unit_price`");
+    echo "  + Added `mrp_price` to `sales_invoice_items`\n";
 }
 $salesItemIndexes = array_column(DB::fetchAll("SHOW INDEX FROM `sales_invoice_items`"), 'Key_name');
 if (!in_array('idx_sii_production_batch', $salesItemIndexes, true)) {
@@ -1069,6 +1089,62 @@ DB::query("CREATE TABLE IF NOT EXISTS `settings` (
     UNIQUE KEY `uk_settings_group_key` (`setting_group`, `setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 echo "  + Ensured the `settings` table exists\n";
+
+// 31. PURCHASE DAMAGE QUARANTINE PHOTOS & ROLL OVERRIDE AUDIT REASON
+echo "\n31. Ensuring `purchase_damage_quarantine_photos` and `fabric_roll_spec_overrides.edit_reason`...\n";
+DB::query("CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `damage_id` INT NOT NULL,
+    `unit_number` INT NOT NULL,
+    `photo_url` VARCHAR(1000) NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`, `unit_number`),
+    CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Ensured `purchase_damage_quarantine_photos` table exists\n";
+
+$frsoCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `fabric_roll_spec_overrides`"), 'Field');
+if (!in_array('edit_reason', $frsoCols, true)) {
+    DB::query("ALTER TABLE `fabric_roll_spec_overrides` ADD COLUMN `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '' AFTER `total_value`");
+    echo "  + Added `edit_reason` to `fabric_roll_spec_overrides`\n";
+} else {
+    echo "  . `edit_reason` already exists on `fabric_roll_spec_overrides`\n";
+}
+
+// 32. USERS.EMPLOYEE_ID & BACKFILL FROM STAFF.STAFF_CODE
+echo "\n32. Checking `users.employee_id`...\n";
+$userCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users`"), 'Field');
+if (!in_array('employee_id', $userCols, true)) {
+    DB::query("ALTER TABLE `users` ADD COLUMN `employee_id` VARCHAR(50) NULL DEFAULT NULL AFTER `name`");
+    echo "  + Added `employee_id` to `users`\n";
+} else {
+    echo "  . `employee_id` already exists on `users`\n";
+}
+$userIdx = array_column(DB::fetchAll("SHOW INDEX FROM `users`"), 'Key_name');
+if (!in_array('idx_users_employee_id', $userIdx, true)) {
+    DB::query("ALTER TABLE `users` ADD INDEX `idx_users_employee_id` (`employee_id`)");
+    echo "  + Added `idx_users_employee_id` index on `users`\n";
+}
+DB::query("UPDATE `users` u INNER JOIN `staff` s ON s.user_id = u.id SET u.employee_id = s.staff_code WHERE (u.employee_id IS NULL OR u.employee_id = '') AND s.staff_code IS NOT NULL AND s.staff_code != ''");
+echo "  + Backfilled `users.employee_id` from linked staff codes\n";
+
+// 33. POS BILLED PRICE EDIT PERMISSION (`can_edit_price`)
+echo "\n33. Checking `can_edit_price` on `role_permissions` and `user_permissions`...\n";
+$rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions`"), 'Field');
+if (!in_array('can_edit_price', $rpCols, true)) {
+    DB::query("ALTER TABLE `role_permissions` ADD COLUMN `can_edit_price` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_delete`");
+    echo "  + Added `can_edit_price` to `role_permissions`\n";
+} else {
+    echo "  . `can_edit_price` already exists on `role_permissions`\n";
+}
+$upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions`"), 'Field');
+if (!in_array('can_edit_price', $upCols, true)) {
+    DB::query("ALTER TABLE `user_permissions` ADD COLUMN `can_edit_price` TINYINT(1) DEFAULT NULL AFTER `can_delete`");
+    echo "  + Added `can_edit_price` to `user_permissions`\n";
+} else {
+    echo "  . `can_edit_price` already exists on `user_permissions`\n";
+}
 
 echo "\n========================================================\n";
 echo "SUCCESS: All tables in local DB migrated successfully!\n";

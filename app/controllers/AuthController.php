@@ -33,15 +33,15 @@ class AuthController extends Controller {
     public function login(): void {
         $this->validateCsrf();
 
-        $email = trim($_POST['email'] ?? '');
+        $identifier = trim($_POST['login'] ?? $_POST['identifier'] ?? $_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
 
-        if (empty($email) || empty($password)) {
-            $this->flash('error', 'Please enter your email and password.');
+        if (empty($identifier) || empty($password)) {
+            $this->flash('error', 'Please enter your Employee ID, email, or mobile number and password.');
             $this->redirect('/login');
         }
 
-        if (Auth::login($email, $password)) {
+        if (Auth::login($identifier, $password)) {
             $user = Auth::user();
 
             if (Auth::isSuperAdmin()) {
@@ -68,7 +68,7 @@ class AuthController extends Controller {
                 $this->redirect('/dashboard');
             }
         } else {
-            $this->flash('error', 'Invalid email or password, or your organization account is inactive.');
+            $this->flash('error', 'Invalid Employee ID, email, mobile number, or password, or your organization account is inactive.');
             $this->redirect('/login');
         }
     }

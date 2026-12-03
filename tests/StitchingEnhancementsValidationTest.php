@@ -82,6 +82,16 @@ assertCondition(
     "validateTailorPhoneInline JS function present in stitching_edit.php"
 );
 assertCondition(
+    strpos($stitchingCreateContent, 'Tailor / Stitching Master <span class="text-muted small">(Optional)</span>') !== false &&
+    strpos($stitchingEditContent, 'Tailor / Stitching Master <span class="text-muted small">(Optional)</span>') !== false &&
+    strpos($stitchingCreateContent, 'name="tailor_id" id="selectTailor" class="form-select" required') === false &&
+    strpos($stitchingEditContent, 'name="tailor_id" id="selectTailor" class="form-select" required') === false &&
+    strpos($stitchingCreateContent, "if (!selectTailor || !selectTailor.value)") === false &&
+    strpos($stitchingEditContent, "if (!selectTailor || !selectTailor.value)") === false &&
+    strpos($prodControllerContent, 'Tailor / Stitching Master is required') === false,
+    "Tailor selection is optional in create, edit, and server validation"
+);
+assertCondition(
     strpos($stitchingCreateContent, 'id="bulkPricingUpdatedModal"') !== false &&
     strpos($stitchingCreateContent, 'alert(`Updated prices for') === false &&
     strpos($stitchingEditContent, 'id="bulkPricingUpdatedModal"') !== false &&

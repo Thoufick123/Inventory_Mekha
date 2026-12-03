@@ -194,6 +194,7 @@
     </form>
 </div>
 
+<?php $programHierarchyEndpoint = '/api/programs/hierarchy/create-edit'; include __DIR__ . '/partials/program_hierarchy_quick_create.php'; ?>
 <?php include __DIR__ . '/partials/program_roll_picker_assets.php'; ?>
 <?php include __DIR__ . '/partials/program_catalog_attributes_assets.php'; ?>
 <script>
@@ -204,7 +205,7 @@ const SUBCATEGORIES = <?= json_encode($subcategories ?? []) ?>;
 const SUBSUBCATEGORIES = <?= json_encode($subSubcategories ?? []) ?>;
 const CATALOGS = <?= json_encode($catalogs) ?>;
 const EXISTING_ROLLS = <?= json_encode($existingRolls) ?>;
-window.ProgramCatalogAttributes.init(<?= json_encode($attributeSizes ?? [], JSON_UNESCAPED_UNICODE) ?>, CATALOGS);
+window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE) ?>);
 
 let rollCardCounter = 0;
 
@@ -213,7 +214,9 @@ function getEffectiveRollStock(rollItemId, currentCardIndex = null) {
     const roll = AVAILABLE_ROLLS.find(r => String(r.id) === String(rollItemId));
     if (!roll) return { totalAvailable: 0, allocatedInOthers: 0, remainingForCard: 0, unit: 'pcs' };
 
-    const totalAvailable = parseFloat(roll.remaining_qty || 0);
+    const groupKey = window.ProgramRollPicker.getGroupKey(roll);
+    const groupRolls = AVAILABLE_ROLLS.filter(r => window.ProgramRollPicker.getGroupKey(r) === groupKey);
+    const totalAvailable = groupRolls.reduce((sum, item) => sum + (parseFloat(item.remaining_qty || 0) || 0), 0);
     const unit = roll.unit || 'kg';
 
     let allocatedInOthers = 0;
@@ -225,7 +228,10 @@ function getEffectiveRollStock(rollItemId, currentCardIndex = null) {
         }
         const sel = card.querySelector('.select-roll-item');
         const qtyInp = card.querySelector('.input-allocated-qty');
-        if (sel && String(sel.value) === String(rollItemId) && qtyInp) {
+        const selectedRoll = sel
+            ? AVAILABLE_ROLLS.find(r => String(r.id) === String(sel.value))
+            : null;
+        if (selectedRoll && window.ProgramRollPicker.getGroupKey(selectedRoll) === groupKey && qtyInp) {
             const val = parseFloat(qtyInp.value);
             if (!isNaN(val) && val > 0) {
                 allocatedInOthers += val;
@@ -263,12 +269,6 @@ function createRollCardHtml(index, rollData = null) {
     CATEGORIES.forEach(c => {
         const sel = (selectedCatId && String(c.id) === String(selectedCatId)) ? 'selected' : '';
         catOptionsHtml += `<option value="${c.id}" ${sel}>${c.name}</option>`;
-    });
-
-    let catalogOptionsHtml = '<option value="">-- Select Product Style (Optional) --</option>';
-    CATALOGS.forEach(cat => {
-        const sel = (selectedCatalogId && String(cat.id) === String(selectedCatalogId)) ? 'selected' : '';
-        catalogOptionsHtml += `<option value="${cat.id}" ${sel}>${cat.style_code ? `[${cat.style_code}] ` : ''}${cat.name}</option>`;
     });
 
     let initialStock = '0 pcs';
@@ -379,30 +379,24 @@ function createRollCardHtml(index, rollData = null) {
             <div class="row g-2 mb-2">
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Main Category</label>
-                    <select name="rolls[${index}][category_id]" id="catSelect_${index}" class="form-select form-select-sm select-category" onchange="loadSubcategoriesForRoll(${index})">
-                        ${catOptionsHtml}
-                    </select>
+                    <input type="text" name="rolls[${index}][category_name]" id="catSelect_${index}" class="form-control form-control-sm select-category" list="progEditCategoryDatalist_${index}" value="${escapeHtml(rollData?.category_name || (CATEGORIES.find(c => String(c.id) === String(selectedCatId))?.name || ''))}" placeholder="Enter Main Category..." autocomplete="off" oninput="loadSubcategoriesForRoll(${index})" onchange="loadSubcategoriesForRoll(${index})">
+                    <datalist id="progEditCategoryDatalist_${index}">
+                        ${CATEGORIES.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}
+                    </datalist>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Sub Category</label>
-                    <select name="rolls[${index}][subcategory_id]" id="subcatSelect_${index}" class="form-select form-select-sm select-subcategory" onchange="loadSubSubcategoriesForRoll(${index})">
-                        <option value="">-- Select Category First --</option>
-                    </select>
+                    <input type="text" name="rolls[${index}][subcategory_name]" id="subcatSelect_${index}" class="form-control form-control-sm select-subcategory" list="progEditSubcategoryDatalist_${index}" value="${escapeHtml(rollData?.subcategory_name || '')}" placeholder="Enter Sub Category..." autocomplete="off" oninput="loadSubSubcategoriesForRoll(${index})" onchange="loadSubSubcategoriesForRoll(${index})">
+                    <datalist id="progEditSubcategoryDatalist_${index}"></datalist>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Sub Sub Category</label>
-                    <select name="rolls[${index}][sub_sub_category_id]" id="subsubSelect_${index}" class="form-select form-select-sm select-subsubcategory" onchange="updateHierarchyBadgeFromCats(${index})">
-                        <option value="">-- Select Sub Category First --</option>
-                    </select>
+                    <input type="text" name="rolls[${index}][sub_subcategory_name]" id="subsubSelect_${index}" class="form-control form-control-sm select-subsubcategory" list="progEditSubSubcategoryDatalist_${index}" value="${escapeHtml(rollData?.subsub_name || '')}" placeholder="Enter Sub Sub Category..." autocomplete="off" oninput="updateHierarchyBadgeFromCats(${index})" onchange="updateHierarchyBadgeFromCats(${index})">
+                    <datalist id="progEditSubSubcategoryDatalist_${index}"></datalist>
                 </div>
             </div>
 
-            <div>
-                <label class="form-label small text-muted mb-1">Product Style / Catalog Style</label>
-                <select name="rolls[${index}][catalog_id]" id="catalogSelect_${index}" class="form-select form-select-sm select-catalog" onchange="handleCatalogSelectChange(${index})">
-                    ${catalogOptionsHtml}
-                </select>
-            </div>
+            <input type="hidden" name="rolls[${index}][catalog_id]" id="catalogSelect_${index}" class="select-catalog" value="${selectedCatalogId}">
 
             ${window.ProgramCatalogAttributes.buildSectionHtml(index)}
         </div>
@@ -418,9 +412,9 @@ function addRollCard(rollData = null) {
     if (cardEl && window.ProgramRollPicker) {
         window.ProgramRollPicker.attach(cardEl, AVAILABLE_ROLLS, id => getEffectiveRollStock(id, index));
     }
+    let savedSizes = null;
     if (cardEl && window.ProgramCatalogAttributes) {
         window.ProgramCatalogAttributes.bindCardEvents(cardEl);
-        let savedSizes = null;
         if (rollData && rollData.selected_sizes) {
             try {
                 const parsed = typeof rollData.selected_sizes === 'string'
@@ -429,14 +423,19 @@ function addRollCard(rollData = null) {
                 if (Array.isArray(parsed) && parsed.length > 0) savedSizes = parsed;
             } catch (e) {}
         }
-        const initCatId = rollData ? (rollData.catalog_id || '') : '';
-        const hasInitHier = Boolean(initCatId || (rollData && (rollData.category_id || rollData.subcategory_id || rollData.sub_sub_category_id)));
-        window.ProgramCatalogAttributes.syncForCard(cardEl, initCatId, savedSizes, hasInitHier);
+    }
+    if (cardEl && window.ProgramHierarchyQuickCreate) {
+        window.ProgramHierarchyQuickCreate.syncCard(cardEl);
     }
     
     // If existing subcategory/sub-sub were selected, populate them
     if (rollData && rollData.category_id) {
-        loadSubcategoriesForRoll(index, rollData.subcategory_id, rollData.sub_sub_category_id);
+        const hierarchyLoad = loadSubcategoriesForRoll(index, rollData.subcategory_id, rollData.sub_sub_category_id);
+        if (cardEl && window.ProgramCatalogAttributes && hierarchyLoad && typeof hierarchyLoad.then === 'function') {
+            hierarchyLoad.then(() => window.ProgramCatalogAttributes.syncForCard(cardEl, savedSizes));
+        }
+    } else if (cardEl && window.ProgramCatalogAttributes) {
+        window.ProgramCatalogAttributes.syncForCard(cardEl, savedSizes);
     }
     
     // Auto-update catalog badge if roll had catalog or category hierarchy
@@ -453,9 +452,9 @@ function addRollCard(rollData = null) {
             catBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle roll-catalog-badge';
         }
     } else if (rollData && rollData.catalog_id) {
-        const catSelect = document.getElementById(`catalogSelect_${index}`);
-        if (catBadge && catSelect && catSelect.selectedIndex > 0) {
-            catBadge.textContent = catSelect.options[catSelect.selectedIndex].text;
+        const selectedCatalog = CATALOGS.find(cat => String(cat.id) === String(rollData.catalog_id));
+        if (catBadge && selectedCatalog) {
+            catBadge.textContent = `${selectedCatalog.style_code ? '[' + selectedCatalog.style_code + '] ' : ''}${selectedCatalog.name}`;
             catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
         }
     }
@@ -811,86 +810,78 @@ function recalcSummary() {
     if (elValue) elValue.textContent = `₹${totalValue.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 }
 
-function loadSubcategoriesForRoll(index, preselectedSubId = null, preselectedSubSubId = null) {
-    const catSelect = document.getElementById(`catSelect_${index}`);
-    const subSelect = document.getElementById(`subcatSelect_${index}`);
-    const subSubSelect = document.getElementById(`subsubSelect_${index}`);
-    const catId = catSelect.value;
+function resolveEditCategoryIdByName(nameVal) {
+    const v = String(nameVal || '').trim().toLowerCase();
+    if (!v || typeof CATEGORIES === 'undefined') return '';
+    const found = CATEGORIES.find(c => String(c.name || '').trim().toLowerCase() === v || String(c.id) === v);
+    return found ? String(found.id) : '';
+}
 
-    subSelect.innerHTML = '<option value="">-- Subcategory --</option>';
-    subSubSelect.innerHTML = '<option value="">-- Sub-Subcategory --</option>';
+function loadSubcategoriesForRoll(index, preselectedSubId = null, preselectedSubSubId = null) {
+    const catInput = document.getElementById(`catSelect_${index}`);
+    const subInput = document.getElementById(`subcatSelect_${index}`);
+    const subDl = document.getElementById(`progEditSubcategoryDatalist_${index}`);
+    const subSubDl = document.getElementById(`progEditSubSubcategoryDatalist_${index}`);
+    const catId = resolveEditCategoryIdByName(catInput?.value || '');
+
+    if (subDl) subDl.innerHTML = '';
+    if (subSubDl) subSubDl.innerHTML = '';
 
     if (!catId) {
         updateHierarchyBadgeFromCats(index);
-        return;
+        return Promise.resolve();
     }
 
-    fetch(`<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>${catId}`)
+    return fetch(`<?= \App\Core\Controller::url('/api/categories/subcategories?category_id=') ?>${catId}`)
         .then(r => r.json())
         .then(data => {
             const items = Array.isArray(data) ? data : (data.data || []);
-            if (items.length > 0) {
-                items.forEach(item => {
-                    const sel = (preselectedSubId && String(item.id) === String(preselectedSubId)) ? 'selected' : '';
-                    subSelect.innerHTML += `<option value="${item.id}" ${sel}>${item.name}</option>`;
-                });
-                if (preselectedSubId) {
-                    loadSubSubcategoriesForRoll(index, preselectedSubSubId);
-                } else {
-                    updateHierarchyBadgeFromCats(index);
-                }
+            if (subDl) {
+                subDl.innerHTML = items.map(item => `<option value="${escapeHtml(item.name)}"></option>`).join('');
+            }
+            if (subInput) subInput.dataset.subcatItems = JSON.stringify(items);
+            let subcategoryLoad = Promise.resolve();
+            if (preselectedSubId && subInput) {
+                const matched = items.find(i => String(i.id) === String(preselectedSubId));
+                if (matched && !subInput.value) subInput.value = matched.name;
+                subcategoryLoad = Promise.resolve(loadSubSubcategoriesForRoll(index, preselectedSubSubId));
             } else {
                 updateHierarchyBadgeFromCats(index);
             }
+            return subcategoryLoad;
         });
 }
 
 function loadSubSubcategoriesForRoll(index, preselectedSubSubId = null) {
-    const subSelect = document.getElementById(`subcatSelect_${index}`);
-    const subSubSelect = document.getElementById(`subsubSelect_${index}`);
-    const subId = subSelect.value;
+    const subInput = document.getElementById(`subcatSelect_${index}`);
+    const subSubInput = document.getElementById(`subsubSelect_${index}`);
+    const subSubDl = document.getElementById(`progEditSubSubcategoryDatalist_${index}`);
+    let subItems = [];
+    try { subItems = JSON.parse(subInput?.dataset.subcatItems || '[]'); } catch (e) {}
+    const subVal = String(subInput?.value || '').trim().toLowerCase();
+    const matchedSub = subItems.find(i => String(i.name || '').trim().toLowerCase() === subVal || String(i.id) === subVal);
+    const subId = matchedSub ? String(matchedSub.id) : '';
 
-    subSubSelect.innerHTML = '<option value="">-- Sub-Subcategory --</option>';
+    if (subSubDl) subSubDl.innerHTML = '';
     if (!subId) {
         updateHierarchyBadgeFromCats(index);
-        return;
+        return Promise.resolve();
     }
 
-    fetch(`<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>${subId}`)
+    return fetch(`<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>${subId}`)
         .then(r => r.json())
         .then(data => {
             const items = Array.isArray(data) ? data : (data.data || []);
-            if (items.length > 0) {
-                items.forEach(item => {
-                    const sel = (preselectedSubSubId && String(item.id) === String(preselectedSubSubId)) ? 'selected' : '';
-                    subSubSelect.innerHTML += `<option value="${item.id}" ${sel}>${item.name}</option>`;
-                });
+            if (subSubDl) {
+                subSubDl.innerHTML = items.map(item => `<option value="${escapeHtml(item.name)}"></option>`).join('');
+            }
+            if (subSubInput) subSubInput.dataset.subsubItems = JSON.stringify(items);
+            if (preselectedSubSubId && subSubInput) {
+                const matched = items.find(i => String(i.id) === String(preselectedSubSubId));
+                if (matched && !subSubInput.value) subSubInput.value = matched.name;
             }
             updateHierarchyBadgeFromCats(index);
         });
-}
-
-function handleCatalogSelectChange(index) {
-    const cardEl = document.getElementById(`rollCard_${index}`);
-    const catalogSelect = document.getElementById(`catalogSelect_${index}`);
-    const catBadge = document.getElementById(`catalogBadge_${index}`);
-    const catSelect = document.getElementById(`catSelect_${index}`);
-    const subSelect = document.getElementById(`subcatSelect_${index}`);
-    const subSubSelect = document.getElementById(`subsubSelect_${index}`);
-    const catalogId = catalogSelect ? catalogSelect.value : '';
-
-    if (catalogId && catalogSelect) {
-        const selOpt = catalogSelect.options[catalogSelect.selectedIndex];
-        if (catBadge && selOpt) {
-            catBadge.textContent = selOpt.text.trim();
-            catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
-        }
-        if (window.ProgramCatalogAttributes) {
-            window.ProgramCatalogAttributes.syncForCard(cardEl, catalogId, null, true);
-        }
-    } else {
-        updateHierarchyBadgeFromCats(index);
-    }
 }
 
 function updateHierarchyBadgeFromCats(index) {
@@ -901,10 +892,17 @@ function updateHierarchyBadgeFromCats(index) {
     const catalogSelect = document.getElementById(`catalogSelect_${index}`);
     const catBadge = document.getElementById(`catalogBadge_${index}`);
 
-    const catId = catSelect ? catSelect.value : '';
-    const subcatId = subSelect ? subSelect.value : '';
-    const subsubId = subSubSelect ? subSubSelect.value : '';
-    const hasHierarchy = Boolean(catId || subcatId || subsubId);
+    const catId = resolveEditCategoryIdByName(catSelect ? catSelect.value : '');
+    let subItems = [];
+    try { subItems = JSON.parse(subSelect?.dataset.subcatItems || '[]'); } catch (e) {}
+    const subVal = String(subSelect?.value || '').trim().toLowerCase();
+    const matchedSub = subItems.find(i => String(i.name || '').trim().toLowerCase() === subVal);
+    const subcatId = matchedSub ? String(matchedSub.id) : '';
+    let subsubItems = [];
+    try { subsubItems = JSON.parse(subSubSelect?.dataset.subsubItems || '[]'); } catch (e) {}
+    const subsubVal = String(subSubSelect?.value || '').trim().toLowerCase();
+    const matchedSubSub = subsubItems.find(i => String(i.name || '').trim().toLowerCase() === subsubVal);
+    const subsubId = matchedSubSub ? String(matchedSubSub.id) : '';
 
     let matched = null;
     if (typeof CATALOGS !== 'undefined' && CATALOGS.length > 0) {
@@ -926,16 +924,16 @@ function updateHierarchyBadgeFromCats(index) {
             catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
         }
         if (window.ProgramCatalogAttributes) {
-            window.ProgramCatalogAttributes.syncForCard(cardEl, matched.id, null, hasHierarchy);
+            window.ProgramCatalogAttributes.syncForCard(cardEl);
         }
         return;
     }
 
     if (catalogSelect && !catalogSelect.value) {
-        const c1 = catSelect && catSelect.selectedIndex > 0 ? catSelect.options[catSelect.selectedIndex].text : '';
-        const c2 = subSelect && subSelect.selectedIndex > 0 ? subSelect.options[subSelect.selectedIndex].text : '';
-        const c3 = subSubSelect && subSubSelect.selectedIndex > 0 ? subSubSelect.options[subSubSelect.selectedIndex].text : '';
-        const parts = [c1, c2, c3].filter(p => Boolean(p) && !p.startsWith('--'));
+        const c1 = catSelect ? catSelect.value.trim() : '';
+        const c2 = subSelect ? subSelect.value.trim() : '';
+        const c3 = subSubSelect ? subSubSelect.value.trim() : '';
+        const parts = [c1, c2, c3].filter(Boolean);
         if (catBadge) {
             if (parts.length > 0) {
                 catBadge.textContent = parts.join(' > ');
@@ -947,9 +945,47 @@ function updateHierarchyBadgeFromCats(index) {
         }
     }
     if (window.ProgramCatalogAttributes) {
-        window.ProgramCatalogAttributes.syncForCard(cardEl, catalogSelect ? catalogSelect.value : '', null, hasHierarchy);
+        window.ProgramCatalogAttributes.syncForCard(cardEl);
     }
 }
+
+window.programHierarchyCreated = async function(item, card, tier) {
+    const index = Number(card.dataset.index);
+    const categorySelect = document.getElementById(`catSelect_${index}`);
+    const subcategorySelect = document.getElementById(`subcatSelect_${index}`);
+    const subsubcategorySelect = document.getElementById(`subsubSelect_${index}`);
+    const catalogSelect = document.getElementById(`catalogSelect_${index}`);
+    const addOption = (select, value, label) => {
+        if (!select.querySelector(`option[value="${value}"]`)) {
+            const option = new Option(label, value);
+            option.dataset.name = label;
+            select.add(option);
+        }
+    };
+
+    if (catalogSelect) catalogSelect.value = '';
+    if (tier === 'category') {
+        if (!CATEGORIES.some(category => String(category.id) === String(item.id))) {
+            CATEGORIES.push(item);
+        }
+        document.querySelectorAll('.select-category').forEach(select => addOption(select, item.id, item.name));
+        categorySelect.value = item.id;
+        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (tier === 'subcategory') {
+        await loadSubcategoriesForRoll(index, item.id);
+        addOption(subcategorySelect, item.id, item.name);
+        subcategorySelect.value = item.id;
+        subcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+        await loadSubSubcategoriesForRoll(index, item.id);
+        addOption(subsubcategorySelect, item.id, item.name);
+        subsubcategorySelect.value = item.id;
+        subsubcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    updateHierarchyBadgeFromCats(index);
+    window.ProgramHierarchyQuickCreate.syncCard(card);
+};
 
 // Scanner handling
 document.getElementById('btnTriggerScan').addEventListener('click', () => {

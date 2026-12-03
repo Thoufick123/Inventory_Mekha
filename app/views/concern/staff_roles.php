@@ -416,6 +416,21 @@ $activeTab = $activeTab ?? 'staff';
                                                         <i class="bi <?= htmlspecialchars($m['icon'] ?: 'bi-app') ?> text-primary fs-5"></i>
                                                         <span class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></span>
                                                     </div>
+                                                    <?php if (($m['code'] ?? '') === 'billing'): ?>
+                                                        <div class="mt-1.5 pt-1 border-top border-light-subtle">
+                                                            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                                <input class="form-check-input perm-edit-price perm-check-<?= $mid ?>" type="checkbox" role="switch"
+                                                                       name="perms[<?= $mid ?>][edit_price]" value="1"
+                                                                       id="matrix_edit_price_<?= $mid ?>"
+                                                                       <?= (!empty($p['can_view']) && !empty($p['can_edit_price'])) ? 'checked' : '' ?>
+                                                                       onchange="onRoleMatrixCheckboxChange(<?= $mid ?>, 'edit_price', this.checked)"
+                                                                       style="cursor: pointer;">
+                                                                <label class="form-check-label small fw-semibold text-primary" for="matrix_edit_price_<?= $mid ?>" style="font-size: 0.75rem; cursor: pointer;">
+                                                                    Billed Price Edit in POS Billing
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <!-- View Checkbox -->
                                                 <td class="text-center">
@@ -620,10 +635,12 @@ function onRoleMatrixCheckboxChange(mid, act, checked) {
     const aCb = document.querySelector('#matrixTable .perm-add.perm-check-' + mid);
     const eCb = document.querySelector('#matrixTable .perm-edit.perm-check-' + mid);
     const dCb = document.querySelector('#matrixTable .perm-delete.perm-check-' + mid);
+    const epCb = document.querySelector('#matrixTable .perm-edit-price.perm-check-' + mid);
     if (act === 'view' && !checked) {
         if (aCb) aCb.checked = false;
         if (eCb) eCb.checked = false;
         if (dCb) dCb.checked = false;
+        if (epCb) epCb.checked = false;
     } else if (act !== 'view' && checked && vCb) {
         vCb.checked = true;
     }
@@ -721,13 +738,13 @@ function openCustomUserPermissionsModal(staffId, userId, staffName) {
         .then(data => {
             document.getElementById('ucp_loading').style.display = 'none';
             if (!data.success) {
-                alert(data.error || 'Failed to fetch user permissions.');
+                window.showStaffInlineNotification(data.error || 'Failed to fetch user permissions.');
                 modal.hide();
                 return;
             }
 
             if (!data.has_user_account) {
-                alert(data.message || 'Staff member does not have an active login account.');
+                window.showStaffInlineNotification(data.message || 'Staff member does not have an active login account.');
                 modal.hide();
                 return;
             }
@@ -742,7 +759,7 @@ function openCustomUserPermissionsModal(staffId, userId, staffName) {
         })
         .catch(err => {
             document.getElementById('ucp_loading').style.display = 'none';
-            alert('Network error loading permissions: ' + err.message);
+            window.showStaffInlineNotification('Network error loading permissions: ' + err.message);
         });
 }
 
@@ -975,6 +992,7 @@ function openViewRoleModal(role) {
                 const hasAdd = Number(p.add || 0) === 1;
                 const hasEdit = Number(p.edit || 0) === 1;
                 const hasDelete = Number(p.delete || 0) === 1;
+                const hasEditPrice = Number(p.edit_price || 0) === 1;
 
                 const tr = document.createElement('tr');
                 tr.className = 'view-role-mod-row';
@@ -982,8 +1000,15 @@ function openViewRoleModal(role) {
                 tr.setAttribute('data-code', (m.code || '').toLowerCase());
                 tr.setAttribute('data-group', grp.toLowerCase());
 
+                const editPriceBadgeHtml = (m.code === 'billing')
+                    ? `<span class="badge ${hasEditPrice ? 'bg-info bg-opacity-10 text-info border border-info border-opacity-25' : 'bg-light text-muted border opacity-50'}" style="font-size: 0.72rem;">
+                           <i class="bi ${hasEditPrice ? 'bi-check-lg' : 'bi-x'} me-0.5"></i> Billed Price Edit
+                       </span>`
+                    : '';
+
                 const badgesHtml = `
                     <div class="d-flex align-items-center gap-1.5 flex-wrap justify-content-end">
+                        ${editPriceBadgeHtml}
                         <span class="badge ${hasView ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' : 'bg-light text-muted border opacity-50'}" style="font-size: 0.72rem;">
                             <i class="bi ${hasView ? 'bi-check-lg' : 'bi-x'} me-0.5"></i> View
                         </span>
@@ -1067,7 +1092,7 @@ function populateEditRolePermissions(perms) {
     document.querySelectorAll('.edit-matrix-mod-row').forEach(row => {
         const mid = parseInt(row.getAttribute('data-mid')) || 0;
         const modulePerms = perms[mid] || {};
-        ['view', 'add', 'edit', 'delete'].forEach(action => {
+        ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(action => {
             const checkbox = document.getElementById('edit_m_' + action + '_' + mid);
             if (checkbox) {
                 const value = modulePerms[action] !== undefined ? modulePerms[action] : modulePerms['can_' + action];
@@ -1082,7 +1107,7 @@ async function openEditRoleModal(role) {
     if (!role) return;
     const roleId = parseInt(role.id);
     if (roleId === 1) {
-        alert('System Master role cannot be modified.');
+        window.showStaffInlineNotification('System Master role cannot be modified.');
         return;
     }
 
@@ -1115,7 +1140,7 @@ async function openEditRoleModal(role) {
         window.allRolePerms[roleId] = perms;
     } catch (error) {
         if (loadToken !== window.editRoleLoadToken) return;
-        alert('Could not reload saved role permissions: ' + error.message);
+        window.showStaffInlineNotification('Could not reload saved role permissions: ' + error.message);
     }
 
     if (loadToken !== window.editRoleLoadToken) return;
@@ -1166,10 +1191,12 @@ function onEditRolePermCheckboxChange(mid, act, checked) {
     const aCb = document.getElementById('edit_m_add_' + mid);
     const eCb = document.getElementById('edit_m_edit_' + mid);
     const dCb = document.getElementById('edit_m_delete_' + mid);
+    const epCb = document.getElementById('edit_m_edit_price_' + mid);
     if (act === 'view' && !checked) {
         if (aCb) aCb.checked = false;
         if (eCb) eCb.checked = false;
         if (dCb) dCb.checked = false;
+        if (epCb) epCb.checked = false;
     } else if (act !== 'view' && checked && vCb) {
         vCb.checked = true;
     }
@@ -1467,6 +1494,16 @@ function filterViewRoleModules(val) {
                                                 <i class="bi <?= htmlspecialchars($m['icon'] ?: 'bi-app') ?> text-primary"></i>
                                                 <span class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></span>
                                             </div>
+                                            <?php if (($m['code'] ?? '') === 'billing'): ?>
+                                                <div class="mt-1 pt-1 border-top border-light-subtle">
+                                                    <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                        <input type="checkbox" role="switch" name="perms[<?= $mid ?>][edit_price]" value="1" id="edit_m_edit_price_<?= $mid ?>" class="form-check-input edit-matrix-perm-check edit-matrix-perm-edit-price" onchange="onEditRolePermCheckboxChange(<?= $mid ?>, 'edit_price', this.checked)" style="cursor: pointer;">
+                                                        <label class="form-check-label small fw-semibold text-primary" for="edit_m_edit_price_<?= $mid ?>" style="font-size: 0.72rem; cursor: pointer;">
+                                                            Billed Price Edit in POS Billing
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="text-center py-1.5">
                                             <input type="checkbox" name="perms[<?= $mid ?>][view]" value="1" id="edit_m_view_<?= $mid ?>" class="form-check-input edit-matrix-perm-check edit-matrix-perm-view" onchange="onEditRolePermCheckboxChange(<?= $mid ?>, 'view', this.checked)">

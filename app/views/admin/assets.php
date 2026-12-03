@@ -152,7 +152,26 @@
             <div class="modal-body">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Dispatching Concern *</label>
-                    <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                    <?php
+                        $outwardLoginConcernId = (int)(\App\Core\Auth::concernId() ?? 0);
+                        $outwardLoginConcernName = '';
+                        if ($outwardLoginConcernId > 0) {
+                            foreach ($assetTransferSourceConcerns as $con) {
+                                if ((int)($con['id'] ?? 0) === $outwardLoginConcernId) {
+                                    $outwardLoginConcernName = (string)($con['name'] ?? '');
+                                    break;
+                                }
+                            }
+                            if ($outwardLoginConcernName === '') {
+                                $outwardLoginConcernName = (string)($assetTransferSourceConcerns[0]['name'] ?? ('Concern #' . $outwardLoginConcernId));
+                            }
+                        }
+                    ?>
+                    <?php if ($outwardLoginConcernId > 0): ?>
+                        <input type="text" class="form-control" value="<?= htmlspecialchars($outwardLoginConcernName) ?>" readonly>
+                        <input type="hidden" name="source_concern_id" id="asset_transfer_source" value="<?= $outwardLoginConcernId ?>" data-fixed-concern-id="<?= $outwardLoginConcernId ?>">
+                        <small class="text-muted">Automatically assigned from your login concern. Only its assets can be dispatched.</small>
+                    <?php elseif (\App\Core\Auth::isSuperAdmin()): ?>
                         <select class="form-select" name="source_concern_id" id="asset_transfer_source" required>
                             <option value="">Select source concern</option>
                             <?php foreach ($assetTransferSourceConcerns as $con): ?>
@@ -169,8 +188,8 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Asset *</label>
-                    <select class="form-select" name="asset_id" id="asset_transfer_id" required>
-                        <option value="">Select dispatching concern first</option>
+                    <select class="form-select" id="asset_transfer_id">
+                        <option value="">Select asset to add...</option>
                         <?php foreach ($assets as $asset): ?>
                             <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending']) && !empty($asset['concern_id'])): ?>
                                 <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
@@ -194,9 +213,15 @@
                     <div id="asset_transfer_scan_feedback" class="small mt-1 text-muted" role="status">Choose a dispatching concern before scanning.</div>
                     <div id="asset_transfer_reader" class="mt-2 d-none" style="max-width: 100%;"></div>
                 </div>
-                <div class="alert alert-light border small mb-3">
-                    <strong id="asset_transfer_name"></strong>
-                    <div class="text-muted" id="asset_transfer_code"></div>
+                <div class="border rounded p-2 bg-light mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small fw-semibold text-dark">Selected Assets to Dispatch</span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="asset_transfer_count">0 selected</span>
+                    </div>
+                    <div id="asset_transfer_selected_list" class="d-flex flex-column gap-1 small text-muted">
+                        <span>No assets added yet. Select or scan assets above.</span>
+                    </div>
+                    <div id="asset_transfer_hidden_inputs"></div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Destination Concern *</label>
@@ -213,12 +238,12 @@
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold" for="asset_transfer_driver_name">Driver Name *</label>
-                        <input type="text" name="driver_name" id="asset_transfer_driver_name" class="form-control" minlength="2" maxlength="150" autocomplete="name" required>
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_name">Driver Name</label>
+                        <input type="text" name="driver_name" id="asset_transfer_driver_name" class="form-control" maxlength="150" autocomplete="name" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold" for="asset_transfer_driver_contact">Driver Phone Number *</label>
-                        <input type="tel" name="driver_contact" id="asset_transfer_driver_contact" class="form-control" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="9876543210" autocomplete="tel-national" required>
+                        <label class="form-label small fw-semibold" for="asset_transfer_driver_contact">Driver Phone Number</label>
+                        <input type="tel" name="driver_contact" id="asset_transfer_driver_contact" class="form-control" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="Optional (e.g. 9876543210)" autocomplete="tel-national">
                         <div class="invalid-feedback">Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.</div>
                     </div>
                 </div>
@@ -289,7 +314,27 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                        <?php
+                            $loginConcernId = (int)(\App\Core\Auth::concernId() ?? 0);
+                            $loginConcernName = '';
+                            if ($loginConcernId > 0) {
+                                foreach ($concerns as $con) {
+                                    if ((int)($con['id'] ?? 0) === $loginConcernId) {
+                                        $loginConcernName = (string)($con['name'] ?? '');
+                                        break;
+                                    }
+                                }
+                                if ($loginConcernName === '') {
+                                    $loginConcernName = (string)($concerns[0]['name'] ?? ('Concern #' . $loginConcernId));
+                                }
+                            }
+                        ?>
+                        <?php if ($loginConcernId > 0): ?>
+                            <label class="form-label small fw-semibold">Assign Concern *</label>
+                            <input type="hidden" name="concern_id" value="<?= $loginConcernId ?>">
+                            <input type="text" class="form-control" value="<?= htmlspecialchars($loginConcernName) ?>" readonly>
+                            <small class="text-muted">Automatically assigned from your login concern.</small>
+                        <?php elseif (\App\Core\Auth::isSuperAdmin()): ?>
                             <label class="form-label small fw-semibold">Assign Concern *</label>
                             <select name="concern_id" class="form-select" required>
                                 <option value="">Select concern</option>
@@ -299,7 +344,7 @@
                             </select>
                             <small class="text-muted">Every asset must be assigned to an active concern.</small>
                         <?php else: ?>
-                            <label class="form-label small fw-semibold">Login Concern</label>
+                            <label class="form-label small fw-semibold">Assign Concern *</label>
                             <input type="text" class="form-control" value="<?= htmlspecialchars($concerns[0]['name'] ?? '') ?>" readonly>
                             <small class="text-muted">Automatically assigned from your login concern.</small>
                         <?php endif; ?>
@@ -551,6 +596,61 @@
 <script>
 let assetTransferScanner = null;
 let assetTransferCameraRunning = false;
+let assetTransferSelectedItems = [];
+
+function renderAssetTransferSelectedList() {
+    const listEl = document.getElementById('asset_transfer_selected_list');
+    const countEl = document.getElementById('asset_transfer_count');
+    const hiddenEl = document.getElementById('asset_transfer_hidden_inputs');
+    if (countEl) {
+        countEl.textContent = `${assetTransferSelectedItems.length} selected`;
+    }
+    if (!listEl || !hiddenEl) return;
+    if (assetTransferSelectedItems.length === 0) {
+        listEl.innerHTML = '<span class="text-muted">No assets added yet. Select or scan assets above.</span>';
+        hiddenEl.innerHTML = '';
+        return;
+    }
+    listEl.innerHTML = assetTransferSelectedItems.map(item => `
+        <div class="d-flex justify-content-between align-items-center bg-white border rounded px-2 py-1">
+            <div>
+                <strong class="text-dark">${escapeAssetHtml(item.name)}</strong>
+                <span class="text-muted font-monospace ms-1">${escapeAssetHtml(item.code)}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" aria-label="Remove asset" onclick="removeAssetTransferItem('${escapeAssetHtml(item.id)}')">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    `).join('');
+    hiddenEl.innerHTML = assetTransferSelectedItems.map(item =>
+        `<input type="hidden" name="asset_ids[]" value="${escapeAssetHtml(item.id)}">`
+    ).join('');
+}
+
+function escapeAssetHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function addAssetTransferItem(id, name, code) {
+    const strId = String(id || '').trim();
+    if (!strId) return false;
+    if (assetTransferSelectedItems.some(item => item.id === strId)) {
+        return false;
+    }
+    assetTransferSelectedItems.push({ id: strId, name: name || 'Asset', code: code || '' });
+    renderAssetTransferSelectedList();
+    return true;
+}
+
+function removeAssetTransferItem(id) {
+    const strId = String(id || '');
+    assetTransferSelectedItems = assetTransferSelectedItems.filter(item => item.id !== strId);
+    renderAssetTransferSelectedList();
+}
 
 function openAssetTransferModal() {
     const assetSelect = document.getElementById('asset_transfer_id');
@@ -559,35 +659,36 @@ function openAssetTransferModal() {
     stopAssetTransferCamera();
     document.getElementById('asset_transfer_scan').value = '';
     assetSelect.value = '';
+    assetTransferSelectedItems = [];
+    renderAssetTransferSelectedList();
     source.value = source.dataset.fixedConcernId || '';
     destination.value = '';
-    document.getElementById('asset_transfer_name').textContent = '';
-    document.getElementById('asset_transfer_code').textContent = '';
     setAssetTransferScanFeedback(
-        source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+        source.value ? 'Scan or select one or more assets to dispatch.' : 'Choose a dispatching concern before scanning.',
         'muted'
     );
     filterAssetTransferOptions();
-    Array.from(destination.options).forEach(option => {
-        option.disabled = false;
-    });
+    const syncDestinationOptions = () => {
+        Array.from(destination.options).forEach(option => {
+            const isSameSource = Boolean(source.value) && option.value === source.value;
+            option.disabled = isSameSource;
+            option.hidden = isSameSource;
+            if (isSameSource && option.selected) destination.value = '';
+        });
+    };
     assetSelect.onchange = updateAssetTransferSelection;
     source.onchange = () => {
         assetSelect.value = '';
-        updateAssetTransferSelection();
+        assetTransferSelectedItems = [];
+        renderAssetTransferSelectedList();
         filterAssetTransferOptions();
-        Array.from(destination.options).forEach(option => {
-            option.disabled = Boolean(source.value) && option.value === source.value;
-            if (option.disabled && option.selected) destination.value = '';
-        });
+        syncDestinationOptions();
         setAssetTransferScanFeedback(
-            source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+            source.value ? 'Scan or select one or more assets to dispatch.' : 'Choose a dispatching concern before scanning.',
             'muted'
         );
     };
-    Array.from(destination.options).forEach(option => {
-        option.disabled = Boolean(source.value) && option.value === source.value;
-    });
+    syncDestinationOptions();
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAssetTransfer')).show();
 }
 
@@ -605,8 +706,17 @@ function filterAssetTransferOptions() {
 function updateAssetTransferSelection() {
     const assetSelect = document.getElementById('asset_transfer_id');
     const selectedAsset = assetSelect.options[assetSelect.selectedIndex];
-    document.getElementById('asset_transfer_name').textContent = selectedAsset.dataset.assetName || '';
-    document.getElementById('asset_transfer_code').textContent = selectedAsset.dataset.assetCode || '';
+    if (!selectedAsset || !selectedAsset.value) return;
+    const added = addAssetTransferItem(
+        selectedAsset.value,
+        selectedAsset.dataset.assetName || '',
+        selectedAsset.dataset.assetCode || ''
+    );
+    setAssetTransferScanFeedback(
+        added ? `Added ${selectedAsset.dataset.assetCode || selectedAsset.dataset.assetName}.` : 'This asset is already in the dispatch list.',
+        added ? 'success' : 'muted'
+    );
+    assetSelect.value = '';
 }
 
 function setAssetTransferScanFeedback(message, type) {
@@ -630,17 +740,23 @@ function processAssetTransferScan(scannedValue = null) {
 
     const assetSelect = document.getElementById('asset_transfer_id');
     const match = Array.from(assetSelect.options).find(option =>
-        option.value && !option.disabled && (option.value === scannedCode || option.dataset.assetCode === scannedCode)
+        option.value && !option.disabled && (
+            option.value === scannedCode ||
+            String(option.dataset.assetCode || '').toUpperCase() === scannedCode.toUpperCase()
+        )
     );
     if (!match) {
         setAssetTransferScanFeedback('No active asset with that code is available for the selected concern.', 'error');
         return false;
     }
 
-    assetSelect.value = match.value;
-    updateAssetTransferSelection();
+    const added = addAssetTransferItem(match.value, match.dataset.assetName || '', match.dataset.assetCode || '');
     scanInput.value = '';
-    setAssetTransferScanFeedback('Asset matched to the selected dispatching concern.', 'success');
+    scanInput.focus();
+    setAssetTransferScanFeedback(
+        added ? `Added ${match.dataset.assetCode || match.dataset.assetName}. Scan next asset or submit.` : 'This asset is already in the dispatch list.',
+        added ? 'success' : 'muted'
+    );
     return true;
 }
 
@@ -691,6 +807,13 @@ function stopAssetTransferCamera() {
 }
 
 document.getElementById('modalAssetTransfer').addEventListener('hidden.bs.modal', stopAssetTransferCamera);
+document.querySelector('#modalAssetTransfer form')?.addEventListener('submit', event => {
+    if (assetTransferSelectedItems.length === 0) {
+        event.preventDefault();
+        setAssetTransferScanFeedback('Select or scan at least one asset to dispatch.', 'error');
+        document.getElementById('asset_transfer_id')?.focus();
+    }
+});
 document.getElementById('asset_transfer_scan').addEventListener('keydown', event => {
     if (event.key === 'Enter') {
         event.preventDefault();
