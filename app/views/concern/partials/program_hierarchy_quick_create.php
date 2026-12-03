@@ -75,8 +75,8 @@ window.ProgramHierarchyQuickCreate = (function () {
         endpoint: <?= json_encode(\App\Core\Controller::url($programHierarchyEndpoint ?? '/api/programs/hierarchy/create')) ?>,
         concernId: <?= $hierarchyConcernId ?>,
         superAdmin: <?= \App\Core\Auth::isSuperAdmin() ? 'true' : 'false' ?>,
-        categories: <?= json_encode($categories ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
-        rolls: <?= json_encode($availableRolls ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+        categories: <?= json_encode($categories ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>,
+        rolls: <?= json_encode($availableRolls ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>
     };
     const modalElement = document.getElementById('programHierarchyCreateModal');
     const form = document.getElementById('programHierarchyCreateForm');

@@ -199,11 +199,11 @@
 <?php include __DIR__ . '/partials/program_catalog_attributes_assets.php'; ?>
 <script>
 // Available Rolls JSON data from backend with out-of-qty calculations
-const availableRollsData = <?= json_encode($availableRolls, JSON_UNESCAPED_UNICODE) ?>;
-const categoriesData = <?= json_encode($categories, JSON_UNESCAPED_UNICODE) ?>;
-const catalogsData = <?= json_encode($catalogs, JSON_UNESCAPED_UNICODE) ?>;
+const availableRollsData = <?= json_encode($availableRolls ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const categoriesData = <?= json_encode($categories ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const catalogsData = <?= json_encode($catalogs ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
 const CATALOGS = catalogsData;
-window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE) ?>);
+window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>);
 
 let rollCardCounter = 0;
 
@@ -378,8 +378,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const scanErrorMsg = document.getElementById('scanErrorMsg');
     const rollValidationMsg = document.getElementById('rollValidationMsg');
 
+    document.getElementById('btnAddRollCard').addEventListener('click', function() {
+        addRollCard();
+    });
+
     // Add first roll card initially
-    addRollCard();
+    try {
+        addRollCard();
+    } catch (e) {
+        console.error('Failed to initialize first roll card:', e);
+    }
 
     function addRollCard(preselectedRollId = null) {
         rollCardCounter++;
@@ -397,10 +405,6 @@ document.addEventListener('DOMContentLoaded', function() {
         updateAllCreateCardsStock();
     }
 
-    document.getElementById('btnAddRollCard').addEventListener('click', function() {
-        addRollCard();
-    });
-
     function bindRollCardEvents(card) {
         const rollSelect = card.querySelector('.select-roll-item');
         const stockBadge = card.querySelector('.roll-stock-badge');
@@ -416,8 +420,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const subcatSelect = card.querySelector('.select-roll-subcat');
         const subsubcatSelect = card.querySelector('.select-roll-subsubcat');
         const catalogSelect = card.querySelector('.select-roll-catalog');
-        window.ProgramCatalogAttributes.bindCardEvents(card);
-        window.ProgramHierarchyQuickCreate.syncCard(card);
+        window.ProgramCatalogAttributes?.bindCardEvents(card);
+        window.ProgramHierarchyQuickCreate?.syncCard(card);
 
         window.ProgramRollPicker.attach(card, availableRollsData, id => getEffectiveRollStock(id, card));
 
@@ -902,6 +906,20 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(res => {
                 if (res.success && res.roll) {
                     const roll = res.roll;
+                    if (!availableRollsData.some(r => String(r.id) === String(roll.id))) {
+                        availableRollsData.push(roll);
+                    }
+                    const scannedGroupKey = window.ProgramRollPicker.getGroupKey(roll);
+                    const resolveSelectOptionId = (selEl) => {
+                        if (!selEl) return String(roll.id);
+                        const directOpt = Array.from(selEl.options).find(o => String(o.value) === String(roll.id));
+                        if (directOpt) return String(directOpt.value);
+                        const groupOpt = Array.from(selEl.options).find(o => (o.dataset.groupKey || '') === scannedGroupKey);
+                        if (groupOpt) return String(groupOpt.value);
+                        selEl.innerHTML = window.ProgramRollPicker.buildSelectOptionsHtml(availableRollsData, roll.id);
+                        return String(roll.id);
+                    };
+
                     let existingEmptyCard = null;
                     const cards = rollCardsContainer.querySelectorAll('.roll-card');
                     cards.forEach(c => {
@@ -913,11 +931,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     if (existingEmptyCard) {
                         const sel = existingEmptyCard.querySelector('.select-roll-item');
-                        sel.value = roll.id;
+                        sel.value = resolveSelectOptionId(sel);
                         sel.dispatchEvent(new Event('change'));
                         existingEmptyCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     } else {
-                        addRollCard(roll.id);
+                        const matchInFirst = cards.length ? resolveSelectOptionId(cards[0].querySelector('.select-roll-item')) : String(roll.id);
+                        addRollCard(matchInFirst);
                     }
                     scanRollInput.value = '';
                     scanRollInput.focus();

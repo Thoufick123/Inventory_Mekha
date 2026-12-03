@@ -199,13 +199,13 @@
 <?php include __DIR__ . '/partials/program_catalog_attributes_assets.php'; ?>
 <script>
 // Data from server
-const AVAILABLE_ROLLS = <?= json_encode($availableRolls) ?>;
-const CATEGORIES = <?= json_encode($categories) ?>;
-const SUBCATEGORIES = <?= json_encode($subcategories ?? []) ?>;
-const SUBSUBCATEGORIES = <?= json_encode($subSubcategories ?? []) ?>;
-const CATALOGS = <?= json_encode($catalogs) ?>;
-const EXISTING_ROLLS = <?= json_encode($existingRolls) ?>;
-window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE) ?>);
+const AVAILABLE_ROLLS = <?= json_encode($availableRolls ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const CATEGORIES = <?= json_encode($categories ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const SUBCATEGORIES = <?= json_encode($subcategories ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const SUBSUBCATEGORIES = <?= json_encode($subSubcategories ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const CATALOGS = <?= json_encode($catalogs ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+const EXISTING_ROLLS = <?= json_encode($existingRolls ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>;
+window.ProgramCatalogAttributes.init(<?= json_encode($hierarchyAttributes ?? [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]' ?>);
 
 let rollCardCounter = 0;
 
@@ -1004,8 +1004,14 @@ document.getElementById('btnTriggerScan').addEventListener('click', () => {
                 feedback.classList.remove('d-none');
                 return;
             }
+            if (!AVAILABLE_ROLLS.some(r => String(r.id) === String(res.roll.id))) {
+                AVAILABLE_ROLLS.push(res.roll);
+            }
+            const scannedGroupKey = window.ProgramRollPicker.getGroupKey(res.roll);
+            const groupMatch = AVAILABLE_ROLLS.find(r => window.ProgramRollPicker.getGroupKey(r) === scannedGroupKey);
+            const targetRollId = groupMatch ? groupMatch.id : res.roll.id;
             addRollCard({
-                purchase_bill_item_id: res.roll.id,
+                purchase_bill_item_id: targetRollId,
                 allocated_qty: res.roll.remaining_qty,
                 target_pieces: 0,
                 roll_piece_tag: res.roll.item_code

@@ -52,31 +52,32 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
         .invoice-summary .settlement th, .invoice-summary .settlement td { font-weight: 700; border-top: 2px solid #334155; }
         .reason { margin-top: 16px; border: 1px solid #cbd5e1; padding: 9px; }
         .signature-row { display: flex; justify-content: space-between; margin-top: 42px; padding-top: 10px; border-top: 1px dashed #64748b; font-size: 9pt; }
-        .pos { width: 72mm; margin: 0 auto; padding: 3mm 1mm; font: 9pt/1.35 "Courier New", monospace; }
+        .pos { width: 100%; max-width: 72mm; margin: 0 auto; padding: 3mm 1.5mm; font: 9pt/1.35 "Courier New", monospace; }
         .pos-header { text-align: center; border-bottom: 1px dashed #111; padding-bottom: 8px; }
         .pos-header img { max-width: 36mm; max-height: 16mm; object-fit: contain; }
         .pos-header h1 { font: bold 13pt Arial, sans-serif; margin: 3px 0; }
         .pos-title { font-weight: bold; margin-top: 5px; }
         .pos-meta { border-bottom: 1px dashed #111; padding: 7px 0; }
-        .pos-meta div { display: flex; justify-content: space-between; gap: 6px; }
+        .pos-meta div { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
         .pos-customer { margin-top: 5px; }
-        .pos-items { width: 100%; border-collapse: collapse; margin: 7px 0; }
-        .pos-items th, .pos-items td { padding: 3px 1px; border-bottom: 1px dashed #777; vertical-align: top; }
+        .pos-items { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 7px 0; }
+        .pos-items th, .pos-items td { padding: 3px 2px; border-bottom: 1px dashed #777; vertical-align: top; overflow-wrap: anywhere; }
         .pos-items th { text-align: left; }
         .pos-items .number { text-align: right; white-space: nowrap; }
         .pos-item-name { display: block; font-weight: bold; overflow-wrap: anywhere; }
-        .pos-item-detail { display: block; font-size: 8pt; }
-        .pos-item-label { display: inline-block; margin-bottom: 2px; padding: 1px 3px; border: 1px solid #111; font-size: 7pt; font-weight: bold; }
+        .pos-item-detail { display: block; font-size: 8pt; overflow-wrap: anywhere; }
+        .pos-item-label { display: inline-block; max-width: 100%; margin-bottom: 2px; padding: 1px 3px; border: 1px solid #111; font-size: 7pt; font-weight: bold; }
         .pos-summary { border-top: 1px dashed #111; padding-top: 6px; }
-        .pos-summary div { display: flex; justify-content: space-between; gap: 6px; }
+        .pos-summary div { display: flex; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
         .pos-settlement { font-weight: bold; border-top: 1px solid #111; margin-top: 5px; padding-top: 5px; }
         .pos-reason { border-top: 1px dashed #111; margin-top: 7px; padding-top: 6px; overflow-wrap: anywhere; }
         .pos-footer { text-align: center; border-top: 1px dashed #111; margin-top: 8px; padding-top: 7px; }
         @media print {
             .no-print { display: none !important; }
             <?php if ($isPosFormat): ?>
-            @page { size: 80mm auto; margin: 3mm; }
-            body { width: 72mm; }
+            @page { size: 80mm auto; margin: 2mm; }
+            html, body { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+            .pos { width: 100% !important; max-width: 72mm !important; margin: 0 !important; padding: 1.5mm !important; }
             <?php else: ?>
             @page { size: A4 portrait; margin: 10mm; }
             <?php endif; ?>
@@ -115,6 +116,11 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
                 <div><span><?= htmlspecialchars($return['customer_phone'] ?: '-') ?></span></div>
             </section>
             <table class="pos-items">
+                <colgroup>
+                    <col style="width: 58%;">
+                    <col style="width: 16%;">
+                    <col style="width: 26%;">
+                </colgroup>
                 <thead><tr><th>Item</th><th class="number">Qty</th><th class="number">Amt</th></tr></thead>
                 <tbody>
                     <?php foreach ($items as $item): ?>

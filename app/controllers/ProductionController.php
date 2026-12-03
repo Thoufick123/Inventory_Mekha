@@ -1111,7 +1111,7 @@ class ProductionController extends Controller {
                 LEFT JOIN suppliers s ON pb.supplier_id = s.id
                 WHERE pbi.section_type = 'rolls'
                   AND (pbi.inward_status = 'completed' OR (pbi.inward_status IS NULL AND pb.inward_status = 'completed'))" . ($cid ? " AND pbi.concern_id = ?" : "") . "
-                  AND (pbi.item_code = ? OR pbi.item_name LIKE ? OR pbi.pattern LIKE ? OR pb.bill_no = ?)
+                  AND (UPPER(TRIM(pbi.item_code)) = UPPER(TRIM(?)) OR pbi.item_name LIKE ? OR pbi.pattern LIKE ? OR UPPER(TRIM(pb.bill_no)) = UPPER(TRIM(?)))
                 LIMIT 1";
         $params = $cid ? [$cid, $tag, "%{$tag}%", "%{$tag}%", $tag] : [$tag, "%{$tag}%", "%{$tag}%", $tag];
         $row = DB::fetch($sql, $params);

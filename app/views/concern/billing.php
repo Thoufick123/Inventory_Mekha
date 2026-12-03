@@ -3062,16 +3062,17 @@ function printReceiptArea(format) {
             .a4-invoice-discount{font-size:9pt;color:#444}
             .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:45px;padding-top:10px}
             .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
-        : `@page{size:80mm auto;margin:3mm}
-            body{font-family:monospace;color:#111}
-            #thermal_receipt_print_area{width:72mm;margin:auto;padding:0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:10px!important}
-            #thermal_receipt_print_area table{width:100%;font-size:9px!important}
-            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:3px 2px}
+        : `@page{size:80mm auto;margin:2mm}
+            html,body{width:100%;margin:0;padding:0;font-family:monospace;color:#111}
+            #thermal_receipt_print_area{width:100%;max-width:72mm;margin:0;padding:1mm!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:10px!important;overflow-wrap:anywhere}
+            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important}
+            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:3px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}
             #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1}
+            #thermal_receipt_print_area .d-flex{gap:6px;flex-wrap:wrap}
             #thermal_receipt_print_area h5{font-size:14px}`;
 
     printWindow.document.open();
-    printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');
+    printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');
     printWindow.onload = function() {
         printWindow.focus();
         printWindow.print();

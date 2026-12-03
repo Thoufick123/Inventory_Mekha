@@ -131,12 +131,13 @@
 }
 </style>
 <script>
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+}
+
 window.ProgramRollPicker = (function() {
-    function escapeHtml(value) {
-        return String(value ?? '').replace(/[&<>"']/g, function(ch) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
-        });
-    }
 
     function formatInr(value) {
         const num = parseFloat(value || 0) || 0;
