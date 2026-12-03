@@ -458,12 +458,19 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 gap: 8px !important;
             }
             .label-grid.configured-mode {
+                <?php if ($cfgRowBreak): ?>
+                display: flex !important;
+                flex-wrap: wrap !important;
+                width: <?= ($cfgCols * $cfgW) + (($cfgCols - 1) * $cfgHGap) ?>mm !important;
+                row-gap: 0 !important;
+                <?php else: ?>
                 display: grid !important;
                 grid-template-columns: repeat(<?= $cfgCols ?>, <?= $cfgW ?>mm) !important;
+                row-gap: <?= $cfgVGap ?>mm !important;
+                <?php endif; ?>
                 max-width: max-content !important;
                 margin: 0 !important;
                 column-gap: <?= $cfgHGap ?>mm !important;
-                row-gap: <?= $cfgVGap ?>mm !important;
             }
             .label-sticker {
                 border: 1.2px solid #000000 !important;
@@ -471,8 +478,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 break-inside: avoid;
             }
             .label-grid.configured-mode .label-sticker {
-                height: <?= max(10, $cfgH - 1.5) ?>mm !important;
-                min-height: <?= max(10, $cfgH - 1.5) ?>mm !important;
+                height: <?= max(10, $cfgH - 2.5) ?>mm !important;
+                min-height: <?= max(10, $cfgH - 2.5) ?>mm !important;
+                flex: 0 0 <?= $cfgW ?>mm !important;
                 border: <?= $cfgBorderCss ?> !important;
                 border-radius: 0 !important;
                 <?php if ((int)($printerCfg['content_rotation'] ?? 0) !== 0): ?>
