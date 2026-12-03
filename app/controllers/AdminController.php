@@ -913,7 +913,7 @@ class AdminController extends Controller {
         $this->ensureAssetCategorySchema();
         $isSuperAdmin = Auth::isSuperAdmin();
         $cid = Auth::concernId();
-        if (!$isSuperAdmin && $cid) {
+        if ($cid) {
             $assets = DB::fetchAll(
                 "SELECT a.*, c.name AS concern_name,
                         EXISTS(
@@ -954,7 +954,7 @@ class AdminController extends Controller {
             $concerns = [];
         }
         $assetTransferConcerns = DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC");
-        $assetTransferSourceConcerns = $isSuperAdmin ? $assetTransferConcerns : $concerns;
+        $assetTransferSourceConcerns = ($isSuperAdmin && !$cid) ? $assetTransferConcerns : $concerns;
 
         $assetCategories = array_column(
             DB::fetchAll("SELECT name FROM asset_categories WHERE is_active = 1 ORDER BY name ASC"),
@@ -1113,9 +1113,10 @@ class AdminController extends Controller {
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
-        $asset = $isSuperAdmin
+        $cid = Auth::concernId();
+        $asset = ($isSuperAdmin && !$cid)
             ? DB::fetch("SELECT * FROM assets WHERE id = ?", [$id])
-            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, Auth::concernId()]);
+            : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ?", [$id, $cid]);
         if (!$asset) {
             $this->flash('error', 'Asset not found.');
             $this->redirect('/admin/assets');
@@ -1258,12 +1259,13 @@ class AdminController extends Controller {
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
+        $cid = Auth::concernId();
 
         try {
             DB::beginTransaction();
-            $asset = $isSuperAdmin
+            $asset = ($isSuperAdmin && !$cid)
                 ? DB::fetch("SELECT * FROM assets WHERE id = ? FOR UPDATE", [$id])
-                : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ? FOR UPDATE", [$id, Auth::concernId()]);
+                : DB::fetch("SELECT * FROM assets WHERE id = ? AND concern_id = ? FOR UPDATE", [$id, $cid]);
             if (!$asset) {
                 throw new \RuntimeException('Asset not found.');
             }
