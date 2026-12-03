@@ -188,8 +188,8 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Asset *</label>
-                    <select class="form-select" name="asset_id" id="asset_transfer_id" required>
-                        <option value="">Select dispatching concern first</option>
+                    <select class="form-select" id="asset_transfer_id">
+                        <option value="">Select asset to add...</option>
                         <?php foreach ($assets as $asset): ?>
                             <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending']) && !empty($asset['concern_id'])): ?>
                                 <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
@@ -213,9 +213,15 @@
                     <div id="asset_transfer_scan_feedback" class="small mt-1 text-muted" role="status">Choose a dispatching concern before scanning.</div>
                     <div id="asset_transfer_reader" class="mt-2 d-none" style="max-width: 100%;"></div>
                 </div>
-                <div class="alert alert-light border small mb-3">
-                    <strong id="asset_transfer_name"></strong>
-                    <div class="text-muted" id="asset_transfer_code"></div>
+                <div class="border rounded p-2 bg-light mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small fw-semibold text-dark">Selected Assets to Dispatch</span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="asset_transfer_count">0 selected</span>
+                    </div>
+                    <div id="asset_transfer_selected_list" class="d-flex flex-column gap-1 small text-muted">
+                        <span>No assets added yet. Select or scan assets above.</span>
+                    </div>
+                    <div id="asset_transfer_hidden_inputs"></div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Destination Concern *</label>
@@ -590,6 +596,61 @@
 <script>
 let assetTransferScanner = null;
 let assetTransferCameraRunning = false;
+let assetTransferSelectedItems = [];
+
+function renderAssetTransferSelectedList() {
+    const listEl = document.getElementById('asset_transfer_selected_list');
+    const countEl = document.getElementById('asset_transfer_count');
+    const hiddenEl = document.getElementById('asset_transfer_hidden_inputs');
+    if (countEl) {
+        countEl.textContent = `${assetTransferSelectedItems.length} selected`;
+    }
+    if (!listEl || !hiddenEl) return;
+    if (assetTransferSelectedItems.length === 0) {
+        listEl.innerHTML = '<span class="text-muted">No assets added yet. Select or scan assets above.</span>';
+        hiddenEl.innerHTML = '';
+        return;
+    }
+    listEl.innerHTML = assetTransferSelectedItems.map(item => `
+        <div class="d-flex justify-content-between align-items-center bg-white border rounded px-2 py-1">
+            <div>
+                <strong class="text-dark">${escapeAssetHtml(item.name)}</strong>
+                <span class="text-muted font-monospace ms-1">${escapeAssetHtml(item.code)}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" aria-label="Remove asset" onclick="removeAssetTransferItem('${escapeAssetHtml(item.id)}')">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    `).join('');
+    hiddenEl.innerHTML = assetTransferSelectedItems.map(item =>
+        `<input type="hidden" name="asset_ids[]" value="${escapeAssetHtml(item.id)}">`
+    ).join('');
+}
+
+function escapeAssetHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function addAssetTransferItem(id, name, code) {
+    const strId = String(id || '').trim();
+    if (!strId) return false;
+    if (assetTransferSelectedItems.some(item => item.id === strId)) {
+        return false;
+    }
+    assetTransferSelectedItems.push({ id: strId, name: name || 'Asset', code: code || '' });
+    renderAssetTransferSelectedList();
+    return true;
+}
+
+function removeAssetTransferItem(id) {
+    const strId = String(id || '');
+    assetTransferSelectedItems = assetTransferSelectedItems.filter(item => item.id !== strId);
+    renderAssetTransferSelectedList();
+}
 
 function openAssetTransferModal() {
     const assetSelect = document.getElementById('asset_transfer_id');
@@ -598,12 +659,12 @@ function openAssetTransferModal() {
     stopAssetTransferCamera();
     document.getElementById('asset_transfer_scan').value = '';
     assetSelect.value = '';
+    assetTransferSelectedItems = [];
+    renderAssetTransferSelectedList();
     source.value = source.dataset.fixedConcernId || '';
     destination.value = '';
-    document.getElementById('asset_transfer_name').textContent = '';
-    document.getElementById('asset_transfer_code').textContent = '';
     setAssetTransferScanFeedback(
-        source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+        source.value ? 'Scan or select one or more assets to dispatch.' : 'Choose a dispatching concern before scanning.',
         'muted'
     );
     filterAssetTransferOptions();
@@ -618,11 +679,12 @@ function openAssetTransferModal() {
     assetSelect.onchange = updateAssetTransferSelection;
     source.onchange = () => {
         assetSelect.value = '';
-        updateAssetTransferSelection();
+        assetTransferSelectedItems = [];
+        renderAssetTransferSelectedList();
         filterAssetTransferOptions();
         syncDestinationOptions();
         setAssetTransferScanFeedback(
-            source.value ? 'Scan the selected concern’s asset QR / barcode.' : 'Choose a dispatching concern before scanning.',
+            source.value ? 'Scan or select one or more assets to dispatch.' : 'Choose a dispatching concern before scanning.',
             'muted'
         );
     };
@@ -644,8 +706,17 @@ function filterAssetTransferOptions() {
 function updateAssetTransferSelection() {
     const assetSelect = document.getElementById('asset_transfer_id');
     const selectedAsset = assetSelect.options[assetSelect.selectedIndex];
-    document.getElementById('asset_transfer_name').textContent = selectedAsset.dataset.assetName || '';
-    document.getElementById('asset_transfer_code').textContent = selectedAsset.dataset.assetCode || '';
+    if (!selectedAsset || !selectedAsset.value) return;
+    const added = addAssetTransferItem(
+        selectedAsset.value,
+        selectedAsset.dataset.assetName || '',
+        selectedAsset.dataset.assetCode || ''
+    );
+    setAssetTransferScanFeedback(
+        added ? `Added ${selectedAsset.dataset.assetCode || selectedAsset.dataset.assetName}.` : 'This asset is already in the dispatch list.',
+        added ? 'success' : 'muted'
+    );
+    assetSelect.value = '';
 }
 
 function setAssetTransferScanFeedback(message, type) {
@@ -669,17 +740,23 @@ function processAssetTransferScan(scannedValue = null) {
 
     const assetSelect = document.getElementById('asset_transfer_id');
     const match = Array.from(assetSelect.options).find(option =>
-        option.value && !option.disabled && (option.value === scannedCode || option.dataset.assetCode === scannedCode)
+        option.value && !option.disabled && (
+            option.value === scannedCode ||
+            String(option.dataset.assetCode || '').toUpperCase() === scannedCode.toUpperCase()
+        )
     );
     if (!match) {
         setAssetTransferScanFeedback('No active asset with that code is available for the selected concern.', 'error');
         return false;
     }
 
-    assetSelect.value = match.value;
-    updateAssetTransferSelection();
+    const added = addAssetTransferItem(match.value, match.dataset.assetName || '', match.dataset.assetCode || '');
     scanInput.value = '';
-    setAssetTransferScanFeedback('Asset matched to the selected dispatching concern.', 'success');
+    scanInput.focus();
+    setAssetTransferScanFeedback(
+        added ? `Added ${match.dataset.assetCode || match.dataset.assetName}. Scan next asset or submit.` : 'This asset is already in the dispatch list.',
+        added ? 'success' : 'muted'
+    );
     return true;
 }
 
@@ -730,6 +807,13 @@ function stopAssetTransferCamera() {
 }
 
 document.getElementById('modalAssetTransfer').addEventListener('hidden.bs.modal', stopAssetTransferCamera);
+document.querySelector('#modalAssetTransfer form')?.addEventListener('submit', event => {
+    if (assetTransferSelectedItems.length === 0) {
+        event.preventDefault();
+        setAssetTransferScanFeedback('Select or scan at least one asset to dispatch.', 'error');
+        document.getElementById('asset_transfer_id')?.focus();
+    }
+});
 document.getElementById('asset_transfer_scan').addEventListener('keydown', event => {
     if (event.key === 'Enter') {
         event.preventDefault();

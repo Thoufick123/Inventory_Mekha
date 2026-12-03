@@ -1253,7 +1253,14 @@ class OutwardController extends Controller {
 
     public function storeAssetTransfer(): void {
         $this->validateCsrf();
-        $assetId = (int)($_POST['asset_id'] ?? 0);
+        $rawAssetIds = $_POST['asset_ids'] ?? [];
+        if (!is_array($rawAssetIds)) {
+            $rawAssetIds = [$rawAssetIds];
+        }
+        if (empty($rawAssetIds) && !empty($_POST['asset_id'])) {
+            $rawAssetIds = [$_POST['asset_id']];
+        }
+        $assetIds = array_values(array_unique(array_filter(array_map('intval', $rawAssetIds), fn($id) => $id > 0)));
         $postedSourceId = (int)($_POST['source_concern_id'] ?? 0);
         $authConcernId = Auth::concernId();
         $sourceConcernId = Auth::isSuperAdmin()
@@ -1264,8 +1271,8 @@ class OutwardController extends Controller {
         $driverContact = trim((string)($_POST['driver_contact'] ?? ''));
 
         try {
-            if ($assetId <= 0 || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
-                throw new Exception('Select an asset, source concern, and destination concern.');
+            if (empty($assetIds) || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
+                throw new Exception('Select at least one asset, source concern, and destination concern.');
             }
             if ($driverName !== '' && !preg_match('/^[\p{L}][\p{L}\p{M} .\'-]{1,149}$/uD', $driverName)) {
                 throw new Exception('Enter a valid driver name (2-150 letters, spaces, apostrophes, periods, or hyphens).');
@@ -1281,38 +1288,44 @@ class OutwardController extends Controller {
             }
 
             DB::beginTransaction();
-            $asset = DB::fetch("SELECT id, asset_code, name, concern_id, status FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
-            if (!$asset || $asset['status'] !== 'active') {
-                throw new Exception('The selected asset was not found or is not active.');
-            }
-            if ($asset['concern_id'] === null || (int)$asset['concern_id'] !== $sourceConcernId) {
-                throw new Exception('The selected asset must be assigned to the selected source concern before dispatch.');
-            }
             if (!DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$sourceConcernId])) {
                 throw new Exception('The selected source concern does not exist or is inactive.');
             }
             if (!DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$destinationConcernId])) {
                 throw new Exception('The selected destination concern does not exist or is inactive.');
             }
-            if (DB::fetchValue(
-                "SELECT oai.id
-                 FROM outward_asset_items oai
-                 LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
-                 WHERE oai.asset_id = ? AND iai.id IS NULL
-                 LIMIT 1",
-                [$assetId]
-            )) {
-                throw new Exception('This asset already has an outward transfer awaiting inward receipt.');
+
+            $verifiedAssets = [];
+            foreach ($assetIds as $assetId) {
+                $asset = DB::fetch("SELECT id, asset_code, name, concern_id, status FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
+                if (!$asset || $asset['status'] !== 'active') {
+                    throw new Exception('One of the selected assets was not found or is not active.');
+                }
+                if ($asset['concern_id'] === null || (int)$asset['concern_id'] !== $sourceConcernId) {
+                    throw new Exception("Asset {$asset['asset_code']} must be assigned to the selected source concern before dispatch.");
+                }
+                if (DB::fetchValue(
+                    "SELECT oai.id
+                     FROM outward_asset_items oai
+                     LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                     WHERE oai.asset_id = ? AND iai.id IS NULL
+                     LIMIT 1",
+                    [$assetId]
+                )) {
+                    throw new Exception("Asset {$asset['asset_code']} already has an outward transfer awaiting inward receipt.");
+                }
+                $verifiedAssets[] = $asset;
             }
 
             $outwardNo = self::nextOutwardNo();
             $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
             $notes = trim((string)($_POST['notes'] ?? ''));
+            $assetCodes = array_map(fn($a) => (string)$a['asset_code'], $verifiedAssets);
             DB::query(
                 "INSERT INTO outwards
                     (concern_id, outward_no, transfer_type, destination_concern_id, outward_date,
                      vehicle_number, driver_name, driver_contact, total_boxes, notes, gate_pass_no, status, dispatched_at, created_by)
-                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, ?, ?, 1, ?, ?, 'dispatched', NOW(), ?)",
+                 VALUES (?, ?, 'concern', ?, CURDATE(), ?, ?, ?, ?, ?, ?, 'dispatched', NOW(), ?)",
                 [
                     $sourceConcernId,
                     $outwardNo,
@@ -1320,19 +1333,24 @@ class OutwardController extends Controller {
                     $vehicleNumber !== '' ? $vehicleNumber : null,
                     $driverName !== '' ? $driverName : null,
                     $driverContact !== '' ? $driverContact : null,
-                    $notes !== '' ? $notes : "Fixed asset transfer: {$asset['asset_code']}",
+                    count($verifiedAssets),
+                    $notes !== '' ? $notes : ('Fixed asset transfer: ' . implode(', ', $assetCodes)),
                     'GP-' . date('Ymd') . '-' . substr($outwardNo, 4),
                     Auth::id(),
                 ]
             );
             $outwardId = (int)DB::lastInsertId();
-            DB::query(
-                "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
-                 VALUES (?, ?, ?, ?)",
-                [$sourceConcernId, $outwardId, $assetId, $sourceConcernId]
-            );
+            foreach ($verifiedAssets as $asset) {
+                DB::query(
+                    "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
+                     VALUES (?, ?, ?, ?)",
+                    [$sourceConcernId, $outwardId, (int)$asset['id'], $sourceConcernId]
+                );
+            }
             DB::commit();
-            $this->flash('success', "Asset {$asset['asset_code']} dispatched to the selected concern.");
+            $this->flash('success', count($verifiedAssets) === 1
+                ? "Asset {$verifiedAssets[0]['asset_code']} dispatched to the selected concern."
+                : count($verifiedAssets) . ' assets (' . implode(', ', $assetCodes) . ') dispatched to the selected concern.');
         } catch (\Throwable $e) {
             if (DB::pdo()->inTransaction()) {
                 DB::rollBack();
