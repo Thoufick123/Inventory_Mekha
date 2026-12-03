@@ -223,6 +223,10 @@ class ProductionStockRequestController extends Controller {
             'selectedCid'      => $cid,
             'editRequest'      => $editRequest,
             'editRequestItems' => $editRequestItems,
+            'canViewRequest'   => Auth::can('request', 'view'),
+            'canCreateRequest' => Auth::can('request', 'add'),
+            'canEditRequest'   => Auth::can('request', 'edit'),
+            'canDeleteRequest' => Auth::can('request', 'delete'),
         ]);
     }
 
@@ -278,7 +282,7 @@ class ProductionStockRequestController extends Controller {
     }
 
     public function export(): void {
-        ModuleGuard::enforce('request', 'view');
+        ModuleGuard::enforce('request', 'export');
         $cid = Auth::concernId();
         $format = strtolower(trim((string)($_GET['format'] ?? 'excel')));
         $period = is_scalar($_GET['period'] ?? null) ? (string)$_GET['period'] : 'all';
@@ -372,6 +376,7 @@ class ProductionStockRequestController extends Controller {
      * AJAX endpoint: return stock map for a concern
      */
     public function variantStocks(): void {
+        ModuleGuard::enforce('request', 'view');
         $cid = (int)($_GET['concern_id'] ?? Auth::concernId() ?? 0);
         $stocks = [];
         if ($cid > 0) {
@@ -710,6 +715,7 @@ class ProductionStockRequestController extends Controller {
     }
 
     public function view(int $id): void {
+        ModuleGuard::enforce('request', 'view');
         $cid = Auth::concernId();
 
         $request = DB::fetch(
@@ -768,11 +774,15 @@ class ProductionStockRequestController extends Controller {
         );
 
         $this->render('production/stock_requests/view', [
-            'pageTitle'     => "Requisition {$request['request_no']}",
-            'currentModule' => 'request',
-            'request'       => $request,
-            'items'         => $items,
-            'audits'        => $audits,
+            'pageTitle'        => "Requisition {$request['request_no']}",
+            'currentModule'    => 'request',
+            'request'          => $request,
+            'items'            => $items,
+            'audits'           => $audits,
+            'canViewRequest'   => Auth::can('request', 'view'),
+            'canCreateRequest' => Auth::can('request', 'add'),
+            'canEditRequest'   => Auth::can('request', 'edit'),
+            'canDeleteRequest' => Auth::can('request', 'delete'),
         ]);
     }
 
@@ -780,7 +790,7 @@ class ProductionStockRequestController extends Controller {
      * Add a staff reply / note to a stock requisition.
      */
     public function reply(): void {
-        ModuleGuard::enforce('request', 'view');
+        ModuleGuard::enforce('request', 'edit');
         if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
             $this->flash('error', 'Invalid security token.');
             $this->redirect('/production/stock-requests');
@@ -847,6 +857,12 @@ class ProductionStockRequestController extends Controller {
      * Dispatch stock: source AVAILABLE -> IN_TRANSIT
      */
     public function sendStocks(): void {
+        ModuleGuard::enforce('request', 'edit');
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect('/production/stock-requests');
+            return;
+        }
         $id = (int)($_POST['request_id'] ?? 0);
         $cid = Auth::concernId();
 
@@ -985,6 +1001,12 @@ class ProductionStockRequestController extends Controller {
      * Confirm receipt at destination: IN_TRANSIT -> destination AVAILABLE
      */
     public function confirmReceived(): void {
+        ModuleGuard::enforce('request', 'edit');
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect('/production/stock-requests?tab=receive');
+            return;
+        }
         $id = (int)($_POST['request_id'] ?? 0);
         $cid = Auth::concernId();
 
@@ -1147,6 +1169,12 @@ class ProductionStockRequestController extends Controller {
      * Reject requisition (admin or source manager)
      */
     public function reject(): void {
+        ModuleGuard::enforce('request', 'edit');
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect('/production/stock-requests');
+            return;
+        }
         $id = (int)($_POST['id'] ?? 0);
         $reason = trim($_POST['reason'] ?? 'Rejected');
         $cid = Auth::concernId();
@@ -1192,6 +1220,7 @@ class ProductionStockRequestController extends Controller {
      * Cancel requisition (reverses IN_TRANSIT stock if already dispatched)
      */
     public function cancel(): void {
+        ModuleGuard::enforce('request', 'delete');
         $id = (int)($_POST['id'] ?? 0);
         $reason = trim($_POST['cancel_reason'] ?? 'Cancelled by user');
         $cid = Auth::concernId();
@@ -1290,7 +1319,84 @@ class ProductionStockRequestController extends Controller {
         $this->redirect($returnTo);
     }
 
+    /**
+     * Permanently delete a cancelled or rejected stock requisition with no active in-transit stock.
+     */
+    public function delete(): void {
+        ModuleGuard::enforce('request', 'delete');
+        $id = (int)($_POST['id'] ?? 0);
+        $cid = Auth::concernId();
+        $returnTo = ($_POST['redirect_tab'] ?? '') === 'receive'
+            ? '/production/stock-requests?tab=receive'
+            : '/production/stock-requests?tab=send';
+
+        if (!\App\Core\Csrf::verify($_POST['csrf_token'] ?? '')) {
+            $this->flash('error', 'Invalid security token.');
+            $this->redirect($returnTo);
+            return;
+        }
+
+        if ($id <= 0) {
+            $this->flash('error', 'Invalid stock requisition.');
+            $this->redirect($returnTo);
+            return;
+        }
+
+        $request = DB::fetch(
+            "SELECT * FROM production_stock_requests
+             WHERE id = ?
+               AND (source_concern_id = ? OR (source_concern_id IS NULL AND concern_id = ?) OR ? IS NULL)",
+            [$id, $cid, $cid, $cid]
+        );
+
+        if (!$request) {
+            $this->flash('error', 'Requisition not found.');
+            $this->redirect($returnTo);
+            return;
+        }
+
+        $status = strtoupper((string)($request['status'] ?? ''));
+        if (!in_array($status, ['CANCELLED', 'REJECTED'], true)) {
+            $this->flash('error', 'Only cancelled or rejected requisitions can be permanently deleted.');
+            $this->redirect($returnTo);
+            return;
+        }
+
+        if ((float)($request['in_transit_qty'] ?? 0) > 0) {
+            $this->flash('error', 'Cannot delete a requisition with in-transit stock remaining.');
+            $this->redirect($returnTo);
+            return;
+        }
+
+        $hasActiveTx = DB::pdo()->inTransaction();
+        if (!$hasActiveTx) {
+            DB::beginTransaction();
+        }
+
+        try {
+            DB::query("DELETE FROM production_stock_request_audits WHERE request_id = ?", [$id]);
+            DB::query("DELETE FROM production_stock_request_items WHERE request_id = ?", [$id]);
+            DB::query("DELETE FROM production_stock_requests WHERE id = ?", [$id]);
+
+            AuditService::log('STOCK_REQUEST_DELETE', 'production_stock_requests', $id, $request, null);
+
+            if (!$hasActiveTx) {
+                DB::commit();
+            }
+
+            $this->flash('success', "Requisition '{$request['request_no']}' was permanently deleted.");
+        } catch (\Throwable $e) {
+            if (!$hasActiveTx) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Delete failed: ' . $e->getMessage());
+        }
+
+        $this->redirect($returnTo);
+    }
+
     public function printChallan(int $id): void {
+        ModuleGuard::enforce('request', 'view');
         $cid = Auth::concernId();
 
         $request = DB::fetch(

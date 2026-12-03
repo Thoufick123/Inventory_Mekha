@@ -14,6 +14,10 @@ $editRequestItemsJson = json_encode(
     $editRequestItems,
     JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
 );
+$canViewRequest   = $canViewRequest ?? \App\Core\Auth::can('request', 'view');
+$canCreateRequest = $canCreateRequest ?? \App\Core\Auth::can('request', 'add');
+$canEditRequest   = $canEditRequest ?? \App\Core\Auth::can('request', 'edit');
+$canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete');
 ?>
 <div class="container-fluid px-0">
     <!-- Header -->
@@ -26,6 +30,11 @@ $editRequestItemsJson = json_encode(
                 Inter-concern and warehouse-to-store requisitions. Track outgoing indents and receive incoming dispatches.
             </p>
         </div>
+        <?php if ($canCreateRequest): ?>
+            <button type="button" class="btn btn-primary fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalIndentStock">
+                <i class="bi bi-plus-lg me-1"></i> New Indent
+            </button>
+        <?php endif; ?>
     </div>
 
     <!-- Navigation Pills: Send and Receive Methods -->
@@ -214,15 +223,17 @@ $editRequestItemsJson = json_encode(
                                     </td>
                                     <td class="text-end">
                                         <div class="d-inline-flex gap-1 align-items-center">
-                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
-                                               class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
-                                                <i class="bi bi-eye me-1"></i> View
-                                            </a>
+                                            <?php if ($canViewRequest): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
+                                                    <i class="bi bi-eye me-1"></i> View
+                                                </a>
+                                            <?php endif; ?>
                                             <?php if ($hasReplied): ?>
                                                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
                                                     <i class="bi bi-check2-circle me-1"></i> Replied
                                                 </span>
-                                            <?php elseif (!in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
+                                            <?php elseif ($canEditRequest && !in_array($req['status'], ['CANCELLED', 'REJECTED'], true)): ?>
                                                 <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
                                                         onclick="openReplyModal(<?= (int)$req['id'] ?>, '<?= htmlspecialchars($req['request_no'], ENT_QUOTES) ?>')"
                                                         title="Reply / Add Staff Notes">
@@ -251,7 +262,7 @@ $editRequestItemsJson = json_encode(
                 </div>
                 <div class="d-flex gap-2 align-items-center">
                     <span class="badge bg-light text-secondary border px-2 py-1"><?= count($sentRequests) ?> records</span>
-                    <?php if (\App\Core\Auth::can('request', 'add')): ?>
+                    <?php if ($canCreateRequest): ?>
                     <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalIndentStock">
                         <i class="bi bi-plus-lg me-1"></i> New Indent
                     </button>
@@ -292,12 +303,15 @@ $editRequestItemsJson = json_encode(
                                 $reqItems = $req['items'] ?? [];
                                 $reqReplies = array_slice($req['replies'] ?? [], 0, 1);
                                 $requestStatus = strtoupper((string)($req['status'] ?? 'PENDING'));
-                                $canEditRequest = \App\Core\Auth::can('request', 'edit')
+                                $canEditRow = $canEditRequest
                                     && $requestStatus === 'PENDING'
                                     && (float)($req['dispatched_qty'] ?? 0) <= 0
                                     && (float)($req['in_transit_qty'] ?? 0) <= 0;
-                                $canDeleteRequest = \App\Core\Auth::can('request', 'delete')
+                                $canCancelRow = $canDeleteRequest
                                     && !in_array($requestStatus, ['RECEIVED', 'SHORTAGE', 'CANCELLED', 'REJECTED'], true);
+                                $canDeleteClosedRow = $canDeleteRequest
+                                    && in_array($requestStatus, ['CANCELLED', 'REJECTED'], true)
+                                    && (float)($req['in_transit_qty'] ?? 0) <= 0;
                                 $requestBadgeClass = match ($requestStatus) {
                                     'RECEIVED' => 'bg-success',
                                     'DISPATCHED', 'IN_TRANSIT' => 'bg-info text-dark',
@@ -360,24 +374,36 @@ $editRequestItemsJson = json_encode(
                                     </td>
                                     <td class="text-end">
                                         <div class="d-inline-flex gap-1">
-                                            <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
-                                               class="btn btn-sm btn-outline-secondary" title="View requisition">
-                                                <i class="bi bi-eye"></i>
-                                            </a>
-                                            <?php if ($canEditRequest): ?>
+                                            <?php if ($canViewRequest): ?>
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                                   class="btn btn-sm btn-outline-secondary" title="View requisition">
+                                                    <i class="bi bi-eye"></i>
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($canEditRow): ?>
                                                 <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$req['id']) ?>"
                                                    class="btn btn-sm btn-outline-primary" title="Edit pending requisition">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
                                             <?php endif; ?>
-                                            <?php if ($canDeleteRequest): ?>
+                                            <?php if ($canCancelRow): ?>
                                                 <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/cancel') ?>"
                                                       onsubmit="return confirm('Delete this requisition? It will be marked cancelled, and any in-transit stock will be returned to the source.');">
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
                                                     <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
                                                     <input type="hidden" name="cancel_reason" value="Deleted from Send Section">
                                                     <input type="hidden" name="redirect_tab" value="send">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete requisition">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Cancel / delete requisition">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            <?php elseif ($canDeleteClosedRow): ?>
+                                                <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/delete') ?>"
+                                                      onsubmit="return confirm('Permanently delete this cancelled or rejected requisition? This cannot be undone.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
+                                                    <input type="hidden" name="id" value="<?= (int)$req['id'] ?>">
+                                                    <input type="hidden" name="redirect_tab" value="send">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Permanently delete requisition">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </form>
@@ -491,6 +517,7 @@ $editRequestItemsJson = json_encode(
 <!-- ======================================================= -->
 <!-- STAFF REPLY / NOTES MODAL                               -->
 <!-- ======================================================= -->
+<?php if ($canEditRequest): ?>
 <div class="modal fade" id="modalReplyRequest" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
@@ -520,6 +547,7 @@ $editRequestItemsJson = json_encode(
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- ======================================================= -->
 <!-- QUICK RECEIVE MODAL                                     -->

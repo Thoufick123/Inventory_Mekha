@@ -310,24 +310,40 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                                                 <i class="bi bi-printer"></i><span class="d-none d-lg-inline ms-1">Print</span>
                                             </a>
                                         <?php endif; ?>
-                                        <?php if (!$isVoided && empty($invoice['mutation_blocked']) && $canEditBill): ?>
-                                            <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?edit_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-warning" title="Edit invoice">
-                                                <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
-                                            </a>
+                                        <?php if (!$isVoided && $canEditBill): ?>
+                                            <?php if (empty($invoice['mutation_blocked'])): ?>
+                                                <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?edit_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-warning" title="Edit invoice">
+                                                    <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
+                                                </a>
+                                            <?php else: ?>
+                                                <span class="d-inline-block" title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;">
+                                                        <i class="bi bi-pencil-square"></i><span class="d-none d-lg-inline ms-1">Edit</span>
+                                                    </button>
+                                                </span>
+                                            <?php endif; ?>
                                         <?php endif; ?>
-                                        <?php if (!$isVoided && empty($invoice['mutation_blocked']) && $canDeleteBill): ?>
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-danger"
-                                                    data-pos-void-bill
-                                                    data-invoice-id="<?= (int)$invoice['id'] ?>"
-                                                    data-invoice-no="<?= htmlspecialchars($invoice['invoice_no'], ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-customer-name="<?= htmlspecialchars($invoice['customer_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-net-amount="₹<?= number_format((float)$invoice['net_amount'], 2) ?>"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modalVoidPosInvoice"
-                                                    title="Void / Delete invoice">
-                                                <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
-                                            </button>
+                                        <?php if (!$isVoided && $canDeleteBill): ?>
+                                            <?php if (empty($invoice['mutation_blocked'])): ?>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-danger"
+                                                        data-pos-void-bill
+                                                        data-invoice-id="<?= (int)$invoice['id'] ?>"
+                                                        data-invoice-no="<?= htmlspecialchars($invoice['invoice_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-customer-name="<?= htmlspecialchars($invoice['customer_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-net-amount="₹<?= number_format((float)$invoice['net_amount'], 2) ?>"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalVoidPosInvoice"
+                                                        title="Void / Delete invoice">
+                                                    <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
+                                                </button>
+                                            <?php else: ?>
+                                                <span class="d-inline-block" title="<?= htmlspecialchars((string)($invoice['mutation_block_reason'] ?? 'Locked due to linked outward or return'), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;">
+                                                        <i class="bi bi-trash"></i><span class="d-none d-lg-inline ms-1">Void</span>
+                                                    </button>
+                                                </span>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>
@@ -530,7 +546,11 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                     const itemDiscount = Math.max(0, Number(inv.discount_amount || 0) - couponDiscount);
 
                     if (viewBody) {
+                        const lockAlertHtml = (!isVoided && inv.mutation_blocked && inv.mutation_block_reason)
+                            ? `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i><strong>Edit &amp; Void Locked:</strong> ${esc(inv.mutation_block_reason)}</div>`
+                            : '';
                         viewBody.innerHTML = `
+                            ${lockAlertHtml}
                             <div class="table-responsive mb-3">
                                 <table class="table table-sm table-bordered mb-0 small">
                                     <tbody>

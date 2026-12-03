@@ -436,6 +436,7 @@ class SalesController extends Controller {
     }
 
     public function updateRequest(): void {
+        ModuleGuard::enforce('request', 'edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -463,6 +464,7 @@ class SalesController extends Controller {
     }
 
     public function deleteRequest(): void {
+        ModuleGuard::enforce('request', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $req = DB::fetch("SELECT * FROM customer_requests WHERE id = ?", [$id]);
@@ -798,8 +800,32 @@ class SalesController extends Controller {
             (
                 EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
                 OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
-                OR EXISTS(SELECT 1 FROM returns_exchanges re WHERE re.sales_invoice_id = si.id)
-            ) AS mutation_blocked
+                OR EXISTS(
+                    SELECT 1
+                    FROM returns_exchanges re
+                    LEFT JOIN production_returns linked_pr
+                      ON linked_pr.return_no = re.return_no
+                     AND linked_pr.concern_id = re.concern_id
+                    WHERE re.sales_invoice_id = si.id
+                      AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                )
+            ) AS mutation_blocked,
+            CASE
+                WHEN EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
+                    THEN 'Locked: linked to an outward record'
+                WHEN EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
+                  OR EXISTS(
+                      SELECT 1
+                      FROM returns_exchanges re
+                      LEFT JOIN production_returns linked_pr
+                        ON linked_pr.return_no = re.return_no
+                       AND linked_pr.concern_id = re.concern_id
+                      WHERE re.sales_invoice_id = si.id
+                        AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                  )
+                    THEN 'Locked: linked to return / exchange activity'
+                ELSE ''
+            END AS mutation_block_reason
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id{$whereSql}
              ORDER BY si.id DESC
@@ -879,7 +905,15 @@ class SalesController extends Controller {
                     (
                         EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
                         OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
-                        OR EXISTS(SELECT 1 FROM returns_exchanges re WHERE re.sales_invoice_id = si.id)
+                        OR EXISTS(
+                            SELECT 1
+                            FROM returns_exchanges re
+                            LEFT JOIN production_returns linked_pr
+                              ON linked_pr.return_no = re.return_no
+                             AND linked_pr.concern_id = re.concern_id
+                            WHERE re.sales_invoice_id = si.id
+                              AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                        )
                     ) AS mutation_blocked
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id
@@ -895,6 +929,10 @@ class SalesController extends Controller {
             $this->renderJson(['success' => false, 'message' => 'POS invoice not found.'], 404);
             return;
         }
+
+        $invoice['mutation_block_reason'] = !empty($invoice['mutation_blocked'])
+            ? ($this->invoiceMutationBlockReason((int)$invoice['concern_id'], (int)$invoice['id']) ?? 'Locked due to linked outward or return activity.')
+            : '';
 
         $items = DB::fetchAll(
             "SELECT sii.*, v.product_code, v.size,
@@ -2508,7 +2546,17 @@ class SalesController extends Controller {
             return 'This invoice is linked to an outward record and cannot be edited or voided.';
         }
         if (DB::fetchValue("SELECT id FROM production_returns WHERE sales_invoice_id = ? AND concern_id = ? AND status <> 'CANCELLED' LIMIT 1", [$invoiceId, $concernId])
-            || DB::fetchValue("SELECT id FROM returns_exchanges WHERE sales_invoice_id = ? AND concern_id = ? LIMIT 1", [$invoiceId, $concernId])) {
+            || DB::fetchValue(
+                "SELECT re.id
+                 FROM returns_exchanges re
+                 LEFT JOIN production_returns linked_pr
+                   ON linked_pr.return_no = re.return_no
+                  AND linked_pr.concern_id = re.concern_id
+                 WHERE re.sales_invoice_id = ? AND re.concern_id = ?
+                   AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
+                 LIMIT 1",
+                [$invoiceId, $concernId]
+            )) {
             return 'This invoice has return or exchange activity and cannot be edited or voided.';
         }
         return null;
@@ -4019,6 +4067,7 @@ class SalesController extends Controller {
     }
 
     public function exportRequests(): void {
+        ModuleGuard::enforce('request', 'export');
         $cid = Auth::concernId();
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';

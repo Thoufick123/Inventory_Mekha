@@ -249,11 +249,12 @@ $router->get('/production/stock-requests/edit/{id}', [ProductionStockRequestCont
 $router->post('/production/stock-requests/store', [ProductionStockRequestController::class, 'store'], 'request', 'add');
 $router->post('/production/stock-requests/update', [ProductionStockRequestController::class, 'update'], 'request', 'edit');
 $router->get('/production/stock-requests/view/{id}', [ProductionStockRequestController::class, 'view'], 'request', 'view');
-$router->post('/production/stock-requests/reply', [ProductionStockRequestController::class, 'reply'], 'request', 'view');
+$router->post('/production/stock-requests/reply', [ProductionStockRequestController::class, 'reply'], 'request', 'edit');
 $router->post('/production/stock-requests/send', [ProductionStockRequestController::class, 'sendStocks'], 'request', 'edit');
 $router->post('/production/stock-requests/receive', [ProductionStockRequestController::class, 'confirmReceived'], 'request', 'edit');
 $router->post('/production/stock-requests/reject', [ProductionStockRequestController::class, 'reject'], 'request', 'edit');
 $router->post('/production/stock-requests/cancel', [ProductionStockRequestController::class, 'cancel'], 'request', 'delete');
+$router->post('/production/stock-requests/delete', [ProductionStockRequestController::class, 'delete'], 'request', 'delete');
 $router->get('/production/stock-requests/print/{id}', [ProductionStockRequestController::class, 'printChallan'], 'request', 'view');
 $router->get('/api/stock-requests/variant-stocks', [ProductionStockRequestController::class, 'variantStocks'], 'request', 'view');
 $router->get('/m/request', [ProductionStockRequestController::class, 'index'], 'request', 'view');
