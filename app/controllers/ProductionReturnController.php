@@ -1270,7 +1270,7 @@ class ProductionReturnController extends Controller {
             }
 
             $this->flash('success', "Return/Exchange '{$returnNo}' processed successfully and stock ledger balanced.");
-            $this->redirect($shopWorkflow ? '/m/return_exchange' : '/production/returns/view/' . $returnId);
+            $this->redirect($shopWorkflow ? '/m/return_exchange?print_rma=' . $returnId : '/production/returns/view/' . $returnId);
         } catch (\Throwable $e) {
             if (!$hasActiveTx) {
                 DB::rollBack();

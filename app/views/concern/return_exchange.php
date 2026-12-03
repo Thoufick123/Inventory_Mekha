@@ -4,9 +4,6 @@
             <h4 class="fw-bold mb-1 text-dark">Shop Returns &amp; Exchanges</h4>
             <p class="text-secondary small mb-0">Find a customer invoice, select returned items, and process a refund or exchange.</p>
         </div>
-        <a href="#returnTransactions" class="btn btn-outline-success rounded-pill">
-            <i class="bi bi-box-seam me-1"></i> Returned Products
-        </a>
     </div>
 
     <!-- Export Intelligence Toolbar -->
@@ -98,8 +95,11 @@
                                 <td><?= date('d M Y', strtotime($r['return_date'])) ?></td>
                                 <td class="text-end">
                                     <div class="d-inline-flex align-items-center gap-1">
-                                        <?php if (!empty($r['production_return_id']) && ($r['production_status'] ?? '') === 'COMPLETED'): ?>
-                                            <a href="<?= \App\Core\Controller::url('/production/returns/view/' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-info" title="View Full Return Details">
+                                        <?php if (!empty($r['production_return_id'])): ?>
+                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-secondary" title="Print POS / A4 Receipt">
+                                                <i class="bi bi-printer"></i>
+                                            </a>
+                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-info" title="View Bill & Print Options">
                                                 <i class="bi bi-eye"></i>
                                             </a>
                                         <?php else: ?>
@@ -936,7 +936,601 @@ function openEditReturnModal(r) {
     const modal = new bootstrap.Modal(document.getElementById('modalEditReturn'));
     modal.show();
 }
+
+function printReturnReceiptArea(format) {
+    if (!['a4', 'pos'].includes(format)) return;
+    const printArea = document.getElementById(format === 'a4' ? 'a4_return_invoice_print_area' : 'thermal_return_receipt_print_area');
+    if (!printArea) return;
+
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+        alert('Please allow pop-ups to print this receipt.');
+        return;
+    }
+
+    const pageStyles = format === 'a4'
+        ? `@page{size:A4 portrait;margin:10mm}
+            body{font-family:Arial,sans-serif;color:#111;font-size:10pt}
+            #a4_return_invoice_print_area{display:block!important;width:100%;max-width:190mm;margin:auto;padding:0!important;border:0!important;background:#fff!important;font-family:Arial,sans-serif!important;font-size:10pt!important}
+            .a4-invoice-header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:16px}
+            .a4-invoice-brand{display:flex;align-items:flex-start;gap:10px;margin-bottom:6px}
+            .a4-invoice-brand img{max-height:55px;max-width:110px;object-fit:contain;flex:0 0 auto}
+            .a4-invoice-company-details h1{font-size:20pt;margin:0 0 3px}
+            .a4-invoice-title{text-align:right}
+            .a4-invoice-title h2{font-size:20pt;margin:0 0 4px}
+            .a4-invoice-parties{display:flex;align-items:stretch;gap:12px;margin-bottom:14px}
+            .a4-invoice-parties>.a4-invoice-customer,.a4-invoice-parties>.a4-invoice-meta{flex:1 1 0;min-width:0;margin:0}
+            .a4-invoice-meta,.a4-invoice-customer{border:1px solid #bbb;padding:10px 12px}
+            .a4-invoice-meta h3,.a4-invoice-customer h3{font-size:11pt;text-transform:uppercase;margin:0 0 7px}
+            .a4-invoice-meta>div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;font-size:9pt}
+            .a4-invoice-meta>div+div{margin-top:5px}
+            .a4-invoice-meta>div span{text-align:right}
+            .a4-invoice-items{width:100%;border-collapse:collapse;margin-bottom:16px}
+            .a4-invoice-items th,.a4-invoice-items td{border:1px solid #888;padding:7px 6px;vertical-align:top}
+            .a4-invoice-items th{background:#f1f5f9;text-align:left}
+            .a4-invoice-items .number{text-align:right;white-space:nowrap}
+            .a4-invoice-items small{display:block;color:#555}
+            .a4-invoice-summary{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:18px}
+            .a4-invoice-summary>table{width:44%;border-collapse:collapse}
+            .a4-invoice-summary th,.a4-invoice-summary td{padding:5px 8px;border-bottom:1px solid #ccc;text-align:right}
+            .a4-invoice-summary th{text-align:left}
+            .a4-invoice-total th,.a4-invoice-total td{font-weight:bold;font-size:12pt;border-top:2px solid #222}
+            .a4-invoice-discount{font-size:9pt;color:#444}
+            .a4-return-section{border-top:2px dashed #444;padding-top:14px;margin-top:14px}
+            .a4-return-section h3{font-size:12pt;text-transform:uppercase;margin:0 0 8px}
+            .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:36px;padding-top:10px}
+            .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
+        : `@page{size:80mm auto;margin:3mm}
+            body{font-family:monospace;color:#111}
+            #thermal_return_receipt_print_area{width:72mm;margin:auto;padding:0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:10px!important}
+            #thermal_return_receipt_print_area table{width:100%;font-size:9px!important}
+            #thermal_return_receipt_print_area .thermal-receipt-items th,#thermal_return_receipt_print_area .thermal-receipt-items td{padding:3px 2px}
+            #thermal_return_receipt_print_area .thermal-receipt-items th{line-height:1.1}
+            #thermal_return_receipt_print_area h5{font-size:14px}`;
+
+    printWindow.document.open();
+    printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice & Return Receipt' : 'POS Return Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.text-primary{color:#1d4ed8}.border-bottom{border-bottom:1px solid #ccc}.border-top{border-top:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mt-1{margin-top:4px}.mt-2{margin-top:8px}.mb-0{margin-bottom:0}.mb-1{margin-bottom:4px}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');
+    printWindow.onload = function() {
+        printWindow.focus();
+        printWindow.print();
+        printWindow.onafterprint = function() {
+            printWindow.close();
+        };
+    };
+    printWindow.document.close();
+}
 </script>
+
+<?php if (!empty($printReturn)): ?>
+<?php
+$posPaymentMethodLabel = static function (?string $method): string {
+    $methodKey = strtolower(trim((string)$method));
+    return match ($methodKey) {
+        'cash' => 'CASH',
+        'upi' => 'UPI',
+        'card' => 'CARD / POS',
+        'cash_upi', 'cash + upi' => 'CASH + UPI',
+        'credit' => 'CREDIT',
+        default => strtoupper(str_replace('_', ' ', $methodKey ?: 'CASH')),
+    };
+};
+$headerSource = !empty($printInvoice) ? $printInvoice : $printReturn;
+$inItems = $printReturn['in_items'] ?? [];
+$outItems = $printReturn['out_items'] ?? [];
+$totalInVal = array_reduce($inItems, static fn($c, $it) => $c + (float)($it['total_amount'] ?? 0), 0.0);
+$totalOutVal = array_reduce($outItems, static fn($c, $it) => $c + (float)($it['total_amount'] ?? 0), 0.0);
+$refundAmount = (float)($printReturn['refund_amount'] ?? 0);
+$extraCharge = (float)($printReturn['extra_charge'] ?? 0);
+?>
+<div class="modal fade show d-block" id="modalPrintReturnReceipt" tabindex="-1" style="background: rgba(0,0,0,0.65); overflow-y: auto;" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 500px;">
+        <div class="modal-content border-0 shadow-lg p-3 bg-white" style="border-radius: 16px;">
+            <div class="modal-header border-0 pb-1">
+                <?php $isCancelledReturn = strtoupper((string)($printReturn['status'] ?? '')) === 'CANCELLED'; ?>
+                <span class="badge <?= $isCancelledReturn ? 'bg-danger' : 'bg-success' ?> text-uppercase fw-bold">
+                    <i class="bi <?= $isCancelledReturn ? 'bi-x-circle' : 'bi-check-circle' ?> me-1"></i>
+                    <?= strtoupper((string)($printReturn['type'] ?? 'RETURN')) ?> <?= $isCancelledReturn ? 'CANCELLED' : 'COMPLETED' ?>
+                </span>
+                <a href="<?= \App\Core\Controller::url('/m/return_exchange') ?>" class="btn-close" aria-label="Close"></a>
+            </div>
+
+            <!-- Printable Thermal POS Receipt Area (Original POS Bill + Return/Exchange Details) -->
+            <div class="modal-body p-0">
+                <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_return_receipt_print_area">
+                    <div class="text-center pb-2 border-bottom">
+                        <?php if (!empty($headerSource['concern_logo'])): ?>
+                            <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($headerSource['concern_logo'])) ?>" alt="<?= htmlspecialchars($headerSource['concern_name'] ?? '') ?>" style="max-height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 6px;">
+                        <?php endif; ?>
+                        <h5 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($headerSource['concern_name'] ?? '') ?></h5>
+                        <div style="font-size: 0.72rem;"><?= htmlspecialchars(($headerSource['concern_address'] ?? '') ?: 'Retail Store Outlet') ?></div>
+                        <div style="font-size: 0.72rem;">GSTIN: <?= htmlspecialchars(($headerSource['concern_gstin'] ?? '') ?: '33AAACG1234F1Z8') ?></div>
+                        <div style="font-size: 0.72rem;">TAX INVOICE / RETAIL RECEIPT</div>
+                        <?php if (!empty($printInvoice['voided_at'])): ?>
+                            <div class="text-danger fw-bold border border-danger rounded mt-1 px-2 py-1">VOIDED <?= htmlspecialchars(date('d M Y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                        <?php if ($isCancelledReturn): ?>
+                            <div class="text-danger fw-bold border border-danger rounded mt-1 px-2 py-1">RETURN / EXCHANGE CANCELLED</div>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php if (!empty($printInvoice)): ?>
+                        <div class="py-2 border-bottom" style="font-size: 0.76rem;">
+                            <div class="d-flex justify-content-between thermal-receipt-customer-invoice" style="gap: 8px; align-items: flex-start;">
+                                <div style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
+                                    <strong>Customer:</strong>
+                                    <div><?= htmlspecialchars($printInvoice['customer_name']) ?></div>
+                                    <div><?= htmlspecialchars($printInvoice['customer_phone'] ?: '-') ?></div>
+                                </div>
+                                <div class="text-end" style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
+                                    <div><strong>Inv No:</strong></div>
+                                    <div><?= htmlspecialchars($printInvoice['invoice_no']) ?></div>
+                                    <div><strong>Date:</strong> <?= date('d M Y', strtotime($printInvoice['invoice_date'])) ?></div>
+                                </div>
+                            </div>
+                            <?php
+                            $paymentStatusLabels = [
+                                'paid' => 'PAID',
+                                'partial' => 'PARTIALLY PAID / COD',
+                                'unpaid' => 'UNPAID / COD',
+                            ];
+                            $paymentStatusLabel = $paymentStatusLabels[$printInvoice['payment_status']] ?? 'UNPAID / COD';
+                            $printCouponDiscountAmount = max(0, (float)($printInvoice['coupon_discount_amount'] ?? 0));
+                            $printItemDiscountAmount = max(0, (float)$printInvoice['discount_amount'] - $printCouponDiscountAmount);
+                            $printGstType = 'both';
+                            if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string)($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
+                                $printGstType = strtolower($gstTypeMatch[1]);
+                            }
+                            $printGstAmount = max(0, (float)$printInvoice['tax_amount']);
+                            $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
+                            $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
+                            ?>
+                            <div><strong>Payment:</strong> <?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
+                        </div>
+
+                        <div class="py-2 border-bottom">
+                            <table class="w-100 thermal-receipt-items" style="font-size: 0.75rem; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 30%;">
+                                    <col style="width: 12%;">
+                                    <col style="width: 8%;">
+                                    <col style="width: 16%;">
+                                    <col style="width: 17%;">
+                                    <col style="width: 17%;">
+                                </colgroup>
+                                <thead>
+                                    <tr class="text-muted border-bottom">
+                                        <th>Item</th>
+                                        <th class="text-center">HSN</th>
+                                        <th class="text-center">Qty</th>
+                                        <th class="text-end">MRP<br>Price</th>
+                                        <th class="text-end">Selling<br>Price</th>
+                                        <th class="text-end">Bill<br>Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($printItems as $it): ?>
+                                        <tr>
+                                            <td style="overflow-wrap: anywhere;">
+                                                <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
+                                                <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
+                                                <?php if (!empty($it['scanned_code_display'])): ?>
+                                                    <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                                <?php endif; ?>
+                                                <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
+                                            </td>
+                                            <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td class="text-center"><?= (int)$it['qty'] ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="py-2 border-bottom" style="font-size: 0.78rem;">
+                            <div class="d-flex justify-content-between">
+                                <span>Taxable Subtotal:</span>
+                                <span>₹<?= number_format((float)$printInvoice['total_amount'], 2) ?></span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span>GST Tax Amount:</span>
+                                <span>₹<?= number_format((float)$printInvoice['tax_amount'], 2) ?></span>
+                            </div>
+                            <?php if ($printItemDiscountAmount > 0): ?>
+                                <div class="d-flex justify-content-between text-danger">
+                                    <span>Item Discount (included in subtotal):</span>
+                                    <span>₹<?= number_format($printItemDiscountAmount, 2) ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($printCouponDiscountAmount > 0): ?>
+                                <div class="d-flex justify-content-between text-primary fw-semibold">
+                                    <span>Coupon (<?= htmlspecialchars($printInvoice['applied_coupon_code'] ?? '') ?>):</span>
+                                    <span>-₹<?= number_format($printCouponDiscountAmount, 2) ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ((float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
+                                <div class="d-flex justify-content-between">
+                                    <span>Shipping:</span>
+                                    <span>₹<?= number_format((float)$printInvoice['shipping_amount'], 2) ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <hr class="my-1">
+                            <div class="d-flex justify-content-between fw-bold fs-6 text-dark">
+                                <span>NET AMOUNT:</span>
+                                <span>₹<?= number_format((float)$printInvoice['net_amount'], 2) ?></span>
+                            </div>
+                            <?php if ($paymentStatusLabel !== 'PAID'): ?>
+                                <div class="d-flex justify-content-between">
+                                    <span>Advance Paid:</span>
+                                    <span>₹<?= number_format((float)($printInvoice['paid_amount'] ?? 0), 2) ?></span>
+                                </div>
+                                <div class="d-flex justify-content-between fw-bold">
+                                    <span>Pending / COD:</span>
+                                    <span>₹<?= number_format(max(0, (float)$printInvoice['net_amount'] - (float)($printInvoice['paid_amount'] ?? 0)), 2) ?></span>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php else: ?>
+                        <div class="py-2 border-bottom" style="font-size: 0.76rem;">
+                            <strong>Customer:</strong>
+                            <div><?= htmlspecialchars($printReturn['customer_name'] ?? '-') ?></div>
+                            <div><?= htmlspecialchars($printReturn['customer_phone'] ?? '-') ?></div>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Below: Return / Exchange Details -->
+                    <div class="py-2 border-bottom" style="font-size: 0.76rem; border-top: 2px dashed #999; margin-top: 6px;">
+                        <div class="text-center fw-bold mb-1" style="font-size: 0.78rem;">RETURN / EXCHANGE DETAILS</div>
+                        <div class="d-flex justify-content-between">
+                            <span><strong>RMA No:</strong> <?= htmlspecialchars($printReturn['return_no']) ?></span>
+                            <span><strong>Date:</strong> <?= date('d M Y', strtotime($printReturn['return_date'])) ?></span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span><strong>Type:</strong> <?= htmlspecialchars(strtoupper((string)$printReturn['type'])) ?></span>
+                            <span><strong>Mode:</strong> <?= htmlspecialchars(strtoupper((string)($printReturn['settlement_mode'] ?: 'CASH'))) ?></span>
+                        </div>
+
+                        <?php if (!empty($inItems)): ?>
+                            <div class="fw-bold mt-2 mb-1 text-danger">Returned Items (IN):</div>
+                            <table class="w-100 thermal-receipt-items" style="font-size: 0.73rem; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 48%;">
+                                    <col style="width: 14%;">
+                                    <col style="width: 18%;">
+                                    <col style="width: 20%;">
+                                </colgroup>
+                                <thead>
+                                    <tr class="text-muted border-bottom">
+                                        <th>Item</th>
+                                        <th class="text-center">Qty</th>
+                                        <th class="text-end">Rate</th>
+                                        <th class="text-end">Amt</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($inItems as $it): ?>
+                                        <tr>
+                                            <td style="overflow-wrap: anywhere;">
+                                                <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
+                                                <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
+                                                <?php if (!empty($it['scanned_code_display'])): ?>
+                                                    <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-center">+<?= number_format((float)$it['qty'], 0) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        <?php endif; ?>
+
+                        <?php if (!empty($outItems)): ?>
+                            <div class="fw-bold mt-2 mb-1 text-success">Exchange Items (OUT):</div>
+                            <table class="w-100 thermal-receipt-items" style="font-size: 0.73rem; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 48%;">
+                                    <col style="width: 14%;">
+                                    <col style="width: 18%;">
+                                    <col style="width: 20%;">
+                                </colgroup>
+                                <thead>
+                                    <tr class="text-muted border-bottom">
+                                        <th>Item</th>
+                                        <th class="text-center">Qty</th>
+                                        <th class="text-end">Rate</th>
+                                        <th class="text-end">Amt</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($outItems as $it): ?>
+                                        <tr>
+                                            <td style="overflow-wrap: anywhere;">
+                                                <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
+                                                <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
+                                                <?php if (!empty($it['scanned_code_display'])): ?>
+                                                    <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-center">-<?= number_format((float)$it['qty'], 0) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                            <td class="text-end" style="white-space: nowrap;">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        <?php endif; ?>
+
+                        <hr class="my-1">
+                        <div class="d-flex justify-content-between">
+                            <span>Returned Value:</span>
+                            <span>₹<?= number_format($totalInVal, 2) ?></span>
+                        </div>
+                        <?php if (!empty($outItems)): ?>
+                            <div class="d-flex justify-content-between">
+                                <span>Exchange Value:</span>
+                                <span>₹<?= number_format($totalOutVal, 2) ?></span>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($refundAmount > 0): ?>
+                            <div class="d-flex justify-content-between fw-bold text-danger">
+                                <span>REFUND AMOUNT:</span>
+                                <span>₹<?= number_format($refundAmount, 2) ?></span>
+                            </div>
+                        <?php elseif ($extraCharge > 0): ?>
+                            <div class="d-flex justify-content-between fw-bold text-primary">
+                                <span>EXTRA PAID:</span>
+                                <span>₹<?= number_format($extraCharge, 2) ?></span>
+                            </div>
+                        <?php else: ?>
+                            <div class="d-flex justify-content-between fw-bold text-success">
+                                <span>BALANCE SETTLED:</span>
+                                <span>₹0.00</span>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($printReturn['reason'])): ?>
+                            <div class="mt-1 text-muted"><strong>Reason:</strong> <?= htmlspecialchars($printReturn['reason']) ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="text-center pt-2 text-muted" style="font-size: 0.7rem;">
+                        Thank you for shopping with us!<br>
+                        Goods once sold are exchangeable within 7 days.
+                    </div>
+                </div>
+
+                <!-- Hidden A4 Print Area (Full Original POS Tax Invoice + Return & Exchange Details) -->
+                <div class="d-none" id="a4_return_invoice_print_area">
+                    <header class="a4-invoice-header">
+                        <div>
+                            <div class="a4-invoice-brand">
+                                <?php if (!empty($headerSource['concern_logo'])): ?>
+                                    <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($headerSource['concern_logo'])) ?>" alt="<?= htmlspecialchars($headerSource['concern_name'] ?? '') ?>">
+                                <?php endif; ?>
+                                <div class="a4-invoice-company-details">
+                                    <h1><?= htmlspecialchars($headerSource['concern_name'] ?? '') ?></h1>
+                                    <div><?= nl2br(htmlspecialchars($headerSource['concern_address'] ?: '')) ?></div>
+                                    <div>Phone: <?= htmlspecialchars($headerSource['concern_phone'] ?: '-') ?></div>
+                                    <div>GSTIN: <?= htmlspecialchars($headerSource['concern_gstin'] ?: '-') ?></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="a4-invoice-title">
+                            <h2>TAX INVOICE</h2>
+                            <?php if (!empty($printInvoice['voided_at'])): ?>
+                                <strong style="color:#b91c1c;border:1px solid #b91c1c;padding:4px 8px;display:inline-block;margin-top:8px;">VOIDED <?= htmlspecialchars(date('d M Y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></strong>
+                            <?php endif; ?>
+                            <?php if ($isCancelledReturn): ?>
+                                <strong style="color:#b91c1c;border:1px solid #b91c1c;padding:4px 8px;display:inline-block;margin-top:8px;">RETURN / EXCHANGE CANCELLED</strong>
+                            <?php endif; ?>
+                            <div>Original for recipient (with Return/Exchange)</div>
+                        </div>
+                    </header>
+
+                    <?php if (!empty($printInvoice)): ?>
+                        <section class="a4-invoice-parties">
+                            <section class="a4-invoice-customer">
+                                <h3>Bill To</h3>
+                                <strong><?= htmlspecialchars($printInvoice['customer_name']) ?></strong>
+                                <div>Phone: <?= htmlspecialchars($printInvoice['customer_phone'] ?: '-') ?></div>
+                                <div>Email: <?= htmlspecialchars($printInvoice['customer_email'] ?: '-') ?></div>
+                                <div>Address: <?= nl2br(htmlspecialchars($printInvoice['customer_address'] ?: '-')) ?></div>
+                                <div>GSTIN: <?= htmlspecialchars($printInvoice['customer_gstin'] ?: '-') ?></div>
+                                <div>Billing For: <?= stripos((string)($printInvoice['notes'] ?? ''), 'Billing For: company') !== false ? 'Company' : 'Customer' ?></div>
+                            </section>
+                            <section class="a4-invoice-meta">
+                                <h3>Invoice Details</h3>
+                                <div><strong>Invoice No.</strong><span><?= htmlspecialchars($printInvoice['invoice_no']) ?></span></div>
+                                <div><strong>Invoice Date</strong><span><?= date('d M Y', strtotime($printInvoice['invoice_date'])) ?></span></div>
+                                <div><strong>Payment Method</strong><span><?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></div>
+                                <div><strong>Payment Status</strong><span><?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?></span></div>
+                                <div><strong>GST Pricing</strong><span><?= stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false ? 'GST Included' : 'GST Excluded' ?></span></div>
+                            </section>
+                        </section>
+
+                        <table class="a4-invoice-items">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Item Description</th>
+                                    <th>HSN</th>
+                                    <th>Size</th>
+                                    <th class="number">Qty</th>
+                                    <th class="number">Selling Price</th>
+                                    <th class="number">Taxable Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($printItems as $index => $it): ?>
+                                    <tr>
+                                        <td><?= $index + 1 ?></td>
+                                        <td>
+                                            <?= htmlspecialchars($it['item_name']) ?>
+                                            <?php if (!empty($it['scanned_code_display'])): ?>
+                                                <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($it['batch_no'])): ?>
+                                                <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
+                                        <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['total_price'], 2) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+
+                        <div class="a4-invoice-summary">
+                            <div class="a4-invoice-discount">
+                                <?php if ($printItemDiscountAmount > 0): ?>
+                                    Item Discount (included in taxable subtotal): ₹<?= number_format($printItemDiscountAmount, 2) ?>
+                                <?php endif; ?>
+                            </div>
+                            <table>
+                                <tr><th>Taxable Subtotal</th><td>₹<?= number_format((float)$printInvoice['total_amount'], 2) ?></td></tr>
+                                <?php if ($printGstType === 'both'): ?>
+                                    <tr><th>CGST</th><td>₹<?= number_format($printCgstAmount, 2) ?></td></tr>
+                                    <tr><th>SGST</th><td>₹<?= number_format($printSgstAmount, 2) ?></td></tr>
+                                <?php elseif ($printGstType === 'igst'): ?>
+                                    <tr><th>IGST</th><td>₹<?= number_format($printGstAmount, 2) ?></td></tr>
+                                <?php else: ?>
+                                    <tr><th>GST Exempt</th><td>₹<?= number_format($printGstAmount, 2) ?></td></tr>
+                                <?php endif; ?>
+                                <tr><th>Total GST</th><td>₹<?= number_format($printGstAmount, 2) ?></td></tr>
+                                <?php if ($printCouponDiscountAmount > 0): ?>
+                                    <tr><th>Coupon Discount</th><td>-₹<?= number_format($printCouponDiscountAmount, 2) ?></td></tr>
+                                <?php endif; ?>
+                                <?php if ((float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
+                                    <tr><th>Shipping</th><td>₹<?= number_format((float)$printInvoice['shipping_amount'], 2) ?></td></tr>
+                                <?php endif; ?>
+                                <tr class="a4-invoice-total"><th>Invoice Total</th><td>₹<?= number_format((float)$printInvoice['net_amount'], 2) ?></td></tr>
+                                <tr><th>Amount Paid</th><td>₹<?= number_format((float)($printInvoice['paid_amount'] ?? 0), 2) ?></td></tr>
+                                <tr><th>Balance Due</th><td>₹<?= number_format(max(0, (float)$printInvoice['net_amount'] - (float)($printInvoice['paid_amount'] ?? 0)), 2) ?></td></tr>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+
+                    <section class="a4-return-section">
+                        <h3>Return / Exchange Details</h3>
+                        <section class="a4-invoice-parties">
+                            <section class="a4-invoice-customer">
+                                <h3>Customer</h3>
+                                <strong><?= htmlspecialchars($headerSource['customer_name'] ?? '-') ?></strong>
+                                <div>Phone: <?= htmlspecialchars($headerSource['customer_phone'] ?? '-') ?></div>
+                                <?php if (!empty($printReturn['reason'])): ?>
+                                    <div>Reason: <?= htmlspecialchars($printReturn['reason']) ?></div>
+                                <?php endif; ?>
+                            </section>
+                            <section class="a4-invoice-meta">
+                                <h3>Return / Exchange Summary</h3>
+                                <div><strong>Return No.</strong><span><?= htmlspecialchars($printReturn['return_no']) ?></span></div>
+                                <div><strong>Return Date</strong><span><?= date('d M Y', strtotime($printReturn['return_date'])) ?></span></div>
+                                <div><strong>Type</strong><span><?= htmlspecialchars(strtoupper((string)$printReturn['type'])) ?></span></div>
+                                <div><strong>Settlement Mode</strong><span><?= htmlspecialchars(strtoupper((string)($printReturn['settlement_mode'] ?: 'CASH'))) ?></span></div>
+                                <?php if (!empty($printReturn['processed_by_name'])): ?>
+                                    <div><strong>Processed By</strong><span><?= htmlspecialchars($printReturn['processed_by_name']) ?></span></div>
+                                <?php endif; ?>
+                            </section>
+                        </section>
+
+                        <table class="a4-invoice-items">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Type</th>
+                                    <th>Item Description</th>
+                                    <th>HSN</th>
+                                    <th>Size</th>
+                                    <th class="number">Qty</th>
+                                    <th class="number">Unit Price</th>
+                                    <th class="number">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php $rIdx = 1; ?>
+                                <?php foreach ($inItems as $it): ?>
+                                    <tr>
+                                        <td><?= $rIdx++ ?></td>
+                                        <td><strong>RETURNED (IN)</strong></td>
+                                        <td>
+                                            <?= htmlspecialchars($it['item_name']) ?>
+                                            <?php if (!empty($it['scanned_code_display'])): ?>
+                                                <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
+                                        <td class="number">+<?= number_format((float)$it['qty'], 0) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <?php foreach ($outItems as $it): ?>
+                                    <tr>
+                                        <td><?= $rIdx++ ?></td>
+                                        <td><strong>EXCHANGED (OUT)</strong></td>
+                                        <td>
+                                            <?= htmlspecialchars($it['item_name']) ?>
+                                            <?php if (!empty($it['scanned_code_display'])): ?>
+                                                <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
+                                        <td class="number">-<?= number_format((float)$it['qty'], 0) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+
+                        <div class="a4-invoice-summary">
+                            <div></div>
+                            <table>
+                                <tr><th>Returned Value</th><td>₹<?= number_format($totalInVal, 2) ?></td></tr>
+                                <?php if (!empty($outItems)): ?>
+                                    <tr><th>Exchange Value</th><td>₹<?= number_format($totalOutVal, 2) ?></td></tr>
+                                <?php endif; ?>
+                                <?php if ($refundAmount > 0): ?>
+                                    <tr class="a4-invoice-total"><th>Refund Amount</th><td>₹<?= number_format($refundAmount, 2) ?></td></tr>
+                                <?php elseif ($extraCharge > 0): ?>
+                                    <tr class="a4-invoice-total"><th>Extra Paid</th><td>₹<?= number_format($extraCharge, 2) ?></td></tr>
+                                <?php else: ?>
+                                    <tr class="a4-invoice-total"><th>Balance Settled</th><td>₹0.00</td></tr>
+                                <?php endif; ?>
+                            </table>
+                        </div>
+                    </section>
+
+                    <footer class="a4-invoice-footer">
+                        <div>Thank you for your business.</div>
+                        <div class="a4-invoice-signature">Authorized Signatory</div>
+                    </footer>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-end gap-2 pt-3">
+                <a href="<?= \App\Core\Controller::url('/m/return_exchange') ?>" class="btn btn-outline-secondary px-3" style="border-radius: 9999px;">
+                    Close
+                </a>
+                <button type="button" class="btn btn-outline-primary fw-bold shadow-sm" onclick="printReturnReceiptArea('a4')" style="border-radius: 9999px;">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> A4 Format
+                </button>
+                <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReturnReceiptArea('pos')" style="border-radius: 9999px; background: #4f46e5;">
+                    <i class="bi bi-printer me-1"></i> POS Format
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <style>
 .shop-return-lookup {

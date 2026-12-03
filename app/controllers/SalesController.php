@@ -1047,92 +1047,9 @@ class SalesController extends Controller {
         }
 
         // Print preview if requested
-        $printInvoice = null;
-        $printItems = [];
-        if ($printId > 0) {
-            $printWhere = 'WHERE si.id = ?';
-            $printParams = [$printId];
-            if (!Auth::isSuperAdmin() && Auth::concernId()) {
-                $printWhere .= ' AND si.concern_id = ?';
-                $printParams[] = Auth::concernId();
-            }
-            $printInvoice = DB::fetch(
-                "SELECT si.*,
-                        COALESCE(si.billing_company_name, c.name) AS customer_name,
-                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
-                        COALESCE(si.billing_company_email, c.email) AS customer_email,
-                        COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
-                        COALESCE(si.billing_company_address, c.address) AS customer_address,
-                        con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address, con.phone AS concern_phone, con.logo AS concern_logo
-                 FROM sales_invoices si
-                 JOIN customers c ON si.customer_id = c.id
-                 LEFT JOIN concerns con ON si.concern_id = con.id
-                 {$printWhere}",
-                $printParams
-            );
-            if ($printInvoice) {
-                $printItems = DB::fetchAll(
-                    "SELECT sii.*, v.product_code,
-                            COALESCE(sii.gst_amount,
-                                CASE WHEN si.total_amount > 0
-                                    THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
-                                    ELSE 0
-                                END
-                            ) AS line_gst_amount,
-                            COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
-                            v.mrp AS current_variant_mrp, v.price AS current_variant_price,
-                            v.id AS current_variant_id, v.concern_id AS current_variant_concern_id,
-                            v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
-                            v.size AS current_variant_size, v.attributes AS variant_attributes,
-                            cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
-                            sii.mrp_price AS saved_mrp_price,
-                            COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
-                            v.name AS variant_name, v.size, b.batch_no
-                     FROM sales_invoice_items sii
-                     JOIN sales_invoices si ON si.id = sii.sales_invoice_id
-                     JOIN variants v ON sii.variant_id = v.id
-                     LEFT JOIN catalogs cat ON cat.id = v.catalog_id
-                     LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
-                     LEFT JOIN batches b ON b.id = sii.production_batch_id
-                     WHERE sii.sales_invoice_id = ?",
-                    [$printId]
-                );
-                foreach ($printItems as &$printItem) {
-                    $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
-                    $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
-                    $printItem['hsn_code'] = trim((string)($variantAttributes['hsn'] ?? ''));
-                    if ($printItem['hsn_code'] === '') {
-                        $printItem['hsn_code'] = trim((string)($printItem['catalog_hsn'] ?? ''));
-                    }
-                    if ($printItem['hsn_code'] === '') {
-                        $printItem['hsn_code'] = trim((string)($printItem['category_hsn'] ?? ''));
-                    }
-                    $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
-                    $printItem['mrp_price'] = $savedMrp > 0
-                        ? $savedMrp
-                        : $this->resolvePosVariantMrp([
-                            'id' => $printItem['current_variant_id'],
-                            'concern_id' => $printItem['current_variant_concern_id'],
-                            'catalog_id' => $printItem['current_variant_catalog_id'],
-                            'product_code' => $printItem['current_variant_product_code'],
-                            'size' => $printItem['current_variant_size'],
-                            'mrp' => $printItem['current_variant_mrp'],
-                            'price' => $printItem['current_variant_price'],
-                        ]);
-                    $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
-                    $scannedCodeLabels = [];
-                    if (is_array($scannedCodes)) {
-                        foreach ($scannedCodes as $scannedCode) {
-                            if (is_string($scannedCode) && trim($scannedCode) !== '') {
-                                $scannedCodeLabels[] = $scannedCode;
-                            }
-                        }
-                    }
-                    $printItem['scanned_code_display'] = implode(', ', $scannedCodeLabels);
-                }
-                unset($printItem);
-            }
-        }
+        $printData = $printId > 0 ? $this->loadPosInvoicePrintData($printId, Auth::isSuperAdmin() ? null : Auth::concernId()) : ['invoice' => null, 'items' => []];
+        $printInvoice = $printData['invoice'];
+        $printItems = $printData['items'];
 
         $customerChannels = $this->ensurePosCustomerChannels((int)($cid ?: 1));
         \App\Services\CouponService::ensureSchema();
@@ -3722,6 +3639,188 @@ class SalesController extends Controller {
         $this->renderJson(['success' => true, 'variant' => $variant]);
     }
 
+    private function loadPosInvoicePrintData(int $printId, ?int $concernId = null): array {
+        if ($printId <= 0) {
+            return ['invoice' => null, 'items' => []];
+        }
+        $printWhere = 'WHERE si.id = ?';
+        $printParams = [$printId];
+        if ($concernId) {
+            $printWhere .= ' AND si.concern_id = ?';
+            $printParams[] = $concernId;
+        }
+        $printInvoice = DB::fetch(
+            "SELECT si.*,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                    COALESCE(si.billing_company_email, c.email) AS customer_email,
+                    COALESCE(si.billing_company_gstin, c.gstin) AS customer_gstin,
+                    COALESCE(si.billing_company_address, c.address) AS customer_address,
+                    con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address, con.phone AS concern_phone, con.logo AS concern_logo
+             FROM sales_invoices si
+             JOIN customers c ON si.customer_id = c.id
+             LEFT JOIN concerns con ON si.concern_id = con.id
+             {$printWhere}",
+            $printParams
+        );
+        if (!$printInvoice) {
+            return ['invoice' => null, 'items' => []];
+        }
+
+        $printItems = DB::fetchAll(
+            "SELECT sii.*, v.product_code,
+                    COALESCE(sii.gst_amount,
+                        CASE WHEN si.total_amount > 0
+                            THEN ROUND(si.tax_amount * sii.total_price / si.total_amount, 2)
+                            ELSE 0
+                        END
+                    ) AS line_gst_amount,
+                    COALESCE(NULLIF(v.price, 0), sii.unit_price) AS selling_price,
+                    v.mrp AS current_variant_mrp, v.price AS current_variant_price,
+                    v.id AS current_variant_id, v.concern_id AS current_variant_concern_id,
+                    v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
+                    v.size AS current_variant_size, v.attributes AS variant_attributes,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
+                    sii.mrp_price AS saved_mrp_price,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name, v.size, b.batch_no
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN variants v ON sii.variant_id = v.id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
+             LEFT JOIN batches b ON b.id = sii.production_batch_id
+             WHERE sii.sales_invoice_id = ?",
+            [$printId]
+        );
+        foreach ($printItems as &$printItem) {
+            $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $printItem['hsn_code'] = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($printItem['hsn_code'] === '') {
+                $printItem['hsn_code'] = trim((string)($printItem['catalog_hsn'] ?? ''));
+            }
+            if ($printItem['hsn_code'] === '') {
+                $printItem['hsn_code'] = trim((string)($printItem['category_hsn'] ?? ''));
+            }
+            $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
+            $printItem['mrp_price'] = $savedMrp > 0
+                ? $savedMrp
+                : $this->resolvePosVariantMrp([
+                    'id' => $printItem['current_variant_id'],
+                    'concern_id' => $printItem['current_variant_concern_id'],
+                    'catalog_id' => $printItem['current_variant_catalog_id'],
+                    'product_code' => $printItem['current_variant_product_code'],
+                    'size' => $printItem['current_variant_size'],
+                    'mrp' => $printItem['current_variant_mrp'],
+                    'price' => $printItem['current_variant_price'],
+                ]);
+            $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
+            $scannedCodeLabels = [];
+            if (is_array($scannedCodes)) {
+                foreach ($scannedCodes as $scannedCode) {
+                    if (is_string($scannedCode) && trim($scannedCode) !== '') {
+                        $scannedCodeLabels[] = $scannedCode;
+                    }
+                }
+            }
+            $printItem['scanned_code_display'] = implode(', ', $scannedCodeLabels);
+        }
+        unset($printItem);
+
+        return ['invoice' => $printInvoice, 'items' => $printItems];
+    }
+
+    private function loadReturnPrintData(int $productionReturnId, ?int $concernId = null): ?array {
+        if ($productionReturnId <= 0) {
+            return null;
+        }
+        $where = 'WHERE pr.id = ?';
+        $params = [$productionReturnId];
+        if ($concernId) {
+            $where .= ' AND pr.concern_id = ?';
+            $params[] = $concernId;
+        }
+        $returnRecord = DB::fetch(
+            "SELECT pr.*,
+                    c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+                    c.gstin AS customer_gstin, c.address AS customer_address,
+                    con.name AS concern_name, con.gstin AS concern_gstin, con.address AS concern_address,
+                    con.phone AS concern_phone, con.logo AS concern_logo,
+                    u.name AS processed_by_name
+             FROM production_returns pr
+             LEFT JOIN customers c ON pr.customer_id = c.id
+             LEFT JOIN concerns con ON pr.concern_id = con.id
+             LEFT JOIN users u ON pr.created_by = u.id
+             {$where}",
+            $params
+        );
+        if (!$returnRecord) {
+            return null;
+        }
+
+        $rawItems = DB::fetchAll(
+            "SELECT prei.*,
+                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    v.name AS variant_name, v.size, v.product_code, v.attributes AS variant_attributes,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn
+             FROM production_return_exchange_items prei
+             JOIN variants v ON prei.variant_id = v.id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
+             WHERE prei.return_id = ?
+             ORDER BY prei.direction ASC, prei.id ASC",
+            [$productionReturnId]
+        );
+
+        $inItems = [];
+        $outItems = [];
+        foreach ($rawItems as $item) {
+            $variantAttributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $hsnCode = trim((string)($variantAttributes['hsn'] ?? ''));
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($item['catalog_hsn'] ?? ''));
+            }
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($item['category_hsn'] ?? ''));
+            }
+            $item['hsn_code'] = $hsnCode;
+
+            $scannedLabels = [];
+            $decodedCodes = json_decode((string)($item['scanned_codes'] ?? ''), true);
+            if (is_array($decodedCodes)) {
+                foreach ($decodedCodes as $code) {
+                    if (is_string($code) && trim($code) !== '') {
+                        $scannedLabels[] = trim($code);
+                    }
+                }
+            } elseif (!empty($item['tag_code'])) {
+                $scannedLabels[] = trim((string)$item['tag_code']);
+            }
+            $item['scanned_code_display'] = implode(', ', $scannedLabels);
+
+            if (strtoupper((string)($item['direction'] ?? '')) === 'OUT') {
+                $outItems[] = $item;
+            } else {
+                $inItems[] = $item;
+            }
+        }
+
+        $returnRecord['in_items'] = $inItems;
+        $returnRecord['out_items'] = $outItems;
+
+        $invoiceData = !empty($returnRecord['sales_invoice_id'])
+            ? $this->loadPosInvoicePrintData((int)$returnRecord['sales_invoice_id'], $concernId)
+            : ['invoice' => null, 'items' => []];
+
+        return [
+            'return' => $returnRecord,
+            'invoice' => $invoiceData['invoice'],
+            'items' => $invoiceData['items'],
+        ];
+    }
+
     public function returnExchange(): void {
         ReturnExchangeSchema::ensure();
         $cid = Auth::concernId();
@@ -3780,12 +3879,18 @@ class SalesController extends Controller {
         }
         unset($return);
 
+        $printRmaId = (int)($_GET['print_rma'] ?? 0);
+        $printData = $printRmaId > 0 ? $this->loadReturnPrintData($printRmaId, Auth::isSuperAdmin() ? null : $cid) : null;
+
         $this->render('concern/return_exchange', [
             'pageTitle'     => 'Shop Returns & Exchanges',
             'currentModule' => 'return_exchange',
             'returns'       => $returns,
             'selectedCid'   => $cid,
             'editRmaId'     => \App\Core\Auth::can('return_exchange', 'edit') ? (int)($_GET['edit_rma'] ?? 0) : 0,
+            'printReturn'   => $printData['return'] ?? null,
+            'printInvoice'  => $printData['invoice'] ?? null,
+            'printItems'    => $printData['items'] ?? [],
         ]);
     }
 
