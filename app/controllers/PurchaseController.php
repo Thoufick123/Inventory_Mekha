@@ -1686,6 +1686,7 @@ class PurchaseController extends Controller
                             'gst_rate' => $catalogGstRate,
                             'mrp' => $mrp,
                             'selling_price' => $sellingPrice,
+                            'creation_date' => $billDate,
                             'custom_attributes' => $customAttributes,
                         ];
                         $categoryName = '';
@@ -2302,6 +2303,7 @@ class PurchaseController extends Controller
             'cost_price' => $supplierCost,
             'price' => $sellingPrice,
             'mrp' => $mrp,
+            'creation_date' => $draft['creation_date'] ?? date('Y-m-d'),
             'custom_attributes' => $normalizedAttributes,
         ]);
         $variantId = (int) $resolvedVariant['variant_id'];

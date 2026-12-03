@@ -741,6 +741,10 @@
                                 <span class="text-muted d-block">Selling MRP</span>
                                 <strong id="detailMrp" class="text-dark">-</strong>
                             </div>
+                            <div class="col-sm-6 col-md-4">
+                                <span class="text-muted d-block">Created (Month / Year)</span>
+                                <strong id="detailCreationMonthYear" class="text-dark">-</strong>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1406,6 +1410,17 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
                     if (detailCostEl) detailCostEl.textContent = '₹' + Number(v.cost_price).toFixed(2);
                     document.getElementById('detailSellingPrice').textContent = '₹' + Number(v.price).toFixed(2);
                     document.getElementById('detailMrp').textContent = '₹' + Number(v.mrp).toFixed(2);
+                    const detailMyEl = document.getElementById('detailCreationMonthYear');
+                    if (detailMyEl) {
+                        const m = Number(v.creation_month || 0);
+                        const y = Number(v.creation_year || 0);
+                        if (m >= 1 && m <= 12 && y > 0) {
+                            const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                            detailMyEl.textContent = mNames[m - 1] + ' ' + y;
+                        } else {
+                            detailMyEl.textContent = '-';
+                        }
+                    }
                 }
 
                 // Update QR details from backend if available

@@ -6828,7 +6828,7 @@ class ProductionController extends Controller {
         ]);
     }
 
-    private function resolveQcVariantId(array $stitchingItem, int $concernId): int
+    private function resolveQcVariantId(array $stitchingItem, int $concernId, ?string $inspectionDate = null): int
     {
         $variantId = (int)($stitchingItem['variant_id'] ?? 0);
         if ($variantId > 0) {
@@ -6916,7 +6916,10 @@ class ProductionController extends Controller {
             'hsn_code' => (string)($catalog['resolved_hsn'] ?? $stitchingItem['resolved_hsn'] ?? ''),
             'weight' => (float)($stitchingItem['per_pc_weight'] ?? 0),
             'weight_unit' => 'kg',
+            'cost_price' => (float)($stitchingItem['purchase_cost'] ?? 0),
             'price' => (float)($stitchingItem['discount_price'] ?? 0),
+            'mrp' => (float)($stitchingItem['base_price'] ?? 0),
+            'creation_date' => $inspectionDate ?: date('Y-m-d'),
         ]);
         $variantId = (int)($variant['variant_id'] ?? 0);
         if ($variantId <= 0) {
@@ -7087,7 +7090,7 @@ class ProductionController extends Controller {
                 }
 
                 $catalogId       = (int)($stitchingItem['resolved_catalog_id'] ?? 0) ?: null;
-                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid);
+                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid, trim((string)($_POST['inspection_date'] ?? '')) ?: date('Y-m-d'));
                 $size            = trim((string)($stitchingItem['size'] ?? ''));
                 $color           = trim((string)($stitchingItem['color'] ?? ''));
                 $sku             = trim((string)($stitchingItem['product_code'] ?? ''));
@@ -7562,6 +7565,16 @@ class ProductionController extends Controller {
 
                 // Credit passed pieces to Live Stocks!
                 if ($pPassed > 0 && !empty($it['variant_id'])) {
+                    \App\Services\VariantService::ensureSchema();
+                    $qcDateRaw = trim((string)($qc['inspection_date'] ?? $qc['created_at'] ?? ''));
+                    $qcTs = $qcDateRaw !== '' ? strtotime($qcDateRaw) : false;
+                    $qcDate = $qcTs !== false ? date('Y-m-d', $qcTs) : date('Y-m-d');
+                    DB::query(
+                        "UPDATE variants
+                         SET creation_date = ?, creation_month = ?, creation_year = ?
+                         WHERE id = ? AND concern_id = ?",
+                        [$qcDate, (int)date('n', strtotime($qcDate)), (int)date('Y', strtotime($qcDate)), (int)$it['variant_id'], $cid]
+                    );
                     $this->inwardVariantToStock(
                         (int)$it['variant_id'],
                         (float)$pPassed,
