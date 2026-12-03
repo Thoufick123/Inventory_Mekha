@@ -79,7 +79,7 @@
             <table class="table table-hover align-middle mb-0 table-custom">
                 <thead>
                     <tr>
-                        <th class="ps-3" style="width: 14%;">Staff Code</th>
+                        <th class="ps-3" style="width: 14%;">Employee ID</th>
                         <th style="width: 18%;">Staff Personnel</th>
                         <th style="width: 20%;">Concern</th>
                         <th style="width: 15%;">Designation</th>
@@ -100,7 +100,7 @@
                         <?php foreach ($staffMembers as $stf): ?>
                             <tr>
                                 <td class="ps-3">
-                                    <span class="badge bg-dark font-monospace"><?= htmlspecialchars($stf['staff_code']) ?></span>
+                                    <span class="badge bg-dark font-monospace"><?= htmlspecialchars($stf['user_employee_id'] ?? $stf['staff_code']) ?></span>
                                 </td>
                                 <td>
                                     <div class="fw-bold text-dark"><?= htmlspecialchars($stf['name']) ?></div>

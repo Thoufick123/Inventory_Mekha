@@ -522,32 +522,89 @@ class Auth {
         return null;
     }
 
+    private static function hasUsersEmployeeIdColumn(): bool {
+        static $hasCol = false;
+        if ($hasCol) {
+            return true;
+        }
+        try {
+            $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users` LIKE 'employee_id'"), 'Field');
+            $hasCol = in_array('employee_id', $cols, true);
+        } catch (\Throwable $e) {
+            $hasCol = false;
+        }
+        return $hasCol;
+    }
+
     public static function login(string $email, string $password): bool {
         self::startSession();
 
-        $email = trim($email);
-        if (strtolower($email) === 'root') {
-            $email = 'superadmin';
+        $identifier = trim($email);
+        if ($identifier === '' || $password === '') {
+            return false;
         }
-        
-        $sql = "SELECT u.*, r.name AS role_name, c.name AS concern_name, c.code AS concern_code, c.status AS concern_status, c.logo AS concern_logo
+        if (strtolower($identifier) === 'root') {
+            $identifier = 'superadmin';
+        }
+
+        $hasEmpCol = self::hasUsersEmployeeIdColumn();
+        $empSelect = $hasEmpCol ? 'u.employee_id,' : 'NULL AS employee_id,';
+
+        $whereParts = [
+            "LOWER(u.email) = LOWER(?)",
+            "u.email = CONCAT(?, '@invento.com')",
+            "u.name = ?",
+            "LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER(?)",
+        ];
+        $params = [$identifier, $identifier, $identifier, $identifier];
+
+        if ($hasEmpCol) {
+            $whereParts[] = "LOWER(TRIM(COALESCE(u.employee_id, ''))) = LOWER(?)";
+            $params[] = $identifier;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $identifier);
+        if ($digits !== '' && preg_match('/^[+\d\s\-().]+$/', $identifier) === 1 && strlen($digits) >= 10) {
+            $last10 = substr($digits, -10);
+            $normUserPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(u.phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '')";
+            $normStaffPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(s.phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '')";
+            $whereParts[] = "(u.phone = ? OR s.phone = ? OR (CHAR_LENGTH({$normUserPhone}) >= 10 AND RIGHT({$normUserPhone}, 10) = ?) OR (CHAR_LENGTH({$normStaffPhone}) >= 10 AND RIGHT({$normStaffPhone}, 10) = ?))";
+            $params[] = $identifier;
+            $params[] = $identifier;
+            $params[] = $last10;
+            $params[] = $last10;
+        }
+
+        $sql = "SELECT u.*, {$empSelect} s.staff_code,
+                       r.name AS role_name, c.name AS concern_name, c.code AS concern_code, c.status AS concern_status, c.logo AS concern_logo
                 FROM users u
                 LEFT JOIN roles r ON u.role_id = r.id
                 LEFT JOIN concerns c ON u.concern_id = c.id
-                WHERE (u.email = ? OR u.email = CONCAT(?, '@invento.com') OR u.name = ?) AND u.status = 'active'
-                LIMIT 1";
-        
-        $user = DB::fetch($sql, [$email, $email, $email]);
+                LEFT JOIN staff s ON s.user_id = u.id
+                WHERE (" . implode(' OR ', $whereParts) . ") AND u.status = 'active'
+                ORDER BY (LOWER(u.email) = LOWER(?)) DESC,
+                         (" . ($hasEmpCol ? "LOWER(TRIM(COALESCE(u.employee_id, ''))) = LOWER(?)" : "0") . ") DESC,
+                         (LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER(?)) DESC,
+                         u.id ASC";
+        $params[] = $identifier;
+        if ($hasEmpCol) {
+            $params[] = $identifier;
+        }
+        $params[] = $identifier;
+
+        $candidates = DB::fetchAll($sql, $params);
+        $user = null;
+        foreach ($candidates as $candidate) {
+            // If user belongs to a concern, ensure concern is active
+            if ($candidate['concern_id'] !== null && ($candidate['concern_status'] ?? '') !== 'active') {
+                continue;
+            }
+            if (password_verify($password, (string)($candidate['password_hash'] ?? ''))) {
+                $user = $candidate;
+                break;
+            }
+        }
         if (!$user) {
-            return false;
-        }
-
-        if (!password_verify($password, $user['password_hash'])) {
-            return false;
-        }
-
-        // If user belongs to a concern, ensure concern is active
-        if ($user['concern_id'] !== null && $user['concern_status'] !== 'active') {
             return false;
         }
 
@@ -558,6 +615,7 @@ class Auth {
 
         $_SESSION['user'] = [
             'id'           => (int)$user['id'],
+            'employee_id'  => $user['employee_id'] ?? ($user['staff_code'] ?? null),
             'name'         => $user['name'],
             'email'        => $user['email'],
             'concern_id'   => $user['concern_id'] !== null ? (int)$user['concern_id'] : null,

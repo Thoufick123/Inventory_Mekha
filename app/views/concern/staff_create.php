@@ -38,9 +38,24 @@ foreach (array_keys($groupedModules) as $grpKey) {
                 <form action="<?= \App\Core\Controller::url('/m/staff/store') ?>" method="POST" class="card-body p-4" autocomplete="off" novalidate>
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
 
-                    <!-- ROW 1: Full Name & Assign System Role -->
+                    <!-- ROW 1: Employee ID, Full Name & Assign System Role -->
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary mb-1">
+                                Employee ID <span class="text-muted">(Login ID)</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                                    <i class="bi bi-person-badge"></i>
+                                </span>
+                                <input type="text" name="employee_id" id="staff_create_employee_id" maxlength="50" class="form-control border-start-0 font-monospace <?= !empty($fieldErrors['employee_id']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_employee_id_error" placeholder="e.g. EMP-001 (auto if blank)" value="<?= htmlspecialchars($oldInput['employee_id'] ?? ($oldInput['staff_code'] ?? '')) ?>" autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                            </div>
+                            <div id="staff_create_employee_id_error" class="invalid-feedback <?= !empty($fieldErrors['employee_id']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['employee_id'] ?? '') ?></div>
+                            <div class="form-text text-muted small mt-1" style="font-size: 0.72rem;">
+                                Staff can sign in using Employee ID, Email, or Mobile.
+                            </div>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Full Name <span class="text-danger">*</span>
                             </label>
@@ -52,7 +67,7 @@ foreach (array_keys($groupedModules) as $grpKey) {
                             </div>
                             <div id="staff_create_name_error" class="invalid-feedback <?= !empty($fieldErrors['name']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['name'] ?? '') ?></div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Assign System Role <span class="text-muted">(Optional)</span>
                             </label>
@@ -1041,12 +1056,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const staffForm = document.querySelector('form[action*="/m/staff/store"]');
     if (staffForm) {
         const fieldMap = [
+            { inputId: 'staff_create_employee_id', errorId: 'staff_create_employee_id_error' },
             { inputId: 'staff_create_name', errorId: 'staff_create_name_error' },
             { inputId: 'staff_create_email', errorId: 'staff_create_email_error' },
             { inputId: 'staff_create_password', errorId: 'staff_create_password_error' },
             { inputId: 'staff_create_phone', errorId: 'staff_create_phone_error' },
         ];
         const fieldValidators = {
+            staff_create_employee_id: input => {
+                const employeeId = input.value.trim();
+                if (!employeeId) return '';
+                return !/^[A-Za-z0-9._\-\/]{2,50}$/.test(employeeId)
+                    ? 'Employee ID must be 2–50 characters (letters, numbers, -, _, ., / without spaces).'
+                    : '';
+            },
             staff_create_name: input => input.value.trim().length < 2
                 ? 'Full name must be at least 2 characters.'
                 : '',

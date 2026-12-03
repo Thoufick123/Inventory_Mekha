@@ -1112,6 +1112,23 @@ if (!in_array('edit_reason', $frsoCols, true)) {
     echo "  . `edit_reason` already exists on `fabric_roll_spec_overrides`\n";
 }
 
+// 32. USERS.EMPLOYEE_ID & BACKFILL FROM STAFF.STAFF_CODE
+echo "\n32. Checking `users.employee_id`...\n";
+$userCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users`"), 'Field');
+if (!in_array('employee_id', $userCols, true)) {
+    DB::query("ALTER TABLE `users` ADD COLUMN `employee_id` VARCHAR(50) NULL DEFAULT NULL AFTER `name`");
+    echo "  + Added `employee_id` to `users`\n";
+} else {
+    echo "  . `employee_id` already exists on `users`\n";
+}
+$userIdx = array_column(DB::fetchAll("SHOW INDEX FROM `users`"), 'Key_name');
+if (!in_array('idx_users_employee_id', $userIdx, true)) {
+    DB::query("ALTER TABLE `users` ADD INDEX `idx_users_employee_id` (`employee_id`)");
+    echo "  + Added `idx_users_employee_id` index on `users`\n";
+}
+DB::query("UPDATE `users` u INNER JOIN `staff` s ON s.user_id = u.id SET u.employee_id = s.staff_code WHERE (u.employee_id IS NULL OR u.employee_id = '') AND s.staff_code IS NOT NULL AND s.staff_code != ''");
+echo "  + Backfilled `users.employee_id` from linked staff codes\n";
+
 echo "\n========================================================\n";
 echo "SUCCESS: All tables in local DB migrated successfully!\n";
 echo "========================================================\n";

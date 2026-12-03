@@ -33,15 +33,21 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <!-- 1. FULL NAME & SYSTEM ROLE -->
+                <!-- 1. EMPLOYEE ID, FULL NAME & SYSTEM ROLE -->
                 <div class="row g-3 mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
+                            <i class="bi bi-person-badge me-1 text-primary"></i> Employee ID *
+                        </label>
+                        <input type="text" name="employee_id" id="edit_staff_employee_id" class="form-control font-monospace" maxlength="50" required>
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
                             <i class="bi bi-person me-1 text-primary"></i> Full Name *
                         </label>
                         <input type="text" name="name" id="edit_staff_name" class="form-control" required>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
                             <i class="bi bi-shield-check me-1 text-primary"></i> Assign System Role <span class="text-muted">(Optional)</span>
                         </label>
@@ -711,7 +717,8 @@ function openEditStaffModal(stf) {
     setVal('edit_staff_id', stf.id || '');
     setVal('edit_staff_role_id', stf.role_id || '');
     setVal('edit_has_perms_matrix', '0');
-    setTxt('edit_staff_code_display', stf.staff_code || '');
+    setTxt('edit_staff_code_display', stf.user_employee_id || stf.staff_code || '');
+    setVal('edit_staff_employee_id', stf.user_employee_id || stf.staff_code || '');
     setVal('edit_staff_name', stf.name || '');
     setVal('edit_staff_email', stf.email || stf.user_email || '');
     setVal('edit_staff_password', '');

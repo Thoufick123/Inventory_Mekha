@@ -126,6 +126,16 @@ class StaffController extends Controller {
                 DB::query("ALTER TABLE `roles` ADD COLUMN `status` ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER `description`");
             }
 
+            $userCols = array_column(DB::fetchAll('DESCRIBE `users`'), 'Field');
+            if (!in_array('employee_id', $userCols, true)) {
+                DB::query("ALTER TABLE `users` ADD COLUMN `employee_id` VARCHAR(50) NULL DEFAULT NULL AFTER `name`");
+            }
+            $userIndexes = array_column(DB::fetchAll('SHOW INDEX FROM `users`'), 'Key_name');
+            if (!in_array('idx_users_employee_id', $userIndexes, true)) {
+                DB::query("ALTER TABLE `users` ADD INDEX `idx_users_employee_id` (`employee_id`)");
+            }
+            DB::query("UPDATE `users` u INNER JOIN `staff` s ON s.user_id = u.id SET u.employee_id = s.staff_code WHERE (u.employee_id IS NULL OR u.employee_id = '') AND s.staff_code IS NOT NULL AND s.staff_code != ''");
+
             // Ensure Super Admin modules are strictly super admin only and removed from concern modules
             DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
             DB::query("DELETE cm FROM concern_modules cm JOIN modules m ON cm.module_id = m.id WHERE m.is_super_admin_only = 1");
@@ -278,7 +288,7 @@ class StaffController extends Controller {
         $statusFilter = trim($_GET['status'] ?? '');
 
         $sql = "SELECT s.*, c.name AS concern_name, c.code AS concern_code,
-                       u.email AS user_email, u.role_id, u.status AS user_status,
+                       u.email AS user_email, u.employee_id AS user_employee_id, u.role_id, u.status AS user_status,
                        r.name AS role_name
                 FROM staff s
                 JOIN concerns c ON s.concern_id = c.id
@@ -292,8 +302,9 @@ class StaffController extends Controller {
             $params[] = $selectedCid;
         }
         if ($search !== '') {
-            $sql .= " AND (s.name LIKE ? OR s.staff_code LIKE ? OR s.phone LIKE ? OR s.email LIKE ? OR s.designation LIKE ?)";
+            $sql .= " AND (s.name LIKE ? OR s.staff_code LIKE ? OR COALESCE(u.employee_id, '') LIKE ? OR s.phone LIKE ? OR s.email LIKE ? OR s.designation LIKE ?)";
             $term = "%{$search}%";
+            $params[] = $term;
             $params[] = $term;
             $params[] = $term;
             $params[] = $term;
@@ -510,6 +521,7 @@ class StaffController extends Controller {
         }
 
         $name        = trim($_POST['name'] ?? '');
+        $employeeIdInput = trim((string)($_POST['employee_id'] ?? $_POST['staff_code'] ?? ''));
         $username    = trim($_POST['username'] ?? '');
         $email       = trim($_POST['email'] ?? '');
         $password    = trim($_POST['password'] ?? '');
@@ -631,6 +643,31 @@ class StaffController extends Controller {
             }
         }
 
+        if ($employeeIdInput !== '') {
+            if (!preg_match('/^[A-Za-z0-9._\-\/]{2,50}$/', $employeeIdInput)) {
+                $_SESSION['_old_input'] = $_POST;
+                $_SESSION['_staff_create_field_errors'] = [
+                    'employee_id' => 'Employee ID must be 2 to 50 characters (letters, numbers, -, _, ., / without spaces).',
+                ];
+                $this->redirect('/m/staff/create?concern_id=' . $cid);
+            }
+            $dupEmpStaff = DB::fetch(
+                "SELECT id FROM staff WHERE LOWER(TRIM(staff_code)) = LOWER(?) AND (? IS NULL OR id != ?) LIMIT 1",
+                [$employeeIdInput, $existingStaffId, $existingStaffId]
+            );
+            $dupEmpUser = DB::fetch(
+                "SELECT id FROM users WHERE LOWER(TRIM(COALESCE(employee_id, ''))) = LOWER(?) AND (? IS NULL OR id != ?) LIMIT 1",
+                [$employeeIdInput, $existingUserId, $existingUserId]
+            );
+            if ($dupEmpStaff || $dupEmpUser) {
+                $_SESSION['_old_input'] = $_POST;
+                $_SESSION['_staff_create_field_errors'] = [
+                    'employee_id' => "Employee ID '{$employeeIdInput}' is already assigned to another staff account.",
+                ];
+                $this->redirect('/m/staff/create?concern_id=' . $cid);
+            }
+        }
+
         if ($phone !== '') {
             $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
             if (strlen($cleanPhone) < 10 || strlen($cleanPhone) > 15) {
@@ -648,6 +685,22 @@ class StaffController extends Controller {
                 ];
                 $this->redirect('/m/staff/create?concern_id=' . $cid);
             }
+            $phoneLast10 = substr($cleanPhone, -10);
+            $dupUserPhone = DB::fetch(
+                "SELECT id FROM users
+                 WHERE (? IS NULL OR id != ?)
+                   AND COALESCE(phone, '') != ''
+                   AND (phone = ? OR RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = ?)
+                 LIMIT 1",
+                [$existingUserId, $existingUserId, $phone, $phoneLast10]
+            );
+            if ($dupUserPhone) {
+                $_SESSION['_old_input'] = $_POST;
+                $_SESSION['_staff_create_field_errors'] = [
+                    'phone' => "The mobile number '{$phone}' is already registered with another login account.",
+                ];
+                $this->redirect('/m/staff/create?concern_id=' . $cid);
+            }
         }
 
         if ($password !== '' && strlen($password) < 6) {
@@ -661,10 +714,11 @@ class StaffController extends Controller {
         DB::beginTransaction();
         try {
             $passwordHash = $password !== '' ? password_hash($password, PASSWORD_BCRYPT) : null;
-            $staffCode = trim($_POST['staff_code'] ?? '');
-            if (!$staffCode) {
+            $staffCode = $employeeIdInput;
+            if ($staffCode === '') {
                 $staffCode = NumberSeries::getNext($cid, 'STAFF');
             }
+            $employeeId = $staffCode;
 
             $userId = null;
             $concernIds = array_map('intval', (array)($_POST['concern_ids'] ?? []));
@@ -682,9 +736,9 @@ class StaffController extends Controller {
                 if (!$roleId) {
                     $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE id != 1 LIMIT 1") ?: 3;
                 }
-                $uSql = "UPDATE users SET name = ?, concern_id = ?, phone = ?, status = ?, role_id = ?";
+                $uSql = "UPDATE users SET name = ?, employee_id = ?, concern_id = ?, phone = ?, status = ?, role_id = ?";
                 $userNameToSave = $username !== '' ? $username : $name;
-                $uParams = [$userNameToSave, $cid, $phone, $status, $roleId];
+                $uParams = [$userNameToSave, $employeeId, $cid, $phone, $status, $roleId];
                 if ($passwordHash) {
                     $uSql .= ", password_hash = ?";
                     $uParams[] = $passwordHash;
@@ -713,9 +767,9 @@ class StaffController extends Controller {
 
                 $userNameToSave = $username !== '' ? $username : $name;
                 DB::query(
-                    "INSERT INTO users (concern_id, role_id, name, email, password_hash, phone, status, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$cid, $roleId, $userNameToSave, $email, $passHash, $phone, $status]
+                    "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    [$cid, $roleId, $userNameToSave, $employeeId, $email, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
 
@@ -805,6 +859,10 @@ class StaffController extends Controller {
 
         $cid         = (int)($_POST['concern_id'] ?? $staff['concern_id']);
         $name        = trim($_POST['name'] ?? $staff['name']);
+        $employeeId  = trim((string)($_POST['employee_id'] ?? $_POST['staff_code'] ?? ($staff['staff_code'] ?? '')));
+        if ($employeeId === '') {
+            $employeeId = (string)($staff['staff_code'] ?? '');
+        }
         $email       = trim($_POST['email'] ?? ($staff['email'] ?? ''));
         $password    = trim($_POST['password'] ?? '');
         $phone       = trim($_POST['phone'] ?? ($staff['phone'] ?? ''));
@@ -836,6 +894,26 @@ class StaffController extends Controller {
             }
         }
 
+        if ($employeeId !== '') {
+            if (!preg_match('/^[A-Za-z0-9._\-\/]{2,50}$/', $employeeId)) {
+                $this->flash('error', 'Employee ID must be 2 to 50 characters (letters, numbers, -, _, ., / without spaces).');
+                $this->redirect($this->resolveStaffRedirectUrl($cid));
+            }
+            $linkedUid = (int)($staff['user_id'] ?? 0);
+            $dupEmpStaff = DB::fetch(
+                "SELECT id FROM staff WHERE LOWER(TRIM(staff_code)) = LOWER(?) AND id != ? LIMIT 1",
+                [$employeeId, $id]
+            );
+            $dupEmpUser = DB::fetch(
+                "SELECT id FROM users WHERE LOWER(TRIM(COALESCE(employee_id, ''))) = LOWER(?) AND id != ? LIMIT 1",
+                [$employeeId, $linkedUid]
+            );
+            if ($dupEmpStaff || $dupEmpUser) {
+                $this->flash('error', "Employee ID '{$employeeId}' is already assigned to another staff account.");
+                $this->redirect($this->resolveStaffRedirectUrl($cid));
+            }
+        }
+
         if ($phone !== '') {
             $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
             if (strlen($cleanPhone) < 10 || strlen($cleanPhone) > 15) {
@@ -845,6 +923,20 @@ class StaffController extends Controller {
             $dupPhone = DB::fetch("SELECT id FROM staff WHERE phone = ? AND concern_id = ? AND id != ?", [$phone, $cid, $id]);
             if ($dupPhone) {
                 $this->flash('error', "A staff member with phone number '{$phone}' already exists in this concern.");
+                $this->redirect($this->resolveStaffRedirectUrl($cid));
+            }
+            $linkedUid = (int)($staff['user_id'] ?? 0);
+            $phoneLast10 = substr($cleanPhone, -10);
+            $dupUserPhone = DB::fetch(
+                "SELECT id FROM users
+                 WHERE id != ?
+                   AND COALESCE(phone, '') != ''
+                   AND (phone = ? OR RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = ?)
+                 LIMIT 1",
+                [$linkedUid, $phone, $phoneLast10]
+            );
+            if ($dupUserPhone) {
+                $this->flash('error', "The mobile number '{$phone}' is already registered with another login account.");
                 $this->redirect($this->resolveStaffRedirectUrl($cid));
             }
         }
@@ -874,8 +966,8 @@ class StaffController extends Controller {
             }
 
             if ($userId) {
-                $uSql = "UPDATE users SET name = ?, email = ?, concern_id = ?, phone = ?, status = ?";
-                $uParams = [$name, $email, $cid, $phone, $status];
+                $uSql = "UPDATE users SET name = ?, employee_id = ?, email = ?, concern_id = ?, phone = ?, status = ?";
+                $uParams = [$name, $employeeId !== '' ? $employeeId : null, $email, $cid, $phone, $status];
                 if ($password !== '') {
                     $uSql .= ", password_hash = ?";
                     $uParams[] = $passwordHash;
@@ -891,17 +983,17 @@ class StaffController extends Controller {
                 $assignedRole = $roleId ?: (int)DB::fetchValue("SELECT id FROM roles WHERE (concern_id = ? OR concern_id IS NULL) AND name != 'Super Admin' LIMIT 1", [$cid]) ?: 3;
                 $passHash = $passwordHash ?: password_hash('password123', PASSWORD_BCRYPT);
                 DB::query(
-                    "INSERT INTO users (concern_id, role_id, name, email, password_hash, phone, status, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$cid, $assignedRole, $name, $email, $passHash, $phone, $status]
+                    "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    [$cid, $assignedRole, $name, $employeeId !== '' ? $employeeId : null, $email, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
             }
 
             DB::query(
-                "UPDATE staff SET concern_id = ?, user_id = ?, name = ?, email = ?, password_hash = ?, phone = ?, designation = ?, department = ?, salary_type = ?, base_salary = ?, address = ?, status = ?, joining_date = ?
+                "UPDATE staff SET concern_id = ?, user_id = ?, staff_code = ?, name = ?, email = ?, password_hash = ?, phone = ?, designation = ?, department = ?, salary_type = ?, base_salary = ?, address = ?, status = ?, joining_date = ?
                  WHERE id = ?",
-                [$cid, $userId, $name, $email, $passwordHash, $phone, $designation, $department, $salaryType, $baseSalary, $address, $status, $joiningDate, $id]
+                [$cid, $userId, $employeeId !== '' ? $employeeId : $staff['staff_code'], $name, $email, $passwordHash, $phone, $designation, $department, $salaryType, $baseSalary, $address, $status, $joiningDate, $id]
             );
 
             if ($userId) {
