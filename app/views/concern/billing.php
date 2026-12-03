@@ -1012,6 +1012,43 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
 <?php endif; ?>
 
 <!-- ======================================================== -->
+<!-- MODAL: COMPLEMENTARY ITEM PRICING CHOICE (FREE / BILLED) -->
+<!-- ======================================================== -->
+<div class="modal fade" id="complementaryChoiceModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
+            <div class="modal-header border-0 pb-0 pt-4 px-4">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div style="width: 42px; height: 42px; background: #fef3c7; color: #d97706; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                        <i class="bi bi-gift"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Complementary Product</h5>
+                        <small class="text-muted">Choose how to add this item to the bill</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="border rounded-3 p-3 bg-light mb-3">
+                    <div class="fw-bold text-dark" id="compChoiceProductName">-</div>
+                    <div class="small text-muted font-monospace" id="compChoiceProductMeta">-</div>
+                    <div class="small fw-semibold text-primary mt-1">Actual Price: <span id="compChoiceActualPrice">₹0.00</span></div>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-warning text-dark fw-semibold py-2" id="btnComplementaryFree">
+                        <i class="bi bi-gift-fill me-1"></i> Free (₹0.00)
+                    </button>
+                    <button type="button" class="btn btn-primary fw-semibold py-2" id="btnComplementaryBilled">
+                        <i class="bi bi-receipt me-1"></i> Billed (<span id="compChoiceBilledBtnPrice">₹0.00</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
 <!-- MODAL: SCANNER OPTIONS & SETTINGS                         -->
 <!-- ======================================================== -->
 <div class="modal fade" id="modalScannerOptions" tabindex="-1" aria-hidden="true">
@@ -1412,7 +1449,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('<?= \App\Core\Controller::url('/api/pos/customer-lookup?phone=') ?>' + encodeURIComponent(trimmed))
             .then(res => res.json())
-            .then(data => {
+            .then(async data => {
                 if (data.found && data.customer) {
                     if (autoSelectExact || (trimmed.length === 10 && data.customer.phone === trimmed)) {
                         selectCustomer(data.customer);
@@ -1745,7 +1782,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('<?= \App\Core\Controller::url('/api/pos/variant-lookup?q=') ?>' + encodeURIComponent(query))
             .then(res => res.json())
-            .then(data => {
+            .then(async data => {
                 if (data.success && data.variant) {
                     const v = data.variant;
                     if (cart.length > 0 && Number(cart[0].concern_id) !== Number(v.concern_id)) {
@@ -1784,7 +1821,19 @@ document.addEventListener('DOMContentLoaded', function() {
                         return;
                     }
 
-                    const existingIndex = cart.findIndex(item => String(item.id) === String(v.id) && !item.batch_id);
+                    let chosenComplementaryMode = isComplementary ? await promptComplementaryChoice(v) : null;
+                    if (isComplementary && !chosenComplementaryMode) {
+                        qrInput.value = '';
+                        if (scannerStatus) scannerStatus.textContent = 'Cancelled complementary item.';
+                        if (scannerSettings.autoFocus && !fromCamera) qrInput.focus();
+                        return;
+                    }
+                    const treatAsFreeComplementary = isComplementary && chosenComplementaryMode === 'free';
+                    const existingIndex = cart.findIndex(item =>
+                        String(item.id) === String(v.id)
+                        && !item.batch_id
+                        && (!isComplementary || (item.complementary_mode || (item.is_complementary ? 'free' : 'billed')) === chosenComplementaryMode)
+                    );
                     if (existingIndex > -1) {
                         cart[existingIndex].qty += qtyToAdd;
                         cart[existingIndex].available_qty = availableQty;
@@ -1804,7 +1853,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             size: v.size,
                             hsn_code: v.hsn_code || '',
                             price: Number(v.price),
-                            is_complementary: isComplementary,
+                            is_complementary: treatAsFreeComplementary,
+                            is_complementary_product: isComplementary,
+                            complementary_mode: isComplementary ? chosenComplementaryMode : null,
                             mrp: v.mrp,
                             gst_pct: Number(v.gst_pct),
                             discount: 0.00,
@@ -1859,6 +1910,46 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 if (scannerStatus) scannerStatus.textContent = message;
             });
+    }
+
+    function promptComplementaryChoice(variant) {
+        return new Promise(resolve => {
+            const modalEl = document.getElementById('complementaryChoiceModal');
+            if (!modalEl || typeof bootstrap === 'undefined') {
+                resolve('free');
+                return;
+            }
+            const actualPrice = Number(variant.price || 0).toFixed(2);
+            document.getElementById('compChoiceProductName').textContent = variant.name || 'Complementary Product';
+            document.getElementById('compChoiceProductMeta').textContent = `Code: ${variant.product_code || '-'} • Size: ${variant.size || '-'}`;
+            document.getElementById('compChoiceActualPrice').textContent = '₹' + actualPrice;
+            document.getElementById('compChoiceBilledBtnPrice').textContent = '₹' + actualPrice;
+
+            const freeBtn = document.getElementById('btnComplementaryFree');
+            const billedBtn = document.getElementById('btnComplementaryBilled');
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            let settled = false;
+
+            const cleanup = () => {
+                freeBtn.removeEventListener('click', onFree);
+                billedBtn.removeEventListener('click', onBilled);
+                modalEl.removeEventListener('hidden.bs.modal', onHidden);
+            };
+            const finish = (choice) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(choice);
+            };
+            const onFree = () => { modal.hide(); finish('free'); };
+            const onBilled = () => { modal.hide(); finish('billed'); };
+            const onHidden = () => { finish(null); };
+
+            freeBtn.addEventListener('click', onFree);
+            billedBtn.addEventListener('click', onBilled);
+            modalEl.addEventListener('hidden.bs.modal', onHidden);
+            modal.show();
+        });
     }
 
     // QR Input Submit triggers
@@ -1972,7 +2063,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <td class="text-muted fw-bold">${index + 1}</td>
                     <td>
                         <strong class="text-dark d-block">${escapeHtml(item.name)}${isCouponProduct ? ' <span class="badge bg-success-subtle text-success border border-success-subtle">Coupon product</span>' : ''}</strong>
-                        <small class="text-muted font-monospace">Size: ${escapeHtml(item.size)}${item.is_complementary ? ' &bull; Complimentary' : ''}${item.batch_no ? ' &bull; Batch: ' + escapeHtml(item.batch_no) : ''}</small>
+                        <small class="text-muted font-monospace">Size: ${escapeHtml(item.size)}${item.is_complementary ? ' &bull; Complimentary (Free)' : (item.is_complementary_product ? ' &bull; Complimentary (Billed)' : '')}${item.batch_no ? ' &bull; Batch: ' + escapeHtml(item.batch_no) : ''}</small>
                         ${scannedCodes.length ? `<small class="text-primary d-block font-monospace">Scanned code: ${escapeHtml(scannedCodes.join(', '))}</small>` : ''}
                         <div class="form-check form-check-inline mt-1 coupon-item-toggle ${getSelectedCouponMode() === 'PRODUCT_BUY' && document.getElementById('pos_coupon_select')?.value ? '' : 'd-none'}">
                             <input class="form-check-input item-use-coupon-cb" type="radio" name="coupon_product_line" id="use_coupon_cb_${index}" data-index="${index}" ${item.use_coupon ? 'checked' : ''}>
@@ -2910,7 +3001,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: new URLSearchParams(params).toString()
             })
             .then(r => r.json())
-            .then(data => {
+            .then(async data => {
                 saveChannelBtn.disabled = false;
                 if (!data || !data.success || !data.channel) {
                     if (channelErrBox) {

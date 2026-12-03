@@ -571,12 +571,6 @@
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkPriceModal">
                 <i class="bi bi-currency-rupee me-1"></i>Change Price
             </button>
-            <button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#bulkComplementaryModal">
-                <i class="bi bi-gift me-1"></i>Mark as Complementary
-            </button>
-            <button type="button" class="btn btn-outline-warning btn-sm" data-bs-toggle="modal" data-bs-target="#bulkUndoComplementaryModal">
-                <i class="bi bi-arrow-counterclockwise me-1"></i>Undo Complementary
-            </button>
             <?php endif; ?>
         </div>
     </div>
@@ -619,68 +613,6 @@
                 <div class="modal-footer bg-light py-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Update Price</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Bulk Mark as Complementary -->
-<div class="modal fade" id="bulkComplementaryModal" tabindex="-1" aria-labelledby="bulkComplementaryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow border-0">
-            <form method="post" action="<?= \App\Core\Controller::url('/m/stocks/bulk-assign-complementary') ?>">
-                <div class="modal-header bg-warning bg-opacity-10 py-3 border-bottom">
-                    <h5 class="modal-title fw-bold text-dark" id="bulkComplementaryModalLabel">
-                        <i class="bi bi-gift me-2 text-warning"></i>Mark as Complementary
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="concern_id" id="bulkCompConcernId" value="<?= (int)($selectedCid ?? 0) ?>">
-                    <div id="bulkCompVariantInputs"><!-- filled by JS --></div>
-                    <div class="alert alert-warning py-2 small mb-3">
-                        <i class="bi bi-exclamation-triangle me-1"></i>
-                        <strong>Confirm:</strong> The following <span id="bulkCompCount">0</span> product(s) will be flagged as <strong>Complementary</strong>:
-                    </div>
-                    <ul class="list-group list-group-flush small mb-0" id="bulkCompProductList" style="max-height:200px; overflow-y:auto;"></ul>
-                </div>
-                <div class="modal-footer bg-light py-2">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-warning text-dark"><i class="bi bi-gift me-1"></i>Confirm Complementary</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
-
-<!-- Modal: Undo Complementary -->
-<?php if ($canEditStock): ?>
-<div class="modal fade" id="bulkUndoComplementaryModal" tabindex="-1" aria-labelledby="bulkUndoComplementaryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow border-0">
-            <form method="post" action="<?= \App\Core\Controller::url('/m/stocks/bulk-unassign-complementary') ?>">
-                <div class="modal-header bg-secondary bg-opacity-10 py-3 border-bottom">
-                    <h5 class="modal-title fw-bold text-dark" id="bulkUndoComplementaryModalLabel">
-                        <i class="bi bi-arrow-counterclockwise me-2 text-secondary"></i>Undo Complementary
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="concern_id" id="bulkUndoConcernId" value="<?= (int)($selectedCid ?? 0) ?>">
-                    <div id="bulkUndoVariantInputs"><!-- filled by JS --></div>
-                    <div class="alert alert-secondary py-2 small mb-3">
-                        <i class="bi bi-info-circle me-1"></i>
-                        <strong>Confirm:</strong> The following <span id="bulkUndoCount">0</span> product(s) will be restored to <strong>Normal</strong> (complementary flag removed):
-                    </div>
-                    <ul class="list-group list-group-flush small mb-0" id="bulkUndoProductList" style="max-height:200px; overflow-y:auto;"></ul>
-                </div>
-                <div class="modal-footer bg-light py-2">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Confirm Undo</button>
                 </div>
             </form>
         </div>
@@ -1908,63 +1840,6 @@ if (bulkPriceModal) {
             const inp = document.createElement('input');
             inp.type = 'hidden'; inp.name = 'variant_ids[]'; inp.value = item.variantId;
             container.appendChild(inp);
-        });
-    });
-}
-
-// Populate bulk complementary modal
-const bulkCompModal = document.getElementById('bulkComplementaryModal');
-if (bulkCompModal) {
-    bulkCompModal.addEventListener('show.bs.modal', () => {
-        const uniqueItems = [];
-        const seen = new Set();
-        selectedStockItems.forEach(i => { if (!seen.has(i.variantId)) { seen.add(i.variantId); uniqueItems.push(i); } });
-        document.getElementById('bulkCompCount').textContent = uniqueItems.length;
-        if (uniqueItems.length > 0) {
-            document.getElementById('bulkCompConcernId').value = uniqueItems[0].concernId;
-        }
-        const inputContainer = document.getElementById('bulkCompVariantInputs');
-        inputContainer.innerHTML = '';
-        uniqueItems.forEach(item => {
-            const inp = document.createElement('input');
-            inp.type = 'hidden'; inp.name = 'variant_ids[]'; inp.value = item.variantId;
-            inputContainer.appendChild(inp);
-        });
-        const list = document.getElementById('bulkCompProductList');
-        list.innerHTML = '';
-        uniqueItems.forEach(item => {
-            const li = document.createElement('li');
-            li.className = 'list-group-item py-1 px-2';
-            li.innerHTML = `<i class="bi bi-box me-1 text-warning"></i><strong>${item.name}</strong> <span class="text-muted small ms-1">— ₹${item.price}</span>`;
-            list.appendChild(li);
-        });
-    });
-}
-// Populate undo complementary modal
-const bulkUndoModal = document.getElementById('bulkUndoComplementaryModal');
-if (bulkUndoModal) {
-    bulkUndoModal.addEventListener('show.bs.modal', () => {
-        const uniqueItems = [];
-        const seen = new Set();
-        selectedStockItems.forEach(i => { if (!seen.has(i.variantId)) { seen.add(i.variantId); uniqueItems.push(i); } });
-        document.getElementById('bulkUndoCount').textContent = uniqueItems.length;
-        if (uniqueItems.length > 0) {
-            document.getElementById('bulkUndoConcernId').value = uniqueItems[0].concernId;
-        }
-        const inputContainer = document.getElementById('bulkUndoVariantInputs');
-        inputContainer.innerHTML = '';
-        uniqueItems.forEach(item => {
-            const inp = document.createElement('input');
-            inp.type = 'hidden'; inp.name = 'variant_ids[]'; inp.value = item.variantId;
-            inputContainer.appendChild(inp);
-        });
-        const list = document.getElementById('bulkUndoProductList');
-        list.innerHTML = '';
-        uniqueItems.forEach(item => {
-            const li = document.createElement('li');
-            li.className = 'list-group-item py-1 px-2';
-            li.innerHTML = `<i class="bi bi-box me-1 text-secondary"></i><strong>${item.name}</strong> <span class="text-muted small ms-1">— ₹${item.price}</span>`;
-            list.appendChild(li);
         });
     });
 }

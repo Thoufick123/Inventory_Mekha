@@ -2231,7 +2231,11 @@ class SalesController extends Controller {
                     }
                     throw new \RuntimeException('A selected product is no longer available in this concern.');
                 }
-                $isComplementary = (int)$variant['is_complementary'] === 1;
+                $isComplementaryVariant = (int)$variant['is_complementary'] === 1;
+                $complementaryMode = strtolower(trim((string)($item['complementary_mode'] ?? '')));
+                $isComplementary = $isComplementaryVariant
+                    && $complementaryMode !== 'billed'
+                    && (!array_key_exists('is_complementary', $item) || !empty($item['is_complementary']));
                 $mrpPrice = $this->resolvePosVariantMrp($variant);
                 $unitPrice = (!$isComplementary && isset($item['custom_unit_price']) && is_numeric($item['custom_unit_price']) && (float)$item['custom_unit_price'] >= 0)
                     ? (float)$item['custom_unit_price']
