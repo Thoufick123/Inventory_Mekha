@@ -787,11 +787,14 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
                                     <?php
+                                    $isGstIncludedMode = stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false;
                                     $lineQty = max(1, (int)($it['qty'] ?? 1));
-                                    $billedUnitPrice = isset($it['unit_price']) ? (float)$it['unit_price'] : ((float)($it['total_price'] ?? 0) / $lineQty);
-                                    $itemDiscountPerUnit = max(0.0, round((float)$it['selling_price'] - $billedUnitPrice, 2));
+                                    $lineEffectiveTotal = $isGstIncludedMode
+                                        ? ((float)($it['total_price'] ?? 0) + (float)($it['line_gst_amount'] ?? 0))
+                                        : (float)($it['total_price'] ?? 0);
+                                    $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                                     ?>
-                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0): ?>(<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
+                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?>(<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
                                     <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
