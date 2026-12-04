@@ -11,21 +11,58 @@
     <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/style.css') ?>">
     <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/reports.css') ?>">
 
+    <?php
+    $themeSettings = [
+        'primary' => '#2563eb',
+        'primary_hover' => '#1d4ed8',
+        'sidebar_bg' => '#0f172a',
+        'sidebar_hover' => '#1e293b',
+        'sidebar_active' => '#2563eb',
+        'page_bg' => '#f8fafc',
+    ];
+    try {
+        if (class_exists(\App\Services\SettingsService::class)) {
+            $themeSettings = array_merge($themeSettings, \App\Services\SettingsService::getGroup('theme'));
+        }
+    } catch (\Throwable $e) {
+    }
+    $primaryRgbParts = sscanf($themeSettings['primary'], '#%02x%02x%02x');
+    $primaryRgb = (is_array($primaryRgbParts) && count($primaryRgbParts) === 3)
+        ? implode(', ', $primaryRgbParts)
+        : '37, 99, 235';
+    ?>
     <style>
         :root {
-            --primary: #2563eb;
-            --primary-hover: #1d4ed8;
-            --sidebar-bg: #0f172a;
-            --sidebar-hover: #1e293b;
-            --sidebar-active: #2563eb;
+            --primary: <?= htmlspecialchars($themeSettings['primary'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-hover: <?= htmlspecialchars($themeSettings['primary_hover'], ENT_QUOTES, 'UTF-8') ?>;
+            --bs-primary: <?= htmlspecialchars($themeSettings['primary'], ENT_QUOTES, 'UTF-8') ?>;
+            --bs-primary-rgb: <?= $primaryRgb ?>;
+            --sidebar-bg: <?= htmlspecialchars($themeSettings['sidebar_bg'], ENT_QUOTES, 'UTF-8') ?>;
+            --sidebar-hover: <?= htmlspecialchars($themeSettings['sidebar_hover'], ENT_QUOTES, 'UTF-8') ?>;
+            --sidebar-active: <?= htmlspecialchars($themeSettings['sidebar_active'], ENT_QUOTES, 'UTF-8') ?>;
+            --page-bg: <?= htmlspecialchars($themeSettings['page_bg'], ENT_QUOTES, 'UTF-8') ?>;
             --sidebar-width: 260px;
         }
         body {
-            background-color: #f8fafc;
+            background-color: var(--page-bg);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             margin: 0;
             padding: 0;
             overflow-x: hidden;
+        }
+        .btn-primary {
+            background-color: var(--primary) !important;
+            border-color: var(--primary) !important;
+        }
+        .btn-primary:hover, .btn-primary:focus, .btn-primary:active {
+            background-color: var(--primary-hover) !important;
+            border-color: var(--primary-hover) !important;
+        }
+        .bg-primary {
+            background-color: rgba(var(--bs-primary-rgb), var(--bs-bg-opacity, 1)) !important;
+        }
+        .text-primary {
+            color: rgba(var(--bs-primary-rgb), var(--bs-text-opacity, 1)) !important;
         }
         #sidebar {
             width: var(--sidebar-width);
@@ -400,7 +437,12 @@
                             <span><?= htmlspecialchars($m['name']) ?></span>
                         </a>
                         <?php if ($isSuperAdmin && $selectedConcernId === null && $m['code'] === 'admin_dashboard'): ?>
-                        <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') ? 'active' : '' ?>">
+                        <?php $settingsTab = $_GET['tab'] ?? 'general'; ?>
+                        <a href="<?= \App\Core\Controller::url('/system/settings?tab=general') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') && $settingsTab !== 'backup' ? 'active' : '' ?>">
+                            <i class="bi bi-sliders"></i>
+                            <span>Settings</span>
+                        </a>
+                        <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') && $settingsTab === 'backup' ? 'active' : '' ?>">
                             <i class="bi bi-gear"></i>
                             <span>Backup</span>
                         </a>

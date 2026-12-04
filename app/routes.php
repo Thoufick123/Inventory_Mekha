@@ -76,6 +76,8 @@ $router->get('/admin/printer-config/test-print', [PrinterConfigController::class
 
 // Unified system settings and super-admin backup management
 $router->get('/system/settings', [SystemController::class, 'settings'], 'super_admin');
+$router->post('/system/settings/save', [SystemController::class, 'saveSettings'], 'super_admin');
+$router->post('/system/settings/reset-theme', [SystemController::class, 'resetTheme'], 'super_admin');
 $router->get('/system/backup', [SystemController::class, 'backupRedirect'], 'super_admin');
 $router->get('/system/backup/export-report', [SystemController::class, 'exportReport'], 'super_admin');
 $router->get('/system/backup/download', [SystemController::class, 'downloadArchive'], 'super_admin');

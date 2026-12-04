@@ -1,70 +1,200 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Core\DB;
 
 class SettingsService
 {
-    private static bool $schemaEnsured = false;
+    private static bool $tableEnsured = false;
+    private static ?array $cache = null;
 
-    public static function ensureSchema(): void
+    public static function ensureTable(): void
     {
-        if (self::$schemaEnsured) {
+        if (self::$tableEnsured) {
             return;
         }
+        try {
+            DB::query(
+                "CREATE TABLE IF NOT EXISTS `settings` (
+                    `id` int(11) NOT NULL AUTO_INCREMENT,
+                    `setting_group` varchar(50) NOT NULL,
+                    `setting_key` varchar(100) NOT NULL,
+                    `setting_value` longtext DEFAULT NULL,
+                    `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uk_settings_group_key` (`setting_group`,`setting_key`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+            self::$tableEnsured = true;
+        } catch (\Throwable $e) {
+            // Silently ignore when DB is unavailable during static checks
+        }
+    }
 
-        DB::query("CREATE TABLE IF NOT EXISTS `settings` (
-            `id` INT NOT NULL AUTO_INCREMENT,
-            `setting_group` VARCHAR(50) NOT NULL,
-            `setting_key` VARCHAR(100) NOT NULL,
-            `setting_value` LONGTEXT NULL,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`),
-            UNIQUE KEY `uk_settings_group_key` (`setting_group`, `setting_key`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    public static function defaults(): array
+    {
+        return [
+            'general' => [
+                'app_name'             => 'GRM Inventory',
+                'app_subtitle'         => 'MULTI-CONCERN ERP',
+                'currency_symbol'      => '₹',
+                'date_format'          => 'd/m/y',
+                'receipt_footer'       => 'Thank you for shopping with us!',
+                'exchange_window_days' => '7',
+            ],
+            'pos' => [
+                'require_open_shift' => '1',
+                'net_round_mode'     => 'ceil',
+                'default_gst_type'   => 'both',
+                'default_gst_mode'   => 'exclude',
+                'thermal_width_mm'   => '80',
+                'thermal_bold'       => '1',
+            ],
+            'theme' => [
+                'preset'         => 'default',
+                'primary'        => '#2563eb',
+                'primary_hover'  => '#1d4ed8',
+                'sidebar_bg'     => '#0f172a',
+                'sidebar_hover'  => '#1e293b',
+                'sidebar_active' => '#2563eb',
+                'page_bg'        => '#f8fafc',
+            ],
+        ];
+    }
 
-        self::$schemaEnsured = true;
+    public static function presets(): array
+    {
+        return [
+            'default' => [
+                'label'          => 'Classic Blue',
+                'primary'        => '#2563eb',
+                'primary_hover'  => '#1d4ed8',
+                'sidebar_bg'     => '#0f172a',
+                'sidebar_hover'  => '#1e293b',
+                'sidebar_active' => '#2563eb',
+                'page_bg'        => '#f8fafc',
+            ],
+            'royal_maroon' => [
+                'label'          => 'Royal Maroon',
+                'primary'        => '#881337',
+                'primary_hover'  => '#6b0f2b',
+                'sidebar_bg'     => '#1f1016',
+                'sidebar_hover'  => '#351b25',
+                'sidebar_active' => '#9f1239',
+                'page_bg'        => '#fdf8f9',
+            ],
+            'emerald_forest' => [
+                'label'          => 'Emerald Forest',
+                'primary'        => '#059669',
+                'primary_hover'  => '#047857',
+                'sidebar_bg'     => '#062019',
+                'sidebar_hover'  => '#0d3328',
+                'sidebar_active' => '#059669',
+                'page_bg'        => '#f4fbf8',
+            ],
+            'indigo_slate' => [
+                'label'          => 'Deep Indigo',
+                'primary'        => '#4f46e5',
+                'primary_hover'  => '#4338ca',
+                'sidebar_bg'     => '#13112c',
+                'sidebar_hover'  => '#221f4a',
+                'sidebar_active' => '#4f46e5',
+                'page_bg'        => '#f7f7fc',
+            ],
+            'amber_charcoal' => [
+                'label'          => 'Amber Charcoal',
+                'primary'        => '#d97706',
+                'primary_hover'  => '#b45309',
+                'sidebar_bg'     => '#18181b',
+                'sidebar_hover'  => '#27272a',
+                'sidebar_active' => '#d97706',
+                'page_bg'        => '#fafaf9',
+            ],
+        ];
+    }
+
+    public static function all(): array
+    {
+        if (self::$cache !== null) {
+            return self::$cache;
+        }
+        $data = self::defaults();
+        self::ensureTable();
+        try {
+            $rows = DB::fetchAll("SELECT setting_group, setting_key, setting_value FROM settings");
+            foreach ($rows as $row) {
+                $g = (string)$row['setting_group'];
+                $k = (string)$row['setting_key'];
+                if (isset($data[$g]) && array_key_exists($k, $data[$g])) {
+                    $data[$g][$k] = (string)($row['setting_value'] ?? '');
+                }
+            }
+        } catch (\Throwable $e) {
+            // Return defaults if table not readable
+        }
+        self::$cache = $data;
+        return $data;
     }
 
     public static function getGroup(string $group): array
     {
-        self::ensureSchema();
-        $rows = DB::fetchAll(
-            "SELECT setting_key, setting_value FROM settings WHERE setting_group = ?",
-            [$group]
-        );
-
-        $settings = [];
-        foreach ($rows as $row) {
-            $settings[(string)$row['setting_key']] = (string)($row['setting_value'] ?? '');
-        }
-        return $settings;
+        $all = self::all();
+        return $all[$group] ?? [];
     }
 
-    public static function setMany(string $group, array $settings): void
+    public static function saveGroup(string $group, array $input): void
     {
-        self::ensureSchema();
-        $pdo = DB::pdo();
-        $pdo->beginTransaction();
-        try {
-            $statement = $pdo->prepare(
+        $defaults = self::defaults();
+        if (!isset($defaults[$group])) {
+            throw new \InvalidArgumentException('Invalid settings group.');
+        }
+        self::ensureTable();
+
+        $values = [];
+        if ($group === 'general') {
+            $appName = trim((string)($input['app_name'] ?? ''));
+            $values['app_name'] = $appName !== '' ? substr($appName, 0, 80) : $defaults['general']['app_name'];
+            $values['app_subtitle'] = substr(trim((string)($input['app_subtitle'] ?? $defaults['general']['app_subtitle'])), 0, 80);
+            $values['currency_symbol'] = substr(trim((string)($input['currency_symbol'] ?? '₹')) ?: '₹', 0, 10);
+            $dateFormat = trim((string)($input['date_format'] ?? 'd/m/y'));
+            $values['date_format'] = in_array($dateFormat, ['d/m/y', 'd-m-Y', 'Y-m-d', 'd M Y'], true) ? $dateFormat : 'd/m/y';
+            $values['receipt_footer'] = substr(trim((string)($input['receipt_footer'] ?? '')), 0, 250);
+            $values['exchange_window_days'] = (string)max(0, min(365, (int)($input['exchange_window_days'] ?? 7)));
+        } elseif ($group === 'pos') {
+            $values['require_open_shift'] = !empty($input['require_open_shift']) ? '1' : '0';
+            $roundMode = trim((string)($input['net_round_mode'] ?? 'ceil'));
+            $values['net_round_mode'] = in_array($roundMode, ['ceil', 'round', 'exact'], true) ? $roundMode : 'ceil';
+            $gstType = trim((string)($input['default_gst_type'] ?? 'both'));
+            $values['default_gst_type'] = in_array($gstType, ['both', 'igst', 'exempt'], true) ? $gstType : 'both';
+            $gstMode = trim((string)($input['default_gst_mode'] ?? 'exclude'));
+            $values['default_gst_mode'] = in_array($gstMode, ['exclude', 'include'], true) ? $gstMode : 'exclude';
+            $width = (string)($input['thermal_width_mm'] ?? '80');
+            $values['thermal_width_mm'] = in_array($width, ['80', '58'], true) ? $width : '80';
+            $values['thermal_bold'] = !empty($input['thermal_bold']) ? '1' : '0';
+        } elseif ($group === 'theme') {
+            $presets = self::presets();
+            $preset = trim((string)($input['preset'] ?? 'custom'));
+            $values['preset'] = (isset($presets[$preset]) || $preset === 'custom') ? $preset : 'custom';
+            foreach (['primary', 'primary_hover', 'sidebar_bg', 'sidebar_hover', 'sidebar_active', 'page_bg'] as $colorKey) {
+                $rawColor = trim((string)($input[$colorKey] ?? $defaults['theme'][$colorKey]));
+                if (!preg_match('/^#[0-9a-fA-F]{6}$/', $rawColor)) {
+                    throw new \InvalidArgumentException("Invalid hex color for {$colorKey}.");
+                }
+                $values[$colorKey] = strtolower($rawColor);
+            }
+        }
+
+        foreach ($values as $key => $val) {
+            DB::query(
                 "INSERT INTO settings (setting_group, setting_key, setting_value)
                  VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+                [$group, $key, $val]
             );
-            foreach ($settings as $key => $value) {
-                if (!preg_match('/^[a-z][a-z0-9_]{0,99}$/', (string)$key)) {
-                    throw new \InvalidArgumentException('Invalid settings key.');
-                }
-                $statement->execute([$group, $key, (string)$value]);
-            }
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
         }
+        self::$cache = null;
     }
 }

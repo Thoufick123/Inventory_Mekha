@@ -1137,7 +1137,27 @@ DB::query("CREATE TABLE IF NOT EXISTS `settings` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_settings_group_key` (`setting_group`, `setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-echo "  + Ensured the `settings` table exists\n";
+DB::query("INSERT IGNORE INTO `settings` (`setting_group`, `setting_key`, `setting_value`) VALUES
+    ('general', 'app_name', 'GRM Inventory'),
+    ('general', 'app_subtitle', 'MULTI-CONCERN ERP'),
+    ('general', 'currency_symbol', '₹'),
+    ('general', 'date_format', 'd/m/y'),
+    ('general', 'receipt_footer', 'Thank you for shopping with us!'),
+    ('general', 'exchange_window_days', '7'),
+    ('pos', 'require_open_shift', '1'),
+    ('pos', 'net_round_mode', 'ceil'),
+    ('pos', 'default_gst_type', 'both'),
+    ('pos', 'default_gst_mode', 'exclude'),
+    ('pos', 'thermal_width_mm', '80'),
+    ('pos', 'thermal_bold', '1'),
+    ('theme', 'preset', 'default'),
+    ('theme', 'primary', '#2563eb'),
+    ('theme', 'primary_hover', '#1d4ed8'),
+    ('theme', 'sidebar_bg', '#0f172a'),
+    ('theme', 'sidebar_hover', '#1e293b'),
+    ('theme', 'sidebar_active', '#2563eb'),
+    ('theme', 'page_bg', '#f8fafc')");
+echo "  + Ensured the `settings` table and default settings exist\n";
 
 // 31. PURCHASE DAMAGE QUARANTINE PHOTOS & ROLL OVERRIDE AUDIT REASON
 echo "\n31. Ensuring `purchase_damage_quarantine_photos` and `fabric_roll_spec_overrides.edit_reason`...\n";

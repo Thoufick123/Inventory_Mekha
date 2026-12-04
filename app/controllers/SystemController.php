@@ -4,19 +4,60 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Services\BackupService;
+use App\Services\SettingsService;
 use Throwable;
 
 class SystemController extends Controller
 {
     public function settings(): void
     {
+        $tab = strtolower(trim((string)($_GET['tab'] ?? 'general')));
+        if (!in_array($tab, ['general', 'pos', 'theme', 'backup'], true)) {
+            $tab = 'general';
+        }
+        $tabTitles = [
+            'general'   => 'System Settings',
+            'pos'       => 'POS & Receipt Settings',
+            'theme'     => 'Theme Settings',
+            'backup'    => 'Backup',
+        ];
         $this->render('system/settings', [
-            'pageTitle' => 'Backup',
-            'currentModule' => 'system_settings',
+            'pageTitle'      => $tabTitles[$tab] ?? 'System Settings',
+            'currentModule'  => 'system_settings',
+            'activeTab'      => $tab,
+            'settingsData'   => SettingsService::all(),
+            'themePresets'   => SettingsService::presets(),
             'backupSettings' => BackupService::settings(),
             'backupArchives' => BackupService::listArchives(),
-            'resetConcerns' => BackupService::resettableConcerns(),
+            'resetConcerns'  => BackupService::resettableConcerns(),
         ]);
+    }
+
+    public function saveSettings(): void
+    {
+        $this->validateCsrf();
+        $group = strtolower(trim((string)($_POST['setting_group'] ?? 'general')));
+        try {
+            SettingsService::saveGroup($group, $_POST);
+            $this->flash('success', ucfirst($group) . ' settings saved successfully.');
+        } catch (Throwable $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $tab = in_array($group, ['general', 'pos', 'theme'], true) ? $group : 'general';
+        $this->redirect('/system/settings?tab=' . $tab);
+    }
+
+    public function resetTheme(): void
+    {
+        $this->validateCsrf();
+        try {
+            $defaults = SettingsService::defaults()['theme'];
+            SettingsService::saveGroup('theme', $defaults);
+            $this->flash('success', 'Theme reset to Classic Blue defaults.');
+        } catch (Throwable $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $this->redirect('/system/settings?tab=theme');
     }
 
     public function backupRedirect(): void

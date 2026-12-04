@@ -1,5 +1,11 @@
 <?php
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+$activeTab = $activeTab ?? 'general';
+$generalCfg = $settingsData['general'] ?? \App\Services\SettingsService::defaults()['general'];
+$posCfg = $settingsData['pos'] ?? \App\Services\SettingsService::defaults()['pos'];
+$themeCfg = $settingsData['theme'] ?? \App\Services\SettingsService::defaults()['theme'];
+$themePresets = $themePresets ?? \App\Services\SettingsService::presets();
+
 $isEnabled = ($backupSettings['auto_backup_enabled'] ?? '0') === '1';
 $lastStatus = (string)($backupSettings['auto_backup_last_status'] ?? 'never');
 $formatLabels = [
@@ -14,11 +20,27 @@ $formatLabels = [
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-3">
         <ul class="nav nav-tabs border-bottom-0 mb-0" role="tablist">
             <li class="nav-item" role="presentation">
-                <a class="nav-link active" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" aria-current="page">
+                <a class="nav-link <?= $activeTab === 'general' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=general') ?>">
+                    <i class="bi bi-sliders me-1"></i> General
+                </a>
+            </li>
+            <li class="nav-item" role="presentation">
+                <a class="nav-link <?= $activeTab === 'pos' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=pos') ?>">
+                    <i class="bi bi-receipt me-1"></i> POS &amp; Receipt
+                </a>
+            </li>
+            <li class="nav-item" role="presentation">
+                <a class="nav-link <?= $activeTab === 'theme' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=theme') ?>">
+                    <i class="bi bi-palette me-1"></i> Colour Themes
+                </a>
+            </li>
+            <li class="nav-item" role="presentation">
+                <a class="nav-link <?= $activeTab === 'backup' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>">
                     <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
                 </a>
             </li>
         </ul>
+        <?php if ($activeTab === 'backup'): ?>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importBackupModal">
                 <i class="bi bi-upload me-1"></i> Import / Restore
@@ -27,7 +49,265 @@ $formatLabels = [
                 <i class="bi bi-trash3 me-1"></i> Reset Concern Data
             </button>
         </div>
+        <?php endif; ?>
     </div>
+
+    <?php if ($activeTab === 'general'): ?>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h6 class="mb-0 fw-bold"><i class="bi bi-sliders text-primary me-1"></i> General &amp; Branding Settings</h6>
+            <small class="text-muted">Application title, currency, date format, and receipt footer preferences.</small>
+        </div>
+        <form method="post" action="<?= \App\Core\Controller::url('/system/settings/save') ?>" class="card-body">
+            <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+            <input type="hidden" name="setting_group" value="general">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="cfgAppName">Application Name</label>
+                    <input type="text" class="form-control" id="cfgAppName" name="app_name" value="<?= $escape($generalCfg['app_name']) ?>" maxlength="80" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="cfgAppSubtitle">Sidebar Subtitle</label>
+                    <input type="text" class="form-control" id="cfgAppSubtitle" name="app_subtitle" value="<?= $escape($generalCfg['app_subtitle']) ?>" maxlength="80">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="cfgCurrency">Currency</label>
+                    <input type="text" class="form-control" id="cfgCurrency" name="currency_symbol" value="<?= $escape($generalCfg['currency_symbol']) ?>" maxlength="10">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="cfgDateFormat">Date Format</label>
+                    <select class="form-select" id="cfgDateFormat" name="date_format">
+                        <?php foreach (['d/m/y' => 'DD/MM/YY', 'd-m-Y' => 'DD-MM-YYYY', 'd M Y' => 'DD Mon YYYY', 'Y-m-d' => 'YYYY-MM-DD'] as $fmt => $lbl): ?>
+                            <option value="<?= $escape($fmt) ?>" <?= ($generalCfg['date_format'] ?? 'd/m/y') === $fmt ? 'selected' : '' ?>><?= $escape($lbl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-semibold" for="cfgReceiptFooter">Receipt Footer Note</label>
+                    <input type="text" class="form-control" id="cfgReceiptFooter" name="receipt_footer" value="<?= $escape($generalCfg['receipt_footer']) ?>" maxlength="250">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="cfgExchangeDays">Return / Exchange Window (Days)</label>
+                    <input type="number" class="form-control" id="cfgExchangeDays" name="exchange_window_days" min="0" max="365" value="<?= $escape($generalCfg['exchange_window_days']) ?>">
+                </div>
+            </div>
+            <div class="mt-4 d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i> Save General Settings</button>
+            </div>
+        </form>
+    </div>
+
+    <?php elseif ($activeTab === 'pos'): ?>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h6 class="mb-0 fw-bold"><i class="bi bi-receipt text-primary me-1"></i> POS Billing &amp; Thermal Receipt Preferences</h6>
+            <small class="text-muted">Shift enforcement, GST defaults, net amount rounding, and 80mm thermal print preferences.</small>
+        </div>
+        <form method="post" action="<?= \App\Core\Controller::url('/system/settings/save') ?>" class="card-body">
+            <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+            <input type="hidden" name="setting_group" value="pos">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="form-check form-switch p-3 border rounded bg-light">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="cfgRequireShift" name="require_open_shift" value="1" <?= ($posCfg['require_open_shift'] ?? '1') === '1' ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="cfgRequireShift">Require Open Cashier Shift for POS Billing</label>
+                        <div class="small text-muted mt-1">Block creating new POS bills when Cash &amp; Cash Flow shift is closed.</div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check form-switch p-3 border rounded bg-light">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="cfgThermalBold" name="thermal_bold" value="1" <?= ($posCfg['thermal_bold'] ?? '1') === '1' ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="cfgThermalBold">Bold Thermal Receipt Fonts</label>
+                        <div class="small text-muted mt-1">Print all POS receipt lines in high-contrast bold monospace.</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="cfgNetRound">Net Amount Rounding</label>
+                    <select class="form-select" id="cfgNetRound" name="net_round_mode">
+                        <option value="ceil" <?= ($posCfg['net_round_mode'] ?? 'ceil') === 'ceil' ? 'selected' : '' ?>>Ceil Round-Up (ceil())</option>
+                        <option value="round" <?= ($posCfg['net_round_mode'] ?? '') === 'round' ? 'selected' : '' ?>>Nearest Rupee (round())</option>
+                        <option value="exact" <?= ($posCfg['net_round_mode'] ?? '') === 'exact' ? 'selected' : '' ?>>Exact (2 Decimals)</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="cfgGstType">Default GST Type</label>
+                    <select class="form-select" id="cfgGstType" name="default_gst_type">
+                        <option value="both" <?= ($posCfg['default_gst_type'] ?? 'both') === 'both' ? 'selected' : '' ?>>Both CGST &amp; SGST</option>
+                        <option value="igst" <?= ($posCfg['default_gst_type'] ?? '') === 'igst' ? 'selected' : '' ?>>IGST Only</option>
+                        <option value="exempt" <?= ($posCfg['default_gst_type'] ?? '') === 'exempt' ? 'selected' : '' ?>>Exempt / No GST</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="cfgGstMode">Default GST Mode</label>
+                    <select class="form-select" id="cfgGstMode" name="default_gst_mode">
+                        <option value="exclude" <?= ($posCfg['default_gst_mode'] ?? 'exclude') === 'exclude' ? 'selected' : '' ?>>Exclude GST (Add GST)</option>
+                        <option value="include" <?= ($posCfg['default_gst_mode'] ?? '') === 'include' ? 'selected' : '' ?>>Include GST</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="cfgThermalWidth">Thermal Roll Width</label>
+                    <select class="form-select" id="cfgThermalWidth" name="thermal_width_mm">
+                        <option value="80" <?= ($posCfg['thermal_width_mm'] ?? '80') === '80' ? 'selected' : '' ?>>80mm (POS80)</option>
+                        <option value="58" <?= ($posCfg['thermal_width_mm'] ?? '') === '58' ? 'selected' : '' ?>>58mm (POS58)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mt-4 d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i> Save POS Settings</button>
+            </div>
+        </form>
+    </div>
+
+    <?php elseif ($activeTab === 'theme'): ?>
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-0 fw-bold"><i class="bi bi-palette text-primary me-1"></i> Dynamic Colour Themes</h6>
+                        <small class="text-muted">Choose a built-in preset or customize sidebar, accent, and background colours.</small>
+                    </div>
+                    <form method="post" action="<?= \App\Core\Controller::url('/system/settings/reset-theme') ?>" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i> Reset Default</button>
+                    </form>
+                </div>
+                <form method="post" action="<?= \App\Core\Controller::url('/system/settings/save') ?>" class="card-body" id="themeSettingsForm">
+                    <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                    <input type="hidden" name="setting_group" value="theme">
+                    <input type="hidden" name="preset" id="themePresetInput" value="<?= $escape($themeCfg['preset'] ?? 'default') ?>">
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-semibold text-muted text-uppercase">Quick Theme Presets</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php foreach ($themePresets as $pKey => $pVals): ?>
+                                <button type="button"
+                                        class="btn btn-sm border d-flex align-items-center gap-2 theme-preset-btn <?= ($themeCfg['preset'] ?? '') === $pKey ? 'border-dark fw-bold shadow-sm' : 'bg-white' ?>"
+                                        data-preset="<?= $escape($pKey) ?>"
+                                        data-colors="<?= $escape(json_encode($pVals)) ?>">
+                                    <span class="rounded-circle d-inline-block" style="width: 14px; height: 14px; background: <?= $escape($pVals['primary']) ?>;"></span>
+                                    <span class="rounded-circle d-inline-block" style="width: 14px; height: 14px; background: <?= $escape($pVals['sidebar_bg']) ?>;"></span>
+                                    <span><?= $escape($pVals['label']) ?></span>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <?php
+                        $colorFields = [
+                            'primary'        => 'Primary Accent',
+                            'primary_hover'  => 'Primary Hover',
+                            'sidebar_bg'     => 'Sidebar Background',
+                            'sidebar_hover'  => 'Sidebar Hover',
+                            'sidebar_active' => 'Sidebar Active Tab',
+                            'page_bg'        => 'Page Background',
+                        ];
+                        foreach ($colorFields as $cKey => $cLabel):
+                            $cVal = $themeCfg[$cKey] ?? '#2563eb';
+                        ?>
+                        <div class="col-sm-6 col-md-4">
+                            <label class="form-label small fw-semibold" for="themeColor_<?= $cKey ?>"><?= $escape($cLabel) ?></label>
+                            <div class="input-group input-group-sm">
+                                <input type="color" class="form-control form-control-color theme-color-picker" id="themeColor_<?= $cKey ?>" name="<?= $cKey ?>" value="<?= $escape($cVal) ?>" data-target-var="<?= $cKey ?>">
+                                <input type="text" class="form-control font-monospace theme-hex-display" value="<?= $escape(strtoupper($cVal)) ?>" maxlength="7" data-picker="themeColor_<?= $cKey ?>">
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="mt-4 d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i> Apply &amp; Save Theme</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold"><i class="bi bi-eye text-primary me-1"></i> Live Theme Preview</h6>
+                </div>
+                <div class="card-body">
+                    <div class="border rounded-3 overflow-hidden d-flex" style="height: 220px;">
+                        <div id="themePreviewSidebar" class="p-2 d-flex flex-column gap-1" style="width: 110px; background: <?= $escape($themeCfg['sidebar_bg']) ?>;">
+                            <div class="text-white fw-bold small mb-2 px-1">Menu</div>
+                            <div id="themePreviewActiveItem" class="rounded px-2 py-1 small text-white fw-semibold" style="background: <?= $escape($themeCfg['sidebar_active']) ?>;">Settings</div>
+                            <div class="rounded px-2 py-1 small" style="color: #94a3b8;">POS Billing</div>
+                            <div class="rounded px-2 py-1 small" style="color: #94a3b8;">Stocks</div>
+                        </div>
+                        <div id="themePreviewCanvas" class="flex-grow-1 p-3" style="background: <?= $escape($themeCfg['page_bg']) ?>;">
+                            <div class="bg-white rounded border p-2 mb-2">
+                                <div class="small fw-bold text-dark">Sample Card</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">Live preview updates as you pick colours.</div>
+                            </div>
+                            <button type="button" id="themePreviewBtn" class="btn btn-sm text-white" style="background: <?= $escape($themeCfg['primary']) ?>;">Primary Button</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        const presetInput = document.getElementById('themePresetInput');
+        const previewSidebar = document.getElementById('themePreviewSidebar');
+        const previewActive = document.getElementById('themePreviewActiveItem');
+        const previewCanvas = document.getElementById('themePreviewCanvas');
+        const previewBtn = document.getElementById('themePreviewBtn');
+
+        function updatePreview() {
+            const p = document.getElementById('themeColor_primary')?.value || '#2563eb';
+            const sb = document.getElementById('themeColor_sidebar_bg')?.value || '#0f172a';
+            const sa = document.getElementById('themeColor_sidebar_active')?.value || '#2563eb';
+            const pg = document.getElementById('themeColor_page_bg')?.value || '#f8fafc';
+            if (previewSidebar) previewSidebar.style.background = sb;
+            if (previewActive) previewActive.style.background = sa;
+            if (previewCanvas) previewCanvas.style.background = pg;
+            if (previewBtn) previewBtn.style.background = p;
+        }
+
+        document.querySelectorAll('.theme-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const cols = JSON.parse(btn.dataset.colors || '{}');
+                if (presetInput) presetInput.value = btn.dataset.preset || 'custom';
+                ['primary', 'primary_hover', 'sidebar_bg', 'sidebar_hover', 'sidebar_active', 'page_bg'].forEach(k => {
+                    const picker = document.getElementById('themeColor_' + k);
+                    if (picker && cols[k]) {
+                        picker.value = cols[k];
+                        const hexEl = document.querySelector(`.theme-hex-display[data-picker="themeColor_${k}"]`);
+                        if (hexEl) hexEl.value = cols[k].toUpperCase();
+                    }
+                });
+                document.querySelectorAll('.theme-preset-btn').forEach(b => b.classList.remove('border-dark', 'fw-bold', 'shadow-sm'));
+                btn.classList.add('border-dark', 'fw-bold', 'shadow-sm');
+                updatePreview();
+            });
+        });
+
+        document.querySelectorAll('.theme-color-picker').forEach(picker => {
+            picker.addEventListener('input', () => {
+                if (presetInput) presetInput.value = 'custom';
+                const hexEl = document.querySelector(`.theme-hex-display[data-picker="${picker.id}"]`);
+                if (hexEl) hexEl.value = picker.value.toUpperCase();
+                updatePreview();
+            });
+        });
+
+        document.querySelectorAll('.theme-hex-display').forEach(hexInput => {
+            hexInput.addEventListener('input', () => {
+                const v = hexInput.value.trim();
+                if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                    const picker = document.getElementById(hexInput.dataset.picker);
+                    if (picker) picker.value = v.toLowerCase();
+                    if (presetInput) presetInput.value = 'custom';
+                    updatePreview();
+                }
+            });
+        });
+    })();
+    </script>
+
+    <?php else: ?>
 
     <div class="row g-3 mb-3">
         <div class="col-md-4">
@@ -367,3 +647,5 @@ $formatLabels = [
         })();
     </script>
 <?php endif; ?>
+<?php endif; ?>
+</div>
