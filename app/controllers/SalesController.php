@@ -870,7 +870,27 @@ class SalesController extends Controller {
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
             'canDeleteBill' => Auth::isSuperAdmin() || Auth::can('billing', 'delete'),
+            'hasOpenShift' => $this->getOpenCashierShift($cid ? (int)$cid : null) !== null,
         ]);
+    }
+
+    private function getOpenCashierShift(?int $concernId): ?array {
+        try {
+            if ($concernId && $concernId > 0) {
+                $row = DB::fetch(
+                    "SELECT id, shift_no, concern_id FROM cashier_shifts WHERE concern_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1",
+                    [$concernId]
+                );
+                return $row ?: null;
+            }
+            if (Auth::isSuperAdmin()) {
+                $row = DB::fetch("SELECT id, shift_no, concern_id FROM cashier_shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1");
+                return $row ?: null;
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return null;
     }
 
     public function invoiceDetails(): void {
@@ -999,6 +1019,11 @@ class SalesController extends Controller {
         }
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
+        }
+        if ($printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
+            $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
+            $this->redirect('/m/billing');
+            return;
         }
 
         // Concern display details
@@ -1825,9 +1850,19 @@ class SalesController extends Controller {
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
         }
+        if ($printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
+            $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
+            $this->redirect('/m/billing');
+            return;
+        }
         if (!$cid || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
             $this->flash('error', 'No active concern is available for POS billing. Select an active concern before completing a sale.');
             $this->redirect($terminalPath);
+            return;
+        }
+        if ($editingInvoiceId === 0 && !$this->getOpenCashierShift((int)$cid)) {
+            $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
+            $this->redirect('/m/billing');
             return;
         }
 

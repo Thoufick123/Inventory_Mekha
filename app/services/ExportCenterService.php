@@ -162,7 +162,7 @@ class ExportCenterService {
             ],
             'inward' => [
                 'title'            => 'Goods Inward',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-box-arrow-in-down',
                 'module_code'      => 'inward',
                 'description'      => 'Warehouse & factory receipts with inwarded, accepted, rejected & remaining quantities.',
@@ -175,7 +175,7 @@ class ExportCenterService {
             ],
             'stocks' => [
                 'title'            => 'Live Stock Balances',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-boxes',
                 'module_code'      => 'stocks',
                 'description'      => 'Current live on-hand stock balances by variant, location & valuation (snapshot as of export time).',
@@ -188,7 +188,7 @@ class ExportCenterService {
             ],
             'stock_ledger' => [
                 'title'            => 'Stock Ledger',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-journal-text',
                 'module_code'      => 'stocks',
                 'description'      => 'Chronological stock movement ledger (qty in, qty out, unit cost & reference module).',
@@ -201,7 +201,7 @@ class ExportCenterService {
             ],
             'concern_damage' => [
                 'title'            => 'Concern Damages',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-x-octagon',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Quarantined concern damaged pieces, severity, resolution & loss valuation.',
@@ -214,7 +214,7 @@ class ExportCenterService {
             ],
             'warehouse_damage' => [
                 'title'            => 'Warehouse Damages',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-exclamation-triangle',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Warehouse-level damaged stock records, severity & resolution tracking.',
@@ -227,7 +227,7 @@ class ExportCenterService {
             ],
             'shop_damage' => [
                 'title'            => 'Shop Damages',
-                'group'            => 'STOCK',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-shop-window',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Retail shop damaged stock records, severity & loss valuation.',
@@ -240,7 +240,7 @@ class ExportCenterService {
             ],
             'purchase_damage' => [
                 'title'            => 'Purchase Damages',
-                'group'            => 'STOCK',
+                'group'            => 'PURCHASE',
                 'icon'             => 'bi-shield-exclamation',
                 'module_code'      => 'purchase_billing',
                 'description'      => 'Supplier/purchase damage records and quarantine actions.',
@@ -253,7 +253,7 @@ class ExportCenterService {
             ],
             'return_exchange' => [
                 'title'            => 'Returns & Exchanges',
-                'group'            => 'SHOP',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-arrow-left-right',
                 'module_code'      => 'return_exchange',
                 'description'      => 'Customer returns, exchanges, returned/exchange quantities & reasons.',
@@ -266,7 +266,7 @@ class ExportCenterService {
             ],
             'billing' => [
                 'title'            => 'Standard Billing (POS / B2B)',
-                'group'            => 'SHOP',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-calculator',
                 'module_code'      => 'billing',
                 'description'      => 'Standard POS & B2B sales invoices (excluding Direct Bills), sold qty, discounts & GST.',
@@ -279,7 +279,7 @@ class ExportCenterService {
             ],
             'direct_billing' => [
                 'title'            => 'Direct Billing',
-                'group'            => 'SHOP',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-receipt-cutoff',
                 'module_code'      => 'billing',
                 'description'      => 'Direct Bills (is_direct_bill = 1) strictly separated from standard POS/B2B billing.',
@@ -292,7 +292,7 @@ class ExportCenterService {
             ],
             'coupons' => [
                 'title'            => 'POS Coupons',
-                'group'            => 'SHOP',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-ticket-perforated',
                 'module_code'      => 'coupons',
                 'description'      => 'POS discount coupons, discount values, usage limits, expiry & status.',
@@ -305,7 +305,7 @@ class ExportCenterService {
             ],
             'request' => [
                 'title'            => 'Stock Requests',
-                'group'            => 'SALES',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-file-earmark-text',
                 'module_code'      => 'request',
                 'description'      => 'Stock transfer requests with requested, dispatched, received, shortage & remaining quantities.',
@@ -318,7 +318,7 @@ class ExportCenterService {
             ],
             'outward' => [
                 'title'            => 'Outward Dispatches',
-                'group'            => 'SALES',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-box-arrow-up-right',
                 'module_code'      => 'outward',
                 'description'      => 'Inter-concern & warehouse dispatches, boxes, dispatched quantities & vehicles.',
@@ -331,7 +331,7 @@ class ExportCenterService {
             ],
             'dispatch' => [
                 'title'            => 'Logistics & Dispatches',
-                'group'            => 'SALES',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-send',
                 'module_code'      => 'dispatch',
                 'description'      => 'Transporter dispatches, LR/tracking numbers, vehicles & delivery statuses.',
@@ -344,7 +344,7 @@ class ExportCenterService {
             ],
             'wastage_sales' => [
                 'title'            => 'Wastage Sales',
-                'group'            => 'FINANCE',
+                'group'            => 'PRODUCTION',
                 'icon'             => 'bi-recycle',
                 'module_code'      => 'cutting_wastage',
                 'description'      => 'Cutting & stitching wastage sales, buyer details, weights & realizations.',
@@ -357,7 +357,7 @@ class ExportCenterService {
             ],
             'expense' => [
                 'title'            => 'Expenses',
-                'group'            => 'FINANCE',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-wallet2',
                 'module_code'      => 'expense',
                 'description'      => 'Operating expense entries by category, payee & payment mode.',
@@ -370,7 +370,7 @@ class ExportCenterService {
             ],
             'cash_flow' => [
                 'title'            => 'Cash Flow',
-                'group'            => 'FINANCE',
+                'group'            => 'MODULES',
                 'icon'             => 'bi-cash-coin',
                 'module_code'      => 'cash_flow',
                 'description'      => 'Cash & bank transactions across inflows, outflows & reference modules.',
@@ -397,7 +397,7 @@ class ExportCenterService {
             ],
             'admin_assets' => [
                 'title'            => 'Assets Register',
-                'group'            => 'ADMINISTRATION',
+                'group'            => 'SUPER ADMIN',
                 'icon'             => 'bi-building-gear',
                 'module_code'      => 'admin_assets',
                 'description'      => 'Fixed assets register, purchase cost, current value & location (asset_maintenance table not present in schema).',
@@ -699,7 +699,18 @@ class ExportCenterService {
             ];
         }
 
-        return $grouped;
+        $ordered = [];
+        foreach (['SUPER ADMIN', 'PURCHASE', 'PRODUCTION', 'MODULES', 'STAFF'] as $groupOrderName) {
+            if (!empty($grouped[$groupOrderName])) {
+                $ordered[$groupOrderName] = $grouped[$groupOrderName];
+                unset($grouped[$groupOrderName]);
+            }
+        }
+        foreach ($grouped as $remainingGroup => $mods) {
+            $ordered[$remainingGroup] = $mods;
+        }
+
+        return $ordered;
     }
 
     /**

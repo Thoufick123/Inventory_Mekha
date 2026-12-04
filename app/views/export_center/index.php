@@ -13,11 +13,20 @@ foreach ($categories as $items) {
 }
 
 $months = [
-    1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
-    5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
-    9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+    1 => 'January',
+    2 => 'February',
+    3 => 'March',
+    4 => 'April',
+    5 => 'May',
+    6 => 'June',
+    7 => 'July',
+    8 => 'August',
+    9 => 'September',
+    10 => 'October',
+    11 => 'November',
+    12 => 'December',
 ];
-$currentYear = (int)date('Y');
+$currentYear = (int) date('Y');
 $years = range($currentYear - 3, $currentYear + 1);
 ?>
 <style>
@@ -82,20 +91,9 @@ $years = range($currentYear - 3, $currentYear + 1);
     font-size:.73rem; font-weight:700; letter-spacing:.05em; color:#64748b; text-transform:uppercase;
     margin:18px 0 10px; display:flex; align-items:center; gap:6px;
 }
-.ec-mod-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
-@media (max-width: 1199px) { .ec-mod-grid { grid-template-columns:repeat(2,1fr); } }
-@media (max-width: 767px) { .ec-mod-grid { grid-template-columns:1fr; } }
-
-.ec-mod-card {
-    background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px;
-    cursor:pointer; transition:all .15s ease; display:flex; flex-direction:column; gap:5px;
-}
-.ec-mod-card:hover { border-color:#cbd5e1; background:#fcfcfd; }
-.ec-mod-card.selected { border-color:#881337; background:#fffafb; }
-.ec-mod-card.dimmed { opacity:.45; }
-.ec-mod-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.ec-mod-left { display:flex; align-items:center; gap:8px; font-size:.86rem; font-weight:700; color:#0f172a; }
-.ec-mod-desc { font-size:.74rem; color:#64748b; line-height:1.35; padding-left:24px; }
+.ec-mod-row { cursor: pointer; }
+.ec-mod-row.selected > td { background: #fffafb; }
+.ec-mod-row.dimmed { opacity: .45; }
 .ec-rec-pill {
     font-size:.7rem; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap;
     background:#f1f5f9; color:#64748b;
@@ -112,49 +110,6 @@ $years = range($currentYear - 3, $currentYear + 1);
 </style>
 
 <div class="container-fluid py-3">
-    <!-- Top 3 Summary Cards -->
-    <div class="ec-top-cards">
-        <div class="ec-info-card">
-            <div>
-                <div class="ec-info-label">Active Business Concern</div>
-                <div class="ec-info-title">
-                    <?php if ($isSuperAdmin && empty($activeConcern)): ?>
-                        Global Admin <span class="badge bg-dark" style="font-size:.65rem;">ADMIN</span>
-                    <?php elseif (!empty($activeConcern)): ?>
-                        <?= htmlspecialchars($activeConcern['name']) ?>
-                        <span class="ec-concern-code"><?= htmlspecialchars($activeConcern['code'] ?? 'CONCERN') ?></span>
-                    <?php else: ?>
-                        All Concerns
-                    <?php endif; ?>
-                </div>
-                <div class="ec-info-sub">
-                    <?= ($isSuperAdmin && empty($activeConcern))
-                        ? 'System Administrator (All Concerns)'
-                        : htmlspecialchars($activeConcern['gstin'] ?: ($activeConcern['address'] ?: 'Scoped Business Concern')) ?>
-                </div>
-            </div>
-            <div class="ec-info-icon ec-icon-rose"><i class="bi bi-graph-up-arrow"></i></div>
-        </div>
-
-        <div class="ec-info-card">
-            <div>
-                <div class="ec-info-label">Export Format Support</div>
-                <div class="ec-info-title teal">Excel CSV &amp; Native Workbook</div>
-                <div class="ec-info-sub">Native decimal formatting with UTF-8 BOM</div>
-            </div>
-            <div class="ec-info-icon ec-icon-teal"><i class="bi bi-file-earmark-spreadsheet"></i></div>
-        </div>
-
-        <div class="ec-info-card">
-            <div>
-                <div class="ec-info-label">Query Engine Optimization</div>
-                <div class="ec-info-title blue">High-Speed SARGable Range Scan</div>
-                <div class="ec-info-sub">Indexed date predicates &amp; pre-joined aggregations</div>
-            </div>
-            <div class="ec-info-icon ec-icon-blue"><i class="bi bi-lightning-charge"></i></div>
-        </div>
-    </div>
-
     <!-- Main Configure Export Dataset Form -->
     <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/download') ?>" id="exportCenterForm">
         <?= \App\Core\Csrf::field() ?>
@@ -230,11 +185,12 @@ $years = range($currentYear - 3, $currentYear + 1);
                                         <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" id="btnAllConcerns">Select All</button>
                                         <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnClearConcerns">Clear (All)</button>
                                     </div>
-                                    <?php foreach ($concerns as $c):
-                                        $cid = (int)$c['id'];
+                                    <?php
+                                    foreach ($concerns as $c):
+                                        $cid = (int) $c['id'];
                                         $isSel = in_array($cid, $selectedCids, true);
                                         $cLabel = $c['name'] . ' (' . ($c['code'] ?? ('C-' . $cid)) . ')';
-                                    ?>
+                                        ?>
                                         <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1.5 px-2 mb-0" style="cursor: pointer;">
                                             <input type="checkbox"
                                                    class="form-check-input m-0 ec-concern-cb ec-filter-trigger"
@@ -247,10 +203,11 @@ $years = range($currentYear - 3, $currentYear + 1);
                                     <?php endforeach; ?>
                                 </div>
                             </div>
-                        <?php else:
-                            $firstConcern = $concerns[0] ?? null;
-                            $fixedCid = $firstConcern ? (int)$firstConcern['id'] : 0;
-                        ?>
+                        <?php
+else:
+    $firstConcern = $concerns[0] ?? null;
+    $fixedCid = $firstConcern ? (int) $firstConcern['id'] : 0;
+    ?>
                             <select class="form-select" disabled>
                                 <option selected>
                                     <?= $firstConcern ? htmlspecialchars($firstConcern['name'] . ' (' . ($firstConcern['code'] ?? ('C-' . $fixedCid)) . ')') : 'Assigned Concern' ?>
@@ -327,43 +284,57 @@ $years = range($currentYear - 3, $currentYear + 1);
                     </div>
                 </div>
 
-                <?php foreach ($categories as $catName => $modules): ?>
-                    <div class="ec-cat-title">
-                        <i class="bi bi-caret-right-fill text-danger"></i>
-                        <?= htmlspecialchars($catName) ?>
-                    </div>
-                    <div class="ec-mod-grid">
-                        <?php foreach ($modules as $mod):
-                            $key = $mod['key'];
-                            $cnt = (int)($counts[$key] ?? 0);
-                            $isEnabledForConcern = empty($enabledCodes) || in_array($mod['module_code'], $enabledCodes, true);
-                        ?>
-                        <label class="ec-mod-card selected"
-                               data-key="<?= htmlspecialchars($key) ?>"
-                               data-module-code="<?= htmlspecialchars($mod['module_code']) ?>"
-                               data-count="<?= $cnt ?>">
-                            <div class="ec-mod-top">
-                                <div class="ec-mod-left">
-                                    <input type="checkbox"
-                                           class="form-check-input ec-mod-cb"
-                                           name="modules[]"
-                                           value="<?= htmlspecialchars($key) ?>"
-                                           checked>
-                                    <i class="bi <?= htmlspecialchars($mod['icon']) ?> text-danger"></i>
-                                    <span><?= htmlspecialchars($mod['title']) ?></span>
-                                    <?php if (!empty($mod['is_snapshot'])): ?>
-                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.63rem;" title="Live snapshot as of export time (not filtered by date period)">Snapshot</span>
-                                    <?php endif; ?>
-                                </div>
-                                <span class="ec-rec-pill <?= $cnt > 0 ? 'has-data' : '' ?>" id="pill-<?= htmlspecialchars($key) ?>">
-                                    <?= number_format($cnt) ?> <?= $cnt === 1 ? 'record' : 'records' ?>
-                                </span>
-                            </div>
-                            <div class="ec-mod-desc"><?= htmlspecialchars($mod['description']) ?></div>
-                        </label>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endforeach; ?>
+                <div class="table-responsive mt-3 border rounded-3" style="max-width: 560px;">
+                    <table class="table table-sm table-hover align-middle mb-0" id="ecModulesTable">
+                        <thead class="table-light text-uppercase small text-muted" style="font-size: 0.72rem;">
+                            <tr>
+                                <th class="ps-3 text-center" style="width: 48px;">Select</th>
+                                <th>Module Name</th>
+                                <th class="text-end pe-3" style="width: 130px;">Records</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($categories as $catName => $modules): ?>
+                                <tr class="table-light ec-cat-header" data-category="<?= htmlspecialchars($catName) ?>">
+                                    <td colspan="3" class="ps-3 py-1.5 fw-bold text-uppercase text-danger" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                                        <i class="bi bi-caret-right-fill me-1"></i><?= htmlspecialchars($catName) ?>
+                                    </td>
+                                </tr>
+                                <?php
+                                foreach ($modules as $mod):
+                                    $key = $mod['key'];
+                                    $cnt = (int) ($counts[$key] ?? 0);
+                                    ?>
+                                <tr class="ec-mod-row selected"
+                                    data-category="<?= htmlspecialchars($catName) ?>"
+                                    data-key="<?= htmlspecialchars($key) ?>"
+                                    data-module-code="<?= htmlspecialchars($mod['module_code']) ?>"
+                                    data-count="<?= $cnt ?>">
+                                    <td class="ps-3 text-center">
+                                        <input type="checkbox"
+                                               class="form-check-input ec-mod-cb"
+                                               name="modules[]"
+                                               value="<?= htmlspecialchars($key) ?>"
+                                               checked>
+                                    </td>
+                                    <td class="fw-semibold text-dark">
+                                        <i class="bi <?= htmlspecialchars($mod['icon']) ?> text-danger me-1"></i>
+                                        <span><?= htmlspecialchars($mod['title']) ?></span>
+                                        <?php if (!empty($mod['is_snapshot'])): ?>
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size:.63rem;" title="Live snapshot as of export time (not filtered by date period)">Snapshot</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end pe-3 text-nowrap">
+                                        <span class="ec-rec-pill <?= $cnt > 0 ? 'has-data' : '' ?>" id="pill-<?= htmlspecialchars($key) ?>">
+                                            <?= number_format($cnt) ?> <?= $cnt === 1 ? 'record' : 'records' ?>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <!-- Footer Action Bar -->
@@ -521,7 +492,7 @@ document.addEventListener('DOMContentLoaded', function() {
         let count = 0;
         let totalRecs = 0;
         const onlyData = onlyWithDataToggle.checked;
-        document.querySelectorAll('.ec-mod-card').forEach(card => {
+        document.querySelectorAll('.ec-mod-row').forEach(card => {
             const cb = card.querySelector('.ec-mod-cb');
             const recCount = parseInt(card.dataset.count || '0', 10);
             if (onlyData && recCount === 0) {
@@ -541,13 +512,24 @@ document.addEventListener('DOMContentLoaded', function() {
         if (totalEl) totalEl.textContent = totalRecs.toLocaleString();
     }
 
+    document.querySelectorAll('.ec-mod-row').forEach(row => {
+        row.addEventListener('click', (e) => {
+            if (e.target && e.target.classList.contains('ec-mod-cb')) return;
+            const cb = row.querySelector('.ec-mod-cb');
+            if (cb) {
+                cb.checked = !cb.checked;
+                syncModuleUI();
+            }
+        });
+    });
+
     document.querySelectorAll('.ec-mod-cb').forEach(cb => {
         cb.addEventListener('change', syncModuleUI);
     });
 
     onlyWithDataToggle.addEventListener('change', () => {
         if (onlyWithDataToggle.checked) {
-            document.querySelectorAll('.ec-mod-card').forEach(card => {
+            document.querySelectorAll('.ec-mod-row').forEach(card => {
                 const recCount = parseInt(card.dataset.count || '0', 10);
                 card.querySelector('.ec-mod-cb').checked = recCount > 0;
             });
@@ -569,7 +551,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.getElementById('btnSelectConcernModules').addEventListener('click', () => {
         onlyWithDataToggle.checked = false;
-        document.querySelectorAll('.ec-mod-card').forEach(card => {
+        document.querySelectorAll('.ec-mod-row').forEach(card => {
             const code = card.dataset.moduleCode;
             const cb = card.querySelector('.ec-mod-cb');
             cb.checked = enabledCodes.length === 0 || enabledCodes.includes(code);
@@ -630,7 +612,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 if (data.counts) {
                     const activeKeys = Object.keys(data.counts);
-                    document.querySelectorAll('.ec-mod-card').forEach(card => {
+                    document.querySelectorAll('.ec-mod-row').forEach(card => {
                         const key = card.dataset.key;
                         const isVisible = activeKeys.includes(key);
                         card.style.display = isVisible ? '' : 'none';
@@ -638,15 +620,13 @@ document.addEventListener('DOMContentLoaded', function() {
                             card.querySelector('.ec-mod-cb').checked = false;
                         }
                     });
-                    document.querySelectorAll('.ec-mod-grid').forEach(grid => {
-                        const anyVisible = Array.from(grid.querySelectorAll('.ec-mod-card')).some(c => c.style.display !== 'none');
-                        grid.style.display = anyVisible ? '' : 'none';
-                        if (grid.previousElementSibling && grid.previousElementSibling.classList.contains('ec-cat-title')) {
-                            grid.previousElementSibling.style.display = anyVisible ? '' : 'none';
-                        }
+                    document.querySelectorAll('.ec-cat-header').forEach(catRow => {
+                        const catName = catRow.dataset.category;
+                        const anyVisible = Array.from(document.querySelectorAll(`.ec-mod-row[data-category="${CSS.escape(catName)}"]`)).some(r => r.style.display !== 'none');
+                        catRow.style.display = anyVisible ? '' : 'none';
                     });
                     Object.entries(data.counts).forEach(([key, val]) => {
-                        const card = document.querySelector(`.ec-mod-card[data-key="${key}"]`);
+                        const card = document.querySelector(`.ec-mod-row[data-key="${key}"]`);
                         const pill = document.getElementById('pill-' + key);
                         if (card) card.dataset.count = val;
                         if (pill) {
