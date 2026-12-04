@@ -37,6 +37,13 @@ $checks = [
         && strpos($stockView, '$s[\'qty\'] <= $rowLowStockThreshold') !== false
         && strpos($stockView, 'rowQty <= rowLowStockThreshold') !== false
         && strpos($stockView, 'rowQty <= 5') === false,
+    'Stocks page provides a low-stock drawer using configured concern thresholds' =>
+        strpos($stockController, '$stock[\'qty\'] <= $threshold') !== false
+        && strpos($stockController, '\'lowStockAlertProducts\' => $lowStockAlertProducts') !== false
+        && strpos($stockView, 'data-bs-target="#stockLowStockAlertOffcanvas"') !== false
+        && strpos($stockView, 'id="stockLowStockAlertOffcanvas"') !== false
+        && strpos($stockView, 'foreach ($lowStockAlertProducts as $lowStockProduct)') !== false
+        && strpos($stockView, '$lowStockProduct[\'low_stock_threshold\']') !== false,
     'Dashboard low-stock alerts use concern-specific thresholds' =>
         strpos($dashboardController, 'StockLowStockAlertService::getThresholds') !== false
         && strpos($dashboardController, 's.qty <= ?') !== false

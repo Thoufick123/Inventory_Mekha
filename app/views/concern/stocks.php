@@ -24,6 +24,31 @@
 .stocks-table-format tbody tr:hover {
     background-color: #f8fafc;
 }
+.stock-alert-table {
+    width: 100%;
+    min-width: 720px;
+    font-size: 0.84rem;
+}
+.stock-alert-table thead th {
+    background-color: #f1f5f9;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border-bottom: 2px solid #cbd5e1;
+    padding: 0.75rem 0.85rem;
+}
+.stock-alert-table tbody td {
+    border-color: #e2e8f0;
+    padding: 0.75rem 0.85rem;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.stock-alert-table tbody tr:hover {
+    background-color: #f8fafc;
+}
 .stock-row-action-icon {
     width: 32px;
     height: 30px;
@@ -135,6 +160,7 @@
 $expiryAlertDays = $expiryAlertDays ?? 30;
 $expiryAlertProducts = $expiryAlertProducts ?? [];
 $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
+$lowStockAlertProducts = $lowStockAlertProducts ?? [];
 ?>
 <div class="container-fluid px-0">
     <!-- Export Intelligence Toolbar -->
@@ -236,6 +262,10 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                 <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="offcanvas" data-bs-target="#stockExpiryAlertOffcanvas" aria-controls="stockExpiryAlertOffcanvas">
                     <i class="bi bi-calendar2-week me-1"></i> Expiry Alerts
                     <span class="badge bg-warning text-dark ms-1"><?= count($expiryAlertProducts ?? []) ?></span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="offcanvas" data-bs-target="#stockLowStockAlertOffcanvas" aria-controls="stockLowStockAlertOffcanvas">
+                    <i class="bi bi-exclamation-triangle me-1"></i> Low Stock
+                    <span class="badge bg-danger ms-1"><?= count($lowStockAlertProducts) ?></span>
                 </button>
                 <a href="<?= \App\Core\Controller::url('/m/stock_ledger') ?>" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-clock-history me-1"></i> Stock Ledger
@@ -628,7 +658,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
     </div>
 </div>
 
-<div class="offcanvas offcanvas-end" tabindex="-1" id="stockExpiryAlertOffcanvas" aria-labelledby="stockExpiryAlertOffcanvasLabel" style="--bs-offcanvas-width: 560px;">
+<div class="offcanvas offcanvas-end" tabindex="-1" id="stockExpiryAlertOffcanvas" aria-labelledby="stockExpiryAlertOffcanvasLabel" style="--bs-offcanvas-width: min(900px, 100vw);">
     <div class="offcanvas-header border-bottom">
         <div>
             <h5 class="offcanvas-title fw-bold" id="stockExpiryAlertOffcanvasLabel">
@@ -648,7 +678,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-bordered table-hover align-middle mb-0 stock-alert-table" aria-label="Stock expiry alerts">
                     <thead class="table-light">
                         <tr>
                             <?php if ($showConcernColumn): ?><th>Concern</th><?php endif; ?>
@@ -689,6 +719,65 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                     <span class="badge <?= $expiryBadgeClass ?>"><?= htmlspecialchars($expiryText) ?></span>
                                     <div class="small text-muted"><?= htmlspecialchars(date('d M Y', strtotime((string)$expiryProduct['expiry_date']))) ?></div>
                                 </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="stockLowStockAlertOffcanvas" aria-labelledby="stockLowStockAlertOffcanvasLabel" style="--bs-offcanvas-width: min(900px, 100vw);">
+    <div class="offcanvas-header border-bottom">
+        <div>
+            <h5 class="offcanvas-title fw-bold" id="stockLowStockAlertOffcanvasLabel">
+                <i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Low Stock Alerts
+            </h5>
+            <small class="text-muted">Stock at or below each concern's configured threshold</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-0">
+        <div class="alert alert-info m-3 mb-0 small">
+            Low-stock thresholds are configured per concern in Catalog Management. The list shows each stock location line that meets its concern's threshold.
+        </div>
+        <?php if (empty($lowStockAlertProducts)): ?>
+            <div class="alert alert-success m-3 mb-0">
+                <i class="bi bi-check-circle me-1"></i>No in-stock lines are at or below their configured low-stock threshold.
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle mb-0 stock-alert-table" aria-label="Low stock alerts">
+                    <thead class="table-light">
+                        <tr>
+                            <?php if ($showConcernColumn): ?><th>Concern</th><?php endif; ?>
+                            <th>Product</th>
+                            <th>Location</th>
+                            <th class="text-end">Stock</th>
+                            <th class="text-end">Threshold</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($lowStockAlertProducts as $lowStockProduct): ?>
+                            <tr>
+                                <?php if ($showConcernColumn): ?>
+                                    <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars((string)($lowStockProduct['concern_name'] ?? 'Concern')) ?></span></td>
+                                <?php endif; ?>
+                                <td>
+                                    <div class="fw-semibold"><?= htmlspecialchars((string)($lowStockProduct['variant_name'] ?? 'Product')) ?></div>
+                                    <small class="text-muted">
+                                        <?= htmlspecialchars((string)($lowStockProduct['product_code'] ?? '')) ?>
+                                        <?= trim((string)($lowStockProduct['size'] ?? '')) !== '' ? ' · Size ' . htmlspecialchars((string)$lowStockProduct['size']) : '' ?>
+                                    </small>
+                                </td>
+                                <td><?= htmlspecialchars(trim((string)($lowStockProduct['location'] ?? '')) ?: 'Main Store') ?></td>
+                                <td class="text-end">
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                        <?= number_format((float)$lowStockProduct['qty'], 0) ?> <?= htmlspecialchars((string)($lowStockProduct['weight_unit'] ?? 'Pcs')) ?>
+                                    </span>
+                                </td>
+                                <td class="text-end">≤ <?= (int)$lowStockProduct['low_stock_threshold'] ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
