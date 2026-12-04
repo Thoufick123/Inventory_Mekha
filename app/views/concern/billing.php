@@ -753,12 +753,12 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 29%;">
-                            <col style="width: 8%;">
-                            <col style="width: 16%;">
-                                <col style="width: 17%;">
-                                <col style="width: 12%;">
-                            <col style="width: 18%;">
+                            <col style="width: 20%;">
+                            <col style="width: 7%;">
+                            <col style="width: 17%;">
+                            <col style="width: 27%;">
+                            <col style="width: 10%;">
+                            <col style="width: 19%;">
                         </colgroup>
                         <thead>
                             <tr class="text-dark fw-bold border-bottom">
@@ -794,7 +794,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                         : (float)($it['total_price'] ?? 0);
                                     $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                                     ?>
-                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
+                                    <td class="text-end thermal-receipt-selling-price">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td>
                                     <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
@@ -3090,6 +3090,7 @@ function printReceiptArea(format) {
             #thermal_receipt_print_area .pt-2{padding-top:3px!important}
             #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:700!important;color:#000!important}
             #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:700!important}
+            #thermal_receipt_print_area .thermal-receipt-items td.thermal-receipt-selling-price{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
             #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:800!important}
             #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}`;
 
