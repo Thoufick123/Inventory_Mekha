@@ -23,6 +23,14 @@
 .stocks-table-format tbody tr:hover {
     background-color: #f8fafc;
 }
+.stock-row-action-icon {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 .stock-quick-label {
     border: 1px solid #d5deeb;
     border-radius: 0.5rem;
@@ -496,7 +504,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                         <td class="text-end">
                                             <div class="d-inline-flex flex-nowrap justify-content-end gap-1">
                                                 <button type="button"
-                                                        class="btn btn-sm btn-outline-info"
+                                                        class="btn btn-sm btn-outline-info stock-row-action-icon"
                                                         data-stock-view
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#stockDetailsModal"
@@ -524,8 +532,9 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>"
                                                         data-source="<?= htmlspecialchars((string)($s['stock_source'] ?? 'other'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'Concern #' . $s['concern_id']), ENT_QUOTES, 'UTF-8') ?>"
+                                                        aria-label="View product details"
                                                         title="View Product Specs & Manufacturing/Purchase Audit Details">
-                                                    <i class="bi bi-eye"></i> View Details
+                                                    <i class="bi bi-eye" aria-hidden="true"></i>
                                                 </button>
                                                 <?php
                                                     $stockPurchaseCode = '';
@@ -559,7 +568,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                 </button>
                                                 <?php if ($canEditStock): ?>
                                                     <button type="button"
-                                                            class="btn btn-sm btn-outline-secondary"
+                                                            class="btn btn-sm btn-outline-secondary stock-row-action-icon"
                                                             data-stock-edit
                                                             data-bs-toggle="modal"
                                                             data-bs-target="#stockEditModal"
@@ -580,8 +589,9 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                             data-price="<?= (float)($s['resolved_price'] ?? $s['price'] ?? 0) ?>"
                                                             data-mrp="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) ?>"
                                                             data-quantity="<?= (int)round((float)$s['qty']) ?>"
-                                                            aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
-                                                        <i class="bi bi-pencil-square"></i> Edit
+                                                            aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                            title="Edit product details">
+                                                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if (!empty($effectiveCanDelete)): ?>
@@ -593,8 +603,11 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         <input type="hidden" name="concern_id" value="<?= (int)$s['concern_id'] ?>">
                                                         <input type="hidden" name="variant_id" value="<?= (int)$s['variant_id'] ?>">
                                                         <input type="hidden" name="location" value="<?= htmlspecialchars((string)$s['location'], ENT_QUOTES, 'UTF-8') ?>">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Zero this stock balance">
-                                                            <i class="bi bi-trash"></i> Remove
+                                                        <button type="submit"
+                                                                class="btn btn-sm btn-outline-danger stock-row-action-icon"
+                                                                title="Set stock quantity to zero"
+                                                                aria-label="Remove stock for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
+                                                            <i class="bi bi-trash" aria-hidden="true"></i>
                                                         </button>
                                                     </form>
                                                 <?php endif; ?>

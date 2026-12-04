@@ -155,6 +155,16 @@ $checks = [
         && strpos($html, '/m/stocks/update-details') !== false
         && strpos($html, '/m/stocks/delete-line') !== false
         && strpos($html, 'stock ledger history will be preserved') !== false,
+    'Stock CRUD row actions use accessible icon-only buttons' =>
+        strpos($purchaseRowHtml, 'aria-label="View product details"') !== false
+        && strpos($purchaseRowHtml, 'bi-eye" aria-hidden="true"') !== false
+        && strpos($purchaseRowHtml, 'aria-label="Edit details for ') !== false
+        && strpos($purchaseRowHtml, 'bi-pencil-square" aria-hidden="true"') !== false
+        && strpos($purchaseRowHtml, 'aria-label="Remove stock for ') !== false
+        && strpos($purchaseRowHtml, 'bi-trash" aria-hidden="true"') !== false
+        && strpos($purchaseRowHtml, 'View Details</button>') === false
+        && strpos($purchaseRowHtml, 'Edit</button>') === false
+        && strpos($purchaseRowHtml, 'Remove</button>') === false,
     'Purchase stock actions omit label preview and provide quantity CRUD' =>
         strpos($purchaseRowHtml, 'View Label') === false
         && strpos($purchaseRowHtml, 'view-label?item_id=31') === false
@@ -164,7 +174,7 @@ $checks = [
         && strpos($purchaseRowHtml, 'stock-qr-trigger') !== false
         && strpos($purchaseRowHtml, 'data-stock-edit') !== false
         && strpos($purchaseRowHtml, '/m/stocks/delete-line') !== false
-        && strpos($purchaseRowHtml, 'Remove') !== false,
+        && strpos($purchaseRowHtml, 'bi-trash" aria-hidden="true"') !== false,
     'Own product stock actions omit Print Labels while other-source actions remain unchanged' =>
         strpos($ownRowHtml, 'Print Labels') === false
         && strpos($otherRowHtml, 'Print Labels') !== false,

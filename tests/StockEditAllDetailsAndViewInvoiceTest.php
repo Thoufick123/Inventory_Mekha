@@ -351,8 +351,27 @@ class StockEditAllDetailsAndViewInvoiceTest
         $html = ob_get_clean();
 
         $this->assert(strpos($html, 'data-stock-view') !== false, 'HTML contains [data-stock-view] buttons');
-        $this->assert(strpos($html, 'View Details') !== false, 'HTML displays "View Details" action label');
-        $this->assert(strpos($html, 'data-stock-edit') !== false, 'HTML contains [data-stock-edit] buttons');
+        $this->assert(
+            strpos($html, 'aria-label="View product details"') !== false
+            && strpos($html, 'bi-eye" aria-hidden="true"') !== false
+            && strpos($html, 'View Details</button>') === false,
+            'View stock action is an accessible icon-only button'
+        );
+        $this->assert(
+            strpos($html, 'data-stock-edit') !== false
+            && strpos($html, 'aria-label="Edit details for ') !== false
+            && strpos($html, 'bi-pencil-square" aria-hidden="true"') !== false
+            && strpos($html, 'Edit</button>') === false,
+            'Edit stock action is an accessible icon-only button'
+        );
+        $this->assert(
+            strpos($html, 'data-stock-delete-form') !== false
+            && strpos($html, 'aria-label="Remove stock for ') !== false
+            && strpos($html, 'bi-trash" aria-hidden="true"') !== false
+            && strpos($html, 'Remove</button>') === false,
+            'Remove stock action is an accessible icon-only button'
+        );
+        $this->assert(strpos($html, 'stock-qr-trigger') !== false && strpos($html, '> QR') !== false, 'QR action remains labeled because it is not a CRUD operation');
         $this->assert(strpos($html, 'id="stockDetailsModal"') !== false, 'HTML contains #stockDetailsModal for viewing product and stock details');
         $this->assert(strpos($html, 'id="stockEditModal"') !== false, 'HTML contains #stockEditModal for editing all details');
         $this->assert(strpos($html, 'id="detailSourceHistory"') !== false, 'Details modal includes linked invoice and production history');
