@@ -113,6 +113,11 @@ class StockExpiryAlertTest
             );
 
             StockExpiryAlertService::saveAlertDays(10);
+            $stockExpiryProducts = StockExpiryAlertService::getInStockProductsWithExpiry($concernId);
+            $stockExpiryProductsByVariant = [];
+            foreach ($stockExpiryProducts as $stockExpiryProduct) {
+                $stockExpiryProductsByVariant[(int)$stockExpiryProduct['variant_id']] = $stockExpiryProduct;
+            }
             $alerts = StockExpiryAlertService::getExpiringProducts($concernId, StockExpiryAlertService::alertDays());
             $alertsByVariant = [];
             foreach ($alerts as $alert) {
@@ -134,6 +139,12 @@ class StockExpiryAlertTest
             $this->assert(
                 !isset($alertsByVariant[$farVariantId]) && !isset($alertsByVariant[$noStockVariantId]),
                 'Products beyond the configured window and products with no current stock are excluded.'
+            );
+            $this->assert(
+                isset($stockExpiryProductsByVariant[$farVariantId])
+                && (int)$stockExpiryProductsByVariant[$farVariantId]['days_to_expiry'] === 60
+                && !isset($stockExpiryProductsByVariant[$noStockVariantId]),
+                'Stocks row data includes countdowns beyond the alert window for every stocked product with an expiry date.'
             );
         } finally {
             if ($billId !== null) {

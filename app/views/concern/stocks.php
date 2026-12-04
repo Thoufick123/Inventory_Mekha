@@ -23,6 +23,14 @@
 .stocks-table-format tbody tr:hover {
     background-color: #f8fafc;
 }
+.stock-row-action-icon {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 .stock-quick-label {
     border: 1px solid #d5deeb;
     border-radius: 0.5rem;
@@ -125,7 +133,7 @@
 <?php
 $expiryAlertDays = $expiryAlertDays ?? 30;
 $expiryAlertProducts = $expiryAlertProducts ?? [];
-$expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
+$stockExpiryByKey = $stockExpiryByKey ?? [];
 ?>
 <div class="container-fluid px-0">
     <!-- Export Intelligence Toolbar -->
@@ -272,7 +280,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                         <?php endif; ?>
                         <th>Variant Description</th>
                         <th>Category / Specs</th>
-                        <th class="text-center">Expiry</th>
+                        <th class="text-center" title="Countdown for every product with an expiry date; the configured alert window controls highlighting.">Expiry</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Selling Price</th>
                         <th class="text-end">Net Value</th>
@@ -285,7 +293,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                     <?php else: ?>
                         <?php foreach ($stocks as $s):
                                     $stockAlertKey = (int)$s['concern_id'] . ':' . (int)$s['variant_id'];
-                                    $expiryAlert = $expiryAlertByStockKey[$stockAlertKey] ?? null;
+                                    $expiryInfo = $stockExpiryByKey[$stockAlertKey] ?? null;
                                     $variantAttributes = json_decode((string)($s['variant_attributes'] ?? ''), true);
                                     $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
                                     $displayAttributes = [];
@@ -450,10 +458,11 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                             </div>
                                         </td>
                                         <td class="text-center">
-                                            <?php if ($expiryAlert): ?>
+                                            <?php if ($expiryInfo): ?>
                                                 <?php
-                                                    $expiryDaysRemaining = (int)$expiryAlert['days_to_expiry'];
-                                                    $expiryDateLabel = date('d M Y', strtotime((string)$expiryAlert['expiry_date']));
+                                                    $expiryDaysRemaining = (int)$expiryInfo['days_to_expiry'];
+                                                    $expiryDateLabel = date('d M Y', strtotime((string)$expiryInfo['expiry_date']));
+                                                    $withinExpiryAlertWindow = $expiryDaysRemaining <= (int)$expiryAlertDays;
                                                     if ($expiryDaysRemaining < 0) {
                                                         $expiryStatusLabel = 'Expired ' . abs($expiryDaysRemaining) . 'd ago';
                                                         $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
@@ -462,15 +471,17 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
                                                     } else {
                                                         $expiryStatusLabel = 'In ' . $expiryDaysRemaining . 'd';
-                                                        $expiryStatusClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                                        $expiryStatusClass = $withinExpiryAlertWindow
+                                                            ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
+                                                            : 'bg-light text-secondary border';
                                                     }
                                                 ?>
-                                                <span class="badge <?= $expiryStatusClass ?>" title="Expiry date: <?= htmlspecialchars($expiryDateLabel) ?>">
+                                                <span class="badge <?= $expiryStatusClass ?>" title="Expiry date: <?= htmlspecialchars($expiryDateLabel) ?><?= $withinExpiryAlertWindow ? ' — within the ' . (int)$expiryAlertDays . '-day alert window' : '' ?>">
                                                     <?= htmlspecialchars($expiryStatusLabel) ?>
                                                 </span>
                                                 <div class="small text-muted"><?= htmlspecialchars($expiryDateLabel) ?></div>
                                             <?php else: ?>
-                                                <span class="text-muted">—</span>
+                                                <span class="small text-muted">No expiry</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
@@ -496,7 +507,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                         <td class="text-end">
                                             <div class="d-inline-flex flex-nowrap justify-content-end gap-1">
                                                 <button type="button"
-                                                        class="btn btn-sm btn-outline-info"
+                                                        class="btn btn-sm btn-outline-info stock-row-action-icon"
                                                         data-stock-view
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#stockDetailsModal"
@@ -524,8 +535,9 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>"
                                                         data-source="<?= htmlspecialchars((string)($s['stock_source'] ?? 'other'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'Concern #' . $s['concern_id']), ENT_QUOTES, 'UTF-8') ?>"
+                                                        aria-label="View product details"
                                                         title="View Product Specs & Manufacturing/Purchase Audit Details">
-                                                    <i class="bi bi-eye"></i> View Details
+                                                    <i class="bi bi-eye" aria-hidden="true"></i>
                                                 </button>
                                                 <?php
                                                     $stockPurchaseCode = '';
@@ -559,7 +571,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                 </button>
                                                 <?php if ($canEditStock): ?>
                                                     <button type="button"
-                                                            class="btn btn-sm btn-outline-secondary"
+                                                            class="btn btn-sm btn-outline-secondary stock-row-action-icon"
                                                             data-stock-edit
                                                             data-bs-toggle="modal"
                                                             data-bs-target="#stockEditModal"
@@ -580,8 +592,9 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                             data-price="<?= (float)($s['resolved_price'] ?? $s['price'] ?? 0) ?>"
                                                             data-mrp="<?= (float)($s['resolved_mrp'] ?? $s['mrp']) ?>"
                                                             data-quantity="<?= (int)round((float)$s['qty']) ?>"
-                                                            aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
-                                                        <i class="bi bi-pencil-square"></i> Edit
+                                                            aria-label="Edit details for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                            title="Edit product details">
+                                                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if (!empty($effectiveCanDelete)): ?>
@@ -593,8 +606,11 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         <input type="hidden" name="concern_id" value="<?= (int)$s['concern_id'] ?>">
                                                         <input type="hidden" name="variant_id" value="<?= (int)$s['variant_id'] ?>">
                                                         <input type="hidden" name="location" value="<?= htmlspecialchars((string)$s['location'], ENT_QUOTES, 'UTF-8') ?>">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Zero this stock balance">
-                                                            <i class="bi bi-trash"></i> Remove
+                                                        <button type="submit"
+                                                                class="btn btn-sm btn-outline-danger stock-row-action-icon"
+                                                                title="Set stock quantity to zero"
+                                                                aria-label="Remove stock for <?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>">
+                                                            <i class="bi bi-trash" aria-hidden="true"></i>
                                                         </button>
                                                     </form>
                                                 <?php endif; ?>
