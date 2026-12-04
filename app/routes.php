@@ -1,31 +1,31 @@
 <?php
 // app/routes.php
 
-use App\Core\Router;
-use App\Core\Auth;
-use App\Controllers\AuthController;
 use App\Controllers\AdminController;
+use App\Controllers\AuditLogController;
+use App\Controllers\AuthController;
+use App\Controllers\CatalogMappingController;
 use App\Controllers\ConcernDashboardController;
-use App\Controllers\VariantController;
-use App\Controllers\LabelController;
-use App\Controllers\StockController;
+use App\Controllers\CouponController;
+use App\Controllers\DamageController;
+use App\Controllers\FinanceController;
 use App\Controllers\InwardController;
+use App\Controllers\LabelController;
+use App\Controllers\OutwardController;
+use App\Controllers\PrinterConfigController;
+use App\Controllers\ProductAddingController;
+use App\Controllers\ProductionController;
+use App\Controllers\ProductionReturnController;
+use App\Controllers\ProductionStockRequestController;
 use App\Controllers\PurchaseController;
 use App\Controllers\PurchaseStockController;
 use App\Controllers\SalesController;
-use App\Controllers\ProductionController;
-use App\Controllers\CatalogMappingController;
-use App\Controllers\FinanceController;
-use App\Controllers\DamageController;
 use App\Controllers\StaffController;
-use App\Controllers\ProductionReturnController;
-use App\Controllers\ProductionStockRequestController;
-use App\Controllers\OutwardController;
-use App\Controllers\ProductAddingController;
-use App\Controllers\CouponController;
+use App\Controllers\StockController;
 use App\Controllers\SystemController;
-use App\Controllers\PrinterConfigController;
-use App\Controllers\AuditLogController;
+use App\Controllers\VariantController;
+use App\Core\Auth;
+use App\Core\Router;
 
 /** @var Router $router */
 
@@ -122,6 +122,7 @@ $router->post('/m/product_adding/brands/delete', [ProductAddingController::class
 $router->get('/production/catalog-mapping', [CatalogMappingController::class, 'index'], 'catalog_mapping', 'view');
 $router->post('/production/catalog-mapping/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'catalog_mapping', 'add');
+$router->post('/production/catalog-mapping/update-hierarchy', [CatalogMappingController::class, 'updateHierarchy'], 'catalog_mapping', 'edit');
 $router->post('/production/catalog-mapping/delete-hierarchy', [CatalogMappingController::class, 'deleteHierarchy'], 'catalog_mapping', 'delete');
 $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [CatalogMappingController::class, 'toggleHierarchyComplementary'], 'catalog_mapping', 'edit');
 $router->post('/production/catalog-mapping/create-hsn', [CatalogMappingController::class, 'createHsn'], 'catalog_mapping', 'add');
@@ -129,6 +130,7 @@ $router->post('/production/catalog-mapping/update-hsn', [CatalogMappingControlle
 $router->post('/production/catalog-mapping/delete-hsn', [CatalogMappingController::class, 'deleteHsn'], 'catalog_mapping', 'delete');
 $router->post('/m/product_adding/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'product_adding', 'add');
 $router->post('/m/product_adding/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'product_adding', 'add');
+$router->post('/m/product_adding/update-hierarchy', [CatalogMappingController::class, 'updateHierarchy'], 'product_adding', 'edit');
 $router->post('/m/product_adding/delete-hierarchy', [CatalogMappingController::class, 'deleteHierarchy'], 'product_adding', 'delete');
 $router->post('/m/product_adding/toggle-hierarchy-complementary', [CatalogMappingController::class, 'toggleHierarchyComplementary'], 'product_adding', 'edit');
 $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [CatalogMappingController::class, 'toggleHierarchyComplementary'], 'catalog_mapping', 'edit');

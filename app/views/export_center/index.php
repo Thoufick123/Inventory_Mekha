@@ -214,22 +214,44 @@ $years = range($currentYear - 3, $currentYear + 1);
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold text-muted">Select Concern</label>
                         <?php if ($isSuperAdmin): ?>
-                            <select name="concern_ids[]" id="ecConcernSelect" class="form-select ec-filter-trigger">
-                                <option value="" <?= empty($selectedCids) ? 'selected' : '' ?>>All Concerns (Consolidated)</option>
-                                <?php foreach ($concerns as $c):
-                                    $cid = (int)$c['id'];
-                                    $isSel = in_array($cid, $selectedCids, true);
-                                ?>
-                                    <option value="<?= $cid ?>" <?= $isSel ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($c['name']) ?> (<?= htmlspecialchars($c['code'] ?? ('C-' . $cid)) ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="dropdown" id="ecConcernDropdown">
+                                <button class="form-select text-start d-flex align-items-center justify-content-between"
+                                        type="button"
+                                        id="ecConcernDropdownBtn"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-auto-close="outside"
+                                        aria-expanded="false">
+                                    <span id="ecConcernDropdownLabel" class="text-truncate">
+                                        <?= empty($selectedCids) ? 'All Concerns (Consolidated)' : count($selectedCids) . ' Concern(s) Selected' ?>
+                                    </span>
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;">
+                                    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom px-1">
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" id="btnAllConcerns">Select All</button>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnClearConcerns">Clear (All)</button>
+                                    </div>
+                                    <?php foreach ($concerns as $c):
+                                        $cid = (int)$c['id'];
+                                        $isSel = in_array($cid, $selectedCids, true);
+                                        $cLabel = $c['name'] . ' (' . ($c['code'] ?? ('C-' . $cid)) . ')';
+                                    ?>
+                                        <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1.5 px-2 mb-0" style="cursor: pointer;">
+                                            <input type="checkbox"
+                                                   class="form-check-input m-0 ec-concern-cb ec-filter-trigger"
+                                                   name="concern_ids[]"
+                                                   value="<?= $cid ?>"
+                                                   data-label="<?= htmlspecialchars($cLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                                   <?= $isSel ? 'checked' : '' ?>>
+                                            <span class="small text-dark text-truncate"><?= htmlspecialchars($cLabel) ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
                         <?php else:
                             $firstConcern = $concerns[0] ?? null;
                             $fixedCid = $firstConcern ? (int)$firstConcern['id'] : 0;
                         ?>
-                            <select id="ecConcernSelect" class="form-select" disabled>
+                            <select class="form-select" disabled>
                                 <option selected>
                                     <?= $firstConcern ? htmlspecialchars($firstConcern['name'] . ' (' . ($firstConcern['code'] ?? ('C-' . $fixedCid)) . ')') : 'Assigned Concern' ?>
                                 </option>
@@ -555,8 +577,33 @@ document.addEventListener('DOMContentLoaded', function() {
         syncModuleUI();
     });
 
+    function syncConcernDropdownLabel() {
+        const labelEl = document.getElementById('ecConcernDropdownLabel');
+        if (!labelEl) return;
+        const checked = Array.from(document.querySelectorAll('.ec-concern-cb:checked'));
+        if (checked.length === 0) {
+            labelEl.textContent = 'All Concerns (Consolidated)';
+        } else if (checked.length === 1) {
+            labelEl.textContent = checked[0].dataset.label || '1 Concern Selected';
+        } else {
+            labelEl.textContent = checked.length + ' Concerns Selected';
+        }
+    }
+
+    document.getElementById('btnAllConcerns')?.addEventListener('click', () => {
+        document.querySelectorAll('.ec-concern-cb').forEach(cb => cb.checked = true);
+        syncConcernDropdownLabel();
+        refreshCounts();
+    });
+    document.getElementById('btnClearConcerns')?.addEventListener('click', () => {
+        document.querySelectorAll('.ec-concern-cb').forEach(cb => cb.checked = false);
+        syncConcernDropdownLabel();
+        refreshCounts();
+    });
+
     // Live AJAX count refresh
     function refreshCounts() {
+        syncConcernDropdownLabel();
         const params = new URLSearchParams();
         params.set('period_mode', periodModeInput.value);
         params.set('detail_level', detailLevelInput.value);
@@ -565,10 +612,9 @@ document.addEventListener('DOMContentLoaded', function() {
         params.set('from_date', document.getElementById('ecFromDate').value);
         params.set('to_date', document.getElementById('ecToDate').value);
 
-        const concernVal = document.getElementById('ecConcernSelect')?.value || '';
-        if (concernVal !== '') {
-            params.append('concern_id[]', concernVal);
-        }
+        document.querySelectorAll('.ec-concern-cb:checked').forEach(cb => {
+            params.append('concern_id[]', cb.value);
+        });
 
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
@@ -724,6 +770,7 @@ document.addEventListener('DOMContentLoaded', function() {
         el.addEventListener('change', refreshCounts);
     });
 
+    syncConcernDropdownLabel();
     syncModuleUI();
 });
 </script>
