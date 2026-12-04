@@ -360,11 +360,15 @@ class StockController extends Controller {
         $sql .= " ORDER BY COALESCE(NULLIF(TRIM(v.name), ''), NULLIF(TRIM(cat.name), ''), ssc.name, sub.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
         $expiryAlertDays = StockExpiryAlertService::alertDays();
-        $expiryAlertProducts = StockExpiryAlertService::getExpiringProducts($cid, $expiryAlertDays);
-        $expiryAlertByStockKey = [];
-        foreach ($expiryAlertProducts as $expiryProduct) {
+        $stockExpiryProducts = StockExpiryAlertService::getInStockProductsWithExpiry($cid);
+        $expiryAlertProducts = array_values(array_filter(
+            $stockExpiryProducts,
+            static fn(array $product): bool => (int)$product['days_to_expiry'] <= $expiryAlertDays
+        ));
+        $stockExpiryByKey = [];
+        foreach ($stockExpiryProducts as $expiryProduct) {
             $stockKey = (int)$expiryProduct['concern_id'] . ':' . (int)$expiryProduct['variant_id'];
-            $expiryAlertByStockKey[$stockKey] = $expiryProduct;
+            $stockExpiryByKey[$stockKey] = $expiryProduct;
         }
         $purchaseItemIds = array_values(array_unique(array_filter(array_map('intval', array_column($stocks, 'purchase_item_id')))));
         $purchaseWeights = [];
@@ -513,7 +517,7 @@ class StockController extends Controller {
             'selectedCid'    => $cid,
             'expiryAlertDays' => $expiryAlertDays,
             'expiryAlertProducts' => $expiryAlertProducts,
-            'expiryAlertByStockKey' => $expiryAlertByStockKey,
+            'stockExpiryByKey' => $stockExpiryByKey,
             'canEditStock'   => Auth::isSuperAdmin() || Auth::can('stocks', 'edit'),
             'canDeleteStock' => Auth::isSuperAdmin() || Auth::can('stocks', 'delete'),
             'categories'     => $categories,

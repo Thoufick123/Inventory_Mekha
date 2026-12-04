@@ -133,7 +133,7 @@
 <?php
 $expiryAlertDays = $expiryAlertDays ?? 30;
 $expiryAlertProducts = $expiryAlertProducts ?? [];
-$expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
+$stockExpiryByKey = $stockExpiryByKey ?? [];
 ?>
 <div class="container-fluid px-0">
     <!-- Export Intelligence Toolbar -->
@@ -280,7 +280,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                         <?php endif; ?>
                         <th>Variant Description</th>
                         <th>Category / Specs</th>
-                        <th class="text-center">Expiry</th>
+                        <th class="text-center" title="Countdown for every product with an expiry date; the configured alert window controls highlighting.">Expiry</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Selling Price</th>
                         <th class="text-end">Net Value</th>
@@ -293,7 +293,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                     <?php else: ?>
                         <?php foreach ($stocks as $s):
                                     $stockAlertKey = (int)$s['concern_id'] . ':' . (int)$s['variant_id'];
-                                    $expiryAlert = $expiryAlertByStockKey[$stockAlertKey] ?? null;
+                                    $expiryInfo = $stockExpiryByKey[$stockAlertKey] ?? null;
                                     $variantAttributes = json_decode((string)($s['variant_attributes'] ?? ''), true);
                                     $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
                                     $displayAttributes = [];
@@ -458,10 +458,11 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                             </div>
                                         </td>
                                         <td class="text-center">
-                                            <?php if ($expiryAlert): ?>
+                                            <?php if ($expiryInfo): ?>
                                                 <?php
-                                                    $expiryDaysRemaining = (int)$expiryAlert['days_to_expiry'];
-                                                    $expiryDateLabel = date('d M Y', strtotime((string)$expiryAlert['expiry_date']));
+                                                    $expiryDaysRemaining = (int)$expiryInfo['days_to_expiry'];
+                                                    $expiryDateLabel = date('d M Y', strtotime((string)$expiryInfo['expiry_date']));
+                                                    $withinExpiryAlertWindow = $expiryDaysRemaining <= (int)$expiryAlertDays;
                                                     if ($expiryDaysRemaining < 0) {
                                                         $expiryStatusLabel = 'Expired ' . abs($expiryDaysRemaining) . 'd ago';
                                                         $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
@@ -470,15 +471,17 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                                         $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
                                                     } else {
                                                         $expiryStatusLabel = 'In ' . $expiryDaysRemaining . 'd';
-                                                        $expiryStatusClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                                        $expiryStatusClass = $withinExpiryAlertWindow
+                                                            ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
+                                                            : 'bg-light text-secondary border';
                                                     }
                                                 ?>
-                                                <span class="badge <?= $expiryStatusClass ?>" title="Expiry date: <?= htmlspecialchars($expiryDateLabel) ?>">
+                                                <span class="badge <?= $expiryStatusClass ?>" title="Expiry date: <?= htmlspecialchars($expiryDateLabel) ?><?= $withinExpiryAlertWindow ? ' — within the ' . (int)$expiryAlertDays . '-day alert window' : '' ?>">
                                                     <?= htmlspecialchars($expiryStatusLabel) ?>
                                                 </span>
                                                 <div class="small text-muted"><?= htmlspecialchars($expiryDateLabel) ?></div>
                                             <?php else: ?>
-                                                <span class="text-muted">—</span>
+                                                <span class="small text-muted">No expiry</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
