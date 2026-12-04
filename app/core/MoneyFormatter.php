@@ -34,7 +34,7 @@ final class MoneyFormatter {
 
     public static function isMoneyColumn(string $label): bool {
         $normalized = strtolower($label);
-        if (preg_match('/qty|quantity|weight|(?:^|\W)wt(?:\W|$)|pieces?|count|percent|percentage|margin|rate%|gst rate|tax rate/', $normalized)) {
+        if (preg_match('/qty|quantity|weight|(?:^|\W)wt(?:\W|$)|pieces?|items?|count|percent|percentage|margin|rate%|gst rate|tax rate/', $normalized)) {
             return false;
         }
 

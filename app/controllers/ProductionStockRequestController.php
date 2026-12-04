@@ -326,7 +326,7 @@ class ProductionStockRequestController extends Controller {
         $requests = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Request No', 'Date', 'Source Unit', 'Destination Warehouse', 'Status',
+            'Request No', 'Date', 'Source Unit', 'Status',
             'Items Count', 'Requested Qty', 'Dispatched Qty', 'Received Qty',
             'Requested By', 'Dispatch Challan', 'Notes'
         ];
@@ -345,7 +345,6 @@ class ProductionStockRequestController extends Controller {
                 $r['request_no'],
                 date('d M Y, h:i A', strtotime($r['created_at'])),
                 $r['source_concern_name'] ? "{$r['source_concern_name']} ({$r['source_concern_code']})" : 'Central Warehouse',
-                $r['destination_concern_name'] ? "{$r['destination_concern_name']} ({$r['destination_concern_code']})" : 'Main Facility',
                 strtoupper($r['status'] ?? 'PENDING'),
                 (int)($r['item_count'] ?? 0),
                 $reqQty,
@@ -357,7 +356,7 @@ class ProductionStockRequestController extends Controller {
             ];
         }
 
-        $totals = ['Total Requisitions: ' . count($requests), '', '', '', '', '', $totReq, $totDisp, $totRecv, '', '', ''];
+        $totals = ['Total Requisitions: ' . count($requests), '', '', '', '', $totReq, $totDisp, $totRecv, '', '', ''];
         $metadata = [
             'Report Title' => 'Stock Requisitions & Transfer Register Report',
             'Scope / Period' => $dateScope['label'] ?? 'All Time',

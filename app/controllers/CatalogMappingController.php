@@ -512,7 +512,7 @@ class CatalogMappingController extends Controller
             $this->redirect('/production/catalog-mapping');
         }
 
-        $isMapped = (!empty($item['catalog_id']) && !empty($item['variant_id'])) || (bool)DB::fetchValue("SELECT id FROM catalog_mappings WHERE purchase_bill_item_id = ?", [$itemId]);
+        $isMapped = (!empty($item['catalog_id']) && !empty($item['variant_id'])) || (bool) DB::fetchValue('SELECT id FROM catalog_mappings WHERE purchase_bill_item_id = ?', [$itemId]);
         if ($isMapped && !Auth::can('catalog_mapping', 'edit')) {
             $this->flash('error', 'You do not have permission to edit catalog mappings.');
             $this->redirect('/production/catalog-mapping');
@@ -557,14 +557,14 @@ class CatalogMappingController extends Controller
             }
 
             $hsnCode = trim($_POST['hsn_code'] ?? ($item['hsn_code'] ?? ''));
-            $gstRateInput = trim((string)($_POST['gst_rate'] ?? ($item['gst_rate'] ?? '')));
+            $gstRateInput = trim((string) ($_POST['gst_rate'] ?? ($item['gst_rate'] ?? '')));
             if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
                 throw new Exception('Select a valid 4-, 6-, or 8-digit HSN code before saving this catalog mapping.');
             }
-            if ($gstRateInput === '' || !is_numeric($gstRateInput) || (float)$gstRateInput < 0 || (float)$gstRateInput > 100) {
+            if ($gstRateInput === '' || !is_numeric($gstRateInput) || (float) $gstRateInput < 0 || (float) $gstRateInput > 100) {
                 throw new Exception('Enter the verified GST rate for the selected HSN code.');
             }
-            $gstRate = (float)$gstRateInput;
+            $gstRate = (float) $gstRateInput;
             $mrp = (float) ($_POST['mrp'] ?? 0.0);
             $sellingPrice = (float) ($_POST['selling_price'] ?? 0.0);
 
@@ -788,8 +788,8 @@ class CatalogMappingController extends Controller
                     ksort($normalizedCandidateAttributes);
                     ksort($normalizedCurrentAttributes);
                     if (
-                        strcasecmp(trim((string) ($candidateAttributes['color'] ?? '')), $varColor) === 0
-                        && $normalizedCandidateAttributes === $normalizedCurrentAttributes
+                        strcasecmp(trim((string) ($candidateAttributes['color'] ?? '')), $varColor) === 0 &&
+                        $normalizedCandidateAttributes === $normalizedCurrentAttributes
                     ) {
                         $existVar = $candidate;
                         break;
@@ -1023,8 +1023,8 @@ class CatalogMappingController extends Controller
                     throw new Exception('Select a valid concern before creating a main category.');
                 }
                 $hsn = trim($_POST['default_hsn'] ?? '');
-                $gstInput = trim((string)($_POST['default_gst_rate'] ?? ''));
-                $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
+                $gstInput = trim((string) ($_POST['default_gst_rate'] ?? ''));
+                $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float) $gstInput : -1.0);
                 if (($hsn !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn)) || ($gst !== null && ($gst < 0 || $gst > 100))) {
                     throw new Exception('Enter a valid HSN code and GST rate, or leave these optional defaults blank.');
                 }
@@ -1066,7 +1066,7 @@ class CatalogMappingController extends Controller
                 }
                 $parentCid = (int) $parentCategory['concern_id'];
                 if (($userCid !== null && $parentCid !== $userCid) ||
-                    ($itemCid !== null && $parentCid !== $itemCid)) {
+                        ($itemCid !== null && $parentCid !== $itemCid)) {
                     throw new Exception('Selected parent category belongs to a different concern.');
                 }
                 if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
@@ -1118,7 +1118,7 @@ class CatalogMappingController extends Controller
                     throw new Exception('Selected subcategory does not belong to the selected main category.');
                 }
                 if (($userCid !== null && $parentCid !== $userCid) ||
-                    ($itemCid !== null && $parentCid !== $itemCid)) {
+                        ($itemCid !== null && $parentCid !== $itemCid)) {
                     throw new Exception('Selected parent subcategory belongs to a different concern.');
                 }
                 if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
@@ -1352,9 +1352,9 @@ class CatalogMappingController extends Controller
         self::ensureComplementarySchema();
         $this->validateCsrf();
 
-        $type = trim((string)($_POST['type'] ?? ''));
-        $id = (int)($_POST['id'] ?? 0);
-        $isComplementary = ((int)($_POST['is_complementary'] ?? 0) === 1) ? 1 : 0;
+        $type = trim((string) ($_POST['type'] ?? ''));
+        $id = (int) ($_POST['id'] ?? 0);
+        $isComplementary = ((int) ($_POST['is_complementary'] ?? 0) === 1) ? 1 : 0;
         $returnUrl = $_POST['return_url'] ?? '/m/product_adding?tab=hierarchy';
 
         $tableMap = [
@@ -1389,6 +1389,112 @@ class CatalogMappingController extends Controller
 
         $stateLabel = $isComplementary ? 'Complementary (Billed Price ₹0.00)' : 'Regular Pricing';
         $this->flash('success', "{$cfg['label']} '{$row['name']}' and its products set to {$stateLabel}.");
+        $this->redirect($returnUrl);
+    }
+
+    public function updateHierarchy(): void
+    {
+        $this->ensureSchema();
+        $this->validateCsrf();
+        $userCid = Auth::concernId();
+
+        $tier = trim((string)($_POST['tier'] ?? ''));
+        $id = (int)($_POST['id'] ?? 0);
+        $name = trim((string)($_POST['name'] ?? ''));
+        $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+        $returnUrl = trim((string)($_POST['return_url'] ?? '')) ?: '/production/catalog-mapping?tab=hierarchy';
+
+        if ($id <= 0 || $name === '' || !in_array($tier, ['category', 'subcategory', 'subsubcategory'], true)) {
+            $this->flash('error', 'Valid tier, ID, and name are required.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        try {
+            if ($tier === 'category') {
+                $existing = DB::fetch('SELECT * FROM categories WHERE id = ?', [$id]);
+                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                    throw new Exception('Main Category not found or unauthorized.');
+                }
+                $rowCid = (int)$existing['concern_id'];
+                $hsn = trim((string)($_POST['default_hsn'] ?? ''));
+                $gstInput = trim((string)($_POST['default_gst_rate'] ?? ''));
+                $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
+                if (($hsn !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn)) || ($gst !== null && ($gst < 0 || $gst > 100))) {
+                    throw new Exception('Enter a valid HSN code and GST rate, or leave these optional defaults blank.');
+                }
+                if ($code === '') {
+                    $code = strtoupper(substr($name, 0, 2));
+                }
+                $dup = DB::fetch(
+                    'SELECT id, name, code FROM categories WHERE concern_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
+                    [$rowCid, $id, $name, $code]
+                );
+                if ($dup) {
+                    throw new Exception("Duplicate Category: '{$dup['name']}' [{$dup['code']}] already exists.");
+                }
+                DB::query(
+                    'UPDATE categories SET name = ?, code = ?, default_hsn = ?, default_gst_rate = ? WHERE id = ?',
+                    [$name, $code, $hsn ?: null, $gst, $id]
+                );
+                $this->flash('success', "Main Category '{$name}' updated successfully.");
+            } elseif ($tier === 'subcategory') {
+                $existing = DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$id]);
+                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                    throw new Exception('Subcategory not found or unauthorized.');
+                }
+                $rowCid = (int)$existing['concern_id'];
+                $catId = (int)($_POST['category_id'] ?? $existing['category_id']);
+                $parentCat = DB::fetch('SELECT id FROM categories WHERE id = ? AND concern_id = ?', [$catId, $rowCid]);
+                if (!$parentCat) {
+                    throw new Exception('Selected parent Main Category is invalid.');
+                }
+                if ($code === '') {
+                    $code = strtoupper(substr($name, 0, 3));
+                }
+                $dup = DB::fetch(
+                    'SELECT id, name, code FROM subcategories WHERE category_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
+                    [$catId, $id, $name, $code]
+                );
+                if ($dup) {
+                    throw new Exception("Duplicate Subcategory: '{$dup['name']}' [{$dup['code']}] already exists under this category.");
+                }
+                DB::query(
+                    'UPDATE subcategories SET category_id = ?, name = ?, code = ? WHERE id = ?',
+                    [$catId, $name, $code, $id]
+                );
+                $this->flash('success', "Subcategory '{$name}' updated successfully.");
+            } else {
+                $existing = DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$id]);
+                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                    throw new Exception('Sub-Subcategory not found or unauthorized.');
+                }
+                $rowCid = (int)$existing['concern_id'];
+                $subcatId = (int)($_POST['subcategory_id'] ?? $existing['subcategory_id']);
+                $parentSub = DB::fetch('SELECT id FROM subcategories WHERE id = ? AND concern_id = ?', [$subcatId, $rowCid]);
+                if (!$parentSub) {
+                    throw new Exception('Selected parent Subcategory is invalid.');
+                }
+                if ($code === '') {
+                    $code = strtoupper(substr($name, 0, 2));
+                }
+                $dup = DB::fetch(
+                    'SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
+                    [$subcatId, $id, $name, $code]
+                );
+                if ($dup) {
+                    throw new Exception("Duplicate Sub-Subcategory: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
+                }
+                DB::query(
+                    'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ? WHERE id = ?',
+                    [$subcatId, $name, $code, $id]
+                );
+                $this->flash('success', "Sub-Subcategory '{$name}' updated successfully.");
+            }
+        } catch (\Throwable $e) {
+            $this->flash('error', $e->getMessage());
+        }
+
         $this->redirect($returnUrl);
     }
 
@@ -1463,7 +1569,7 @@ class CatalogMappingController extends Controller
                     if ($hsn['concern_id'] === null) {
                         throw new Exception('Only Super Admin can delete Global HSN codes.');
                     }
-                    if ((int)$hsn['concern_id'] !== (int)$userCid) {
+                    if ((int) $hsn['concern_id'] !== (int) $userCid) {
                         throw new Exception('Unauthorized to delete HSN code belonging to another concern.');
                     }
                 }
@@ -1553,7 +1659,7 @@ class CatalogMappingController extends Controller
             $this->redirect($returnUrl);
             return;
         }
-        if ($rawGst !== '' && (!is_numeric($rawGst) || !is_finite((float)$rawGst) || (float)$rawGst < 0 || (float)$rawGst > 100)) {
+        if ($rawGst !== '' && (!is_numeric($rawGst) || !is_finite((float) $rawGst) || (float) $rawGst < 0 || (float) $rawGst > 100)) {
             $this->flash('error', 'GST percentage must be between 0.00 and 100.00.');
             $this->redirect($returnUrl);
             return;
@@ -1566,7 +1672,7 @@ class CatalogMappingController extends Controller
             if ($scope === 'concern') {
                 $concernId = !empty($_POST['concern_id']) ? (int) $_POST['concern_id'] : (Auth::concernId() ?: null);
             } else {
-                $concernId = null; // Global
+                $concernId = null;  // Global
             }
         } else {
             $concernId = Auth::concernId();
@@ -1574,17 +1680,17 @@ class CatalogMappingController extends Controller
 
         try {
             // Check duplicate
-            $dupSql = "SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND " . 
-                      ($concernId === null ? "concern_id IS NULL" : "concern_id = ?");
+            $dupSql = 'SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND '
+                . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
             $dupParams = $concernId === null ? [$hsnCode, $codeType] : [$hsnCode, $codeType, $concernId];
             $existing = DB::fetch($dupSql, $dupParams);
 
             if ($existing) {
-                if ((int)$existing['is_active'] === 1) {
+                if ((int) $existing['is_active'] === 1) {
                     throw new Exception("The {$codeType} code '{$hsnCode}' already exists for this scope.");
                 } else {
                     // Reactivate and update
-                    DB::query("UPDATE hsn_masters SET is_active = 1, description = ?, category = ?, gst_rate = ? WHERE id = ?", [
+                    DB::query('UPDATE hsn_masters SET is_active = 1, description = ?, category = ?, gst_rate = ? WHERE id = ?', [
                         $description ?: null,
                         $category ?: null,
                         $gstRate,
@@ -1596,8 +1702,8 @@ class CatalogMappingController extends Controller
                 }
             }
 
-            DB::query("INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, is_active)
-                       VALUES (?, ?, ?, ?, ?, ?, NULL, 1)", [
+            DB::query('INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, is_active)
+                       VALUES (?, ?, ?, ?, ?, ?, NULL, 1)', [
                 $concernId,
                 $codeType,
                 $hsnCode,
@@ -1652,7 +1758,7 @@ class CatalogMappingController extends Controller
                 $this->redirect($returnUrl);
                 return;
             }
-            if ((int)$hsn['concern_id'] !== (int)$userCid) {
+            if ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to edit HSN codes belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -1672,7 +1778,7 @@ class CatalogMappingController extends Controller
             $this->redirect($returnUrl);
             return;
         }
-        if ($rawGst !== '' && (!is_numeric($rawGst) || !is_finite((float)$rawGst) || (float)$rawGst < 0 || (float)$rawGst > 100)) {
+        if ($rawGst !== '' && (!is_numeric($rawGst) || !is_finite((float) $rawGst) || (float) $rawGst < 0 || (float) $rawGst > 100)) {
             $this->flash('error', 'GST percentage must be between 0.00 and 100.00.');
             $this->redirect($returnUrl);
             return;
@@ -1691,17 +1797,17 @@ class CatalogMappingController extends Controller
 
         try {
             // Check duplicate code if code, type or scope changed
-            $dupSql = "SELECT id FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND id != ? AND " .
-                      ($concernId === null ? "concern_id IS NULL" : "concern_id = ?");
+            $dupSql = 'SELECT id FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND id != ? AND '
+                . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
             $dupParams = $concernId === null ? [$hsnCode, $codeType, $id] : [$hsnCode, $codeType, $id, $concernId];
             $existing = DB::fetch($dupSql, $dupParams);
             if ($existing) {
                 throw new Exception("Another {$codeType} record with code '{$hsnCode}' already exists for this scope.");
             }
 
-            DB::query("UPDATE hsn_masters 
+            DB::query('UPDATE hsn_masters 
                        SET concern_id = ?, code_type = ?, hsn_code = ?, description = ?, category = ?, gst_rate = ?, is_active = ?
-                       WHERE id = ?", [
+                       WHERE id = ?', [
                 $concernId,
                 $codeType,
                 $hsnCode,
@@ -1757,7 +1863,7 @@ class CatalogMappingController extends Controller
                 $this->redirect($returnUrl);
                 return;
             }
-            if ((int)$hsn['concern_id'] !== (int)$userCid) {
+            if ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to delete HSN code belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -1772,9 +1878,11 @@ class CatalogMappingController extends Controller
             if ($catalogCount > 0 || $categoryCount > 0) {
                 DB::query('UPDATE hsn_masters SET is_active = 0 WHERE id = ?', [$id]);
                 $refs = [];
-                if ($catalogCount > 0) $refs[] = "{$catalogCount} catalog style(s)";
-                if ($categoryCount > 0) $refs[] = "{$categoryCount} category(ies)";
-                $this->flash('success', "HSN Code '{$code}' is currently referenced by " . implode(' and ', $refs) . ". It has been deactivated rather than deleted.");
+                if ($catalogCount > 0)
+                    $refs[] = "{$catalogCount} catalog style(s)";
+                if ($categoryCount > 0)
+                    $refs[] = "{$categoryCount} category(ies)";
+                $this->flash('success', "HSN Code '{$code}' is currently referenced by " . implode(' and ', $refs) . '. It has been deactivated rather than deleted.');
             } else {
                 DB::query('DELETE FROM hsn_masters WHERE id = ?', [$id]);
                 $this->flash('success', "HSN Code '{$code}' deleted successfully.");

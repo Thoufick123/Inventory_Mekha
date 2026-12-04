@@ -4402,10 +4402,10 @@ class SalesController extends Controller {
         $rows = [];
         $totSub = 0; $totDisc = 0; $totTax = 0; $totGrand = 0; $totPaid = 0;
         foreach ($invoices as $i) {
-            $sub = (float)($i['subtotal'] ?? 0);
+            $sub = (float)($i['total_amount'] ?? $i['subtotal'] ?? 0);
             $dsc = (float)($i['discount_amount'] ?? 0);
             $tax = (float)($i['tax_amount'] ?? 0);
-            $grd = (float)($i['grand_total'] ?? 0);
+            $grd = (float)($i['net_amount'] ?? $i['grand_total'] ?? 0);
             $pd  = (float)($i['paid_amount'] ?? 0);
 
             $totSub += $sub; $totDisc += $dsc; $totTax += $tax; $totGrand += $grd; $totPaid += $pd;
@@ -4415,14 +4415,14 @@ class SalesController extends Controller {
                 date('d M Y, h:i A', strtotime($i['created_at'] ?? $i['invoice_date'])),
                 $i['customer_name'],
                 $i['customer_phone'] ?: '-',
-                strtoupper($i['payment_mode'] ?? 'CASH'),
+                strtoupper($i['payment_method'] ?? $i['payment_mode'] ?? 'CASH'),
                 (int)($i['items_count'] ?? 1),
                 '₹' . number_format($sub, 2),
                 '₹' . number_format($dsc, 2),
                 '₹' . number_format($tax, 2),
                 '₹' . number_format($grd, 2),
                 '₹' . number_format($pd, 2),
-                strtoupper($i['status'] ?? 'PAID'),
+                strtoupper($i['payment_status'] ?? $i['status'] ?? 'PAID'),
                 $i['concern_name'] ?? 'Consolidated'
             ];
         }
@@ -4469,15 +4469,21 @@ class SalesController extends Controller {
 
         $sql = "SELECT o.*, c.name AS customer_name, si.invoice_no, con.name AS concern_name, con.code AS concern_code,
                        dest_con.name AS dest_concern_name, dest_con.code AS dest_concern_code,
-                       (SELECT COUNT(*) FROM outward_items oi WHERE oi.outward_id = o.id) AS items_count,
-                       (SELECT COALESCE(SUM(qty), 0) FROM outward_items oi WHERE oi.outward_id = o.id) AS total_qty
+                       (
+                           (SELECT COUNT(*) FROM outward_items oi WHERE oi.outward_id = o.id)
+                           + (SELECT COUNT(*) FROM outward_asset_items oai WHERE oai.outward_id = o.id)
+                       ) AS items_count,
+                       (
+                           (SELECT COALESCE(SUM(qty), 0) FROM outward_items oi WHERE oi.outward_id = o.id)
+                           + (SELECT COUNT(*) FROM outward_asset_items oai WHERE oai.outward_id = o.id)
+                       ) AS total_qty
                 FROM outwards o
                 LEFT JOIN customers c ON o.customer_id = c.id
                 LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
                 LEFT JOIN sales_invoices si ON o.sales_invoice_id = si.id
                 LEFT JOIN concerns con ON o.concern_id = con.id";
         $params = [];
-        $where = [];
+        $where = ['COALESCE(o.damage_transfer, 0) = 0'];
         if ($cid) {
             $where[] = "o.concern_id = ?";
             $params[] = $cid;
@@ -4495,7 +4501,7 @@ class SalesController extends Controller {
 
         $headers = [
             'Outward No', 'Date', 'Customer Name', 'Invoice Ref', 'Total Items', 
-            'Total Qty', 'Transport Mode', 'Vehicle No', 'E-Way Bill', 'Status', 'Concern'
+            'Total Qty', 'Transport Mode', 'Vehicle No', 'LR / Gate Pass', 'Status', 'Concern'
         ];
 
         $rows = [];
@@ -4507,14 +4513,14 @@ class SalesController extends Controller {
 
             $rows[] = [
                 $o['outward_no'],
-                date('d M Y', strtotime($o['outward_date'])),
+                !empty($o['outward_date']) ? date('d M Y', strtotime((string)$o['outward_date'])) : '-',
                 $o['customer_name'] ?: ($o['dest_concern_name'] ? "Unit Transfer: {$o['dest_concern_name']} ({$o['dest_concern_code']})" : 'Inter-Unit Transfer'),
                 $o['invoice_no'] ?: '-',
                 $itms,
                 $qty,
-                $o['transport_mode'] ?: 'Road Transport',
-                $o['vehicle_no'] ?: '-',
-                $o['eway_bill_no'] ?: '-',
+                ($o['transporter_name'] ?? '') ?: 'Road Transport',
+                ($o['vehicle_number'] ?? '') ?: '-',
+                ($o['lr_number'] ?? $o['gate_pass_no'] ?? '') ?: '-',
                 strtoupper($o['status'] ?? 'PREPARED'),
                 $o['concern_name'] ?? 'Consolidated'
             ];
