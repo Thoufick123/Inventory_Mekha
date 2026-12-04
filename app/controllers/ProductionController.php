@@ -4653,6 +4653,7 @@ class ProductionController extends Controller {
                 'cutting_id'       => "INT NULL AFTER status",
                 'tailor_id'        => "INT NULL AFTER cutting_id",
                 'tailor_name'      => "VARCHAR(150) NULL AFTER tailor_id",
+                'stitching_date'   => "DATE NULL DEFAULT NULL AFTER tailor_name",
                 'cut_pieces'       => "INT NOT NULL DEFAULT 0 AFTER input_pieces",
                 'cut_weight'       => "DECIMAL(12,2) DEFAULT 0.00 AFTER stitched_pieces",
                 'stitch_weight'    => "DECIMAL(12,2) DEFAULT 0.00 AFTER cut_weight",
@@ -5259,6 +5260,7 @@ class ProductionController extends Controller {
         $batchNo       = trim($_POST['batch_no'] ?? '');
         $cuttingId     = (int)($_POST['cutting_id'] ?? 0);
         $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null) ?? date('Y-m-d');
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : 'in_progress';
         $notes         = trim($_POST['notes'] ?? '');
 
@@ -5408,13 +5410,13 @@ class ProductionController extends Controller {
             DB::query(
                 "INSERT INTO stitching_logs (
                     concern_id, log_no, batch_no, stitching_name, status,
-                    cutting_id, program_id, tailor_id, tailor_name,
+                    cutting_id, program_id, tailor_id, tailor_name, stitching_date,
                     input_pieces, cut_pieces, stitched_pieces, wastage_pieces,
                     cut_weight, stitch_weight, wastage_weight, notes,
                     created_by, created_at
                 ) VALUES (
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, NOW()
@@ -5429,6 +5431,7 @@ class ProductionController extends Controller {
                     $cutting['program_id'],
                     $tailorId,
                     $tailorName,
+                    $stitchingDate,
                     $totalCutQty,
                     $totalCutQty,
                     $totalStitchedQty,
@@ -5615,6 +5618,8 @@ class ProductionController extends Controller {
 
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
         $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null)
+            ?? (!empty($batch['stitching_date']) ? (string)$batch['stitching_date'] : date('Y-m-d'));
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : $batch['status'];
         $notes         = trim($_POST['notes'] ?? '');
 
@@ -5691,19 +5696,29 @@ class ProductionController extends Controller {
                         [$stitchQ, $perPcWt, $totalRowWt, $purchaseCost, $basePrice, $discPrice, $itemId, $id]
                     );
 
-                    // Update variant prices if variant_id present
+                    // Update variant prices & stitching month/year if variant_id present
                     $existingItem = DB::fetch("SELECT variant_id FROM stitching_items WHERE id = ?", [$itemId]);
                     if ($existingItem && $existingItem['variant_id']) {
-                        if ($purchaseCost > 0 || $basePrice > 0 || $discPrice > 0) {
-                            DB::query(
-                                "UPDATE variants 
-                                 SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
-                                     mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
-                                     price = CASE WHEN ? > 0 THEN ? ELSE price END
-                                 WHERE id = ?",
-                                [$purchaseCost, $purchaseCost, $basePrice, $basePrice, $discPrice, $discPrice, $existingItem['variant_id']]
-                            );
-                        }
+                        $stitchTs = strtotime($stitchingDate);
+                        $stitchMonth = $stitchTs !== false ? (int)date('n', $stitchTs) : (int)date('n');
+                        $stitchYear = $stitchTs !== false ? (int)date('Y', $stitchTs) : (int)date('Y');
+                        DB::query(
+                            "UPDATE variants 
+                             SET cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END,
+                                 mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                                 price = CASE WHEN ? > 0 THEN ? ELSE price END,
+                                 creation_date = ?,
+                                 creation_month = ?,
+                                 creation_year = ?
+                             WHERE id = ?",
+                            [
+                                $purchaseCost, $purchaseCost,
+                                $basePrice, $basePrice,
+                                $discPrice, $discPrice,
+                                $stitchingDate, $stitchMonth, $stitchYear,
+                                $existingItem['variant_id']
+                            ]
+                        );
                     }
                 }
             }
@@ -5714,12 +5729,12 @@ class ProductionController extends Controller {
 
             DB::query(
                 "UPDATE stitching_logs 
-                 SET stitching_name = ?, tailor_id = ?, tailor_name = ?, status = ?,
+                 SET stitching_name = ?, tailor_id = ?, tailor_name = ?, stitching_date = ?, status = ?,
                      stitched_pieces = ?, stitch_weight = ?, wastage_pieces = ?,
                      wastage_weight = ?, notes = ?, updated_at = NOW()
                  WHERE id = ?",
                 [
-                    $stitchingName, $tailorId, $tailorName, $status,
+                    $stitchingName, $tailorId, $tailorName, $stitchingDate, $status,
                     $totalStitchedQty, $totalStitchWeight, $wastagePieces,
                     $wastageWeight, $notes, $id
                 ]
@@ -6389,26 +6404,27 @@ class ProductionController extends Controller {
     /**
      * Inward passed QC garment quantity directly into live stocks & stock ledger
      */
-    protected function inwardVariantToStock(int $variantId, float $qty, int $cid, int $qcId, string $qcNo, string $batchNo, string $location = 'Main Store', ?int $programId = null, ?int $stitchingBatchId = null, string $inspectorName = 'System Administrator'): void {
+    protected function inwardVariantToStock(int $variantId, float $qty, int $cid, int $qcId, string $qcNo, string $batchNo, string $location = 'Main Store', ?int $programId = null, ?int $stitchingBatchId = null, string $inspectorName = 'System Administrator', string $ledgerRefModule = 'Production QC'): void {
         if ($qty <= 0) return;
 
         $location = ($location === 'Main Store (WH-01)' || empty($location)) ? 'Main Store' : trim($location);
 
-        // Idempotency: A QC record is allowed to credit each variant exactly once.
-        // Repeating direct inward or completing the same QC again adds no stock and no ledger row.
-        $alreadyPosted = DB::fetch(
-            "SELECT id, qty_in
-             FROM stock_ledger
-             WHERE concern_id = ?
-               AND variant_id = ?
-               AND location = ?
-               AND ref_module = 'Production QC'
-               AND ref_id = ?
-             LIMIT 1",
-            [$cid, $variantId, $location, $qcId]
-        );
-        if ($alreadyPosted) {
-            return;
+        // Idempotency: Initial 'Production QC' posting is allowed once per variant per QC batch.
+        if ($ledgerRefModule === 'Production QC') {
+            $alreadyPosted = DB::fetch(
+                "SELECT id, qty_in
+                 FROM stock_ledger
+                 WHERE concern_id = ?
+                   AND variant_id = ?
+                   AND location = ?
+                   AND ref_module = 'Production QC'
+                   AND ref_id = ?
+                 LIMIT 1",
+                [$cid, $variantId, $location, $qcId]
+            );
+            if ($alreadyPosted) {
+                return;
+            }
         }
 
         // 1. Credit stocks table (stocks table primary key is (concern_id, variant_id, location))
@@ -6433,12 +6449,13 @@ class ProductionController extends Controller {
         // 2. Immutable Stock Ledger Entry
         DB::query(
             "INSERT INTO stock_ledger (concern_id, variant_id, qty_in, qty_out, location, ref_module, ref_id, note, created_by, created_at)
-             VALUES (?, ?, ?, 0, ?, 'Production QC', ?, ?, ?, NOW())",
+             VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, NOW())",
             [
                 $cid,
                 $variantId,
                 $qty,
                 $location,
+                $ledgerRefModule,
                 $qcId,
                 "QC Passed ({$qcNo}) for Stitching Batch {$batchNo}",
                 Auth::id() ?: 1
@@ -6507,8 +6524,9 @@ class ProductionController extends Controller {
                        (SELECT SUM(CASE WHEN qp.verdict = 'PASSED' THEN 1 ELSE 0 END) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_passed_qty,
                        (SELECT SUM(CASE WHEN qp.verdict = 'REJECTED' THEN 1 ELSE 0 END) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_rejected_qty,
                        (SELECT SUM(CASE WHEN qp.verdict = 'REWORK' THEN 1 ELSE 0 END) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_rework_qty,
+                       (SELECT COUNT(*) FROM qc_piece_items qp WHERE qp.qc_id = qi.id AND qp.verdict = 'PENDING') AS piece_pending_qty,
                        (SELECT COUNT(*) FROM qc_piece_items qp WHERE qp.qc_id = qi.id) AS piece_total_qty,
-                       COALESCE((SELECT SUM(sl.qty_in - sl.qty_out) FROM stock_ledger sl WHERE sl.ref_module = 'QC Inspection' AND sl.ref_id = qi.id), 0) AS qc_stocked_qty,
+                       COALESCE((SELECT SUM(sl.qty_in - sl.qty_out) FROM stock_ledger sl WHERE sl.ref_module IN ('Production QC', 'Production QC Rework', 'QC Inspection', 'Production Inward') AND sl.ref_id = qi.id), 0) AS qc_stocked_qty,
                        COALESCE((SELECT SUM(s.qty) FROM stocks s WHERE s.concern_id = qi.concern_id AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%IN_TRANSIT%' AND (s.variant_id = qi.variant_id OR s.variant_id IN (SELECT DISTINCT qii.variant_id FROM qc_inspection_items qii WHERE qii.qc_id = qi.id AND qii.variant_id IS NOT NULL))), 0) AS available_stock_qty
                 FROM qc_inspections qi
                 LEFT JOIN variants v ON qi.variant_id = v.id
@@ -7074,6 +7092,7 @@ class ProductionController extends Controller {
                 $stitchingItemId = (int)($it['stitching_item_id'] ?? 0);
                 $stitchingItem = DB::fetch(
                     "SELECT si.*,
+                            sl.stitching_date,
                             COALESCE(NULLIF(si.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0)) AS resolved_catalog_id,
                             COALESCE(NULLIF(v.category_id, 0), NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id) AS resolved_category_id,
                             COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id) AS resolved_subcategory_id,
@@ -7102,7 +7121,8 @@ class ProductionController extends Controller {
                 }
 
                 $catalogId       = (int)($stitchingItem['resolved_catalog_id'] ?? 0) ?: null;
-                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid, trim((string)($_POST['inspection_date'] ?? '')) ?: date('Y-m-d'));
+                $effectiveQcDate = trim((string)($stitchingItem['stitching_date'] ?? '')) ?: (trim((string)($_POST['inspection_date'] ?? '')) ?: date('Y-m-d'));
+                $variantId       = $this->resolveQcVariantId($stitchingItem, $cid, $effectiveQcDate);
                 $size            = trim((string)($stitchingItem['size'] ?? ''));
                 $color           = trim((string)($stitchingItem['color'] ?? ''));
                 $sku             = trim((string)($stitchingItem['product_code'] ?? ''));
@@ -7484,7 +7504,7 @@ class ProductionController extends Controller {
         $id = (int)($_POST['qc_id'] ?? 0);
 
         $qc = DB::fetch("
-            SELECT qi.*, sl.batch_no AS stitching_batch_no, sl.stitching_name, sl.program_id AS sl_prog_id,
+            SELECT qi.*, sl.batch_no AS stitching_batch_no, sl.stitching_name, sl.stitching_date, sl.program_id AS sl_prog_id,
                    u.name AS inspector_name
             FROM qc_inspections qi
             LEFT JOIN stitching_logs sl ON qi.stitching_batch_id = sl.id
@@ -7576,19 +7596,53 @@ class ProductionController extends Controller {
                 $totalRework += $pRework;
 
                 // Credit passed pieces to Live Stocks!
-                if ($pPassed > 0 && !empty($it['variant_id'])) {
-                    \App\Services\VariantService::ensureSchema();
+                $resolvedItemVariantId = (int)($it['variant_id'] ?? 0);
+                $qcDateRaw = trim((string)($qc['stitching_date'] ?? ''));
+                if ($qcDateRaw === '' || $qcDateRaw === '0000-00-00') {
                     $qcDateRaw = trim((string)($qc['inspection_date'] ?? $qc['created_at'] ?? ''));
-                    $qcTs = $qcDateRaw !== '' ? strtotime($qcDateRaw) : false;
-                    $qcDate = $qcTs !== false ? date('Y-m-d', $qcTs) : date('Y-m-d');
+                }
+                $qcTs = $qcDateRaw !== '' ? strtotime($qcDateRaw) : false;
+                $qcDate = $qcTs !== false ? date('Y-m-d', $qcTs) : date('Y-m-d');
+                if ($pPassed > 0 && $resolvedItemVariantId <= 0 && !empty($it['stitching_item_id'])) {
+                    $stItemRow = DB::fetch(
+                        "SELECT si.*,
+                                COALESCE(NULLIF(si.catalog_id, 0), NULLIF(cat.id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0)) AS resolved_catalog_id,
+                                COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id) AS resolved_category_id,
+                                COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id) AS resolved_subcategory_id,
+                                COALESCE(NULLIF(pr.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) AS resolved_sub_sub_category_id,
+                                cat.name AS resolved_catalog_name,
+                                COALESCE(NULLIF(TRIM(cat.hsn_code), ''), c.default_hsn) AS resolved_hsn,
+                                sub.name AS resolved_subcategory_name,
+                                subsub.name AS resolved_sub_subcategory_name
+                         FROM stitching_items si
+                         JOIN stitching_logs sl2 ON sl2.id = si.stitching_id
+                         LEFT JOIN production_programs pp ON pp.id = sl2.program_id
+                         LEFT JOIN cutting_items ci ON ci.id = si.cutting_item_id
+                         LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+                         LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(si.catalog_id, 0), NULLIF(pr.catalog_id, 0), NULLIF(pp.catalog_id, 0))
+                         LEFT JOIN sub_subcategories subsub ON subsub.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), cat.sub_sub_category_id)
+                         LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), subsub.subcategory_id)
+                         LEFT JOIN categories c ON c.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), sub.category_id)
+                         WHERE si.id = ? LIMIT 1",
+                        [(int)$it['stitching_item_id']]
+                    );
+                    if ($stItemRow) {
+                        $resolvedItemVariantId = $this->resolveQcVariantId($stItemRow, $cid, $qcDate);
+                        if ($resolvedItemVariantId > 0) {
+                            DB::query("UPDATE qc_inspection_items SET variant_id = ? WHERE id = ?", [$resolvedItemVariantId, (int)$it['id']]);
+                        }
+                    }
+                }
+                if ($pPassed > 0 && $resolvedItemVariantId > 0) {
+                    \App\Services\VariantService::ensureSchema();
                     DB::query(
                         "UPDATE variants
                          SET creation_date = ?, creation_month = ?, creation_year = ?
                          WHERE id = ? AND concern_id = ?",
-                        [$qcDate, (int)date('n', strtotime($qcDate)), (int)date('Y', strtotime($qcDate)), (int)$it['variant_id'], $cid]
+                        [$qcDate, (int)date('n', strtotime($qcDate)), (int)date('Y', strtotime($qcDate)), $resolvedItemVariantId, $cid]
                     );
                     $this->inwardVariantToStock(
-                        (int)$it['variant_id'],
+                        $resolvedItemVariantId,
                         (float)$pPassed,
                         $cid,
                         $id,
@@ -7676,7 +7730,8 @@ class ProductionController extends Controller {
                 COUNT(*) AS total,
                 SUM(CASE WHEN verdict = 'PASSED' THEN 1 ELSE 0 END) AS passed,
                 SUM(CASE WHEN verdict = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
-                SUM(CASE WHEN verdict = 'REWORK' THEN 1 ELSE 0 END) AS rework
+                SUM(CASE WHEN verdict = 'REWORK' THEN 1 ELSE 0 END) AS rework,
+                SUM(CASE WHEN verdict = 'PENDING' THEN 1 ELSE 0 END) AS pending
             FROM qc_piece_items WHERE qc_id = ?
         ", [$id]);
         if (!empty($pieceCounts['total'])) {
@@ -7684,6 +7739,11 @@ class ProductionController extends Controller {
             $qc['rejected_qty'] = (float)$pieceCounts['rejected'];
             $qc['rework_qty'] = (float)$pieceCounts['rework'];
         }
+        $qc['pending_pieces'] = (int)($pieceCounts['pending'] ?? 0);
+        $qc['stocked_qty'] = (float)DB::fetchValue(
+            "SELECT COALESCE(SUM(qty_in - qty_out), 0) FROM stock_ledger WHERE ref_module IN ('Production QC', 'Production QC Rework', 'QC Inspection') AND ref_id = ?",
+            [$id]
+        );
 
         $items = DB::fetchAll("
             SELECT qii.*, cat.name AS catalog_name, cat.hierarchy_path
@@ -7708,7 +7768,6 @@ class ProductionController extends Controller {
     public function reinspectQc(): void {
         $this->ensureQcSchema();
         $this->validateCsrf();
-        $cid = Auth::concernId() ?: 1;
         $id = (int)($_POST['id'] ?? 0);
 
         $qc = DB::fetch("
@@ -7724,13 +7783,20 @@ class ProductionController extends Controller {
             $this->redirect('/production/qc');
             return;
         }
+        $cid = Auth::concernId() ?: (int)($qc['concern_id'] ?? 1);
+        if (strtoupper((string)($qc['status'] ?? '')) === 'PENDING') {
+            $this->flash('error', 'Add the initial passed pieces to stock first before re-inspecting rework pieces.');
+            $this->redirect('/production/qc/details?id=' . $id);
+            return;
+        }
 
         $pieceCounts = DB::fetch("
             SELECT 
                 COUNT(*) AS total,
                 SUM(CASE WHEN verdict = 'PASSED' THEN 1 ELSE 0 END) AS passed,
                 SUM(CASE WHEN verdict = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
-                SUM(CASE WHEN verdict = 'REWORK' THEN 1 ELSE 0 END) AS rework
+                SUM(CASE WHEN verdict = 'REWORK' THEN 1 ELSE 0 END) AS rework,
+                SUM(CASE WHEN verdict = 'PENDING' THEN 1 ELSE 0 END) AS pending
             FROM qc_piece_items WHERE qc_id = ?
         ", [$id]);
         if (!empty($pieceCounts['total'])) {
@@ -7738,6 +7804,11 @@ class ProductionController extends Controller {
             $qc['rejected_qty'] = (float)$pieceCounts['rejected'];
             $qc['rework_qty'] = (float)$pieceCounts['rework'];
         }
+        $qc['pending_pieces'] = (int)($pieceCounts['pending'] ?? 0);
+        $qc['stocked_qty'] = (float)DB::fetchValue(
+            "SELECT COALESCE(SUM(qty_in - qty_out), 0) FROM stock_ledger WHERE ref_module IN ('Production QC', 'Production QC Rework', 'QC Inspection') AND ref_id = ?",
+            [$id]
+        );
 
         $passedAdd   = max(0, (float)($_POST['passed_add'] ?? 0));
         $rejectedAdd = max(0, (float)($_POST['rejected_add'] ?? 0));
@@ -7785,7 +7856,8 @@ class ProductionController extends Controller {
                     $qc['location'] ?: 'Main Store',
                     (int)$qc['program_id'],
                     (int)$qc['stitching_batch_id'],
-                    $qc['inspector_name'] ?? 'System Administrator'
+                    $qc['inspector_name'] ?? 'System Administrator',
+                    'Production QC Rework'
                 );
             }
 

@@ -15,17 +15,41 @@ class VariantService
             return;
         }
         try {
-            $cols = array_column(DB::fetchAll("DESCRIBE variants"), 'Field');
+            $columnRows = DB::fetchAll("SHOW COLUMNS FROM variants");
+            $cols = array_column($columnRows, 'Field');
+            foreach ($columnRows as $colRow) {
+                if ($colRow['Field'] === 'creation_date' && ($colRow['Null'] ?? '') !== 'YES') {
+                    DB::query("ALTER TABLE variants MODIFY creation_date DATE NULL DEFAULT NULL");
+                }
+            }
             if (!in_array('creation_month', $cols, true)) {
                 DB::query("ALTER TABLE variants ADD COLUMN creation_month TINYINT UNSIGNED NULL AFTER creation_date");
             }
             if (!in_array('creation_year', $cols, true)) {
                 DB::query("ALTER TABLE variants ADD COLUMN creation_year SMALLINT UNSIGNED NULL AFTER creation_month");
             }
+            if (!in_array('expiry_date', $cols, true)) {
+                DB::query("ALTER TABLE variants ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER creation_date");
+            }
             self::$schemaEnsured = true;
         } catch (\Throwable $e) {
             // Silently handled
         }
+    }
+
+    public static function normalizeOptionalDate(?string $raw): ?string
+    {
+        $val = trim((string)$raw);
+        if ($val === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $val, $m)) {
+            if (checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+                return sprintf('%04d-%02d-%02d', (int)$m[1], (int)$m[2], (int)$m[3]);
+            }
+        }
+        $ts = strtotime($val);
+        return $ts !== false ? date('Y-m-d', $ts) : null;
     }
 
     /**
@@ -53,23 +77,33 @@ class VariantService
         $price = round((float)($data['price'] ?? 0), 2);
         $mrp = round(max(0.0, (float)($data['mrp'] ?? 0)), 2);
 
+        $allowEmptyCreationDate = !empty($data['allow_empty_creation_date']);
         $rawCreationDate = trim((string)($data['creation_date'] ?? ''));
-        $ts = $rawCreationDate !== '' ? strtotime($rawCreationDate) : false;
-        $baseDate = $ts !== false ? $ts : time();
-        $creationMonth = !empty($data['creation_month'])
-            ? max(1, min(12, (int)$data['creation_month']))
-            : (int)date('n', $baseDate);
-        $creationYear = !empty($data['creation_year'])
-            ? max(2000, (int)$data['creation_year'])
-            : (int)date('Y', $baseDate);
-        // Store month & year only (normalized to first day of month)
-        $creationDate = sprintf('%04d-%02d-01', $creationYear, $creationMonth);
+        $normalizedCreationDate = self::normalizeOptionalDate($rawCreationDate);
+        $expiryDate = self::normalizeOptionalDate(isset($data['expiry_date']) ? (string)$data['expiry_date'] : null);
+
+        if ($allowEmptyCreationDate && $normalizedCreationDate === null && empty($data['creation_month']) && empty($data['creation_year'])) {
+            $creationDate = null;
+            $creationMonth = null;
+            $creationYear = null;
+        } else {
+            $ts = $normalizedCreationDate !== null
+                ? strtotime($normalizedCreationDate)
+                : ($rawCreationDate !== '' ? strtotime($rawCreationDate) : false);
+            $baseDate = $ts !== false ? $ts : time();
+            $creationMonth = !empty($data['creation_month'])
+                ? max(1, min(12, (int)$data['creation_month']))
+                : (int)date('n', $baseDate);
+            $creationYear = !empty($data['creation_year'])
+                ? max(2000, (int)$data['creation_year'])
+                : (int)date('Y', $baseDate);
+            $creationDate = $normalizedCreationDate ?? sprintf('%04d-%02d-01', $creationYear, $creationMonth);
+        }
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
-        // Search existing active variants in the same concern with matching core fields and month/year
-        $candidates = DB::fetchAll(
-            "SELECT v.*
+        // Search existing active variants in the same concern with matching core fields and optional dates
+        $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
              WHERE v.concern_id = ?
@@ -78,21 +112,31 @@ class VariantService
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
-               AND ROUND(v.price, 2) = ?
-               AND COALESCE(v.creation_month, MONTH(COALESCE(v.creation_date, v.created_at))) = ?
-               AND COALESCE(v.creation_year, YEAR(COALESCE(v.creation_date, v.created_at))) = ?
-             ORDER BY v.id ASC",
-            [
-                $concernId,
-                $categoryId,
-                $subcategoryId ?? 0,
-                $subSubcategoryId ?? 0,
-                $size,
-                $price,
-                $creationMonth,
-                $creationYear,
-            ]
-        );
+               AND ROUND(v.price, 2) = ?";
+        $params = [
+            $concernId,
+            $categoryId,
+            $subcategoryId ?? 0,
+            $subSubcategoryId ?? 0,
+            $size,
+            $price,
+        ];
+        if ($creationMonth !== null && $creationYear !== null) {
+            $sql .= " AND COALESCE(v.creation_month, MONTH(v.creation_date)) = ?
+                      AND COALESCE(v.creation_year, YEAR(v.creation_date)) = ?";
+            $params[] = $creationMonth;
+            $params[] = $creationYear;
+        } else {
+            $sql .= " AND v.creation_date IS NULL AND v.creation_month IS NULL AND v.creation_year IS NULL";
+        }
+        if ($expiryDate !== null) {
+            $sql .= " AND v.expiry_date = ?";
+            $params[] = $expiryDate;
+        } else {
+            $sql .= " AND v.expiry_date IS NULL";
+        }
+        $sql .= " ORDER BY v.id ASC";
+        $candidates = DB::fetchAll($sql, $params);
 
         foreach ($candidates as $cand) {
             $candAttrs = json_decode((string)($cand['attributes'] ?? ''), true);
@@ -109,7 +153,7 @@ class VariantService
                 if ((string)($cand['product_code'] ?? '') !== (string)$existingId) {
                     DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [(string)$existingId, $existingId]);
                 }
-                if (empty($cand['creation_month']) || empty($cand['creation_year'])) {
+                if ($creationMonth !== null && $creationYear !== null && (empty($cand['creation_month']) || empty($cand['creation_year']))) {
                     DB::query(
                         "UPDATE variants
                          SET creation_date = COALESCE(creation_date, ?),
@@ -123,8 +167,10 @@ class VariantService
                     'variant_id' => $existingId,
                     'catalog_id' => !empty($cand['catalog_id']) ? (int)$cand['catalog_id'] : $catalogId,
                     'product_code' => (string)$existingId,
+                    'creation_date' => $cand['creation_date'] ?? $creationDate,
                     'creation_month' => !empty($cand['creation_month']) ? (int)$cand['creation_month'] : $creationMonth,
                     'creation_year' => !empty($cand['creation_year']) ? (int)$cand['creation_year'] : $creationYear,
+                    'expiry_date' => $cand['expiry_date'] ?? $expiryDate,
                     'reused' => true,
                 ];
             }
@@ -147,8 +193,8 @@ class VariantService
             "INSERT INTO variants (
                 concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, size,
                 weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
-                creation_date, creation_month, creation_year, status, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'active', NOW())",
+                creation_date, expiry_date, creation_month, creation_year, status, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
             [
                 $concernId,
                 $catalogId,
@@ -165,6 +211,7 @@ class VariantService
                 $price,
                 $mrp,
                 $creationDate,
+                $expiryDate,
                 $creationMonth,
                 $creationYear,
             ]
@@ -177,8 +224,10 @@ class VariantService
             'variant_id' => $variantId,
             'catalog_id' => $catalogId,
             'product_code' => $productCode,
+            'creation_date' => $creationDate,
             'creation_month' => $creationMonth,
             'creation_year' => $creationYear,
+            'expiry_date' => $expiryDate,
             'reused' => false,
         ];
     }
@@ -217,10 +266,12 @@ class VariantService
      */
     public static function getVariantDetailsList(?int $cid): array
     {
+        self::ensureSchema();
         $sql = "SELECT v.id AS variant_id, v.concern_id, v.product_code, v.name, v.size,
                        v.weight, v.weight_unit, v.attributes, v.cost_price, v.price, v.mrp,
-                       v.creation_date, v.creation_month, v.creation_year, v.status, v.created_at,
+                       v.creation_date, v.expiry_date, v.creation_month, v.creation_year, v.status, v.created_at,
                        cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
+                       cat.code AS main_category_code, sub.code AS sub_category_code, ssc.code AS sub_sub_category_code,
                        c.style_code, c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,
                        con.name AS concern_name,
                        COALESCE(stk.total_qty, 0) AS stock_qty
@@ -268,6 +319,7 @@ class VariantService
                 }
             }
             $r['custom_attributes'] = $custom;
+            $r['qr_code'] = QrService::formatBrandVariantCode((int)$r['variant_id']);
         }
         unset($r);
         return $rows;

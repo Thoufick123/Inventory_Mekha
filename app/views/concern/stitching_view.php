@@ -89,6 +89,15 @@
                     <span class="text-muted small">Tailor / Master:</span>
                     <span class="fw-semibold text-dark small"><?= htmlspecialchars($batch['tailor_display_name'] ?: 'Unassigned') ?></span>
                 </div>
+                <div class="mb-2 d-flex justify-content-between">
+                    <span class="text-muted small">Stitching Date:</span>
+                    <span class="fw-semibold text-dark small">
+                        <?php
+                            $viewStitchDateRaw = !empty($batch['stitching_date']) ? $batch['stitching_date'] : ($batch['created_at'] ?? '');
+                            echo $viewStitchDateRaw ? htmlspecialchars(date('d M Y', strtotime((string)$viewStitchDateRaw))) : '-';
+                        ?>
+                    </span>
+                </div>
                 <?php if ($batch['notes']): ?>
                     <div class="mt-3 pt-3 border-top">
                         <span class="text-muted small d-block mb-1">Notes & Remarks:</span>

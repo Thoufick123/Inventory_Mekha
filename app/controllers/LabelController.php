@@ -15,6 +15,7 @@ use App\Services\StockService;
 use App\Services\RollRegistryService;
 use App\Services\PurchaseBillSourceService;
 use App\Services\PurchaseStockItemOverrideService;
+use App\Services\VariantService;
 use Exception;
 
 class LabelController extends Controller {
@@ -665,6 +666,7 @@ class LabelController extends Controller {
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
                     fg_concern.name AS item_concern_name,
                     v.product_code, v.name AS variant_name, v.size AS variant_size,
+                    v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year, v.expiry_date AS variant_expiry_date,
                     COALESCE(NULLIF(v.label_price_snapshot, 0), v.price) AS variant_price,
                     COALESCE(NULLIF(v.label_mrp_snapshot, 0), v.mrp) AS variant_mrp,
                     v.attributes AS variant_attributes,
@@ -718,6 +720,7 @@ class LabelController extends Controller {
                     if ($variantId > 0) {
                         $refreshedVar = DB::fetch(
                             "SELECT id, product_code, name, size,
+                                    creation_date, creation_month, creation_year, expiry_date,
                                     COALESCE(NULLIF(label_price_snapshot, 0), price) AS price,
                                     COALESCE(NULLIF(label_mrp_snapshot, 0), mrp) AS mrp,
                                     attributes
@@ -729,6 +732,10 @@ class LabelController extends Controller {
                             $item['product_code'] = $refreshedVar['product_code'];
                             $item['variant_name'] = $refreshedVar['name'];
                             $item['variant_size'] = $refreshedVar['size'];
+                            $item['variant_creation_date'] = $refreshedVar['creation_date'];
+                            $item['variant_creation_month'] = $refreshedVar['creation_month'];
+                            $item['variant_creation_year'] = $refreshedVar['creation_year'];
+                            $item['variant_expiry_date'] = $refreshedVar['expiry_date'];
                             $item['variant_price'] = $refreshedVar['price'];
                             $item['variant_mrp'] = $refreshedVar['mrp'];
                             $item['variant_attributes'] = $refreshedVar['attributes'];
@@ -766,6 +773,15 @@ class LabelController extends Controller {
                 ]);
                 $productCodeBadge = trim((string)($item['product_code'] ?? '')) ?: (string)$variantId;
                 $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
+                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+                if ($itemPurchaseDate === null) {
+                    $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['variant_creation_date']) ? (string)$item['variant_creation_date'] : null);
+                    if ($itemPurchaseDate === null && !empty($item['variant_creation_month']) && !empty($item['variant_creation_year'])) {
+                        $itemPurchaseDate = sprintf('%04d-%02d-01', (int)$item['variant_creation_year'], (int)$item['variant_creation_month']);
+                    }
+                }
+                $itemExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null)
+                    ?? VariantService::normalizeOptionalDate(isset($item['variant_expiry_date']) ? (string)$item['variant_expiry_date'] : null);
                 $lineLabel = [
                     'concern_name' => $concernName,
                     'ref_no' => $bill['bill_no'],
@@ -783,6 +799,8 @@ class LabelController extends Controller {
                     'label_4_val' => '₹' . number_format($price, 2),
                     'price' => $price,
                     'price_mrp' => $mrp,
+                    'purchase_date' => $itemPurchaseDate,
+                    'expiry_date' => $itemExpiryDate,
                     'tag_code' => $tagCode,
                     'qr_payload' => $tagCode,
                     'section_title' => 'PURCHASE FINISHED GOODS',
@@ -806,6 +824,8 @@ class LabelController extends Controller {
                     $design,
                     (string)$item['id']
                 );
+                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+                $itemExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
                 $lineLabel = [
                     'concern_name' => $concernName,
                     'ref_no' => $bill['bill_no'],
@@ -821,6 +841,8 @@ class LabelController extends Controller {
                     'label_4_val' => '₹' . number_format((float)$item['unit_price'], 2),
                     'price' => (float)$item['unit_price'],
                     'price_mrp' => (float)$item['unit_price'],
+                    'purchase_date' => $itemPurchaseDate,
+                    'expiry_date' => $itemExpiryDate,
                     'tag_code' => $tagCode,
                     'qr_payload' => $tagCode,
                     'section_title' => $isRoll ? 'FABRIC ROLL LABEL' : 'TRIMS & ACCESSORIES',
@@ -1101,6 +1123,18 @@ class LabelController extends Controller {
             // For fabric rolls: remove "ROLL #cotton" / "ROLL #..." header title completely as requested
             $headerTitle = $isRoll ? '' : $item['item_name'];
 
+            $singleRawPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+            $singleRawExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
+            $rawExtraDetails = [
+                'Fabric'   => $fabricName,
+                'Design'   => $designVal,
+                'Price'    => '₹' . number_format($priceVal, 2),
+                'Bill No'  => $item['bill_no'],
+            ];
+            if ($singleRawPurchaseDate !== null) {
+                $rawExtraDetails['Purchase Date'] = date('M Y', strtotime($singleRawPurchaseDate));
+            }
+
             $labelData = [
                 'concern_name'   => $concernName,
                 'ref_no'         => $item['bill_no'] ?: ('PO-' . $item['purchase_bill_id']),
@@ -1117,6 +1151,8 @@ class LabelController extends Controller {
                 'label_4_val'    => '₹' . number_format($priceVal, 2),
                 'price'          => $priceVal,
                 'price_mrp'      => $priceVal,
+                'purchase_date'  => $singleRawPurchaseDate,
+                'expiry_date'    => $singleRawExpiryDate,
                 'tag_code'       => $tagCode,
                 'qr_payload'     => $qrText,
                 'section_title'  => $isRoll ? 'FABRIC ROLL LABEL' : 'TRIMS & ACCESSORIES',
@@ -1130,13 +1166,7 @@ class LabelController extends Controller {
                 'item_id'        => (int)$item['id'],
                 'stock_tab'      => $isRoll ? 'rolls' : 'garment_other',
                 'inward_status'  => $item['inward_status'] ?? 'pending',
-                'extra_details'  => [
-                    'Fabric'   => $fabricName,
-                    'Design'   => $designVal,
-                    'Price'    => '₹' . number_format($priceVal, 2),
-                    'Bill No'  => $item['bill_no'],
-                    'Date'     => $item['bill_date'] ? date('d-m-Y', strtotime($item['bill_date'])) : date('d-m-Y')
-                ]
+                'extra_details'  => $rawExtraDetails,
             ];
         }
 
@@ -1148,6 +1178,7 @@ class LabelController extends Controller {
                 "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.source_module, s.name AS supplier_name, s.company_name AS supplier_company,
                         fg_concern.name AS item_concern_name,
                         v.product_code, v.name AS variant_name, v.size AS variant_size,
+                        v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year, v.expiry_date AS variant_expiry_date,
                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
                         COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                         v.attributes AS variant_attributes, v.category_id, v.subcategory_id,
@@ -1190,6 +1221,10 @@ class LabelController extends Controller {
                     $item['product_code']         = $v['product_code'];
                     $item['variant_name']     = $v['name'];
                     $item['variant_size']     = $v['size'];
+                    $item['variant_creation_date'] = $v['creation_date'] ?? null;
+                    $item['variant_creation_month'] = $v['creation_month'] ?? null;
+                    $item['variant_creation_year'] = $v['creation_year'] ?? null;
+                    $item['variant_expiry_date'] = $v['expiry_date'] ?? null;
                     $item['variant_mrp']      = $v['label_mrp_snapshot'] ?? $v['mrp'];
                     $item['variant_attributes'] = $v['attributes'] ?? '';
                     $item['category_id']      = $v['category_id'];
@@ -1217,6 +1252,26 @@ class LabelController extends Controller {
             $mrp = (float)($item['variant_mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
             $sellingPrice = (float)($item['selling_price'] ?: ($item['variant_price'] ?: ($mrp ?: $item['unit_price'])));
 
+            $singleFgPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+            if ($singleFgPurchaseDate === null) {
+                $singleFgPurchaseDate = VariantService::normalizeOptionalDate(isset($item['variant_creation_date']) ? (string)$item['variant_creation_date'] : null);
+                if ($singleFgPurchaseDate === null && !empty($item['variant_creation_month']) && !empty($item['variant_creation_year'])) {
+                    $singleFgPurchaseDate = sprintf('%04d-%02d-01', (int)$item['variant_creation_year'], (int)$item['variant_creation_month']);
+                }
+            }
+            $singleFgExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null)
+                ?? VariantService::normalizeOptionalDate(isset($item['variant_expiry_date']) ? (string)$item['variant_expiry_date'] : null);
+            $fgExtraDetails = [
+                'MRP'        => '₹' . number_format($mrp, 2),
+                'Discount Price' => '₹' . number_format($sellingPrice, 2),
+                'Bill No'    => $item['bill_no'],
+                'Supplier'   => $item['supplier_name'],
+                'Product Code'=> $item['product_code'] ?: 'Not Mapped',
+            ];
+            if ($singleFgPurchaseDate !== null) {
+                $fgExtraDetails['Purchase Date'] = date('M Y', strtotime($singleFgPurchaseDate));
+            }
+
             $labelData = [
                 'concern_name'   => $concernName,
                 'ref_no'         => $item['bill_no'] ?: ('PO-' . $item['purchase_bill_id']),
@@ -1230,6 +1285,8 @@ class LabelController extends Controller {
                 'label_4_val'    => '₹' . number_format($sellingPrice, 2),
                 'price'          => $sellingPrice,
                 'price_mrp'      => $mrp,
+                'purchase_date'  => $singleFgPurchaseDate,
+                'expiry_date'    => $singleFgExpiryDate,
                 'variant_id'     => $varId,
                 'tag_code'       => $tagCode,
                 'qr_payload'     => $qrText,
@@ -1244,13 +1301,7 @@ class LabelController extends Controller {
                 'item_id'        => (int)$item['id'],
                 'stock_tab'      => 'finished_goods',
                 'inward_status'  => $item['inward_status'] ?? 'pending',
-                'extra_details'  => [
-                    'MRP'        => '₹' . number_format($mrp, 2),
-                    'Discount Price' => '₹' . number_format($sellingPrice, 2),
-                    'Bill No'    => $item['bill_no'],
-                    'Supplier'   => $item['supplier_name'],
-                    'Product Code'=> $item['product_code'] ?: 'Not Mapped',
-                ] + $labelVariantAttributes
+                'extra_details'  => $fgExtraDetails + $labelVariantAttributes
             ];
 
             $mappedCatalogId = (int) ($item['catalog_id'] ?? 0);
@@ -1419,6 +1470,8 @@ class LabelController extends Controller {
                             sl.batch_no AS log_no,
                             sl.batch_no,
                             sl.stitching_name,
+                            sl.stitching_date,
+                            sl.created_at AS sl_created_at,
                             sl.concern_id,
                             pp.program_no,
                             pp.program_name,
@@ -1430,6 +1483,9 @@ class LabelController extends Controller {
                             b.name AS brand_name,
                             v.product_code AS v_sku,
                             v.name AS v_name,
+                            v.creation_date AS v_creation_date,
+                            v.creation_month AS v_creation_month,
+                            v.creation_year AS v_creation_year,
                             COALESCE(v.label_mrp_snapshot, v.mrp) AS v_mrp,
                             COALESCE(v.label_price_snapshot, v.price) AS v_price
                      FROM stitching_items si
@@ -1520,6 +1576,16 @@ class LabelController extends Controller {
                         $itemPieces = max(1, (int)($bItem['stitched_pieces'] ?: 1));
                     }
 
+                    $resolvedStitchDate = VariantService::normalizeOptionalDate(isset($bItem['stitching_date']) ? (string)$bItem['stitching_date'] : null)
+                        ?? VariantService::normalizeOptionalDate(isset($bItem['v_creation_date']) ? (string)$bItem['v_creation_date'] : null)
+                        ?? (!empty($bItem['v_creation_month']) && !empty($bItem['v_creation_year'])
+                            ? sprintf('%04d-%02d-01', (int)$bItem['v_creation_year'], (int)$bItem['v_creation_month'])
+                            : VariantService::normalizeOptionalDate(isset($bItem['sl_created_at']) ? (string)$bItem['sl_created_at'] : null))
+                        ?? date('Y-m-d');
+                    $stitchDateTs = strtotime($resolvedStitchDate) ?: time();
+                    $stitchCreationMonth = (int)date('n', $stitchDateTs);
+                    $stitchCreationYear = (int)date('Y', $stitchDateTs);
+
                     if (!$itemVariantId && !empty($itemSku)) {
                         $existingVar = DB::fetch("SELECT id FROM variants WHERE concern_id = ? AND product_code = ?", [$batchConcernId, $itemSku]);
                         if ($existingVar) {
@@ -1536,9 +1602,9 @@ class LabelController extends Controller {
                             }
                             $catalogId = !empty($bItem['catalog_id']) ? (int)$bItem['catalog_id'] : null;
                             DB::query(
-                                "INSERT INTO variants (concern_id, catalog_id, product_code, name, category_id, subcategory_id, size, weight, weight_unit, price, mrp, creation_date, status)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, 0.4, 'pcs', ?, ?, CURDATE(), 'active')",
-                                [$batchConcernId, $catalogId, $itemSku, $bItem['variant_name'], $catId, $subcatId, $itemSize, $itemPrice, $itemMrp]
+                                "INSERT INTO variants (concern_id, catalog_id, product_code, name, category_id, subcategory_id, size, weight, weight_unit, price, mrp, creation_date, creation_month, creation_year, status)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, 0.4, 'pcs', ?, ?, ?, ?, ?, 'active')",
+                                [$batchConcernId, $catalogId, $itemSku, $bItem['variant_name'], $catId, $subcatId, $itemSize, $itemPrice, $itemMrp, $resolvedStitchDate, $stitchCreationMonth, $stitchCreationYear]
                             );
                             $itemVariantId = (int)DB::lastInsertId();
                             if (!empty($bItem['stitching_item_id'])) {
@@ -1590,6 +1656,8 @@ class LabelController extends Controller {
                         'variant_size'   => $itemSize,
                         'product_code'   => $tagCode,
                         'stock_tab'      => 'production',
+                        'stitching_date' => $resolvedStitchDate,
+                        'purchase_date'  => $resolvedStitchDate,
                         'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($bItem['brand_name'] ?: $concernName),
                         'category_name'  => $bItem['category_name'] ?: 'Apparel',
                         'cost_or_ref'    => 'Batch #' . $batchNo,
@@ -1675,6 +1743,8 @@ class LabelController extends Controller {
                         sl.batch_no AS log_no,
                         sl.batch_no,
                         sl.stitching_name,
+                        sl.stitching_date,
+                        sl.created_at AS sl_created_at,
                         sl.concern_id,
                         pp.program_no,
                         pp.program_name,
@@ -1683,7 +1753,10 @@ class LabelController extends Controller {
                         cat.style_code AS catalog_code,
                         c.name AS category_name,
                         sc.name AS subcategory_name,
-                        b.name AS brand_name
+                        b.name AS brand_name,
+                        v.creation_date AS v_creation_date,
+                        v.creation_month AS v_creation_month,
+                        v.creation_year AS v_creation_year
                  FROM stitching_items si
                  JOIN stitching_logs sl ON si.stitching_id = sl.id
                  LEFT JOIN production_programs pp ON sl.program_id = pp.id
@@ -1738,6 +1811,9 @@ class LabelController extends Controller {
                             'variant_size'        => $v['size'],
                             'variant_mrp'         => $v['label_mrp_snapshot'] ?? $v['mrp'],
                             'variant_price'       => $v['label_price_snapshot'] ?? $v['price'],
+                            'v_creation_date'     => $v['creation_date'] ?? null,
+                            'v_creation_month'    => $v['creation_month'] ?? null,
+                            'v_creation_year'     => $v['creation_year'] ?? null,
                             'category_id'         => $v['category_id'],
                             'subcategory_id'      => $v['subcategory_id'],
                             'category_name'       => $v['category_name'] ?? 'In-House Production',
@@ -1756,6 +1832,16 @@ class LabelController extends Controller {
 
             $cid = $cid ?: (int)$item['concern_id'];
             $variantId = !empty($item['variant_id']) ? (int)$item['variant_id'] : (!empty($item['produced_variant_id']) ? (int)$item['produced_variant_id'] : 0);
+
+            $singleStitchDate = VariantService::normalizeOptionalDate(isset($item['stitching_date']) ? (string)$item['stitching_date'] : null)
+                ?? VariantService::normalizeOptionalDate(isset($item['v_creation_date']) ? (string)$item['v_creation_date'] : null)
+                ?? (!empty($item['v_creation_month']) && !empty($item['v_creation_year'])
+                    ? sprintf('%04d-%02d-01', (int)$item['v_creation_year'], (int)$item['v_creation_month'])
+                    : VariantService::normalizeOptionalDate(isset($item['sl_created_at']) ? (string)$item['sl_created_at'] : (isset($item['created_at']) ? (string)$item['created_at'] : null)))
+                ?? date('Y-m-d');
+            $singleStitchTs = strtotime($singleStitchDate) ?: time();
+            $singleStitchMonth = (int)date('n', $singleStitchTs);
+            $singleStitchYear = (int)date('Y', $singleStitchTs);
 
             // Auto-resolve or create variant if not yet linked
             if (!$variantId && !empty($item['product_code'])) {
@@ -1778,9 +1864,9 @@ class LabelController extends Controller {
                     $weight = (float)($item['per_pc_weight'] ?: 0.00);
 
                     DB::query(
-                        "INSERT INTO variants (concern_id, catalog_id, product_code, name, category_id, subcategory_id, size, weight, weight_unit, price, mrp, creation_date, status)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pcs', ?, ?, CURDATE(), 'active')",
-                        [$cid, $catalogId, $item['product_code'], $item['variant_name'], $catId, $subcatId, $item['variant_size'] ?: 'Standard', $weight, $price, $mrp]
+                        "INSERT INTO variants (concern_id, catalog_id, product_code, name, category_id, subcategory_id, size, weight, weight_unit, price, mrp, creation_date, creation_month, creation_year, status)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pcs', ?, ?, ?, ?, ?, 'active')",
+                        [$cid, $catalogId, $item['product_code'], $item['variant_name'], $catId, $subcatId, $item['variant_size'] ?: 'Standard', $weight, $price, $mrp, $singleStitchDate, $singleStitchMonth, $singleStitchYear]
                     );
                     $variantId = (int)DB::lastInsertId();
                     if (!empty($item['stitching_item_id'])) {
@@ -1836,6 +1922,8 @@ class LabelController extends Controller {
                 'variant_size'   => $item['variant_size'] ?: ($item['size'] ?: 'Free'),
                 'product_code'   => $tagCode,
                 'stock_tab'      => 'production',
+                'stitching_date' => $singleStitchDate,
+                'purchase_date'  => $singleStitchDate,
                 'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($item['brand_name'] ?: $concernName),
                 'category_name'  => $item['category_name'] ?: 'Apparel',
                 'cost_or_ref'    => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
@@ -1883,6 +1971,19 @@ class LabelController extends Controller {
             $variantColor = trim((string)($variantAttributes['color'] ?? '')) ?: 'STANDARD';
             $variantSize = trim((string)($variantAttributes['size'] ?? $v['size'] ?? ''));
 
+            $variantPurchaseDate = VariantService::normalizeOptionalDate(isset($v['creation_date']) ? (string)$v['creation_date'] : null);
+            if ($variantPurchaseDate === null && !empty($v['creation_month']) && !empty($v['creation_year'])) {
+                $variantPurchaseDate = sprintf('%04d-%02d-01', (int)$v['creation_year'], (int)$v['creation_month']);
+            }
+            $catalogExtraDetails = [
+                'Design'     => $designVal,
+                'Price'      => '₹' . number_format($priceVal, 2),
+                'Product Code'        => $v['product_code'],
+            ];
+            if ($variantPurchaseDate !== null) {
+                $catalogExtraDetails['Purchase Date'] = date('M Y', strtotime($variantPurchaseDate));
+            }
+
             $labelData = [
                 'concern_name'   => $concernName,
                 'ref_no'         => $v['product_code'],
@@ -1898,6 +1999,7 @@ class LabelController extends Controller {
                 'label_4_val'    => '₹' . number_format($priceVal, 2),
                 'price'          => $priceVal,
                 'price_mrp'      => $priceVal,
+                'purchase_date'  => $variantPurchaseDate,
                 'variant_id'     => $variantId,
                 'variant_size'   => $variantSize,
                 'variant_attributes' => self::buildLabelVariantAttributes($variantAttributes, $variantSize),
@@ -1911,11 +2013,7 @@ class LabelController extends Controller {
                 'category_name'  => $v['category_name'] ?? 'Apparel',
                 'cost_or_ref'    => 'Catalog',
                 'stock_tab'      => 'finished_goods',
-                'extra_details'  => [
-                    'Design'     => $designVal,
-                    'Price'      => '₹' . number_format($priceVal, 2),
-                    'Product Code'        => $v['product_code'],
-                ]
+                'extra_details'  => $catalogExtraDetails,
             ];
         }
 
@@ -3439,6 +3537,9 @@ class LabelController extends Controller {
             'cost_price' => $costPrice,
             'price' => $sellingPrice,
             'mrp' => $mrp,
+            'creation_date' => $item['purchase_date'] ?? null,
+            'expiry_date' => $item['expiry_date'] ?? null,
+            'allow_empty_creation_date' => true,
         ]);
         $variantId = (int)$resolved['variant_id'];
         $productCode = (string)$resolved['product_code'];

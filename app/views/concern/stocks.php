@@ -491,6 +491,17 @@
                                                         title="View Product Specs & Manufacturing/Purchase Audit Details">
                                                     <i class="bi bi-eye"></i> View Details
                                                 </button>
+                                                <?php
+                                                    $stockPurchaseCode = '';
+                                                    $stockPurchaseRaw = trim((string)($s['purchase_item_purchase_date'] ?? ($s['creation_date'] ?? '')));
+                                                    $stockPurchaseTs = $stockPurchaseRaw !== '' ? strtotime($stockPurchaseRaw) : false;
+                                                    if ($stockPurchaseTs !== false) {
+                                                        $stockPurchaseCode = chr(64 + (int)date('n', $stockPurchaseTs)) . date('y', $stockPurchaseTs);
+                                                    } elseif (!empty($s['creation_month']) && !empty($s['creation_year'])) {
+                                                        $stockMonthNum = max(1, min(12, (int)$s['creation_month']));
+                                                        $stockPurchaseCode = chr(64 + $stockMonthNum) . substr((string)(int)$s['creation_year'], -2);
+                                                    }
+                                                ?>
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-dark stock-qr-trigger"
                                                         data-bs-toggle="modal"
@@ -503,6 +514,7 @@
                                                         data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? 'Apparel'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-color="<?= htmlspecialchars((string)$color, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-purchase-code="<?= htmlspecialchars($stockPurchaseCode, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-price="<?= number_format($stockLabelPrice, 2) ?>"
                                                         data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>"
                                                         data-concern-name="<?= htmlspecialchars((string)($s['concern_name'] ?? 'GRM Inventory'), ENT_QUOTES, 'UTF-8') ?>"
@@ -1481,8 +1493,10 @@ function populateQuickQr(d) {
     if (document.getElementById('quickQrBrand')) document.getElementById('quickQrBrand').textContent = concern;
     if (document.getElementById('quickQrProduct')) document.getElementById('quickQrProduct').textContent = d.productName || d.variantName || 'Product';
     const color = d.color || 'STANDARD';
+    const purchaseCode = String(d.purchaseCode || '').trim().toUpperCase();
     if (document.getElementById('quickQrAttributes')) {
-        document.getElementById('quickQrAttributes').textContent = `${size} / ${color}`.toUpperCase();
+        const baseAttrs = `${size} / ${color}`.toUpperCase();
+        document.getElementById('quickQrAttributes').textContent = purchaseCode ? `${baseAttrs} ${purchaseCode}` : baseAttrs;
     }
     const hasDiscount = rawMrp > rawPrice && rawMrp > 0;
     const mrpElement = document.getElementById('quickQrMrp');

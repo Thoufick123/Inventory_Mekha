@@ -411,22 +411,43 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         <table class="table table-sm table-hover align-middle mb-0">
                             <thead class="table-light position-sticky top-0" style="z-index: 1;">
                                 <tr>
-                                    <th class="ps-3 text-nowrap">Variant ID</th>
+                                    <th class="ps-3 text-nowrap">Variant ID &amp; QR</th>
                                     <th>Product Name</th>
                                     <th>3-Tier Hierarchy</th>
                                     <th>Size &amp; Attributes</th>
                                     <th class="text-end text-nowrap">Selling Price</th>
                                     <th class="text-end text-nowrap">Stock Qty</th>
-                                    <th class="text-nowrap">Created Date</th>
+                                    <th class="text-nowrap">Purchase Date</th>
+                                    <th class="text-nowrap">Expiry Date</th>
                                     <th class="pe-3 text-center">Status</th>
                                 </tr>
                             </thead>
                             <tbody id="catalogVariantTableBody">
                                 <?php foreach ($variantDetails as $vd): ?>
                                     <?php
+                                        $vdQrCode = trim((string)($vd['qr_code'] ?? '')) ?: \App\Services\QrService::formatBrandVariantCode((int)$vd['variant_id']);
+                                        $vdMonth = (int)($vd['creation_month'] ?? 0);
+                                        $vdYear = (int)($vd['creation_year'] ?? 0);
+                                        $vdRawCreationDate = trim((string)($vd['creation_date'] ?? ''));
+                                        $vdRawExpiryDate = trim((string)($vd['expiry_date'] ?? ''));
+                                        $vdPurchaseTs = $vdRawCreationDate !== '' ? strtotime($vdRawCreationDate) : false;
+                                        if ($vdPurchaseTs === false && $vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
+                                            $vdPurchaseTs = mktime(0, 0, 0, $vdMonth, 1, $vdYear);
+                                        }
+                                        $vdPurchaseCode = '';
+                                        $vdPurchaseLabel = '—';
+                                        if ($vdPurchaseTs !== false) {
+                                            $vdPurchaseCode = chr(64 + (int)date('n', $vdPurchaseTs)) . date('y', $vdPurchaseTs);
+                                            $vdPurchaseLabel = $vdRawCreationDate !== '' && !preg_match('/-01$/', $vdRawCreationDate)
+                                                ? date('d M Y', $vdPurchaseTs)
+                                                : date('M Y', $vdPurchaseTs);
+                                        }
+                                        $vdExpiryTs = $vdRawExpiryDate !== '' ? strtotime($vdRawExpiryDate) : false;
+                                        $vdExpiryLabel = $vdExpiryTs !== false ? date('d M Y', $vdExpiryTs) : '—';
                                         $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
                                         $searchHay = strtolower(implode(' ', [
                                             $vd['variant_id'] ?? '',
+                                            $vdQrCode,
                                             $vd['product_code'] ?? '',
                                             $vd['name'] ?? '',
                                             $vd['hierarchy_path'] ?? '',
@@ -434,12 +455,39 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             $vd['color'] ?? '',
                                             $vd['hsn_code'] ?? '',
                                             $vd['concern_name'] ?? '',
+                                            $vdPurchaseCode,
+                                            $vdPurchaseLabel,
+                                            $vdExpiryLabel,
                                             $attrSearch,
                                         ]));
                                     ?>
                                     <tr class="catalog-variant-row" data-search="<?= htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8') ?>">
                                         <td class="ps-3 text-nowrap">
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold fs-6">#<?= (int)$vd['variant_id'] ?></span>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <button type="button"
+                                                        class="btn btn-light border p-1 rounded-2 d-inline-flex align-items-center justify-content-center catalog-variant-qr-btn"
+                                                        style="width: 42px; height: 42px;"
+                                                        title="View Variant QR"
+                                                        data-variant-id="<?= (int)$vd['variant_id'] ?>"
+                                                        data-qr-code="<?= htmlspecialchars($vdQrCode, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-name="<?= htmlspecialchars($vd['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-purchase-date="<?= htmlspecialchars($vdPurchaseLabel, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-purchase-code="<?= htmlspecialchars($vdPurchaseCode, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-expiry-date="<?= htmlspecialchars($vdExpiryLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <span class="catalog-variant-mini-qr" data-qr-code="<?= htmlspecialchars($vdQrCode, ENT_QUOTES, 'UTF-8') ?>"></span>
+                                                </button>
+                                                <div class="d-flex flex-column gap-1">
+                                                    <div class="d-flex align-items-center gap-1">
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold">#<?= (int)$vd['variant_id'] ?></span>
+                                                        <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;"><?= htmlspecialchars($vdQrCode) ?></span>
+                                                    </div>
+                                                    <?php if ($vdPurchaseTs !== false): ?>
+                                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace text-start" style="font-size: 0.66rem;" title="Purchase Date reflected in Variant QR">
+                                                            <i class="bi bi-qr-code me-1"></i>Pur: <?= htmlspecialchars($vdPurchaseLabel) ?> (<?= htmlspecialchars($vdPurchaseCode) ?>)
+                                                        </span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
                                         </td>
                                         <td>
                                             <div class="fw-semibold text-dark"><?= htmlspecialchars($vd['name']) ?></div>
@@ -479,20 +527,19 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             </span>
                                         </td>
                                         <td class="text-nowrap">
-                                            <?php
-                                                $vdMonth = (int)($vd['creation_month'] ?? 0);
-                                                $vdYear = (int)($vd['creation_year'] ?? 0);
-                                                if ($vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
-                                                    $vdMonthYearLabel = date('M Y', mktime(0, 0, 0, $vdMonth, 1, $vdYear));
-                                                } elseif (!empty($vd['creation_date'])) {
-                                                    $vdMonthYearLabel = date('M Y', strtotime((string)$vd['creation_date']));
-                                                } elseif (!empty($vd['created_at'])) {
-                                                    $vdMonthYearLabel = date('M Y', strtotime((string)$vd['created_at']));
-                                                } else {
-                                                    $vdMonthYearLabel = '—';
-                                                }
-                                            ?>
-                                            <small class="text-muted"><?= htmlspecialchars($vdMonthYearLabel) ?></small>
+                                            <?php if ($vdPurchaseTs !== false): ?>
+                                                <span class="small fw-semibold text-dark"><?= htmlspecialchars($vdPurchaseLabel) ?></span>
+                                                <span class="badge bg-light text-secondary border font-monospace ms-1" style="font-size: 0.66rem;"><?= htmlspecialchars($vdPurchaseCode) ?></span>
+                                            <?php else: ?>
+                                                <small class="text-muted">—</small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-nowrap">
+                                            <?php if ($vdExpiryTs !== false): ?>
+                                                <span class="small text-warning-emphasis fw-semibold"><?= htmlspecialchars($vdExpiryLabel) ?></span>
+                                            <?php else: ?>
+                                                <small class="text-muted">—</small>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="pe-3 text-center">
                                             <?php if (($vd['status'] ?? 'active') === 'active'): ?>
@@ -1060,5 +1107,95 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    const renderVariantQrCodes = () => {
+        if (typeof QRCode === 'undefined') return;
+        document.querySelectorAll('.catalog-variant-mini-qr').forEach(function(el) {
+            if (el.dataset.qrRendered === '1') return;
+            const code = el.getAttribute('data-qr-code') || '';
+            if (!code) return;
+            el.innerHTML = '';
+            new QRCode(el, {
+                text: code,
+                width: 32,
+                height: 32,
+                colorDark: '#0f172a',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.L
+            });
+            el.dataset.qrRendered = '1';
+        });
+    };
+    renderVariantQrCodes();
+
+    document.querySelectorAll('.catalog-variant-qr-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const modalEl = document.getElementById('modalVariantQrPreview');
+            if (!modalEl || typeof bootstrap === 'undefined') return;
+            const qrCode = btn.dataset.qrCode || '';
+            const variantId = btn.dataset.variantId || '';
+            const name = btn.dataset.name || '';
+            const purchaseDate = btn.dataset.purchaseDate || '—';
+            const purchaseCode = btn.dataset.purchaseCode || '';
+            const expiryDate = btn.dataset.expiryDate || '—';
+
+            document.getElementById('variantQrPreviewTitle').textContent = `#${variantId} — ${name}`;
+            document.getElementById('variantQrPreviewCode').textContent = qrCode;
+            const purRow = document.getElementById('variantQrPreviewPurchaseRow');
+            const purVal = document.getElementById('variantQrPreviewPurchaseVal');
+            if (purchaseDate && purchaseDate !== '—') {
+                purRow.classList.remove('d-none');
+                purVal.textContent = purchaseCode ? `${purchaseDate} (${purchaseCode})` : purchaseDate;
+            } else {
+                purRow.classList.add('d-none');
+                purVal.textContent = '—';
+            }
+            const expRow = document.getElementById('variantQrPreviewExpiryRow');
+            const expVal = document.getElementById('variantQrPreviewExpiryVal');
+            if (expiryDate && expiryDate !== '—') {
+                expRow.classList.remove('d-none');
+                expVal.textContent = expiryDate;
+            } else {
+                expRow.classList.add('d-none');
+                expVal.textContent = '—';
+            }
+            const qrBox = document.getElementById('variantQrPreviewBox');
+            qrBox.innerHTML = '';
+            if (typeof QRCode !== 'undefined' && qrCode) {
+                new QRCode(qrBox, {
+                    text: qrCode,
+                    width: 140,
+                    height: 140,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    });
 });
 </script>
+<div class="modal fade" id="modalVariantQrPreview" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light py-2">
+                <h6 class="modal-title fw-bold mb-0" id="variantQrPreviewTitle">Variant QR</h6>
+                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center py-3">
+                <div id="variantQrPreviewBox" class="d-inline-flex p-2 border rounded-3 bg-white mb-2"></div>
+                <div class="font-monospace fw-bold text-primary mb-2" id="variantQrPreviewCode"></div>
+                <div class="small text-dark mb-1 d-none" id="variantQrPreviewPurchaseRow">
+                    <span class="text-muted">Purchase Date:</span>
+                    <span class="fw-semibold" id="variantQrPreviewPurchaseVal"></span>
+                </div>
+                <div class="small text-warning-emphasis d-none" id="variantQrPreviewExpiryRow">
+                    <span class="text-muted">Expiry Date:</span>
+                    <span class="fw-semibold" id="variantQrPreviewExpiryVal"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>

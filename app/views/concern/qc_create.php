@@ -44,6 +44,7 @@ foreach ($batchItems as $qcBatchItem) {
         <input type="hidden" name="submit_action" id="submitActionInput" value="save_and_inspect">
         <?php if ($savedQc): ?>
             <input type="hidden" name="qc_id" id="savedQcId" value="<?= (int)$savedQc['id'] ?>">
+            <input type="hidden" name="location" value="Main Store">
         <?php endif; ?>
 
         <div class="row g-4">

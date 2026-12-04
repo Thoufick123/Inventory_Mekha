@@ -61,6 +61,17 @@
                                    value="<?= htmlspecialchars($batchNo) ?>" readonly>
                         </div>
 
+                        <!-- Stitching Date * -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-dark mb-1" for="stitchingDate">
+                                Stitching Date <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="stitching_date" id="stitchingDate"
+                                   class="form-control fw-semibold"
+                                   value="<?= date('Y-m-d') ?>" required>
+                            <div class="invalid-feedback">Please choose a Stitching Date.</div>
+                        </div>
+
                         <!-- Select Cutting Name * -->
                         <div class="mb-3">
                             <label class="form-label fw-semibold text-dark mb-1">

@@ -187,6 +187,8 @@ class ProductAddingController extends Controller
                 $savedBillItems = DB::fetchAll(
                     "SELECT pbi.*, pbi.qty AS purchase_qty_original,
                             v.size AS variant_size,
+                            v.creation_date AS variant_creation_date,
+                            v.expiry_date AS variant_expiry_date,
                             v.attributes AS variant_attributes,
                             COALESCE((
                                 SELECT lj.qty
@@ -492,6 +494,16 @@ class ProductAddingController extends Controller
     {
         $this->validateCsrf();
         header('Content-Type: application/json');
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Categories, Subcategories, and Sub-Subcategories can only be created in Catalog Management.',
+        ]);
+        exit;
+    }
+
+    private function legacyStoreHierarchyAjaxDisabled(): void
+    {
 
         $userConcernId = Auth::concernId();
         $requestedConcernId = (int) ($_POST['concern_id'] ?? 0);
@@ -971,6 +983,12 @@ class ProductAddingController extends Controller
             $purchaseItemColumns = array_column(DB::fetchAll('DESCRIBE purchase_bill_items'), 'Field');
             if (!in_array('catalog_id', $purchaseItemColumns, true)) {
                 DB::query('ALTER TABLE purchase_bill_items ADD COLUMN catalog_id INT NULL AFTER variant_id');
+            }
+            if (!in_array('purchase_date', $purchaseItemColumns, true)) {
+                DB::query('ALTER TABLE purchase_bill_items ADD COLUMN purchase_date DATE NULL DEFAULT NULL AFTER inward_at');
+            }
+            if (!in_array('expiry_date', $purchaseItemColumns, true)) {
+                DB::query('ALTER TABLE purchase_bill_items ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER purchase_date');
             }
 
             DB::query("CREATE TABLE IF NOT EXISTS sub_subcategories (

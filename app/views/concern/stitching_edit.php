@@ -78,6 +78,22 @@
                                    value="<?= htmlspecialchars($batch['display_batch_no']) ?>" readonly>
                         </div>
 
+                        <!-- Stitching Date * -->
+                        <?php
+                            $editStitchDate = !empty($batch['stitching_date'])
+                                ? date('Y-m-d', strtotime((string)$batch['stitching_date']))
+                                : (!empty($batch['created_at']) ? date('Y-m-d', strtotime((string)$batch['created_at'])) : date('Y-m-d'));
+                        ?>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-dark mb-1" for="stitchingDate">
+                                Stitching Date <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="stitching_date" id="stitchingDate"
+                                   class="form-control fw-semibold"
+                                   value="<?= htmlspecialchars($editStitchDate) ?>" required>
+                            <div class="invalid-feedback">Please choose a Stitching Date.</div>
+                        </div>
+
                         <!-- Source Cutting Batch Card -->
                         <div class="mb-3">
                             <label class="form-label fw-semibold text-dark mb-1">

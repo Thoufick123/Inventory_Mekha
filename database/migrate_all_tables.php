@@ -190,6 +190,8 @@ $pbiAdditional = [
     'fabric_type'     => "VARCHAR(100) NULL AFTER `pattern`",
     'gsm'             => "VARCHAR(50) NULL AFTER `fabric_type`",
     'dia'             => "VARCHAR(50) NULL AFTER `gsm`",
+    'purchase_date'   => "DATE NULL DEFAULT NULL AFTER `inward_at`",
+    'expiry_date'     => "DATE NULL DEFAULT NULL AFTER `purchase_date`",
 ];
 foreach ($pbiAdditional as $pbiCol => $pbiDef) {
     if (!in_array($pbiCol, $cols, true)) {
@@ -225,6 +227,12 @@ if (!in_array('inward_status', $cols)) {
     echo "  + Added `inward_status` to `stitching_logs`\n";
 } else {
     echo "  . `inward_status` already exists\n";
+}
+if (!in_array('stitching_date', $cols, true)) {
+    DB::query("ALTER TABLE `stitching_logs` ADD COLUMN `stitching_date` DATE NULL DEFAULT NULL AFTER `tailor_name`");
+    echo "  + Added `stitching_date` to `stitching_logs`\n";
+} else {
+    echo "  . `stitching_date` already exists on `stitching_logs`\n";
 }
 
 // 8.1 CUTTING_LOGS
@@ -876,6 +884,26 @@ if (!in_array('is_complementary', $varCols, true)) {
 } else {
     echo "  . `is_complementary` already exists\n";
 }
+DB::query("ALTER TABLE `variants` MODIFY COLUMN `creation_date` DATE NULL DEFAULT NULL");
+if (!in_array('creation_month', $varCols, true)) {
+    DB::query("ALTER TABLE `variants` ADD COLUMN `creation_month` TINYINT UNSIGNED NULL AFTER `creation_date`");
+    echo "  + Added `creation_month` to `variants`\n";
+} else {
+    echo "  . `creation_month` already exists\n";
+}
+if (!in_array('creation_year', $varCols, true)) {
+    DB::query("ALTER TABLE `variants` ADD COLUMN `creation_year` SMALLINT UNSIGNED NULL AFTER `creation_month`");
+    echo "  + Added `creation_year` to `variants`\n";
+} else {
+    echo "  . `creation_year` already exists\n";
+}
+if (!in_array('expiry_date', $varCols, true)) {
+    DB::query("ALTER TABLE `variants` ADD COLUMN `expiry_date` DATE NULL DEFAULT NULL AFTER `creation_date`");
+    echo "  + Added `expiry_date` to `variants`\n";
+} else {
+    echo "  . `expiry_date` already exists\n";
+}
+DB::query("UPDATE `variants` SET `creation_month` = MONTH(`creation_date`), `creation_year` = YEAR(`creation_date`) WHERE `creation_date` IS NOT NULL AND (`creation_month` IS NULL OR `creation_year` IS NULL)");
 
 // 22. Standardize collation across all tables to utf8mb4_unicode_ci
 echo "\n22. Standardizing all database tables to utf8mb4_unicode_ci...\n";

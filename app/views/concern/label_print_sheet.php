@@ -707,15 +707,19 @@ if (!empty($multiLabels)) {
                     $paBrandTag = strtoupper($cParts[0] ?? 'GRM');
                 }
                 $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
-                $paDateRaw = trim((string)($lbl['bill_date'] ?? $lbl['purchase_date'] ?? $lbl['created_at'] ?? $lbl['date'] ?? ''));
-                $paDateTs = $paDateRaw !== '' ? strtotime($paDateRaw) : false;
-                $paEffectiveTs = $paDateTs ?: time();
-                $paMonthLetter = chr(64 + (int)date('n', $paEffectiveTs));
-                $paMonthYear = $paMonthLetter . date('y', $paEffectiveTs);
-                $paAttrLine = ($isPurchaseFinishedGoodsLabel
+                $paDateRaw = trim((string)($lbl['purchase_date'] ?? ''));
+                $paMonthYear = '';
+                if ($paDateRaw !== '') {
+                    $paDateTs = strtotime($paDateRaw);
+                    if ($paDateTs !== false) {
+                        $paMonthLetter = chr(64 + (int)date('n', $paDateTs));
+                        $paMonthYear = $paMonthLetter . date('y', $paDateTs);
+                    }
+                }
+                $paBaseAttrs = ($isPurchaseFinishedGoodsLabel
                     ? strtoupper(trim((string)$vSize)) . ' / ' . strtoupper(trim((string)$l2Val))
-                    : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : ''))
-                    . ' ' . $paMonthYear;
+                    : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : ''));
+                $paAttrLine = $paMonthYear !== '' ? ($paBaseAttrs . ' ' . $paMonthYear) : $paBaseAttrs;
                 $paMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
                 $paSellVal = (float)($lbl['price'] ?? $pVal);
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
@@ -798,16 +802,31 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Product Code:</span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($displayCode) ?></span>
                             </div>
-                        <?php elseif ($isProduction): ?>
-                            <!-- PRODUCTION: Show Brand (if set), Size, MRP, Discount Price, and GRMV Product Code -->
-                            <?php $prodBrand = trim((string)($lbl['brand_name'] ?? '')); ?>
+                            <?php if (!empty($lbl['purchase_date'])): ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">Pur Date:</span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$lbl['purchase_date']))) ?></span>
+                                </div>
+                            <?php endif; ?>
+                        <?php elseif ($isProduction):
+                            $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
+                            $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
+                            $prodMonthYear = '';
+                            if ($prodDateRaw !== '') {
+                                $prodDateTs = strtotime($prodDateRaw);
+                                if ($prodDateTs !== false) {
+                                    $prodMonthYear = chr(64 + (int)date('n', $prodDateTs)) . date('y', $prodDateTs);
+                                }
+                            }
+                            $prodSizeWithMonth = trim($vSize . ($prodMonthYear !== '' ? ' / ' . $prodMonthYear : ''));
+                        ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodBrand) ?></span>
                             </div>
                             <?php endif; ?>
                             <div class="label-detail-row">
-                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($vSize) ?></span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodSizeWithMonth) ?></span>
                             </div>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
@@ -923,11 +942,25 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Product Code:</span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($displaySingleProductCode) ?></span>
                             </div>
+                            <?php if (!empty($labelData['purchase_date'])): ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">Pur Date:</span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$labelData['purchase_date']))) ?></span>
+                                </div>
+                            <?php endif; ?>
                         <?php elseif ($isProduction):
                             $sBasePrice = (float)($labelData['base_price'] ?? ($labelData['price_mrp'] ?? $priceVal));
                             $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
                             $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
+                            $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
+                            $sProdMonthYear = '';
+                            if ($sProdDateRaw !== '') {
+                                $sProdDateTs = strtotime($sProdDateRaw);
+                                if ($sProdDateTs !== false) {
+                                    $sProdMonthYear = chr(64 + (int)date('n', $sProdDateTs)) . date('y', $sProdDateTs);
+                                }
+                            }
                         ?>
                             <?php if ($sProdBrand !== ''): ?>
                             <div class="label-detail-row">
@@ -936,7 +969,7 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Size:</span>
-                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sSize) ?></span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars(trim($sSize . ($sProdMonthYear !== '' ? ' / ' . $sProdMonthYear : ''))) ?></span>
                             </div>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
@@ -979,6 +1012,12 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label"><?= $isFinishedGoods ? 'Product Code:' : 'Code:' ?></span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($displaySingleProductCode) ?></span>
                             </div>
+                            <?php if (!empty($labelData['purchase_date'])): ?>
+                                <div class="label-detail-row">
+                                    <span class="detail-label">Pur Date:</span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$labelData['purchase_date']))) ?></span>
+                                </div>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </div>

@@ -1435,6 +1435,9 @@ class PurchaseController extends Controller
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
 
+                    $rollPurchaseDate = \App\Services\VariantService::normalizeOptionalDate(isset($r['purchase_date']) ? (string) $r['purchase_date'] : null);
+                    $rollExpiryDate = \App\Services\VariantService::normalizeOptionalDate(isset($r['expiry_date']) ? (string) $r['expiry_date'] : null);
+
                     $itemsToInsert[] = [
                         'section_type' => 'rolls',
                         'variant_id' => !empty($r['variant_id']) ? (int) $r['variant_id'] : null,
@@ -1461,6 +1464,8 @@ class PurchaseController extends Controller
                         'product_type' => 'Roll',
                         'mrp' => null,
                         'selling_price' => null,
+                        'purchase_date' => $rollPurchaseDate,
+                        'expiry_date' => $rollExpiryDate,
                     ];
                 }
             }
@@ -1489,6 +1494,9 @@ class PurchaseController extends Controller
                     $totalAmount += $itemBase;
                     $totalTax += $itemTax;
 
+                    $otherPurchaseDate = \App\Services\VariantService::normalizeOptionalDate(isset($g['purchase_date']) ? (string) $g['purchase_date'] : null);
+                    $otherExpiryDate = \App\Services\VariantService::normalizeOptionalDate(isset($g['expiry_date']) ? (string) $g['expiry_date'] : null);
+
                     $itemsToInsert[] = [
                         'section_type' => 'garment_other',
                         'variant_id' => !empty($g['variant_id']) ? (int) $g['variant_id'] : null,
@@ -1515,6 +1523,8 @@ class PurchaseController extends Controller
                         'product_type' => 'Supply / Trim',
                         'mrp' => null,
                         'selling_price' => null,
+                        'purchase_date' => $otherPurchaseDate,
+                        'expiry_date' => $otherExpiryDate,
                     ];
                 }
             }
@@ -1675,6 +1685,8 @@ class PurchaseController extends Controller
                             'weight',
                             'catalog_style_name',
                             'variant_name',
+                            'purchase_date',
+                            'expiry_date',
                         ];
                         foreach ($f as $key => $value) {
                             if (in_array((string) $key, $reservedFields, true) || !is_scalar($value)) {
@@ -1685,6 +1697,8 @@ class PurchaseController extends Controller
                                 $customAttributes[(string) $key] = $value;
                             }
                         }
+                        $fgPurchaseDate = \App\Services\VariantService::normalizeOptionalDate(isset($f['purchase_date']) ? (string) $f['purchase_date'] : null);
+                        $fgExpiryDate = \App\Services\VariantService::normalizeOptionalDate(isset($f['expiry_date']) ? (string) $f['expiry_date'] : null);
                         $catalogDraft = [
                             'style_code' => $styleCode,
                             'style_name' => $styleName,
@@ -1703,7 +1717,9 @@ class PurchaseController extends Controller
                             'gst_rate' => $catalogGstRate,
                             'mrp' => $mrp,
                             'selling_price' => $sellingPrice,
-                            'creation_date' => $billDate,
+                            'creation_date' => $fgPurchaseDate,
+                            'expiry_date' => $fgExpiryDate,
+                            'allow_empty_creation_date' => true,
                             'custom_attributes' => $customAttributes,
                         ];
                         $categoryName = '';
@@ -1773,6 +1789,8 @@ class PurchaseController extends Controller
                         'mrp' => $mrp,
                         'selling_price' => $sellingPrice,
                         'purchase_cost' => $purchaseCost,
+                        'purchase_date' => $fgPurchaseDate ?? \App\Services\VariantService::normalizeOptionalDate(isset($f['purchase_date']) ? (string) $f['purchase_date'] : null),
+                        'expiry_date' => $fgExpiryDate ?? \App\Services\VariantService::normalizeOptionalDate(isset($f['expiry_date']) ? (string) $f['expiry_date'] : null),
                     ];
                 }
             }
@@ -1896,8 +1914,8 @@ class PurchaseController extends Controller
                         concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, product_type, mrp, selling_price
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        photo_path, category_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
@@ -1927,6 +1945,8 @@ class PurchaseController extends Controller
                         $item['product_type'],
                         $item['mrp'],
                         $item['selling_price'],
+                        $item['purchase_date'] ?? null,
+                        $item['expiry_date'] ?? null,
                     ]
                 );
                 $purchaseItemId = (int) DB::lastInsertId();
@@ -2087,31 +2107,10 @@ class PurchaseController extends Controller
             );
             if ($category) {
                 $categoryId = (int) $category['id'];
-            } else {
-                $catCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $categoryNameInput) ?: 'CAT', 0, 10));
-                DB::query(
-                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
-                    [$concernId, $categoryNameInput, $catCode]
-                );
-                $categoryId = (int) DB::lastInsertId();
-                $category = ['id' => $categoryId, 'name' => $categoryNameInput];
             }
         }
         if (!$category) {
-            $category = DB::fetch(
-                "SELECT id, name FROM categories
-                 WHERE status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
-                 ORDER BY id ASC LIMIT 1",
-                [$concernId]
-            );
-            if ($category) {
-                $categoryId = (int) $category['id'];
-            } else {
-                DB::query("INSERT INTO categories (concern_id, name, code, status) VALUES (?, 'General', 'GEN', 'active')", [$concernId]);
-                $categoryId = (int) DB::lastInsertId();
-                $category = ['id' => $categoryId, 'name' => 'General'];
-            }
+            throw new Exception('Select a valid Category created in Catalog Management.');
         }
 
         $subcategory = null;
@@ -2136,13 +2135,7 @@ class PurchaseController extends Controller
             if ($subcategory) {
                 $subcategoryId = (int) $subcategory['id'];
             } else {
-                $subCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcategoryNameInput) ?: 'SUB', 0, 10));
-                DB::query(
-                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                    [$concernId, $categoryId, $subcategoryNameInput, $subCode]
-                );
-                $subcategoryId = (int) DB::lastInsertId();
-                $subcategory = ['id' => $subcategoryId, 'name' => $subcategoryNameInput];
+                throw new Exception('Select a valid Subcategory created in Catalog Management.');
             }
         }
 
@@ -2162,7 +2155,7 @@ class PurchaseController extends Controller
             }
         } elseif ($subSubcategoryNameInput !== '') {
             if (!$subcategoryId) {
-                throw new Exception('Enter a subcategory before entering a sub-subcategory.');
+                throw new Exception('Select a subcategory before selecting a sub-subcategory.');
             }
             $subSubcategory = DB::fetch(
                 "SELECT id, name FROM sub_subcategories
@@ -2174,13 +2167,7 @@ class PurchaseController extends Controller
             if ($subSubcategory) {
                 $subSubcategoryId = (int) $subSubcategory['id'];
             } else {
-                $subSubCode = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcategoryNameInput) ?: 'SSUB', 0, 10));
-                DB::query(
-                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                    [$concernId, $subcategoryId, $subSubcategoryNameInput, $subSubCode]
-                );
-                $subSubcategoryId = (int) DB::lastInsertId();
-                $subSubcategory = ['id' => $subSubcategoryId, 'name' => $subSubcategoryNameInput];
+                throw new Exception('Select a valid Sub-Subcategory created in Catalog Management.');
             }
         }
 
@@ -2320,7 +2307,9 @@ class PurchaseController extends Controller
             'cost_price' => $supplierCost,
             'price' => $sellingPrice,
             'mrp' => $mrp,
-            'creation_date' => $draft['creation_date'] ?? date('Y-m-d'),
+            'creation_date' => $draft['creation_date'] ?? null,
+            'expiry_date' => $draft['expiry_date'] ?? null,
+            'allow_empty_creation_date' => array_key_exists('allow_empty_creation_date', $draft) ? !empty($draft['allow_empty_creation_date']) : true,
             'custom_attributes' => $normalizedAttributes,
         ]);
         $variantId = (int) $resolvedVariant['variant_id'];
@@ -2574,6 +2563,9 @@ class PurchaseController extends Controller
                     $rollSpec = (!empty($rollShade) && strcasecmp($rollShade, $rollColor) !== 0) ? $rollShade : null;
                     $rollName = !empty($rawRollCode) ? $rawRollCode : (!empty($rollPattern) ? ($rollPattern . ' Fabric') : ('ROLL #' . $idx));
 
+                    $rollPurchaseDate = \App\Services\VariantService::normalizeOptionalDate(isset($r['purchase_date']) ? (string) $r['purchase_date'] : null);
+                    $rollExpiryDate = \App\Services\VariantService::normalizeOptionalDate(isset($r['expiry_date']) ? (string) $r['expiry_date'] : null);
+
                     $itemsToInsert[] = [
                         'section_type' => 'rolls',
                         'variant_id' => !empty($r['variant_id']) ? (int) $r['variant_id'] : null,
@@ -2600,6 +2592,8 @@ class PurchaseController extends Controller
                         'product_type' => 'Roll',
                         'mrp' => null,
                         'selling_price' => null,
+                        'purchase_date' => $rollPurchaseDate,
+                        'expiry_date' => $rollExpiryDate,
                     ];
                 }
             }
@@ -2628,6 +2622,9 @@ class PurchaseController extends Controller
                     $totalAmount += $itemBase;
                     $totalTax += $itemTax;
 
+                    $otherPurchaseDate = \App\Services\VariantService::normalizeOptionalDate(isset($g['purchase_date']) ? (string) $g['purchase_date'] : null);
+                    $otherExpiryDate = \App\Services\VariantService::normalizeOptionalDate(isset($g['expiry_date']) ? (string) $g['expiry_date'] : null);
+
                     $itemsToInsert[] = [
                         'section_type' => 'garment_other',
                         'variant_id' => !empty($g['variant_id']) ? (int) $g['variant_id'] : null,
@@ -2654,6 +2651,8 @@ class PurchaseController extends Controller
                         'product_type' => 'Supply / Trim',
                         'mrp' => null,
                         'selling_price' => null,
+                        'purchase_date' => $otherPurchaseDate,
+                        'expiry_date' => $otherExpiryDate,
                     ];
                 }
             }
@@ -2721,6 +2720,8 @@ class PurchaseController extends Controller
                             'product_type' => (string) ($existingFinishedItem['product_type'] ?? 'Individual Piece'),
                             'variant_id' => !empty($existingFinishedItem['variant_id']) ? (int) $existingFinishedItem['variant_id'] : null,
                             'catalog_id' => !empty($existingFinishedItem['resolved_catalog_id']) ? (int) $existingFinishedItem['resolved_catalog_id'] : (!empty($existingFinishedItem['catalog_id']) ? (int) $existingFinishedItem['catalog_id'] : null),
+                            'purchase_date' => $existingFinishedItem['purchase_date'] ?? null,
+                            'expiry_date' => $existingFinishedItem['expiry_date'] ?? null,
                         ];
                         $expandedFinishedItems[] = $expandedItem;
                         continue;
@@ -2820,6 +2821,8 @@ class PurchaseController extends Controller
                         'mrp' => (float) ($f['mrp'] ?? 0),
                         'selling_price' => (float) ($f['selling_price'] ?? 0),
                         'purchase_cost' => isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0,
+                        'purchase_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['purchase_date']) ? (string) $f['purchase_date'] : null),
+                        'expiry_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['expiry_date']) ? (string) $f['expiry_date'] : null),
                     ];
                 }
             }
@@ -2933,13 +2936,24 @@ class PurchaseController extends Controller
                     ? 'completed'
                     : $inwardStatus;
 
+                if ($isProductAddingEdit && ($item['section_type'] ?? '') === 'finished_goods' && $variantIdForCost > 0 && $itemInwardStatus !== 'completed') {
+                    $itemPurchaseDate = $item['purchase_date'] ?? null;
+                    $itemExpiryDate = $item['expiry_date'] ?? null;
+                    $itemCreationMonth = $itemPurchaseDate ? (int) date('n', strtotime($itemPurchaseDate)) : null;
+                    $itemCreationYear = $itemPurchaseDate ? (int) date('Y', strtotime($itemPurchaseDate)) : null;
+                    DB::query(
+                        'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
+                        [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
+                    );
+                }
+
                 DB::query(
                     'INSERT INTO purchase_bill_items (
                         concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, product_type, mrp, selling_price
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        photo_path, category_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
@@ -2970,6 +2984,8 @@ class PurchaseController extends Controller
                         $item['product_type'],
                         $item['mrp'],
                         $item['selling_price'],
+                        $item['purchase_date'] ?? null,
+                        $item['expiry_date'] ?? null,
                     ]
                 );
 

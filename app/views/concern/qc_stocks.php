@@ -243,6 +243,16 @@
                                         <a href="<?= \App\Core\Controller::url('/production/qc/inspect?id=' . $qc['id']) ?>" class="btn btn-sm btn-outline-primary rounded-2 p-1" style="width: 30px; height: 30px; border-color: #bfdbfe; color: #2563eb; display:inline-flex; align-items:center; justify-content:center;" title="Open 2D QR Piece Scanner">
                                             <i class="bi bi-qr-code-scan"></i>
                                         </a>
+                                        <?php if ($st === 'PENDING' && (int)($qc['piece_total_qty'] ?? 0) > 0 && (int)($qc['piece_pending_qty'] ?? 1) === 0): ?>
+                                        <form action="<?= \App\Core\Controller::url('/production/qc/complete-inspection') ?>" method="POST" class="d-inline">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+                                            <input type="hidden" name="qc_id" value="<?= (int)$qc['id'] ?>">
+                                            <input type="hidden" name="location" value="<?= htmlspecialchars((string)($qc['location'] ?: 'Main Store')) ?>">
+                                            <button type="submit" class="btn btn-sm btn-success rounded-2 px-2 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="height: 30px; font-size: 0.72rem;" title="Complete QC &amp; Add Passed Pieces to Live Stock">
+                                                <i class="bi bi-box-arrow-in-down"></i> Add Stock
+                                            </button>
+                                        </form>
+                                        <?php endif; ?>
 
                                         <!-- 3. Re-inspect / Cycle icon (orange outline) -->
                                         <button type="button" class="btn btn-sm btn-outline-warning rounded-2 p-1" style="width: 30px; height: 30px; border-color: #fed7aa; color: #f97316; display:inline-flex; align-items:center; justify-content:center;" onclick='openReinspectModal(<?= json_encode($qc, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Re-inspect / Cycle Rework Garments">

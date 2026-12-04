@@ -118,8 +118,30 @@
         </div>
     </div>
 
-    <!-- REWORK RE-INSPECTION BANNER (If Rework exists) -->
-    <?php if ((float)$qc['rework_qty'] > 0): ?>
+    <!-- READY TO ADD TO LIVE STOCK BANNER (When all pieces have verdicts & still PENDING) -->
+    <?php if (strtoupper(trim((string)($qc['status'] ?? ''))) === 'PENDING' && (int)($qc['pending_pieces'] ?? 1) === 0): ?>
+        <div class="alert alert-success border-0 shadow-sm rounded-4 p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h6 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                    <i class="bi bi-box-arrow-in-down text-success fs-5"></i>
+                    All Verdicts Recorded — Ready for Live Stock (<?= (int)$qc['passed_qty'] ?> passed pcs)
+                </h6>
+                <div class="small text-muted">
+                    Click Add Passed Pieces to Stock to complete this QC inspection and credit Live Stocks.
+                </div>
+            </div>
+            <?php if (\App\Core\Auth::can('qc_stocks', 'edit') || \App\Core\Auth::can('qc_stocks', 'add')): ?>
+            <form action="<?= \App\Core\Controller::url('/production/qc/complete-inspection') ?>" method="POST" class="d-inline">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+                <input type="hidden" name="qc_id" value="<?= (int)$qc['id'] ?>">
+                <input type="hidden" name="location" value="<?= htmlspecialchars((string)($qc['location'] ?: 'Main Store')) ?>">
+                <button type="submit" class="btn btn-success fw-semibold px-4 shadow-sm">
+                    <i class="bi bi-box-arrow-in-down me-1"></i> Add Passed Pieces to Stock
+                </button>
+            </form>
+            <?php endif; ?>
+        </div>
+    <?php elseif ((float)$qc['rework_qty'] > 0): ?>
         <div class="alert alert-warning border-0 shadow-sm rounded-4 p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h6 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">

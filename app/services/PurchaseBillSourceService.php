@@ -53,6 +53,13 @@ class PurchaseBillSourceService
                  AFTER label_type"
             );
         }
+        $pbiColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM purchase_bill_items'), 'Field');
+        if (!in_array('purchase_date', $pbiColumns, true)) {
+            DB::query('ALTER TABLE purchase_bill_items ADD COLUMN purchase_date DATE NULL DEFAULT NULL AFTER inward_at');
+        }
+        if (!in_array('expiry_date', $pbiColumns, true)) {
+            DB::query('ALTER TABLE purchase_bill_items ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER purchase_date');
+        }
         self::$schemaChecked = true;
     }
 

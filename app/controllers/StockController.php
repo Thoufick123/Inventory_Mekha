@@ -10,6 +10,8 @@ use App\Core\ModuleGuard;
 use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\StockService;
 use App\Services\PurchaseStockItemOverrideService;
+use App\Services\PurchaseBillSourceService;
+use App\Services\VariantService;
 
 class StockController extends Controller {
     private static bool $schemaEnsured = false;
@@ -154,11 +156,14 @@ class StockController extends Controller {
 
     public function index(): void {
         self::ensureVariantSchema();
+        VariantService::ensureSchema();
+        PurchaseBillSourceService::ensureSchema();
         VariantLabelPriceSnapshotService::ensureSchema();
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
 
         $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+                       v.creation_date, v.creation_month, v.creation_year,
                        COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot,
                        COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot,
                        v.catalog_id,
@@ -174,6 +179,7 @@ class StockController extends Controller {
                        con.name AS concern_name, con.code AS concern_code,
                        latest_inbound.ref_module AS latest_inbound_module,
                        pbi_selected.id AS purchase_item_id,
+                       pbi_selected.purchase_date AS purchase_item_purchase_date,
                        pbi_selected.mrp AS purchase_item_mrp,
                        pbi_selected.selling_price AS purchase_item_selling_price,
                        pbi_selected.hsn_code AS purchase_item_hsn,
@@ -228,6 +234,7 @@ class StockController extends Controller {
                                 WHEN 'Production Inward' THEN 'own'
                                 WHEN 'Production Stock Adjustment' THEN 'own'
                                 WHEN 'Production QC' THEN 'own'
+                                WHEN 'Production QC Rework' THEN 'own'
                                 WHEN 'Purchase Inward' THEN 'purchase'
                                 WHEN 'Purchase Inward Item' THEN 'purchase'
                                 WHEN 'Purchase Stock Adjustment' THEN 'purchase'
@@ -240,7 +247,7 @@ class StockController extends Controller {
                                SELECT 1 FROM stock_ledger sl_prod 
                                WHERE sl_prod.concern_id = s.concern_id 
                                  AND sl_prod.variant_id = s.variant_id 
-                                 AND sl_prod.ref_module IN ('Production QC', 'Production Inward', 'Production Stock Adjustment')
+                                 AND sl_prod.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment')
                            ) THEN 'own'
                            WHEN EXISTS (
                                SELECT 1 FROM qc_inspection_items qii_chk 
@@ -442,6 +449,7 @@ class StockController extends Controller {
                 'subcategory_name' => $stock['subcategory_name'] ?? '',
             ], in_array((string)($stock['latest_inbound_module'] ?? ''), [
                 'Production QC',
+                'Production QC Rework',
                 'Production Inward',
                 'Production Stock Adjustment',
             ], true) || ($stock['stock_source'] ?? '') === 'own');
