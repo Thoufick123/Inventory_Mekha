@@ -137,7 +137,55 @@ class ExportService {
         return !empty($_GET['preview']) && (string)$_GET['preview'] !== '0';
     }
 
+    private static function applySelectedColumns(array $headers, array $rows, array $totals): array {
+        if (!array_key_exists('columns', $_GET)) {
+            return [$headers, $rows, $totals];
+        }
+
+        $headers = array_values($headers);
+        $requestedColumns = is_array($_GET['columns']) ? $_GET['columns'] : [$_GET['columns']];
+        $selectedIndexes = [];
+        foreach ($requestedColumns as $requestedIndex) {
+            if (!is_scalar($requestedIndex) || preg_match('/^\d+$/D', (string)$requestedIndex) !== 1) {
+                continue;
+            }
+            $index = (int)$requestedIndex;
+            if (array_key_exists($index, $headers)) {
+                $selectedIndexes[$index] = true;
+            }
+        }
+
+        if (empty($selectedIndexes)) {
+            http_response_code(400);
+            if (!headers_sent()) {
+                header('Content-Type: text/plain; charset=utf-8');
+            }
+            echo 'Select at least one valid export column.';
+            exit;
+        }
+
+        $indexes = array_keys($selectedIndexes);
+        sort($indexes, SORT_NUMERIC);
+        $projectRow = static function (array $row) use ($indexes): array {
+            $values = array_values($row);
+            $projected = [];
+            foreach ($indexes as $index) {
+                $projected[] = $values[$index] ?? '';
+            }
+            return $projected;
+        };
+
+        $headers = array_map(static function (int $index) use ($headers) {
+            return $headers[$index];
+        }, $indexes);
+        $rows = array_map($projectRow, $rows);
+        $totals = empty($totals) ? [] : $projectRow($totals);
+
+        return [$headers, $rows, $totals];
+    }
+
     public static function renderPreviewJson(string $title, string $format, array $metadata, array $headers, array $rows, array $totals = []): void {
+        [$headers, $rows, $totals] = self::applySelectedColumns($headers, $rows, $totals);
         $formattedRows = [];
         foreach ($rows as $row) {
             $formattedRows[] = array_values(\App\Core\MoneyFormatter::formatExportRow($row, $headers));
@@ -171,6 +219,7 @@ class ExportService {
             self::renderPreviewJson($title, 'excel', $metadata, $headers, $rows, $totals);
             return;
         }
+        [$headers, $rows, $totals] = self::applySelectedColumns($headers, $rows, $totals);
         if (!str_ends_with(strtolower($filename), '.xls')) {
             $filename .= '.xls';
         }
@@ -210,7 +259,7 @@ class ExportService {
         echo '<tr><td colspan="' . max(1, count($headers)) . '" style="border:none; height:8px;"></td></tr>' . "\n";
 
         foreach ($metadata as $lbl => $val) {
-            echo '<tr><td class="meta-label" style="border:none;">' . htmlspecialchars($lbl) . ':</td><td colspan="' . (count($headers) - 1) . '" class="meta-val" style="border:none;">' . htmlspecialchars($val) . '</td></tr>' . "\n";
+            echo '<tr><td class="meta-label" style="border:none;">' . htmlspecialchars($lbl) . ':</td><td colspan="' . max(1, count($headers) - 1) . '" class="meta-val" style="border:none;">' . htmlspecialchars($val) . '</td></tr>' . "\n";
         }
         echo '<tr><td colspan="' . max(1, count($headers)) . '" style="border:none; height:12px;"></td></tr>' . "\n";
         echo '</table>' . "\n";
@@ -273,6 +322,7 @@ class ExportService {
             self::renderPreviewJson(ucwords(str_replace('_', ' ', $title)), 'csv', [], $headers, $rows, $totals);
             return;
         }
+        [$headers, $rows, $totals] = self::applySelectedColumns($headers, $rows, $totals);
         if (!str_ends_with(strtolower($filename), '.csv')) {
             $filename .= '.csv';
         }
@@ -318,6 +368,7 @@ class ExportService {
             self::renderPreviewJson($title, 'pdf', $metadata, $headers, $rows, $totals);
             return;
         }
+        [$headers, $rows, $totals] = self::applySelectedColumns($headers, $rows, $totals);
         $fallbackUrl = \App\Core\Auth::isSuperAdmin() 
             ? \App\Core\Controller::url('/admin/dashboard') 
             : \App\Core\Controller::url('/m/dashboard');

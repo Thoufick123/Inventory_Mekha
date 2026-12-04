@@ -123,6 +123,7 @@ $router->get('/production/catalog-mapping', [CatalogMappingController::class, 'i
 $router->post('/production/catalog-mapping/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/update-expiry-alert-days', [CatalogMappingController::class, 'updateExpiryAlertDays'], 'catalog_mapping', 'edit');
+$router->post('/production/catalog-mapping/update-low-stock-alert-threshold', [CatalogMappingController::class, 'updateLowStockAlertThreshold'], 'catalog_mapping', 'edit');
 $router->post('/production/catalog-mapping/update-hierarchy', [CatalogMappingController::class, 'updateHierarchy'], 'catalog_mapping', 'edit');
 $router->post('/production/catalog-mapping/delete-hierarchy', [CatalogMappingController::class, 'deleteHierarchy'], 'catalog_mapping', 'delete');
 $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [CatalogMappingController::class, 'toggleHierarchyComplementary'], 'catalog_mapping', 'edit');

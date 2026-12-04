@@ -36,6 +36,42 @@
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($canEditLowStockAlert)): ?>
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h6 class="mb-1 fw-bold text-dark"><i class="bi bi-exclamation-triangle text-danger me-2"></i>Low Stock Alerts</h6>
+                    <small class="text-muted">Flag stock at or below this quantity. This threshold is saved separately for each concern.</small>
+                </div>
+                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-low-stock-alert-threshold') ?>" class="d-flex flex-wrap align-items-end gap-2">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <?php if (!empty($isSuperAdmin)): ?>
+                        <div>
+                            <label for="stockAlertConcernId" class="form-label small fw-semibold mb-1">Concern</label>
+                            <select name="concern_id" id="stockAlertConcernId" class="form-select form-select-sm" required style="width: 210px;" onchange="const url = new URL(window.location.href); url.searchParams.set('stock_alert_concern_id', this.value); window.location.assign(url.toString());">
+                                <?php foreach ($stockAlertConcerns as $concern): ?>
+                                    <option value="<?= (int)$concern['id'] ?>" <?= ((int)$concern['id'] === (int)$stockAlertConcernId ? 'selected' : '') ?>>
+                                        <?= htmlspecialchars($concern['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($concern['code'], ENT_QUOTES, 'UTF-8') ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
+                    <div>
+                        <label for="lowStockAlertThreshold" class="form-label small fw-semibold mb-1">Alert at or below</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" id="lowStockAlertThreshold" name="low_stock_threshold" class="form-control" min="1" max="1000000" step="1" value="<?= (int)$lowStockAlertThreshold ?>" required style="width: 110px;">
+                            <span class="input-group-text">units</span>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-danger" <?= !empty($isSuperAdmin) && empty($stockAlertConcerns) ? 'disabled' : '' ?>>
+                        <i class="bi bi-check2 me-1"></i>Save
+                    </button>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php
         $hierarchyPermissionModule = 'catalog_mapping';
         $hierarchyReturnUrl = '/production/catalog-mapping';

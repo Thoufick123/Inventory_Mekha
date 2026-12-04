@@ -1,3 +1,4 @@
+<?php $lowStockAlertThresholds = $lowStockAlertThresholds ?? []; ?>
 <style>
 .stocks-table-format {
     border-collapse: collapse;
@@ -401,6 +402,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                     ]))));
                                     $rowConcernKey = strtolower(trim((string)($s['concern_name'] ?? '')));
                                     $rowCategoryKey = strtolower(trim((string)($s['category_name'] ?? 'General')));
+                                    $rowLowStockThreshold = (int)($lowStockAlertThresholds[(int)$s['concern_id']] ?? \App\Services\StockLowStockAlertService::DEFAULT_THRESHOLD);
                                     ?>
                                     <tr data-stock-source="<?= htmlspecialchars($s['stock_source']) ?>"
                                         data-search="<?= htmlspecialchars($rowSearchText, ENT_QUOTES, 'UTF-8') ?>"
@@ -414,6 +416,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                         data-sub-subcategory-label="<?= htmlspecialchars($subSubcategoryFilterLabel, ENT_QUOTES, 'UTF-8') ?>"
                                         data-attributes="<?= htmlspecialchars(implode('||', $stockFilterAttributes), ENT_QUOTES, 'UTF-8') ?>"
                                         data-qty="<?= (float)$s['qty'] ?>"
+                                        data-low-stock-threshold="<?= $rowLowStockThreshold ?>"
                                         data-complementary="<?= !empty($s['is_complementary']) ? '1' : '0' ?>">
                                         <td>
                                             <input type="checkbox" class="form-check-input stock-row-checkbox"
@@ -482,7 +485,7 @@ $expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
-                                            <?php $isLowStock = (float)$s['qty'] <= 5; ?>
+                                            <?php $isLowStock = (float)$s['qty'] <= $rowLowStockThreshold; ?>
                                             <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
                                                 <span class="badge <?= $isLowStock ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' ?> px-2 py-1 font-monospace">
                                                     <?= number_format((float)$s['qty'], 0) ?> <?= htmlspecialchars($stockUnit) ?>
@@ -1192,7 +1195,7 @@ const stockSubSubcategoryOptionValues = collectStockFilterOptions('subSubcategor
 const stockAttributeOptionValues = collectStockAttributeOptions();
 const stockStatusOptionValues = [
     {value: 'in_stock', label: 'In Stock (> 0)'},
-    {value: 'low_stock', label: 'Low Stock (<= 5)'},
+    {value: 'low_stock', label: 'Low Stock (concern threshold)'},
     {value: 'complementary', label: 'Complementary'},
 ];
 renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues);
@@ -1261,10 +1264,11 @@ function applyStockFilters() {
         const matchesSubSubcategory = matchesStockFilter((row.dataset.subSubcategory || '').toLowerCase(), subSubcategoryVal);
         const matchesAttribute = matchesStockAttribute(row.dataset.attributes || '', attributeVal);
         const rowQty = parseFloat(row.dataset.qty || '0') || 0;
+        const rowLowStockThreshold = parseInt(row.dataset.lowStockThreshold || '5', 10);
         const isComp = row.dataset.complementary === '1';
         const matchesStatus = !statusVal
             || ('in stock (> 0)'.includes(statusVal) && rowQty > 0)
-            || ('low stock (<= 5)'.includes(statusVal) && rowQty <= 5)
+            || ('low stock (concern threshold)'.includes(statusVal) && rowQty <= rowLowStockThreshold)
             || ('complementary'.includes(statusVal) && isComp);
 
         const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesSubcategory

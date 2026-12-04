@@ -7,6 +7,7 @@ use App\Core\Controller;
 use App\Core\DB;
 use App\Core\Auth;
 use App\Core\ModuleGuard;
+use App\Services\StockLowStockAlertService;
 
 class ConcernDashboardController extends Controller {
     public function index(): void {
@@ -35,14 +36,15 @@ class ConcernDashboardController extends Controller {
                 [$cid]
             );
 
+            $lowStockThreshold = StockLowStockAlertService::getThreshold($cid);
             $lowStocks = DB::fetchAll(
                 "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight_unit, con.name AS concern_name
                  FROM stocks s
                  JOIN variants v ON s.variant_id = v.id
                  LEFT JOIN concerns con ON s.concern_id = con.id
-                 WHERE s.concern_id = ? AND s.qty < 50
+                 WHERE s.concern_id = ? AND s.qty <= ?
                  ORDER BY s.qty ASC LIMIT 5",
-                [$cid]
+                [$cid, $lowStockThreshold]
             );
         } else {
             // Super Admin Consolidated View (All Concerns)
@@ -62,14 +64,27 @@ class ConcernDashboardController extends Controller {
                  ORDER BY sl.id DESC LIMIT 8"
             );
 
-            $lowStocks = DB::fetchAll(
-                "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight_unit, con.name AS concern_name
-                 FROM stocks s
-                 JOIN variants v ON s.variant_id = v.id
-                 LEFT JOIN concerns con ON s.concern_id = con.id
-                 WHERE s.qty < 50
-                 ORDER BY s.qty ASC LIMIT 5"
+            $lowStockThresholds = StockLowStockAlertService::getThresholds(
+                array_column(Auth::allConcerns(), 'id')
             );
+            $lowStockConditions = [];
+            $lowStockParams = [];
+            foreach ($lowStockThresholds as $concernId => $threshold) {
+                $lowStockConditions[] = '(s.concern_id = ? AND s.qty <= ?)';
+                $lowStockParams[] = $concernId;
+                $lowStockParams[] = $threshold;
+            }
+            $lowStocks = $lowStockConditions
+                ? DB::fetchAll(
+                    "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight_unit, con.name AS concern_name
+                     FROM stocks s
+                     JOIN variants v ON s.variant_id = v.id
+                     LEFT JOIN concerns con ON s.concern_id = con.id
+                     WHERE (" . implode(' OR ', $lowStockConditions) . ")
+                     ORDER BY s.qty ASC LIMIT 5",
+                    $lowStockParams
+                )
+                : [];
         }
 
         $sinceDate = date('Y-m-d', strtotime('-6 days'));

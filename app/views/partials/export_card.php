@@ -115,7 +115,7 @@ $renderInTopNav = true;
 if (typeof window.collectExportPageFilters === 'undefined') {
     window.collectExportPageFilters = function(endpoint) {
         const urlObj = new URL(endpoint, window.location.origin);
-        const reserved = new Set(['format', 'period', 'single_date', 'from_date', 'to_date', 'return_url']);
+        const reserved = new Set(['format', 'period', 'single_date', 'from_date', 'to_date', 'return_url', 'columns', 'columns[]']);
 
         // 1. Preserve current page URL query parameters (e.g. ?search=...&status=...&tab=...)
         const pageParams = new URLSearchParams(window.location.search);
@@ -255,7 +255,7 @@ if (typeof window.triggerCardExport === 'undefined') {
                 const rows = Array.isArray(data.rows) ? data.rows : [];
                 const headers = Array.isArray(data.headers) ? data.headers : [];
                 const totals = Array.isArray(data.totals) ? data.totals : [];
-                countEl.textContent = rows.length + ' record(s) matched';
+                const selectedColumnIndexes = new Set(headers.map(function(_, index) { return index; }));
 
                 const headerStyle = format === 'pdf'
                     ? 'background:#1e293b;color:#fff;'
@@ -264,40 +264,96 @@ if (typeof window.triggerCardExport === 'undefined') {
                     ? 'table table-sm table-bordered font-monospace small mb-0'
                     : 'table table-sm table-bordered table-striped small mb-0';
 
-                let html = '<div class="table-responsive"><table class="' + tableClass + '"><thead><tr>';
-                headers.forEach(function(h) {
-                    html += '<th style="' + headerStyle + 'white-space:nowrap;">' + escHtml(h) + '</th>';
-                });
-                html += '</tr></thead><tbody>';
-                if (rows.length === 0) {
-                    html += '<tr><td colspan="' + Math.max(1, headers.length) + '" class="text-center text-muted py-4">No records found for the selected concern/filters.</td></tr>';
-                } else {
-                    rows.forEach(function(row) {
-                        html += '<tr>';
-                        for (let i = 0; i < headers.length; i++) {
-                            html += '<td>' + escHtml(row[i] ?? '') + '</td>';
-                        }
-                        html += '</tr>';
-                    });
-                }
-                html += '</tbody>';
-                if (totals.length > 0) {
-                    html += '<tfoot><tr class="table-secondary fw-bold">';
-                    for (let i = 0; i < headers.length; i++) {
-                        html += '<td>' + escHtml(totals[i] ?? '') + '</td>';
-                    }
-                    html += '</tr></tfoot>';
-                }
-                html += '</table></div>';
-                bodyEl.innerHTML = html;
+                const renderSelectedPreview = function() {
+                    const selectedIndexes = Array.from(selectedColumnIndexes).sort(function(a, b) { return a - b; });
+                    countEl.textContent = rows.length + ' record(s) matched - ' + selectedIndexes.length + ' of ' + headers.length + ' columns selected';
 
-                dlBtn.disabled = false;
+                    let html = '<div class="border rounded-3 p-3 mb-3"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">';
+                    html += '<span class="fw-semibold small text-dark">Choose export columns</span>';
+                    html += '<div class="d-flex gap-2"><button type="button" class="btn btn-link btn-sm p-0" id="exportSelectAllColumns">Select all</button>';
+                    html += '<button type="button" class="btn btn-link btn-sm p-0 text-secondary" id="exportClearAllColumns">Clear all</button></div></div>';
+                    html += '<div class="d-flex flex-wrap gap-2">';
+                    headers.forEach(function(header, index) {
+                        const checked = selectedColumnIndexes.has(index) ? ' checked' : '';
+                        html += '<label class="form-check form-check-inline border rounded-2 px-2 py-1 mb-0">';
+                        html += '<input class="form-check-input me-1" type="checkbox" data-export-column-index="' + index + '"' + checked + '>';
+                        html += '<span class="form-check-label small">' + escHtml(header) + '</span></label>';
+                    });
+                    html += '</div></div>';
+                    if (selectedIndexes.length === 0) {
+                        html += '<div class="alert alert-info mb-0">Select at least one column to preview and download this export.</div>';
+                    } else {
+                        html += '<div class="table-responsive"><table class="' + tableClass + '"><thead><tr>';
+                        selectedIndexes.forEach(function(index) {
+                            html += '<th style="' + headerStyle + 'white-space:nowrap;">' + escHtml(headers[index]) + '</th>';
+                        });
+                        html += '</tr></thead><tbody>';
+                        if (rows.length === 0) {
+                            html += '<tr><td colspan="' + Math.max(1, selectedIndexes.length) + '" class="text-center text-muted py-4">No records found for the selected concern/filters.</td></tr>';
+                        } else {
+                            rows.forEach(function(row) {
+                                html += '<tr>';
+                                selectedIndexes.forEach(function(index) {
+                                    html += '<td>' + escHtml(row[index] ?? '') + '</td>';
+                                });
+                                html += '</tr>';
+                            });
+                        }
+                        html += '</tbody>';
+                        if (totals.length > 0) {
+                            html += '<tfoot><tr class="table-secondary fw-bold">';
+                            selectedIndexes.forEach(function(index) {
+                                html += '<td>' + escHtml(totals[index] ?? '') + '</td>';
+                            });
+                            html += '</tr></tfoot>';
+                        }
+                        html += '</table></div>';
+                    }
+                    bodyEl.innerHTML = html;
+                    dlBtn.disabled = selectedIndexes.length === 0;
+
+                    bodyEl.querySelectorAll('[data-export-column-index]').forEach(function(checkbox) {
+                        checkbox.addEventListener('change', function() {
+                            const index = Number(this.getAttribute('data-export-column-index'));
+                            if (this.checked) {
+                                selectedColumnIndexes.add(index);
+                            } else {
+                                selectedColumnIndexes.delete(index);
+                            }
+                            renderSelectedPreview();
+                        });
+                    });
+                    const selectAllButton = document.getElementById('exportSelectAllColumns');
+                    if (selectAllButton) {
+                        selectAllButton.addEventListener('click', function() {
+                            headers.forEach(function(_, index) { selectedColumnIndexes.add(index); });
+                            renderSelectedPreview();
+                        });
+                    }
+                    const clearAllButton = document.getElementById('exportClearAllColumns');
+                    if (clearAllButton) {
+                        clearAllButton.addEventListener('click', function() {
+                            selectedColumnIndexes.clear();
+                            renderSelectedPreview();
+                        });
+                    }
+                };
+                renderSelectedPreview();
+
                 dlBtn.onclick = function() {
+                    const selectedIndexes = Array.from(selectedColumnIndexes).sort(function(a, b) { return a - b; });
+                    if (selectedIndexes.length === 0) return;
+                    const selectedUrl = new URL(downloadUrl, window.location.origin);
+                    selectedUrl.searchParams.delete('columns');
+                    selectedUrl.searchParams.delete('columns[]');
+                    selectedIndexes.forEach(function(index) {
+                        selectedUrl.searchParams.append('columns[]', String(index));
+                    });
                     modalInstance.hide();
                     if (format === 'pdf') {
-                        window.open(downloadUrl, '_blank');
+                        window.open(selectedUrl.toString(), '_blank');
                     } else {
-                        window.location.href = downloadUrl;
+                        window.location.href = selectedUrl.toString();
                     }
                 };
             })
