@@ -107,6 +107,43 @@ $years = range($currentYear - 3, $currentYear + 1);
     background:#881337; color:#fff; border:0; border-radius:8px; padding:9px 18px; font-size:.85rem; font-weight:600;
 }
 .ec-btn-maroon:hover { background:#70102d; color:#fff; }
+
+.ec-preview-modal { --bs-modal-width: 1320px; max-width: 1320px; }
+.ec-preview-modal .modal-content { height: calc(100vh - 2rem); border: 0; border-radius: 14px; box-shadow: 0 20px 60px rgba(15,23,42,.22); }
+.ec-preview-modal .modal-header { padding: 16px 20px; border-bottom-color: #e2e8f0; }
+.ec-preview-modal .modal-body { padding: 16px 20px; background: #f8fafc; }
+.ec-preview-modal .modal-footer { padding: 12px 20px; border-top-color: #e2e8f0; background: #fff; }
+.ec-preview-title { display:flex; align-items:center; gap:10px; font-size:1.05rem; font-weight:750; color:#0f172a; }
+.ec-preview-title-icon { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:10px; background:#fff1f2; color:#9f1239; }
+.ec-preview-meta { margin-top:5px; font-size:.78rem; color:#64748b; }
+.ec-preview-tabs { border-bottom:1px solid #e2e8f0; gap:6px; margin-bottom:16px; }
+.ec-preview-tabs .nav-link { color:#64748b; font-size:.85rem; font-weight:650; border:0; border-bottom:2px solid transparent; border-radius:0; padding:10px 12px; }
+.ec-preview-tabs .nav-link.active { color:#881337; background:transparent; border-bottom-color:#881337; }
+.ec-preview-tabs .badge { margin-left:6px; background:#f1f5f9; color:#475569; }
+.ec-preview-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.ec-preview-search { max-width:360px; }
+.ec-preview-search .form-control { min-height:38px; border-color:#cbd5e1; }
+.ec-preview-accordion .accordion-item { overflow:hidden; border:1px solid #e2e8f0; border-radius:10px !important; background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.03); }
+.ec-preview-accordion .accordion-button { gap:10px; padding:13px 15px; background:#fff; box-shadow:none; color:#0f172a; }
+.ec-preview-accordion .accordion-button:not(.collapsed) { color:#881337; background:#fffafb; }
+.ec-preview-accordion .accordion-button::after { margin-left:8px; }
+.ec-preview-module-name { font-size:.87rem; font-weight:700; }
+.ec-preview-module-count { flex-shrink:0; border-radius:999px; padding:3px 9px; background:#f1f5f9; color:#475569; font-size:.72rem; font-weight:700; }
+.ec-preview-grain { margin-left:auto; color:#64748b; font-size:.75rem; font-weight:400; }
+.ec-preview-accordion .accordion-body { padding:0; }
+.ec-preview-table { margin-bottom:0; font-size:.8rem; }
+.ec-preview-table thead th { position:sticky; top:0; z-index:1; white-space:nowrap; background:#334155; color:#fff; border-color:#475569; }
+.ec-preview-table td { min-width:90px; vertical-align:middle; }
+.ec-preview-dataset-note { padding:8px 14px; background:#eff6ff; color:#1e40af; font-size:.78rem; border-bottom:1px solid #dbeafe; }
+.ec-preview-empty { padding:22px; color:#64748b; text-align:center; font-size:.85rem; }
+@media (max-width: 575.98px) {
+    .ec-preview-modal { margin:.5rem; }
+    .ec-preview-modal .modal-content { height: calc(100vh - 1rem); }
+    .ec-preview-modal .modal-header, .ec-preview-modal .modal-body { padding:12px; }
+    .ec-preview-modal .modal-footer { padding:10px 12px; }
+    .ec-preview-search { max-width:none; width:100%; }
+    .ec-preview-grain { display:none; }
+}
 </style>
 
 <div class="container-fluid py-3">
@@ -237,31 +274,6 @@ else:
                     </div>
                 </div>
 
-                <!-- Select Variant / Report Attributes (Columns) -->
-                <div class="ec-box mt-3" id="variantAttrBox">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                        <div>
-                            <div class="fw-bold small text-dark"><i class="bi bi-check2-all me-1 text-danger"></i> Select Variant / Report Attributes (Columns)</div>
-                            <div class="text-muted" style="font-size:.73rem;">Only the checked attribute columns (e.g. Size, Selling Price, MRP, Quantities) will appear in Preview, Print, CSV &amp; Excel reports.</div>
-                        </div>
-                        <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-danger" id="btnAttrVariantCore">Size, Price &amp; Qty Only</button>
-                            <button type="button" class="btn btn-outline-secondary" id="btnAttrAll">All Columns</button>
-                            <button type="button" class="btn btn-outline-secondary" id="btnAttrClear">Clear</button>
-                        </div>
-                    </div>
-                    <div class="row g-2">
-                        <?php foreach (($variantAttrOptions ?? []) as $attrKey => $attrMeta): ?>
-                            <div class="col-6 col-md-4 col-lg-3">
-                                <label class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1 small" style="cursor:pointer;">
-                                    <input type="checkbox" class="form-check-input mt-0 ec-attr-cb" name="variant_attrs[]" value="<?= htmlspecialchars($attrKey) ?>" checked>
-                                    <i class="bi <?= htmlspecialchars($attrMeta['icon']) ?> text-danger"></i>
-                                    <span class="text-truncate"><?= htmlspecialchars($attrMeta['label']) ?></span>
-                                </label>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
             </div>
 
             <!-- Step 2: Choose Data Modules to Include -->
@@ -363,32 +375,35 @@ else:
 
 <!-- Export Preview Modal -->
 <div class="modal fade" id="exportPreviewModal" tabindex="-1" aria-labelledby="exportPreviewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable ec-preview-modal">
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title fw-bold" id="exportPreviewModalLabel"><i class="bi bi-table me-2 text-danger"></i>Export Data Preview</h5>
-                    <div class="small text-muted" id="previewScopeMeta">Loading preview...</div>
+                    <h5 class="modal-title ec-preview-title" id="exportPreviewModalLabel">
+                        <span class="ec-preview-title-icon"><i class="bi bi-graph-up-arrow"></i></span>
+                        Live Report Preview
+                    </h5>
+                    <div class="ec-preview-meta" id="previewScopeMeta">Loading preview...</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div id="previewAlertBox" class="alert alert-warning d-none"></div>
                 <div id="previewContentBody">
-                    <div class="text-center py-5 text-muted">
+                    <div class="text-center py-5 text-muted" role="status" aria-live="polite">
                         <div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading dataset preview...
                     </div>
                 </div>
             </div>
             <div class="modal-footer justify-content-between">
-                <div class="small text-muted" id="previewRowSummary"></div>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <div class="small text-muted" id="previewRowSummary" aria-live="polite"></div>
+                <div class="d-flex gap-2 flex-wrap justify-content-end">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-outline-success btn-sm" id="btnPreviewCsv">
                         <i class="bi bi-filetype-csv me-1"></i> Download CSV
                     </button>
                     <button type="button" class="ec-btn-maroon btn-sm" id="btnPreviewPrint">
-                        <i class="bi bi-printer me-1"></i> Open Printable Report
+                        <i class="bi bi-printer me-1"></i> Print / Save PDF
                     </button>
                 </div>
             </div>
@@ -426,11 +441,6 @@ document.addEventListener('DOMContentLoaded', function() {
             showValidationError('Please select at least one data module to export or preview.');
             return false;
         }
-        const attrCbs = document.querySelectorAll('.ec-attr-cb');
-        if (attrCbs.length > 0 && document.querySelectorAll('.ec-attr-cb:checked').length === 0) {
-            showValidationError('Please select at least one attribute column (e.g. Size, Price, Quantities) to include in the report.');
-            return false;
-        }
         if (periodModeInput.value === 'custom') {
             const f = document.getElementById('ecFromDate').value;
             const t = document.getElementById('ecToDate').value;
@@ -446,20 +456,6 @@ document.addEventListener('DOMContentLoaded', function() {
         showValidationError('');
         return true;
     }
-
-    // Attribute column quick buttons
-    document.getElementById('btnAttrAll')?.addEventListener('click', () => {
-        document.querySelectorAll('.ec-attr-cb').forEach(cb => cb.checked = true);
-    });
-    document.getElementById('btnAttrClear')?.addEventListener('click', () => {
-        document.querySelectorAll('.ec-attr-cb').forEach(cb => cb.checked = false);
-    });
-    document.getElementById('btnAttrVariantCore')?.addEventListener('click', () => {
-        const core = ['product_code', 'variant_name', 'size', 'color', 'cost_price', 'selling_price', 'mrp', 'quantities'];
-        document.querySelectorAll('.ec-attr-cb').forEach(cb => {
-            cb.checked = core.includes(cb.value);
-        });
-    });
 
     // Period mode switch
     document.querySelectorAll('.ec-seg-btn[data-mode]').forEach(btn => {
@@ -649,6 +645,77 @@ document.addEventListener('DOMContentLoaded', function() {
             .replace(/'/g, '&#39;');
     }
 
+    function formatOverviewValue(value, format) {
+        const number = Number(value) || 0;
+        if (format === 'currency') {
+            return new Intl.NumberFormat('en-IN', {
+                style: 'currency',
+                currency: 'INR',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(number);
+        }
+        return number.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    function renderOverview(overview) {
+        if (!overview) return '';
+        const cards = overview.cards || [];
+        const financialRows = overview.financial_rows || [];
+        const operationRows = overview.operation_rows || [];
+        const toneClasses = {
+            success: 'border-success bg-success-subtle',
+            danger: 'border-danger bg-danger-subtle',
+            primary: 'border-primary bg-primary-subtle',
+            warning: 'border-warning bg-warning-subtle'
+        };
+        let html = '<section aria-label="Live export summary">';
+
+        if (cards.length) {
+            html += '<div class="row g-3 mb-3">';
+            cards.forEach(card => {
+                const toneClass = toneClasses[card.tone] || 'border-secondary bg-light';
+                html += `<div class="col-12 col-sm-6 col-xl-3"><div class="h-100 border rounded-3 p-3 ${toneClass}">`;
+                html += `<div class="small text-muted fw-semibold text-uppercase mb-1">${escapeHtml(card.label)}</div>`;
+                html += `<div class="fs-5 fw-bold text-dark mb-1">${escapeHtml(formatOverviewValue(card.value, card.format))}</div>`;
+                html += `<div class="small text-muted">${escapeHtml(card.detail)}</div></div></div>`;
+            });
+            html += '</div>';
+        }
+
+        if (financialRows.length) {
+            html += '<div class="border rounded-3 mb-3 overflow-hidden bg-white"><div class="bg-white border-bottom px-3 py-2 fw-semibold">Financial breakdown</div>';
+            html += '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Source</th><th class="text-end">Records</th><th class="text-end">Amount</th></tr></thead><tbody>';
+            financialRows.forEach(row => {
+                html += `<tr><td>${escapeHtml(row.label)}</td><td class="text-end">${escapeHtml(Number(row.records || 0).toLocaleString('en-IN'))}</td><td class="text-end">${escapeHtml(formatOverviewValue(row.amount, 'currency'))}</td></tr>`;
+            });
+            html += '</tbody></table></div>';
+            if (overview.financial_note) {
+                html += `<div class="small text-muted px-3 py-2 border-top">${escapeHtml(overview.financial_note)}</div>`;
+            }
+            html += '</div>';
+        }
+
+        if (operationRows.length) {
+            html += '<div class="border rounded-3 mb-3 overflow-hidden bg-white"><div class="bg-white border-bottom px-3 py-2 fw-semibold">Operations and stock</div>';
+            html += '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Process</th><th class="text-end">Records / SKUs</th><th class="text-end">Output</th><th class="text-end">Additional</th></tr></thead><tbody>';
+            operationRows.forEach(row => {
+                const output = `${escapeHtml(row.output_label)}: ${escapeHtml(formatOverviewValue(row.output_qty, row.output_format))}`;
+                const secondary = row.secondary_label
+                    ? `${escapeHtml(row.secondary_label)}: ${escapeHtml(formatOverviewValue(row.secondary_qty, row.secondary_format))}`
+                    : 'N/A';
+                html += `<tr><td>${escapeHtml(row.label)}</td><td class="text-end">${escapeHtml(Number(row.records || 0).toLocaleString('en-IN'))}</td><td class="text-end">${output}</td><td class="text-end">${secondary}</td></tr>`;
+            });
+            html += '</tbody></table></div>';
+            if (operationRows.some(row => row.label === 'Live stock snapshot') && overview.stock_note) {
+                html += `<div class="small text-muted px-3 py-2 border-top">${escapeHtml(overview.stock_note)}</div>`;
+            }
+            html += '</div>';
+        }
+
+        return html + '</section>';
+    }
+
     exportForm?.addEventListener('submit', (e) => {
         if (!validateClientForm()) {
             e.preventDefault();
@@ -692,34 +759,91 @@ document.addEventListener('DOMContentLoaded', function() {
                 previewAlert.classList.remove('d-none');
             }
 
-            let html = '';
-            data.datasets.forEach(ds => {
-                html += `<div class="mb-4 border rounded overflow-hidden">`;
-                html += `<div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">`;
-                html += `<strong class="text-dark">${escapeHtml(ds.title)} (${ds.total_count} records)</strong>`;
-                html += `<span class="small text-muted">Grain: ${escapeHtml(ds.grain)}</span></div>`;
+            let html = `<ul class="nav ec-preview-tabs" id="previewTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="preview-overview-tab" data-bs-toggle="tab" data-bs-target="#preview-overview-panel" type="button" role="tab" aria-controls="preview-overview-panel" aria-selected="true">
+                        <i class="bi bi-bar-chart-line me-1"></i>Overview
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="preview-modules-tab" data-bs-toggle="tab" data-bs-target="#preview-modules-panel" type="button" role="tab" aria-controls="preview-modules-panel" aria-selected="false">
+                        <i class="bi bi-table me-1"></i>Module data<span class="badge">${data.datasets.length}</span>
+                    </button>
+                </li>
+            </ul>
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="preview-overview-panel" role="tabpanel" aria-labelledby="preview-overview-tab">
+                    ${renderOverview(data.overview) || '<div class="ec-preview-empty bg-white border rounded-3">No summary is available for the selected modules.</div>'}
+                </div>
+                <div class="tab-pane fade" id="preview-modules-panel" role="tabpanel" aria-labelledby="preview-modules-tab">
+                    <div class="ec-preview-tools">
+                        <div class="input-group ec-preview-search">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="search" class="form-control" id="previewModuleSearch" placeholder="Find a module..." aria-label="Find a module">
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="small text-muted" id="previewModuleCount">${data.datasets.length} module(s)</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="previewExpandAll"><i class="bi bi-arrows-expand me-1"></i>Expand all</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="previewCollapseAll"><i class="bi bi-arrows-collapse me-1"></i>Collapse all</button>
+                        </div>
+                    </div>
+                    <div class="accordion ec-preview-accordion d-grid gap-2" id="previewDatasetAccordion">`;
+            data.datasets.forEach((ds, index) => {
+                const collapseId = `preview-dataset-collapse-${index}`;
+                const titleId = `preview-dataset-title-${index}`;
+                html += `<div class="accordion-item preview-dataset-item" data-search="${escapeHtml(ds.title).toLocaleLowerCase()}">`;
+                html += `<h3 class="accordion-header" id="${titleId}"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" aria-controls="${collapseId}">`;
+                html += `<span class="ec-preview-module-name">${escapeHtml(ds.title)}</span>`;
+                html += `<span class="ec-preview-module-count">${Number(ds.total_count || 0).toLocaleString('en-IN')} records</span>`;
+                html += `<span class="ec-preview-grain">Grain: ${escapeHtml(ds.grain)}</span></button></h3>`;
+                html += `<div id="${collapseId}" class="accordion-collapse collapse" aria-labelledby="${titleId}"><div class="accordion-body">`;
                 if (ds.note) {
-                    html += `<div class="px-3 py-1 bg-info-subtle text-info-emphasis small border-bottom">${escapeHtml(ds.note)}</div>`;
+                    html += `<div class="ec-preview-dataset-note">${escapeHtml(ds.note)}</div>`;
                 }
                 if (ds.truncated) {
-                    html += `<div class="px-3 py-1 bg-warning-subtle text-warning-emphasis small border-bottom">Showing first 100 of ${ds.total_count} rows in preview. Download CSV/Excel for all rows.</div>`;
+                    html += `<div class="px-3 py-2 bg-warning-subtle text-warning-emphasis small border-bottom">Showing first 100 of ${ds.total_count} rows in preview. Download CSV/Excel for all rows.</div>`;
                 }
-                html += `<div class="table-responsive"><table class="table table-sm table-striped mb-0">`;
+                html += `<div class="table-responsive"><table class="table table-sm table-hover table-striped ec-preview-table">`;
                 if (ds.headers && ds.headers.length) {
                     html += `<thead class="table-dark"><tr>${ds.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
                 }
                 html += `<tbody>`;
                 if (!ds.rows || ds.rows.length === 0) {
                     const span = Math.max(1, (ds.headers || []).length);
-                    html += `<tr><td colspan="${span}" class="text-center text-muted fst-italic py-3">No records found for selected filters.</td></tr>`;
+                    html += `<tr><td colspan="${span}" class="ec-preview-empty">No records found for the selected filters.</td></tr>`;
                 } else {
                     ds.rows.forEach(row => {
                         html += `<tr>${Object.values(row).map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`;
                     });
                 }
-                html += `</tbody></table></div></div>`;
+                html += `</tbody></table></div></div></div></div>`;
             });
+            html += '</div></div></div>';
             previewBody.innerHTML = html;
+
+            const moduleItems = Array.from(previewBody.querySelectorAll('.preview-dataset-item'));
+            const moduleSearch = previewBody.querySelector('#previewModuleSearch');
+            const moduleCount = previewBody.querySelector('#previewModuleCount');
+            moduleSearch?.addEventListener('input', () => {
+                const query = moduleSearch.value.trim().toLocaleLowerCase();
+                let visibleCount = 0;
+                moduleItems.forEach(item => {
+                    const visible = item.dataset.search.includes(query);
+                    item.classList.toggle('d-none', !visible);
+                    if (visible) visibleCount++;
+                });
+                moduleCount.textContent = `${visibleCount} of ${moduleItems.length} module(s)`;
+            });
+            previewBody.querySelector('#previewExpandAll')?.addEventListener('click', () => {
+                moduleItems.filter(item => !item.classList.contains('d-none')).forEach(item => {
+                    bootstrap.Collapse.getOrCreateInstance(item.querySelector('.accordion-collapse'), { toggle: false }).show();
+                });
+            });
+            previewBody.querySelector('#previewCollapseAll')?.addEventListener('click', () => {
+                moduleItems.forEach(item => {
+                    bootstrap.Collapse.getOrCreateInstance(item.querySelector('.accordion-collapse'), { toggle: false }).hide();
+                });
+            });
         })
         .catch(() => {
             previewBody.innerHTML = '<div class="alert alert-danger">Failed to load preview.</div>';

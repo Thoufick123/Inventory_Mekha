@@ -1430,7 +1430,17 @@ class ExportCenterService {
             case 'billing':
             case 'direct_billing':
                 $isDirect = ($key === 'direct_billing') ? 1 : 0;
-                [$w, $p] = self::buildWhere('si.concern_id', 'si.invoice_date', false, $startDate, $endDate, $concernIds, null, [], ["si.is_direct_bill = $isDirect"]);
+                [$w, $p] = self::buildWhere(
+                    'si.concern_id',
+                    'si.invoice_date',
+                    false,
+                    $startDate,
+                    $endDate,
+                    $concernIds,
+                    null,
+                    [],
+                    ["si.is_direct_bill = $isDirect", 'si.voided_at IS NULL']
+                );
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'One row per Invoice (pre-aggregated sold qty)';
                     $headers = ['Invoice No', 'Date', 'Concern', 'Bill Type', 'Channel', 'Payment Method', 'Sold Qty', 'Subtotal', 'Discount', 'Tax', 'Net Amount', 'Paid Amount'];
@@ -1670,6 +1680,370 @@ class ExportCenterService {
     }
 
     /**
+     * Build a live overview from the selected modules and the same concern/date/unit scope as exports.
+     */
+    public static function buildLiveReportSummary(
+        array $moduleKeys,
+        string $startDate,
+        string $endDate,
+        array $concernIds,
+        array $unitIds = []
+    ): array {
+        $selectedModules = array_fill_keys(array_values(array_unique($moduleKeys)), true);
+        $financialRows = [];
+        $operationRows = [];
+        $cards = [];
+        $revenue = 0.0;
+        $expenditure = 0.0;
+        $hasRevenue = false;
+        $hasExpenditure = false;
+        $expenditureSources = [];
+
+        $billTypes = [];
+        if (isset($selectedModules['billing'])) {
+            $billTypes[] = 0;
+        }
+        if (isset($selectedModules['direct_billing'])) {
+            $billTypes[] = 1;
+        }
+        if (!empty($billTypes)) {
+            $typeList = implode(',', $billTypes);
+            [$where, $params] = self::buildWhere(
+                'si.concern_id',
+                'si.invoice_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds,
+                null,
+                [],
+                ['si.voided_at IS NULL', "si.is_direct_bill IN ($typeList)"]
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(si.net_amount), 0) AS amount
+                 FROM sales_invoices si $where",
+                $params
+            )[0] ?? [];
+            $invoiceCount = (int)($aggregate['record_count'] ?? 0);
+            $revenue = (float)($aggregate['amount'] ?? 0);
+            $hasRevenue = true;
+            $financialRows[] = [
+                'label' => 'Sales invoices',
+                'records' => $invoiceCount,
+                'amount' => $revenue,
+            ];
+            $cards[] = [
+                'label' => 'Sales Revenue',
+                'value' => $revenue,
+                'format' => 'currency',
+                'detail' => number_format($invoiceCount) . ' non-voided invoice(s)',
+                'tone' => 'success',
+            ];
+        }
+
+        if (isset($selectedModules['purchase_billing']) || isset($selectedModules['purchase_stocks'])) {
+            [$where, $params] = self::buildWhere(
+                'pb.concern_id',
+                'pb.bill_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(pb.net_amount), 0) AS amount
+                 FROM purchase_bills pb $where",
+                $params
+            )[0] ?? [];
+            $billCount = (int)($aggregate['record_count'] ?? 0);
+            $amount = (float)($aggregate['amount'] ?? 0);
+            $expenditure += $amount;
+            $hasExpenditure = true;
+            $expenditureSources[] = 'Purchase bills';
+            $financialRows[] = [
+                'label' => 'Purchase bills',
+                'records' => $billCount,
+                'amount' => $amount,
+            ];
+        }
+
+        if (isset($selectedModules['expense'])) {
+            [$where, $params] = self::buildWhere(
+                'e.concern_id',
+                'e.expense_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(e.amount), 0) AS amount
+                 FROM expenses e $where",
+                $params
+            )[0] ?? [];
+            $expenseCount = (int)($aggregate['record_count'] ?? 0);
+            $amount = (float)($aggregate['amount'] ?? 0);
+            $expenditure += $amount;
+            $hasExpenditure = true;
+            $expenditureSources[] = 'Operating expenses';
+            $financialRows[] = [
+                'label' => 'Operating expenses',
+                'records' => $expenseCount,
+                'amount' => $amount,
+            ];
+        }
+
+        if ($hasExpenditure) {
+            $cards[] = [
+                'label' => 'Recorded Expenditure',
+                'value' => $expenditure,
+                'format' => 'currency',
+                'detail' => implode(' + ', $expenditureSources),
+                'tone' => 'danger',
+            ];
+        }
+
+        if ($hasRevenue || $hasExpenditure) {
+            $cards[] = [
+                'label' => 'Net Operating Balance',
+                'value' => $revenue - $expenditure,
+                'format' => 'currency',
+                'detail' => $hasExpenditure
+                    ? 'Sales less selected purchase bills and expense vouchers'
+                    : 'No purchase or expense modules included',
+                'tone' => ($revenue - $expenditure) >= 0 ? 'primary' : 'warning',
+            ];
+        }
+
+        if (isset($selectedModules['cutting_wastage'])) {
+            [$where, $params] = self::buildWhere(
+                'cl.concern_id',
+                'cl.created_at',
+                true,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(cl.cut_pieces), 0) AS output_qty,
+                        COALESCE(SUM(cl.wastage_qty), 0) AS secondary_qty
+                 FROM cutting_logs cl $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Cutting',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Cut pieces',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => 'Wastage',
+                'secondary_qty' => (float)($aggregate['secondary_qty'] ?? 0),
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['stitching_wastage'])) {
+            [$where, $params] = self::buildWhere(
+                'sl.concern_id',
+                'sl.created_at',
+                true,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(sl.stitched_pieces), 0) AS output_qty,
+                        COALESCE(SUM(sl.wastage_pieces), 0) AS secondary_qty
+                 FROM stitching_logs sl $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Stitching',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Stitched pieces',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => 'Wastage',
+                'secondary_qty' => (float)($aggregate['secondary_qty'] ?? 0),
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['qc_stocks'])) {
+            [$where, $params] = self::buildWhere(
+                'qc.concern_id',
+                'qc.created_at',
+                true,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(qc.passed_qty), 0) AS output_qty,
+                        COALESCE(SUM(qc.rejected_qty), 0) AS secondary_qty
+                 FROM qc_inspections qc $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Quality control',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Passed pieces',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => 'Rejected',
+                'secondary_qty' => (float)($aggregate['secondary_qty'] ?? 0),
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['inward'])) {
+            [$where, $params] = self::buildWhere(
+                'i.concern_id',
+                'i.inward_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds,
+                'i.production_unit_id',
+                $unitIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(DISTINCT i.id) AS record_count,
+                        COALESCE(SUM(ii.accepted_qty), 0) AS output_qty,
+                        COALESCE(SUM(ii.rejected_qty), 0) AS secondary_qty
+                 FROM inwards i
+                 LEFT JOIN inward_items ii ON ii.inward_id = i.id
+                 $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Goods inward',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Accepted quantity',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => 'Rejected quantity',
+                'secondary_qty' => (float)($aggregate['secondary_qty'] ?? 0),
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['outward']) || isset($selectedModules['cutting_outwards'])) {
+            $extraWhere = isset($selectedModules['outward']) || !isset($selectedModules['cutting_outwards'])
+                ? []
+                : ['o.cutting_id IS NOT NULL'];
+            [$where, $params] = self::buildWhere(
+                'o.concern_id',
+                'o.outward_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds,
+                'o.production_unit_id',
+                $unitIds,
+                $extraWhere
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(DISTINCT o.id) AS record_count, COALESCE(SUM(oi.total_qty), 0) AS output_qty
+                 FROM outwards o
+                 LEFT JOIN (
+                     SELECT outward_id, SUM(qty) AS total_qty
+                     FROM outward_items
+                     GROUP BY outward_id
+                 ) oi ON oi.outward_id = o.id
+                 $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Outward dispatches',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Dispatched quantity',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => '',
+                'secondary_qty' => 0.0,
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['return_exchange'])) {
+            [$where, $params] = self::buildWhere(
+                're.concern_id',
+                're.return_date',
+                false,
+                $startDate,
+                $endDate,
+                $concernIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(*) AS record_count, COALESCE(SUM(re.returned_qty), 0) AS output_qty,
+                        COALESCE(SUM(re.exchange_qty), 0) AS secondary_qty
+                 FROM returns_exchanges re $where",
+                $params
+            )[0] ?? [];
+            $operationRows[] = [
+                'label' => 'Customer returns / exchanges',
+                'records' => (int)($aggregate['record_count'] ?? 0),
+                'output_label' => 'Returned quantity',
+                'output_qty' => (float)($aggregate['output_qty'] ?? 0),
+                'output_format' => 'quantity',
+                'secondary_label' => 'Exchange quantity',
+                'secondary_qty' => (float)($aggregate['secondary_qty'] ?? 0),
+                'secondary_format' => 'quantity',
+            ];
+        }
+
+        if (isset($selectedModules['stocks'])) {
+            [$where, $params] = self::buildWhere(
+                's.concern_id',
+                null,
+                false,
+                $startDate,
+                $endDate,
+                $concernIds,
+                'location',
+                $unitIds
+            );
+            $aggregate = DB::fetchAll(
+                "SELECT COUNT(DISTINCT s.variant_id) AS sku_count, COALESCE(SUM(s.qty), 0) AS on_hand_qty,
+                        COALESCE(SUM(s.qty * v.price), 0) AS valuation
+                 FROM stocks s
+                 JOIN variants v ON s.variant_id = v.id
+                 $where",
+                $params
+            )[0] ?? [];
+            $onHandQty = (float)($aggregate['on_hand_qty'] ?? 0);
+            $valuation = (float)($aggregate['valuation'] ?? 0);
+            $skuCount = (int)($aggregate['sku_count'] ?? 0);
+            $cards[] = [
+                'label' => 'Current Stock',
+                'value' => $onHandQty,
+                'format' => 'quantity',
+                'detail' => number_format($skuCount) . ' variant(s) · ₹' . number_format($valuation, 2) . ' at selling price',
+                'tone' => 'primary',
+            ];
+            $operationRows[] = [
+                'label' => 'Live stock snapshot',
+                'records' => $skuCount,
+                'output_label' => 'On-hand quantity',
+                'output_qty' => $onHandQty,
+                'output_format' => 'quantity',
+                'secondary_label' => 'Selling-price value',
+                'secondary_qty' => $valuation,
+                'secondary_format' => 'currency',
+            ];
+        }
+
+        return [
+            'cards' => $cards,
+            'financial_rows' => $financialRows,
+            'operation_rows' => $operationRows,
+            'financial_note' => 'Net operating balance is sales less selected purchase bills and expense vouchers. Returns/exchanges are shown as quantities because a consistent credit value is not available for every record.',
+            'stock_note' => 'Stock figures are current live balances and are not restricted by the selected date range.',
+        ];
+    }
+
+    /**
      * Selectable column/attribute groups for Variant-wise and custom column exports.
      */
     public static function getVariantAttributeOptions(): array {
@@ -1862,6 +2236,13 @@ class ExportCenterService {
         $meta = self::buildScopeMetadata($startDate, $endDate, $concernIds, $unitIds, $detailLevel);
 
         if ($format === 'print') {
+            $printOverview = self::buildLiveReportSummary(
+                $moduleKeys,
+                $startDate,
+                $endDate,
+                $concernIds,
+                $unitIds
+            );
             $oversized = $totalRows > self::PRINT_MAX_ROWS;
             $printDatasets = $datasets;
             $printMeta = $meta;

@@ -3718,8 +3718,7 @@ class SalesController extends Controller {
                     v.mrp AS current_variant_mrp, v.price AS current_variant_price,
                     v.id AS current_variant_id, v.concern_id AS current_variant_concern_id,
                     v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
-                    v.size AS current_variant_size, v.attributes AS variant_attributes,
-                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
+                    v.size AS current_variant_size,
                     sii.mrp_price AS saved_mrp_price,
                     COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                     v.name AS variant_name, v.size, b.batch_no
@@ -3727,21 +3726,11 @@ class SalesController extends Controller {
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON sii.variant_id = v.id
              LEFT JOIN catalogs cat ON cat.id = v.catalog_id
-             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
              LEFT JOIN batches b ON b.id = sii.production_batch_id
              WHERE sii.sales_invoice_id = ?",
             [$printId]
         );
         foreach ($printItems as &$printItem) {
-            $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
-            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
-            $printItem['hsn_code'] = trim((string)($variantAttributes['hsn'] ?? ''));
-            if ($printItem['hsn_code'] === '') {
-                $printItem['hsn_code'] = trim((string)($printItem['catalog_hsn'] ?? ''));
-            }
-            if ($printItem['hsn_code'] === '') {
-                $printItem['hsn_code'] = trim((string)($printItem['category_hsn'] ?? ''));
-            }
             $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
             $printItem['mrp_price'] = $savedMrp > 0
                 ? $savedMrp

@@ -128,6 +128,23 @@ if (!in_array('variance_reason', $cols)) {
     echo "  . `variance_reason` already exists\n";
 }
 
+DB::query(
+    "CREATE TABLE IF NOT EXISTS `cashier_coin_denominations` (
+        `id` INT NOT NULL AUTO_INCREMENT,
+        `concern_id` INT NOT NULL,
+        `denomination_value` DECIMAL(10,2) NOT NULL,
+        `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+        `created_by` INT NULL,
+        `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`),
+        KEY `idx_ccd_concern_active` (`concern_id`, `is_active`, `denomination_value`),
+        CONSTRAINT `fk_ccd_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+        CONSTRAINT `fk_ccd_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+);
+echo "  + Ensured `cashier_coin_denominations` table\n";
+
 // 5. PURCHASE_BILLS
 echo "\n5. Checking `purchase_bills`...\n";
 $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `purchase_bills`"), 'Field');

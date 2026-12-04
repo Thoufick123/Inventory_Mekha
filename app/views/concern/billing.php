@@ -414,28 +414,26 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     }
 
                     #cart_table th:nth-child(1), #cart_table td:nth-child(1) { width: 4%; }
-                    #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 25%; }
+                    #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 31%; }
                     #cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 9%; }
-                    #cart_table th:nth-child(4), #cart_table td:nth-child(4) { width: 8%; }
-                    #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 11%; }
-                    #cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 7%; }
-                    #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 10%; }
-                    #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 22%; }
-                    #cart_table th:nth-child(9), #cart_table td:nth-child(9) { width: 4%; }
+                    #cart_table th:nth-child(4), #cart_table td:nth-child(4) { width: 12%; }
+                    #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 7%; }
+                    #cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 10%; }
+                    #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 23%; }
+                    #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 4%; }
 
                     @media (max-width: 1199.98px) {
-                        #cart_table th:nth-child(3), #cart_table td:nth-child(3),
-                        #cart_table th:nth-child(5), #cart_table td:nth-child(5) {
+                        #cart_table th:nth-child(4), #cart_table td:nth-child(4) {
                             display: none;
                         }
 
                         #cart_table th:nth-child(1), #cart_table td:nth-child(1) { width: 4%; }
                         #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 39%; }
-                        #cart_table th:nth-child(4), #cart_table td:nth-child(4) { width: 9%; }
-                        #cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 8%; }
-                        #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 12%; }
-                        #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 23%; }
-                        #cart_table th:nth-child(9), #cart_table td:nth-child(9) { width: 5%; }
+                        #cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 9%; }
+                        #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 8%; }
+                        #cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 12%; }
+                        #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 23%; }
+                        #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 5%; }
                     }
 
                     @media (max-width: 575.98px) {
@@ -444,9 +442,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         }
 
                         #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 42%; }
-                        #cart_table th:nth-child(4), #cart_table td:nth-child(4) { width: 10%; }
-                        #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 14%; }
-                        #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 25%; }
+                        #cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 10%; }
+                        #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 12%; }
+                        #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 27%; }
+                        #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 5%; }
                     }
                 </style>
                 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3" style="border: 1px solid #e2e8f0 !important;">
@@ -455,7 +454,6 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                             <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 0.75rem; text-transform: uppercase;">
                                 <th>#</th>
                                 <th>ITEM DETAILS</th>
-                                <th>HSN CODE</th>
                                 <th>QTY</th>
                                 <th>BASE PRICE</th>
                                 <th>GST %</th>
@@ -657,7 +655,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                             <?php if (!empty($inv['voided_at'])): ?><small class="d-block text-danger fw-semibold">VOIDED</small><?php endif; ?>
                                         </td>
                                         <td class="fw-semibold text-dark"><?= htmlspecialchars($inv['customer_name']) ?></td>
-                                        <td class="small text-muted font-monospace"><?= date('d M Y', strtotime($inv['invoice_date'])) ?></td>
+                                        <td class="small text-muted font-monospace"><?= date('d/m/y', strtotime($inv['invoice_date'])) ?></td>
                                         <td><span class="badge bg-light text-dark border"><?= (int)$inv['items_count'] ?> items</span></td>
                                         <td class="fw-bold text-success font-monospace">₹<?= number_format($inv['net_amount'], 2) ?></td>
                                         <td><span class="badge bg-primary bg-opacity-10 text-primary text-uppercase"><?= htmlspecialchars($posPaymentMethodLabel($inv['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></td>
@@ -693,17 +691,17 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
             </div>
 
             <!-- Printable Receipt Area -->
-            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto;">
+            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto; color: #111; font-weight: 500;">
                 <div class="text-center pb-2 border-bottom">
                     <?php if (!empty($printInvoice['concern_logo'])): ?>
-                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 6px;">
+                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 72px; max-width: 220px; object-fit: contain; margin-bottom: 8px;">
                     <?php endif; ?>
                     <h5 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($printInvoice['concern_name']) ?></h5>
                     <div style="font-size: 0.72rem;"><?= htmlspecialchars($printInvoice['concern_address'] ?: 'Retail Store Outlet') ?></div>
                     <div style="font-size: 0.72rem;">GSTIN: <?= htmlspecialchars($printInvoice['concern_gstin'] ?: '33AAACG1234F1Z8') ?></div>
                     <div style="font-size: 0.72rem;">TAX INVOICE / RETAIL RECEIPT</div>
                     <?php if (!empty($printInvoice['voided_at'])): ?>
-                        <div class="text-danger fw-bold border border-danger rounded mt-1 px-2 py-1">VOIDED <?= htmlspecialchars(date('d M Y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></div>
+                        <div class="text-danger fw-bold border border-danger rounded mt-1 px-2 py-1">VOIDED <?= htmlspecialchars(date('d/m/y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></div>
                     <?php endif; ?>
                 </div>
 
@@ -717,7 +715,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <div class="text-end" style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
                             <div><strong>Inv No:</strong></div>
                             <div><?= htmlspecialchars($printInvoice['invoice_no']) ?></div>
-                            <div><strong>Date:</strong> <?= date('d M Y', strtotime($printInvoice['invoice_date'])) ?></div>
+                            <div><strong>Date:</strong> <?= date('d/m/y', strtotime($printInvoice['invoice_date'])) ?></div>
                         </div>
                     </div>
                     <?php
@@ -736,6 +734,18 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     $printGstAmount = max(0, (float)$printInvoice['tax_amount']);
                     $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
                     $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
+                    $formatPosGstRate = static function (array $item): string {
+                        $rate = max(0, (float)($item['gst_rate'] ?? 0));
+                        $taxableAmount = (float)($item['total_price'] ?? 0);
+                        $taxAmount = (float)($item['line_gst_amount'] ?? 0);
+                        if ($taxableAmount <= 0 || $taxAmount <= 0) {
+                            $rate = 0;
+                        } elseif ($rate <= 0) {
+                            $rate = round(($taxAmount / $taxableAmount) * 100, 2);
+                        }
+
+                        return rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%';
+                    };
                     ?>
                     <div><strong>Payment:</strong> <?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
                 </div>
@@ -744,19 +754,19 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
                         <colgroup>
                             <col style="width: 29%;">
-                            <col style="width: 12%;">
                             <col style="width: 8%;">
                             <col style="width: 16%;">
-                            <col style="width: 17%;">
+                                <col style="width: 17%;">
+                                <col style="width: 12%;">
                             <col style="width: 18%;">
                         </colgroup>
                         <thead>
-                            <tr class="text-muted border-bottom">
+                            <tr class="text-dark fw-bold border-bottom">
                                 <th>Item</th>
-                                <th class="text-center">HSN</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">MRP<br>Price</th>
                                 <th class="text-end">Selling<br>Price</th>
+                                <th class="text-end">GST<br>%</th>
                                 <th class="text-end">Bill<br>Amount</th>
                             </tr>
                         </thead>
@@ -774,10 +784,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                         <?php endif; ?>
                                         <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                     </td>
-                                    <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                    <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -829,9 +839,8 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     <?php endif; ?>
                 </div>
 
-                <div class="text-center pt-2 text-muted" style="font-size: 0.7rem;">
+                <div class="text-center pt-2 text-dark" style="font-size: 0.7rem;">
                     Thank you for shopping with us!<br>
-                    Goods once sold are exchangeable within 7 days.
                 </div>
             </div>
 
@@ -853,7 +862,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     <div class="a4-invoice-title">
                         <h2>TAX INVOICE</h2>
                         <?php if (!empty($printInvoice['voided_at'])): ?>
-                            <strong style="color:#b91c1c;border:1px solid #b91c1c;padding:4px 8px;display:inline-block;margin-top:8px;">VOIDED <?= htmlspecialchars(date('d M Y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></strong>
+                            <strong style="color:#b91c1c;border:1px solid #b91c1c;padding:4px 8px;display:inline-block;margin-top:8px;">VOIDED <?= htmlspecialchars(date('d/m/y H:i', strtotime($printInvoice['voided_at'])), ENT_QUOTES, 'UTF-8') ?></strong>
                         <?php endif; ?>
                         <div>Original for recipient</div>
                     </div>
@@ -872,7 +881,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     <section class="a4-invoice-meta">
                         <h3>Invoice Details</h3>
                         <div><strong>Invoice No.</strong><span><?= htmlspecialchars($printInvoice['invoice_no']) ?></span></div>
-                        <div><strong>Invoice Date</strong><span><?= date('d M Y', strtotime($printInvoice['invoice_date'])) ?></span></div>
+                        <div><strong>Invoice Date</strong><span><?= date('d/m/y', strtotime($printInvoice['invoice_date'])) ?></span></div>
                         <div><strong>Payment Method</strong><span><?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>Payment Status</strong><span><?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>GST Pricing</strong><span><?= stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false ? 'GST Included' : 'GST Excluded' ?></span></div>
@@ -887,10 +896,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <tr>
                             <th>#</th>
                             <th>Item Description</th>
-                            <th>HSN</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
                             <th class="number">Selling Price</th>
+                            <th class="number">GST %</th>
                             <th class="number">Taxable Amount</th>
                         </tr>
                     </thead>
@@ -910,10 +919,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                         <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
                                     <?php endif; ?>
                                 </td>
-                                <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                 <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
                                 <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                <td class="number"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="number">₹<?= number_format((float)$it['total_price'], 2) ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -1816,7 +1825,6 @@ document.addEventListener('DOMContentLoaded', function() {
                             product_code: v.product_code,
                             scanned_codes: [query],
                             size: v.size,
-                            hsn_code: v.hsn_code || '',
                             price: Number(v.price),
                             is_complementary: treatAsFreeComplementary,
                             is_complementary_product: isComplementary,
@@ -2037,7 +2045,6 @@ document.addEventListener('DOMContentLoaded', function() {
                             <label class="form-check-label small text-primary fw-semibold" for="use_coupon_cb_${index}">Apply coupon to this product</label>
                         </div>
                     </td>
-                    <td><span class="badge bg-light text-dark border font-monospace d-inline-block" style="white-space: normal; overflow-wrap: anywhere;">${escapeHtml(item.hsn_code)}</span></td>
                     <td>
                         <input type="number" min="1" max="${qtyMax}" step="1" class="form-control form-control-sm text-center font-monospace item-qty-input"
                                value="${qty}" data-index="${index}" aria-label="Quantity for ${escapeHtml(item.name)}" style="width: 100%; max-width: 40px; min-width: 0; font-size: 0.75rem; padding: 0.15rem 0.1rem;">
@@ -3034,11 +3041,11 @@ function printReceiptArea(format) {
 
     const pageStyles = format === 'a4'
         ? `@page{size:A4 portrait;margin:10mm}
-            body{font-family:Arial,sans-serif;color:#111;font-size:10pt}
-            #a4_invoice_print_area{display:block!important;width:100%;max-width:190mm;margin:auto;padding:0!important;border:0!important;background:#fff!important;font-family:Arial,sans-serif!important;font-size:10pt!important}
+            body{font-family:Arial,sans-serif;color:#111;font-size:10pt;font-weight:500}
+            #a4_invoice_print_area{display:block!important;width:100%;max-width:190mm;margin:auto;padding:0!important;border:0!important;background:#fff!important;font-family:Arial,sans-serif!important;font-size:10pt!important;color:#111!important}
             .a4-invoice-header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:16px}
             .a4-invoice-brand{display:flex;align-items:flex-start;gap:10px;margin-bottom:6px}
-            .a4-invoice-brand img{max-height:55px;max-width:110px;object-fit:contain;flex:0 0 auto}
+            .a4-invoice-brand img{max-height:80px;max-width:160px;object-fit:contain;flex:0 0 auto}
             .a4-invoice-company-details h1{font-size:20pt;margin:0 0 3px}
             .a4-invoice-title{text-align:right}
             .a4-invoice-title h2{font-size:20pt;margin:0 0 4px}
@@ -3051,9 +3058,9 @@ function printReceiptArea(format) {
             .a4-invoice-meta>div span{text-align:right}
             .a4-invoice-items{width:100%;border-collapse:collapse;margin-bottom:16px}
             .a4-invoice-items th,.a4-invoice-items td{border:1px solid #888;padding:7px 6px;vertical-align:top}
-            .a4-invoice-items th{background:#f1f5f9;text-align:left}
+            .a4-invoice-items th{background:#f1f5f9;text-align:left;color:#111}
             .a4-invoice-items .number{text-align:right;white-space:nowrap}
-            .a4-invoice-items small{display:block;color:#555}
+            .a4-invoice-items small{display:block;color:#222}
             .a4-invoice-summary{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
             .a4-invoice-summary>table{width:44%;border-collapse:collapse}
             .a4-invoice-summary th,.a4-invoice-summary td{padding:5px 8px;border-bottom:1px solid #ccc;text-align:right}
@@ -3063,8 +3070,8 @@ function printReceiptArea(format) {
             .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:45px;padding-top:10px}
             .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
         : `@page{size:80mm auto;margin:1mm 3mm 1mm 1mm}
-            html,body{width:100%;margin:0;padding:0;font-family:monospace;color:#111}
-            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:1mm 2mm 1mm 0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:9.5px!important;overflow-wrap:anywhere}
+            html,body{width:100%;margin:0;padding:0;font-family:monospace;color:#111;font-weight:500}
+            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:1mm 2mm 1mm 0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:9.5px!important;color:#111!important;font-weight:500;overflow-wrap:anywhere}
             #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8px!important}
             #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2.5px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}
             #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1}
@@ -3072,7 +3079,7 @@ function printReceiptArea(format) {
             #thermal_receipt_print_area h5{font-size:13px}`;
 
     printWindow.document.open();
-    printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');
+    printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#333}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');
     printWindow.onload = function() {
         printWindow.focus();
         printWindow.print();

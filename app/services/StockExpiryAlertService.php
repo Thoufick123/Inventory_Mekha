@@ -42,14 +42,6 @@ class StockExpiryAlertService
             throw new \InvalidArgumentException('Expiry alert days must be between 0 and 3650.');
         }
 
-        return array_values(array_filter(
-            self::getInStockProductsWithExpiry($concernId),
-            static fn(array $product): bool => (int)$product['days_to_expiry'] <= $days
-        ));
-    }
-
-    public static function getInStockProductsWithExpiry(?int $concernId): array
-    {
         $stockWhere = "qty > 0
                        AND location NOT LIKE '%:DAMAGED%'
                        AND location NOT LIKE '%:QUARANTINE%'
@@ -60,6 +52,7 @@ class StockExpiryAlertService
             $stockWhere .= " AND concern_id = ?";
             $params[] = $concernId;
         }
+        $params[] = $days;
 
         $sql = "SELECT stock.concern_id, stock.variant_id, stock.current_qty,
                        v.name AS variant_name, v.product_code, v.size,
@@ -107,6 +100,7 @@ class StockExpiryAlertService
                   ON expiry.concern_id = stock.concern_id
                  AND expiry.variant_id = stock.variant_id
                 WHERE expiry.expiry_date IS NOT NULL
+                  AND expiry.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)
                 ORDER BY expiry.expiry_date ASC, v.name ASC";
 
         return DB::fetchAll($sql, $params);

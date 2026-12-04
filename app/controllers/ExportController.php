@@ -40,7 +40,16 @@ class ExportController extends Controller {
             $detailLevel = 'SUMMARY';
         }
 
-        $requestedCids = $isAdminScope ? $this->parseRequestedConcernIdsFromGet() : [];
+        $requestedCids = [];
+        if ($isAdminScope) {
+            $requestedCids = $this->parseRequestedConcernIdsFromGet();
+        }
+        if (Auth::isSuperAdmin() && empty($requestedCids)) {
+            $activeConcernId = Auth::superAdminSelectedConcernId();
+            if ($activeConcernId !== null) {
+                $requestedCids = [$activeConcernId];
+            }
+        }
         $unitIds = array_values(array_unique(array_filter(array_map('intval', (array)($_GET['unit_ids'] ?? [])))));
 
         $ctx = ExportCenterService::resolveContext($requestedCids, $unitIds);
@@ -63,7 +72,6 @@ class ExportController extends Controller {
             'counts'             => $counts,
             'selectedUnits'      => $ctx['unit_ids'],
             'detailLevel'        => $detailLevel,
-            'variantAttrOptions' => ExportCenterService::getVariantAttributeOptions(),
             'basePath'           => $isAdminScope ? '/admin/export-center' : '/m/export-center',
         ]);
     }
@@ -176,9 +184,17 @@ class ExportController extends Controller {
             $ctx['unit_ids'],
             $detailLevel
         );
+        $overview = ExportCenterService::buildLiveReportSummary(
+            $validation['modules'],
+            $dateRange['start_date'],
+            $dateRange['end_date'],
+            $ctx['concern_ids'],
+            $ctx['unit_ids']
+        );
 
         $this->renderJson([
             'meta'       => $meta,
+            'overview'   => $overview,
             'total_rows' => $totalRows,
             'oversized'  => $totalRows > ExportCenterService::PRINT_MAX_ROWS,
             'max_rows'   => ExportCenterService::PRINT_MAX_ROWS,

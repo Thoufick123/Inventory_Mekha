@@ -512,6 +512,9 @@ $router->get('/m/cash/export', [FinanceController::class, 'exportCashFlow'], 'ca
 $router->post('/m/cash_flow/store_account', [FinanceController::class, 'storeAccount'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/account/update', [FinanceController::class, 'updateAccount'], 'cash_flow', 'edit');
 $router->post('/m/cash_flow/account/delete', [FinanceController::class, 'deleteAccount'], 'cash_flow', 'delete');
+$router->post('/m/cash_flow/coin-denomination/store', [FinanceController::class, 'storeCoinDenomination'], 'cash_flow', 'add');
+$router->post('/m/cash_flow/coin-denomination/update', [FinanceController::class, 'updateCoinDenomination'], 'cash_flow', 'edit');
+$router->post('/m/cash_flow/coin-denomination/delete', [FinanceController::class, 'deleteCoinDenomination'], 'cash_flow', 'delete');
 $router->post('/m/cash_flow/shift/open', [FinanceController::class, 'openShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/close', [FinanceController::class, 'closeShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/top-up', [FinanceController::class, 'cashTopUp'], 'cash_flow', 'add');

@@ -90,6 +90,134 @@ check('Validation rejects unauthorized concern and unit IDs', function () {
     }
 });
 
+check('Admin Export Center defaults to the active concern', function () {
+    $concerns = Auth::allConcerns();
+    if (empty($concerns)) {
+        throw new Exception('Expected at least one concern for the scope test.');
+    }
+
+    $selectedConcernId = (int)$concerns[0]['id'];
+    $originalGet = $_GET;
+    $hadSelectedConcern = array_key_exists('super_admin_concern_id', $_SESSION);
+    $originalSelectedConcern = $_SESSION['super_admin_concern_id'] ?? null;
+
+    try {
+        $_SESSION['super_admin_concern_id'] = $selectedConcernId;
+        $_GET = [];
+        ob_start();
+        (new \App\Controllers\ExportController())->index(true);
+        $html = ob_get_clean();
+
+        $checkboxPattern = '/<input type="checkbox"[^>]*name="concern_ids\[\]"[^>]*value="' . $selectedConcernId . '"[^>]*checked/s';
+        if (!preg_match($checkboxPattern, $html)) {
+            throw new Exception('The active concern was not preselected in the export scope.');
+        }
+
+        $concernDataset = ExportCenterService::fetchModuleDataset(
+            'admin_concerns',
+            date('Y-m-01'),
+            date('Y-m-d'),
+            [$selectedConcernId]
+        );
+        if (count($concernDataset['rows']) !== 1) {
+            throw new Exception('The selected concern module data was not scoped to the active concern.');
+        }
+    } finally {
+        $_GET = $originalGet;
+        if ($hadSelectedConcern) {
+            $_SESSION['super_admin_concern_id'] = $originalSelectedConcern;
+        } else {
+            unset($_SESSION['super_admin_concern_id']);
+        }
+    }
+});
+
+check('Live overview uses selected module data scoped to the selected concern', function () {
+    $concerns = Auth::allConcerns();
+    if (empty($concerns)) {
+        throw new Exception('Expected at least one concern for the live overview test.');
+    }
+
+    $concernId = (int)$concerns[0]['id'];
+    $start = date('Y-m-01');
+    $end = date('Y-m-d');
+    $moduleKeys = [
+        'billing',
+        'direct_billing',
+        'purchase_billing',
+        'purchase_stocks',
+        'expense',
+        'cutting_wastage',
+        'stitching_wastage',
+        'qc_stocks',
+        'inward',
+        'outward',
+        'cutting_outwards',
+        'return_exchange',
+        'stocks',
+    ];
+    $overview = ExportCenterService::buildLiveReportSummary(
+        $moduleKeys,
+        $start,
+        $end,
+        [$concernId]
+    );
+
+    $expectedStockQty = (float)\App\Core\DB::fetchValue(
+        "SELECT COALESCE(SUM(qty), 0) FROM stocks WHERE concern_id = ?",
+        [$concernId]
+    );
+    $stockRow = null;
+    foreach ($overview['operation_rows'] as $row) {
+        if ($row['label'] === 'Live stock snapshot') {
+            $stockRow = $row;
+            break;
+        }
+    }
+    if ($stockRow === null || abs((float)$stockRow['output_qty'] - $expectedStockQty) > 0.01) {
+        throw new Exception('Stock overview does not match the selected concern live balance.');
+    }
+
+    $expectedSales = (float)\App\Core\DB::fetchValue(
+        "SELECT COALESCE(SUM(net_amount), 0)
+         FROM sales_invoices
+         WHERE concern_id = ? AND invoice_date >= ? AND invoice_date <= ?
+           AND voided_at IS NULL AND is_direct_bill IN (0, 1)",
+        [$concernId, $start, $end]
+    );
+    $salesRow = null;
+    foreach ($overview['financial_rows'] as $row) {
+        if ($row['label'] === 'Sales invoices') {
+            $salesRow = $row;
+            break;
+        }
+    }
+    if ($salesRow === null || abs((float)$salesRow['amount'] - $expectedSales) > 0.01) {
+        throw new Exception('Sales overview does not match selected concern invoices in the date range.');
+    }
+
+    if (count($overview['financial_rows']) !== 3 || count($overview['operation_rows']) !== 7) {
+        throw new Exception('Overview sections do not match the selected module set.');
+    }
+
+    $printOverview = $overview;
+    $printDatasets = [];
+    $printMeta = ExportCenterService::buildScopeMetadata($start, $end, [$concernId], [], 'SUMMARY');
+    $printTotalRows = 0;
+    $printMaxRows = ExportCenterService::PRINT_MAX_ROWS;
+    $printOversized = false;
+    ob_start();
+    require __DIR__ . '/../app/views/export_center/print.php';
+    $printHtml = ob_get_clean();
+    if (strpos($printHtml, 'Live Summary of Selected Modules') === false
+        || strpos($printHtml, 'Financial Breakdown') === false
+        || strpos($printHtml, 'Production and Stock Overview') === false
+        || strpos($printHtml, htmlspecialchars($printMeta['scope'])) === false
+    ) {
+        throw new Exception('Printable report is missing its concern-scoped dynamic overview.');
+    }
+});
+
 $specs = ExportCenterService::getModuleQuerySpecs();
 $start = date('Y-m-01');
 $end = date('Y-m-d');

@@ -20,6 +20,19 @@
         .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; font-size: 11px; color: #334155; margin-top: 8px; }
         .meta-item strong { color: #0f172a; }
         .alert-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 12.5px; }
+        .overview { margin: 0 0 22px; page-break-inside: avoid; }
+        .overview-title { font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 9px; }
+        .overview-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 9px; margin-bottom: 12px; }
+        .overview-card { border: 1px solid #cbd5e1; border-left: 4px solid #64748b; border-radius: 7px; padding: 10px 12px; background: #f8fafc; }
+        .overview-card.success { border-left-color: #16a34a; background: #f0fdf4; }
+        .overview-card.danger { border-left-color: #dc2626; background: #fef2f2; }
+        .overview-card.primary { border-left-color: #2563eb; background: #eff6ff; }
+        .overview-card.warning { border-left-color: #d97706; background: #fffbeb; }
+        .overview-label { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: .04em; }
+        .overview-value { font-size: 17px; font-weight: 700; margin: 3px 0; color: #0f172a; }
+        .overview-detail, .overview-note { font-size: 10px; color: #64748b; }
+        .overview-table { margin-bottom: 10px; }
+        .overview-table th { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
         .mod-section { margin-bottom: 22px; page-break-inside: avoid; }
         .mod-title { background: #fdf2f8; border: 1px solid #fbcfe8; color: #881337; padding: 7px 10px; font-weight: 700; font-size: 12.5px; border-radius: 6px 6px 0 0; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
         .mod-note { background: #f8fafc; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; padding: 5px 10px; font-size: 11px; color: #475569; }
@@ -60,6 +73,81 @@
             <div class="meta-item"><strong>Generated At:</strong> <?= htmlspecialchars($printMeta['generated_at']) ?></div>
         </div>
     </div>
+
+    <?php if (!empty($printOverview['cards']) || !empty($printOverview['financial_rows']) || !empty($printOverview['operation_rows'])): ?>
+        <section class="overview">
+            <h2 class="overview-title">Live Summary of Selected Modules</h2>
+            <?php if (!empty($printOverview['cards'])): ?>
+                <div class="overview-cards">
+                    <?php foreach ($printOverview['cards'] as $card): ?>
+                        <?php
+                            $cardFormat = $card['format'] ?? 'quantity';
+                            $cardValue = (float)($card['value'] ?? 0);
+                            $formattedCardValue = $cardFormat === 'currency'
+                                ? '₹' . number_format($cardValue, 2)
+                                : number_format($cardValue, 2);
+                        ?>
+                        <div class="overview-card <?= htmlspecialchars($card['tone'] ?? '') ?>">
+                            <div class="overview-label"><?= htmlspecialchars($card['label']) ?></div>
+                            <div class="overview-value"><?= htmlspecialchars($formattedCardValue) ?></div>
+                            <div class="overview-detail"><?= htmlspecialchars($card['detail']) ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($printOverview['financial_rows'])): ?>
+                <h3 class="overview-title">Financial Breakdown</h3>
+                <table class="overview-table">
+                    <thead><tr><th>Source</th><th>Records</th><th>Amount</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($printOverview['financial_rows'] as $row): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($row['label']) ?></td>
+                                <td><?= number_format((int)$row['records']) ?></td>
+                                <td>₹<?= number_format((float)$row['amount'], 2) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+                <div class="overview-note"><?= htmlspecialchars($printOverview['financial_note']) ?></div>
+            <?php endif; ?>
+
+            <?php if (!empty($printOverview['operation_rows'])): ?>
+                <h3 class="overview-title">Production and Stock Overview</h3>
+                <table class="overview-table">
+                    <thead><tr><th>Process</th><th>Records / SKUs</th><th>Output</th><th>Additional</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($printOverview['operation_rows'] as $row): ?>
+                            <?php
+                                $outputValue = (float)$row['output_qty'];
+                                $outputFormat = $row['output_format'] ?? 'quantity';
+                                $formattedOutput = $outputFormat === 'currency'
+                                    ? '₹' . number_format($outputValue, 2)
+                                    : number_format($outputValue, 2);
+                                $secondaryValue = (float)($row['secondary_qty'] ?? 0);
+                                $secondaryFormat = $row['secondary_format'] ?? 'quantity';
+                                $formattedSecondary = $secondaryFormat === 'currency'
+                                    ? '₹' . number_format($secondaryValue, 2)
+                                    : number_format($secondaryValue, 2);
+                            ?>
+                            <tr>
+                                <td><?= htmlspecialchars($row['label']) ?></td>
+                                <td><?= number_format((int)$row['records']) ?></td>
+                                <td><?= htmlspecialchars($row['output_label']) ?>: <?= htmlspecialchars($formattedOutput) ?></td>
+                                <td><?= $row['secondary_label'] !== ''
+                                    ? htmlspecialchars($row['secondary_label']) . ': ' . htmlspecialchars($formattedSecondary)
+                                    : '—' ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+                <?php if (array_filter($printOverview['operation_rows'], static fn(array $row): bool => $row['label'] === 'Live stock snapshot')): ?>
+                    <div class="overview-note"><?= htmlspecialchars($printOverview['stock_note']) ?></div>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
 
     <?php if ($printOversized): ?>
         <div class="alert-warn">

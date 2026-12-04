@@ -1,3 +1,16 @@
+<?php
+$fixedNoteDenominations = ['500' => 500, '200' => 200, '100' => 100, '50' => 50, '20' => 20, '10' => 10, '5' => 5];
+$fixedCoinDenominations = [100, 20, 10, 5, 2, 1];
+$coinDenominations = $coinDenominations ?? [];
+$managedCoinDenominations = $managedCoinDenominations ?? [];
+$denominationConcernId = (int)($denominationConcernId ?? 0);
+$canManageCoinDenominations = \App\Core\Auth::can('cash_flow', 'add')
+    || \App\Core\Auth::can('cash_flow', 'edit')
+    || \App\Core\Auth::can('cash_flow', 'delete');
+$formatCashDenomination = static function ($value): string {
+    return rtrim(rtrim(number_format((float)$value, 2, '.', ''), '0'), '.');
+};
+?>
 <div class="container-fluid px-0">
     <!-- Breadcrumb & Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
@@ -445,6 +458,8 @@
         <div class="tab-pane fade" id="tab-shift" role="tabpanel">
             <?php if ($activeShift): 
                 $denoms = json_decode($activeShift['denominations_json'] ?? '{}', true) ?: [];
+                $coinCounts = is_array($denoms['coin_denominations'] ?? null) ? $denoms['coin_denominations'] : [];
+                $customCoinCounts = is_array($denoms['custom_coins'] ?? null) ? $denoms['custom_coins'] : [];
             ?>
                 <!-- Active Shift Breakdown Card -->
                 <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
@@ -473,7 +488,40 @@
                                     <div class="col-3"><div class="border rounded p-2 text-center bg-light"><small class="text-muted d-block">₹20</small><strong><?= (int)($denoms['20'] ?? 0) ?></strong> <small class="text-muted">(₹<?= (int)($denoms['20'] ?? 0) * 20 ?>)</small></div></div>
                                     <div class="col-3"><div class="border rounded p-2 text-center bg-light"><small class="text-muted d-block">₹10</small><strong><?= (int)($denoms['10'] ?? 0) ?></strong> <small class="text-muted">(₹<?= (int)($denoms['10'] ?? 0) * 10 ?>)</small></div></div>
                                     <div class="col-3"><div class="border rounded p-2 text-center bg-light"><small class="text-muted d-block">₹5</small><strong><?= (int)($denoms['5'] ?? 0) ?></strong> <small class="text-muted">(₹<?= (int)($denoms['5'] ?? 0) * 5 ?>)</small></div></div>
-                                    <div class="col-3"><div class="border rounded p-2 text-center bg-light"><small class="text-muted d-block">Coins</small><strong>₹<?= number_format((float)($denoms['coins'] ?? 0), 2) ?></strong></div></div>
+                                </div>
+                                <h6 class="text-uppercase text-secondary small fw-bold mt-4 mb-3">Starting Coin Count</h6>
+                                <div class="row g-2">
+                                    <?php foreach ($fixedCoinDenominations as $coinValue): ?>
+                                        <?php $coinCount = (int)($coinCounts[(string)$coinValue] ?? 0); ?>
+                                        <div class="col-4 col-lg-2">
+                                            <div class="border rounded p-2 text-center bg-light">
+                                                <small class="text-muted d-block">₹<?= $coinValue ?> coin</small>
+                                                <strong><?= $coinCount ?></strong>
+                                                <small class="text-muted">(₹<?= number_format($coinCount * $coinValue, 2) ?>)</small>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    <?php foreach ($customCoinCounts as $customCoin): ?>
+                                        <?php
+                                            $customValue = (float)($customCoin['denomination'] ?? 0);
+                                            $customCount = (int)($customCoin['count'] ?? 0);
+                                        ?>
+                                        <div class="col-4 col-lg-2">
+                                            <div class="border rounded p-2 text-center bg-light">
+                                                <small class="text-muted d-block">₹<?= htmlspecialchars($formatCashDenomination($customValue)) ?> coin</small>
+                                                <strong><?= $customCount ?></strong>
+                                                <small class="text-muted">(₹<?= number_format($customCount * $customValue, 2) ?>)</small>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    <?php if ((float)($denoms['coins'] ?? 0) > 0): ?>
+                                        <div class="col-4 col-lg-2">
+                                            <div class="border rounded p-2 text-center bg-light">
+                                                <small class="text-muted d-block">Legacy coin amount</small>
+                                                <strong>₹<?= number_format((float)$denoms['coins'], 2) ?></strong>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -669,7 +717,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                         </label>
                         <select name="concern_id" id="modal_concern_id" class="form-select" required style="border-radius: 10px; border-color: #cbd5e1; padding: 0.6rem 0.85rem; font-size: 0.92rem;">
                             <?php foreach ($allConcerns as $con): ?>
-                                <option value="<?= $con['id'] ?>" <?= ($con['id'] == 1 ? 'selected' : '') ?>>
+                                <option value="<?= $con['id'] ?>" <?= ((int)$con['id'] === $denominationConcernId ? 'selected' : '') ?>>
                                     <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -775,18 +823,24 @@ $expenseModalData['expenseRecordOnly'] = true;
 
                 <!-- Starting Denominations Count (Optional) -->
                 <div class="border rounded-4 p-3 bg-white" style="border-color: #e2e8f0 !important;">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.84rem;">
                             <i class="bi bi-calculator text-primary me-1"></i> Starting Denominations Count (Optional)
                         </label>
-                        <span class="badge border font-monospace fw-bold px-3 py-2" id="denomTotalBadge" style="background: #f1f5f9; color: #475569; font-size: 0.78rem; border-radius: 8px;">
-                            Denom Total: ₹0.00
-                        </span>
+                        <div class="d-flex align-items-center gap-2">
+                            <?php if ($canManageCoinDenominations): ?>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalManageCoinDenominations">
+                                    <i class="bi bi-gear me-1"></i>Manage coin values
+                                </button>
+                            <?php endif; ?>
+                            <span class="badge border font-monospace fw-bold px-3 py-2" id="denomTotalBadge" style="background: #f1f5f9; color: #475569; font-size: 0.78rem; border-radius: 8px;">
+                                Denom Total: ₹0.00
+                            </span>
+                        </div>
                     </div>
 
-                    <!-- 4x2 Denominations Grid -->
+                    <div class="small text-uppercase text-secondary fw-bold mb-2">Banknotes</div>
                     <div class="row g-2">
-                        <!-- Row 1: ₹500, ₹200, ₹100, ₹50 -->
                         <div class="col-6 col-md-3">
                             <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
                                 <div style="padding: 0.45rem 0.65rem; background: #f8fafc; font-size: 0.82rem; font-weight: 700; color: #1e293b; border-right: 1px solid #cbd5e1; min-width: 58px; text-align: center;">
@@ -823,7 +877,6 @@ $expenseModalData['expenseRecordOnly'] = true;
                             </div>
                         </div>
 
-                        <!-- Row 2: ₹20, ₹10, ₹5, Coins -->
                         <div class="col-6 col-md-3">
                             <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
                                 <div style="padding: 0.45rem 0.65rem; background: #f8fafc; font-size: 0.82rem; font-weight: 700; color: #1e293b; border-right: 1px solid #cbd5e1; min-width: 58px; text-align: center;">
@@ -851,14 +904,25 @@ $expenseModalData['expenseRecordOnly'] = true;
                             </div>
                         </div>
 
-                        <div class="col-6 col-md-3">
-                            <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
-                                <div style="padding: 0.45rem 0.65rem; background: #f8fafc; font-size: 0.82rem; font-weight: 700; color: #1e293b; border-right: 1px solid #cbd5e1; min-width: 58px; text-align: center;">
-                                    Coins
+                    </div>
+                    <div class="small text-uppercase text-secondary fw-bold mt-3 mb-2">Coins</div>
+                    <div class="row g-2">
+                        <?php foreach ($fixedCoinDenominations as $coinValue): ?>
+                            <div class="col-6 col-md-3">
+                                <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                    <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 76px;">₹<?= $coinValue ?> coin</div>
+                                    <input type="number" min="0" step="1" name="denom_coin_<?= $coinValue ?>" class="form-control border-0 shadow-none text-center denom-input fw-semibold" value="0" data-value="<?= $coinValue ?>" aria-label="Count of ₹<?= $coinValue ?> coins">
                                 </div>
-                                <input type="number" min="0" step="0.5" name="denom_coins" class="form-control border-0 shadow-none text-center denom-input fw-semibold" value="0" data-value="1" style="padding: 0.45rem 0.5rem; font-size: 0.92rem;">
                             </div>
-                        </div>
+                        <?php endforeach; ?>
+                        <?php foreach ($coinDenominations as $coinDenomination): ?>
+                            <div class="col-6 col-md-3">
+                                <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                    <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 76px;">₹<?= htmlspecialchars($formatCashDenomination($coinDenomination['denomination_value'])) ?> coin</div>
+                                    <input type="number" min="0" step="1" name="denom_custom_coin_count[<?= (int)$coinDenomination['id'] ?>]" class="form-control border-0 shadow-none text-center denom-input fw-semibold" value="0" data-value="<?= htmlspecialchars((string)$coinDenomination['denomination_value'], ENT_QUOTES, 'UTF-8') ?>" aria-label="Count of custom ₹<?= htmlspecialchars($formatCashDenomination($coinDenomination['denomination_value'])) ?> coins">
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -999,14 +1063,22 @@ $expenseModalData['expenseRecordOnly'] = true;
                 </div>
 
                 <div class="border rounded-4 p-3 mb-3 bg-white" style="border-color: #e2e8f0 !important;">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <label class="form-label fw-bold text-dark mb-0 small">
                             <i class="bi bi-calculator text-primary me-1"></i> Closing Denominations Count (Optional)
                         </label>
-                        <span class="badge border font-monospace fw-bold px-3 py-2" id="closeDenomTotalBadge" style="background: #f1f5f9; color: #475569; font-size: 0.78rem; border-radius: 8px;">
-                            Denom Total: ₹0.00
-                        </span>
+                        <div class="d-flex align-items-center gap-2">
+                            <?php if ($canManageCoinDenominations): ?>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalManageCoinDenominations">
+                                    <i class="bi bi-gear me-1"></i>Manage coin values
+                                </button>
+                            <?php endif; ?>
+                            <span class="badge border font-monospace fw-bold px-3 py-2" id="closeDenomTotalBadge" style="background: #f1f5f9; color: #475569; font-size: 0.78rem; border-radius: 8px;">
+                                Denom Total: ₹0.00
+                            </span>
+                        </div>
                     </div>
+                    <div class="small text-uppercase text-secondary fw-bold mb-2">Banknotes</div>
                     <div class="row g-2">
                         <?php foreach (['500', '200', '100', '50', '20', '10', '5'] as $denomination): ?>
                         <div class="col-6 col-md-3">
@@ -1016,12 +1088,25 @@ $expenseModalData['expenseRecordOnly'] = true;
                             </div>
                         </div>
                         <?php endforeach; ?>
-                        <div class="col-6 col-md-3">
-                            <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
-                                <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 58px;">Coins</div>
-                                <input type="number" min="0" step="0.5" name="close_denom_coins" class="form-control border-0 shadow-none text-center close-denom-input" value="" placeholder="0.00" data-value="1">
+                    </div>
+                    <div class="small text-uppercase text-secondary fw-bold mt-3 mb-2">Coins</div>
+                    <div class="row g-2">
+                        <?php foreach ($fixedCoinDenominations as $coinValue): ?>
+                            <div class="col-6 col-md-3">
+                                <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                    <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 76px;">₹<?= $coinValue ?> coin</div>
+                                    <input type="number" min="0" step="1" name="close_denom_coin_<?= $coinValue ?>" class="form-control border-0 shadow-none text-center close-denom-input" value="" placeholder="0" data-value="<?= $coinValue ?>" aria-label="Count of ₹<?= $coinValue ?> coins">
+                                </div>
                             </div>
-                        </div>
+                        <?php endforeach; ?>
+                        <?php foreach ($coinDenominations as $coinDenomination): ?>
+                            <div class="col-6 col-md-3">
+                                <div class="d-flex align-items-center border rounded-3 overflow-hidden" style="border-color: #cbd5e1 !important;">
+                                    <div class="bg-light fw-bold text-center border-end px-2 py-2 small" style="min-width: 76px;">₹<?= htmlspecialchars($formatCashDenomination($coinDenomination['denomination_value'])) ?> coin</div>
+                                    <input type="number" min="0" step="1" name="close_custom_coin_count[<?= (int)$coinDenomination['id'] ?>]" class="form-control border-0 shadow-none text-center close-denom-input" value="" placeholder="0" data-value="<?= htmlspecialchars((string)$coinDenomination['denomination_value'], ENT_QUOTES, 'UTF-8') ?>" aria-label="Count of custom ₹<?= htmlspecialchars($formatCashDenomination($coinDenomination['denomination_value'])) ?> coins">
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
 
@@ -1038,6 +1123,78 @@ $expenseModalData['expenseRecordOnly'] = true;
                 </button>
             </div>
         </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($canManageCoinDenominations): ?>
+<div class="modal fade" id="modalManageCoinDenominations" tabindex="-1" aria-labelledby="modalManageCoinDenominationsLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h5 class="modal-title fw-bold text-dark" id="modalManageCoinDenominationsLabel">
+                        <i class="bi bi-coin text-primary me-2"></i>Manage Coin Denominations
+                    </h5>
+                    <p class="text-muted small mb-0">Saved values are available when counting coins in future shifts.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
+                    <form action="<?= \App\Core\Controller::url('/m/cash_flow/coin-denomination/store') ?>" method="POST" class="border rounded-3 bg-light p-3 mb-3">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="concern_id" value="<?= $denominationConcernId ?>">
+                        <label class="form-label fw-semibold small" for="newCoinDenomination">Add a custom coin value (₹)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input type="number" id="newCoinDenomination" name="denomination_value" class="form-control" min="0.01" max="100000" step="0.01" placeholder="e.g. 50" required>
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Add</button>
+                        </div>
+                        <div class="form-text">Use a unique value between ₹0.01 and ₹100,000.00. Standard coin values are already listed.</div>
+                    </form>
+                <?php endif; ?>
+
+                <div class="small text-uppercase text-secondary fw-bold mb-2">Saved custom coin values</div>
+                <?php if (empty($managedCoinDenominations)): ?>
+                    <div class="text-center text-muted border rounded-3 p-4 small">No custom coin values yet. Standard coin denominations remain available.</div>
+                <?php else: ?>
+                    <div class="d-grid gap-2">
+                        <?php foreach ($managedCoinDenominations as $coinDenomination): ?>
+                            <div class="d-flex align-items-center gap-2 border rounded-3 p-2">
+                                <?php if (\App\Core\Auth::can('cash_flow', 'edit')): ?>
+                                    <form action="<?= \App\Core\Controller::url('/m/cash_flow/coin-denomination/update') ?>" method="POST" class="d-flex align-items-center gap-2 flex-grow-1">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                        <input type="hidden" name="concern_id" value="<?= $denominationConcernId ?>">
+                                        <input type="hidden" name="id" value="<?= (int)$coinDenomination['id'] ?>">
+                                        <span class="text-muted">₹</span>
+                                        <input type="number" name="denomination_value" class="form-control form-control-sm" min="0.01" max="100000" step="0.01" value="<?= htmlspecialchars((string)$coinDenomination['denomination_value'], ENT_QUOTES, 'UTF-8') ?>" aria-label="Coin value" required>
+                                        <button type="submit" class="btn btn-outline-primary btn-sm" aria-label="Save coin denomination">
+                                            <i class="bi bi-check-lg"></i>
+                                        </button>
+                                    </form>
+                                <?php else: ?>
+                                    <span class="fw-semibold flex-grow-1">₹<?= htmlspecialchars($formatCashDenomination($coinDenomination['denomination_value'])) ?></span>
+                                <?php endif; ?>
+                                <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                    <form action="<?= \App\Core\Controller::url('/m/cash_flow/coin-denomination/delete') ?>" method="POST" onsubmit="return confirm('Remove this custom coin denomination? Existing shift records will be preserved.');">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                        <input type="hidden" name="concern_id" value="<?= $denominationConcernId ?>">
+                                        <input type="hidden" name="id" value="<?= (int)$coinDenomination['id'] ?>">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Delete coin denomination">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
     </div>
 </div>
 <?php endif; ?>
@@ -1209,6 +1366,57 @@ document.addEventListener('DOMContentLoaded', function() {
     if (activeTabParam === 'shift') {
         const btn = document.getElementById('tab-shift-btn');
         if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+
+    const coinConcernSelector = document.getElementById('modal_concern_id');
+    if (coinConcernSelector) {
+        coinConcernSelector.addEventListener('change', function() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', 'shift');
+            url.searchParams.set('coin_concern_id', this.value);
+            url.searchParams.set('open_shift', '1');
+            window.location.assign(url.toString());
+        });
+    }
+
+    if (urlParams.get('open_shift') === '1') {
+        urlParams.delete('open_shift');
+        const query = urlParams.toString();
+        window.history.replaceState(
+            null,
+            '',
+            window.location.pathname + (query ? '?' + query : '') + window.location.hash
+        );
+        const openShiftModal = document.getElementById('modalOpenShift');
+        if (openShiftModal) bootstrap.Modal.getOrCreateInstance(openShiftModal).show();
+    }
+
+    const manageCoinDenominationsModal = document.getElementById('modalManageCoinDenominations');
+    let returnToShiftModal = null;
+    if (manageCoinDenominationsModal) {
+        document.querySelectorAll('[data-bs-target="#modalManageCoinDenominations"]').forEach(button => {
+            button.addEventListener('click', function(event) {
+                event.preventDefault();
+                event.stopPropagation();
+                const parentModal = this.closest('.modal');
+                if (!parentModal) {
+                    bootstrap.Modal.getOrCreateInstance(manageCoinDenominationsModal).show();
+                    return;
+                }
+
+                returnToShiftModal = parentModal;
+                parentModal.addEventListener('hidden.bs.modal', function() {
+                    bootstrap.Modal.getOrCreateInstance(manageCoinDenominationsModal).show();
+                }, { once: true });
+                bootstrap.Modal.getOrCreateInstance(parentModal).hide();
+            });
+        });
+        manageCoinDenominationsModal.addEventListener('hidden.bs.modal', function() {
+            if (returnToShiftModal) {
+                bootstrap.Modal.getOrCreateInstance(returnToShiftModal).show();
+                returnToShiftModal = null;
+            }
+        });
     }
 
     // 2. Open Cashier Shift Register Real-Time Calculator

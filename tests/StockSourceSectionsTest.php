@@ -92,11 +92,6 @@ $exportTitle = 'Stock Export';
 $exportSubtitle = 'Test';
 $exportUrl = '/m/stocks/export';
 $prefix = 'stock_test';
-$expiryAlertDays = 30;
-$stockExpiryByKey = [
-    '1:11' => ['days_to_expiry' => 60, 'expiry_date' => '2030-01-01'],
-    '1:12' => ['days_to_expiry' => 20, 'expiry_date' => '2030-01-01'],
-];
 
 ob_start();
 include __DIR__ . '/../app/views/concern/stocks.php';
@@ -132,12 +127,6 @@ $checks = [
         strpos($html, 'Color: red') !== false && strpos($html, 'Memory: 4GB') !== false,
     'Stock display distinguishes selling rate from label MRP' =>
         strpos($html, '₹350.00') !== false && strpos($html, 'MRP ₹400.00') !== false,
-    'Expiry countdown appears beyond the alert window with neutral styling' =>
-        strpos($ownRowHtml, 'In 60d') !== false
-        && strpos($ownRowHtml, 'bg-light text-secondary border') !== false,
-    'Expiry countdown inside the configured window uses warning styling' =>
-        strpos($purchaseRowHtml, 'In 20d') !== false
-        && strpos($purchaseRowHtml, 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') !== false,
     'Stock row net value uses selling price multiplied by quantity' =>
         strpos($html, '₹1,400.00') !== false,
     'Stock display and edit modal separate cost, selling, and MRP values' =>

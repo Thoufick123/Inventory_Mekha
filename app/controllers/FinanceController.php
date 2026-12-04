@@ -8,6 +8,7 @@ use App\Core\DB;
 use App\Core\Auth;
 use App\Core\ModuleGuard;
 use App\Services\CashService;
+use App\Services\CashDenominationService;
 use Exception;
 
 class FinanceController extends Controller {
@@ -732,6 +733,7 @@ class FinanceController extends Controller {
     // 3. UNIFIED CASH & CASH FLOW MODULE
     public function cashFlow(): void {
         ModuleGuard::enforce('cash_flow', 'view');
+        CashDenominationService::ensureSchema();
         $cid = Auth::concernId();
 
         self::syncUnlinkedExpenses($cid);
@@ -828,7 +830,12 @@ class FinanceController extends Controller {
         $prevClosedShift = null;
         $shiftsHistory = [];
 
-        if ($cid) {
+        $shiftConcernFilter = $cid ?: (
+            Auth::isSuperAdmin()
+                ? (int)($_GET['coin_concern_id'] ?? Auth::superAdminSelectedConcernId() ?? 0)
+                : 0
+        );
+        if ($shiftConcernFilter > 0) {
             $activeShift = DB::fetch(
                 "SELECT cs.*, u.name as opener_name, con.name as concern_name 
                  FROM cashier_shifts cs 
@@ -836,14 +843,14 @@ class FinanceController extends Controller {
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
                  WHERE cs.concern_id = ? AND cs.status = 'open' 
                  ORDER BY cs.id DESC LIMIT 1",
-                [$cid]
+                [$shiftConcernFilter]
             );
 
             $prevClosedShift = DB::fetch(
                 "SELECT * FROM cashier_shifts 
                  WHERE concern_id = ? AND status = 'closed' 
                  ORDER BY id DESC LIMIT 1",
-                [$cid]
+                [$shiftConcernFilter]
             );
 
             $shiftsHistory = DB::fetchAll(
@@ -861,7 +868,7 @@ class FinanceController extends Controller {
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
                  WHERE cs.concern_id = ? 
                  ORDER BY cs.id DESC LIMIT 20",
-                [$cid]
+                [$shiftConcernFilter]
             );
         } else {
             // Super Admin consolidated view
@@ -928,6 +935,36 @@ class FinanceController extends Controller {
         $defaultStartingFloat = $prevClosedShift ? (float)$prevClosedShift['closing_float'] : 0.00;
         $currentUser = Auth::user();
         $currentCashierName = $currentUser['name'] ?? 'System Administrator';
+        $denominationConcernId = $cid
+            ?: (int)($_GET['coin_concern_id'] ?? 0)
+            ?: (int)($activeShift['concern_id'] ?? 0)
+            ?: (int)(Auth::superAdminSelectedConcernId() ?? 0);
+        if ($denominationConcernId <= 0) {
+            $denominationConcernId = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1");
+        }
+        $managedCoinDenominations = $denominationConcernId > 0
+            ? CashDenominationService::listForConcern($denominationConcernId)
+            : [];
+        $coinDenominations = $denominationConcernId > 0
+            ? CashDenominationService::listForConcern($denominationConcernId, !empty($activeShift))
+            : [];
+        if ($activeShift && $denominationConcernId === (int)$activeShift['concern_id']) {
+            $openingDenominations = json_decode((string)($activeShift['denominations_json'] ?? '{}'), true);
+            if (is_array($openingDenominations) && array_key_exists('custom_coins', $openingDenominations) && is_array($openingDenominations['custom_coins'])) {
+                $coinDenominations = [];
+                foreach ($openingDenominations['custom_coins'] as $coinId => $openingCustomCoin) {
+                    $coinId = (int)$coinId;
+                    $value = (float)($openingCustomCoin['denomination'] ?? 0);
+                    if ($coinId > 0 && $value > 0) {
+                        $coinDenominations[] = [
+                            'id' => $coinId,
+                            'denomination_value' => $value,
+                        ];
+                    }
+                }
+            }
+            usort($coinDenominations, static fn(array $a, array $b): int => (float)$b['denomination_value'] <=> (float)$a['denomination_value']);
+        }
 
         $this->render('concern/cash_flow', [
             'pageTitle'            => 'Cash & Cash Flow Overview',
@@ -948,32 +985,138 @@ class FinanceController extends Controller {
             'shiftsHistory'        => $shiftsHistory,
             'currentCashierName'   => $currentCashierName,
             'selectedCid'          => $cid,
+            'denominationConcernId' => $denominationConcernId,
+            'coinDenominations'    => $coinDenominations,
+            'managedCoinDenominations' => $managedCoinDenominations,
             'canRecordExpenses'    => $canRecordExpenses,
             'canManageExpenseLedger' => $canManageExpenseLedger,
             'expenseViewData'      => $expenseViewData,
         ]);
     }
 
+    private function resolveCoinDenominationConcernId(): ?int {
+        $concernId = Auth::concernId();
+        if ($concernId) {
+            return (int)$concernId;
+        }
+        if (!Auth::isSuperAdmin()) {
+            return null;
+        }
+
+        $concernId = (int)($_POST['concern_id'] ?? $_GET['concern_id'] ?? Auth::superAdminSelectedConcernId() ?? 0);
+        if ($concernId <= 0 || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$concernId])) {
+            return null;
+        }
+
+        return $concernId;
+    }
+
+    private function redirectToCoinDenominations(int $concernId): void {
+        $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $concernId);
+    }
+
+    public function storeCoinDenomination(): void {
+        ModuleGuard::enforce('cash_flow', 'add');
+        $this->validateCsrf();
+        CashDenominationService::ensureSchema();
+        $concernId = $this->resolveCoinDenominationConcernId();
+        if (!$concernId) {
+            $this->flash('error', 'Choose an active concern before adding a coin denomination.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+
+        try {
+            CashDenominationService::create($concernId, (string)($_POST['denomination_value'] ?? ''), Auth::id());
+            $this->flash('success', 'Custom coin denomination added.');
+        } catch (\InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $this->redirectToCoinDenominations($concernId);
+    }
+
+    public function updateCoinDenomination(): void {
+        ModuleGuard::enforce('cash_flow', 'edit');
+        $this->validateCsrf();
+        CashDenominationService::ensureSchema();
+        $concernId = $this->resolveCoinDenominationConcernId();
+        if (!$concernId) {
+            $this->flash('error', 'Choose an active concern before updating a coin denomination.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+
+        try {
+            CashDenominationService::update(
+                $concernId,
+                (int)($_POST['id'] ?? 0),
+                (string)($_POST['denomination_value'] ?? '')
+            );
+            $this->flash('success', 'Custom coin denomination updated.');
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $this->redirectToCoinDenominations($concernId);
+    }
+
+    public function deleteCoinDenomination(): void {
+        ModuleGuard::enforce('cash_flow', 'delete');
+        $this->validateCsrf();
+        CashDenominationService::ensureSchema();
+        $concernId = $this->resolveCoinDenominationConcernId();
+        if (!$concernId) {
+            $this->flash('error', 'Choose an active concern before deleting a coin denomination.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+
+        try {
+            CashDenominationService::delete($concernId, (int)($_POST['id'] ?? 0));
+            $this->flash('success', 'Custom coin denomination removed. Existing shift records are preserved.');
+        } catch (\RuntimeException $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $this->redirectToCoinDenominations($concernId);
+    }
+
+    private function parseShiftDenominationCount(string $rawCount): int {
+        $rawCount = trim($rawCount);
+        if ($rawCount === '') {
+            return 0;
+        }
+        if (preg_match('/^\d+$/D', $rawCount) !== 1 || (float)$rawCount > 100000000) {
+            throw new \InvalidArgumentException('Denomination counts must be whole, non-negative numbers within the allowed range.');
+        }
+
+        return (int)$rawCount;
+    }
+
     // 4. OPEN CASHIER SHIFT REGISTER
     public function openShift(): void {
         ModuleGuard::enforce('cash_flow', 'add');
         $this->validateCsrf();
-        $cid = (int)($_POST['concern_id'] ?? 0) ?: Auth::concernId();
+        $cid = Auth::concernId();
 
         if (!$cid && Auth::isSuperAdmin()) {
-            $cid = Auth::superAdminSelectedConcernId();
+            $cid = (int)($_POST['concern_id'] ?? 0) ?: Auth::superAdminSelectedConcernId();
         }
 
-        if (!$cid) {
-            // Fallback to first active concern so it NEVER fails silently for Super Admin
-            $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: 1;
+        if (!$cid && Auth::isSuperAdmin()) {
+            $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1");
+        }
+
+        if (!$cid || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
+            $this->flash('error', 'Please select an active concern before opening a shift.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
         }
 
         // Check if shift is already open for this concern
         $existing = DB::fetch("SELECT id, shift_no FROM cashier_shifts WHERE concern_id = ? AND status = 'open'", [$cid]);
         if ($existing) {
             $this->flash('error', "Shift #{$existing['shift_no']} is already currently OPEN. Please close it first before opening a new shift.");
-            $this->redirect('/m/cash_flow');
+            $this->redirect('/m/cash_flow?coin_concern_id=' . (int)$cid);
+            return;
         }
 
         $cashierName   = trim($_POST['cashier_name'] ?? '');
@@ -983,20 +1126,47 @@ class FinanceController extends Controller {
         $openingNotes  = trim($_POST['opening_notes'] ?? '');
         $startingFloat = (float)($_POST['starting_float'] ?? 0);
         $isModified    = !empty($_POST['is_float_modified']) ? 1 : 0;
-
-        $denoms = [
-            '500'   => (int)($_POST['denom_500'] ?? 0),
-            '200'   => (int)($_POST['denom_200'] ?? 0),
-            '100'   => (int)($_POST['denom_100'] ?? 0),
-            '50'    => (int)($_POST['denom_50'] ?? 0),
-            '20'    => (int)($_POST['denom_20'] ?? 0),
-            '10'    => (int)($_POST['denom_10'] ?? 0),
-            '5'     => (int)($_POST['denom_5'] ?? 0),
-            'coins' => (float)($_POST['denom_coins'] ?? 0),
-        ];
-        $denomTotal = ($denoms['500'] * 500) + ($denoms['200'] * 200) + ($denoms['100'] * 100) +
-                      ($denoms['50'] * 50) + ($denoms['20'] * 20) + ($denoms['10'] * 10) +
-                      ($denoms['5'] * 5) + $denoms['coins'];
+        CashDenominationService::ensureSchema();
+        $customCoinDenominations = CashDenominationService::listForConcern($cid);
+        $noteValues = ['500' => 500, '200' => 200, '100' => 100, '50' => 50, '20' => 20, '10' => 10, '5' => 5];
+        $coinValues = [100, 20, 10, 5, 2, 1];
+        $denoms = [];
+        $coinCounts = [];
+        $customCoins = [];
+        $denomTotal = 0.0;
+        try {
+            foreach ($noteValues as $key => $value) {
+                $count = $this->parseShiftDenominationCount((string)($_POST['denom_' . $key] ?? ''));
+                $denoms[$key] = $count;
+                $denomTotal += $count * $value;
+            }
+            foreach ($coinValues as $value) {
+                $count = $this->parseShiftDenominationCount((string)($_POST['denom_coin_' . $value] ?? ''));
+                $coinCounts[(string)$value] = $count;
+                $denomTotal += $count * $value;
+            }
+            $postedCustomCoins = is_array($_POST['denom_custom_coin_count'] ?? null) ? $_POST['denom_custom_coin_count'] : [];
+            foreach ($customCoinDenominations as $coinDenomination) {
+                $coinId = (int)$coinDenomination['id'];
+                $count = $this->parseShiftDenominationCount((string)($postedCustomCoins[$coinId] ?? ''));
+                $value = (float)$coinDenomination['denomination_value'];
+                $customCoins[$coinId] = ['denomination' => $value, 'count' => $count];
+                $denomTotal += $count * $value;
+            }
+        } catch (\InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage());
+            $this->redirect('/m/cash_flow?coin_concern_id=' . (int)$cid);
+            return;
+        }
+        if (!is_finite($denomTotal) || $denomTotal > 9999999999.99) {
+            $this->flash('error', 'Starting denomination total is too large.');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . (int)$cid);
+            return;
+        }
+        $denoms['coins'] = 0.00;
+        $denoms['coin_denominations'] = $coinCounts;
+        $denoms['custom_coins'] = $customCoins;
+        $denomTotal = round($denomTotal, 2);
         $denoms['total'] = $denomTotal;
 
         $shiftNo = 'SHF-' . date('Ymd') . '-' . rand(100, 999);
@@ -1077,16 +1247,16 @@ class FinanceController extends Controller {
             $this->flash('error', "Failed to open shift register: " . $e->getMessage());
         }
 
-        $this->redirect('/m/cash_flow');
+        $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . (int)$cid);
     }
 
     // 5. CLOSE CASHIER SHIFT REGISTER
     public function closeShift(): void {
         ModuleGuard::enforce('cash_flow', 'add');
         $this->validateCsrf();
-        $cid = (int)($_POST['concern_id'] ?? 0) ?: Auth::concernId();
+        $cid = Auth::concernId();
         if (!$cid && Auth::isSuperAdmin()) {
-            $cid = Auth::superAdminSelectedConcernId();
+            $cid = (int)($_POST['concern_id'] ?? 0) ?: Auth::superAdminSelectedConcernId();
         }
 
         $activeShift = null;
@@ -1096,7 +1266,7 @@ class FinanceController extends Controller {
                 [$cid]
             );
         }
-        if (!$activeShift) {
+        if (!$activeShift && !$cid && Auth::isSuperAdmin()) {
             $activeShift = DB::fetch(
                 "SELECT * FROM cashier_shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1"
             );
@@ -1104,7 +1274,7 @@ class FinanceController extends Controller {
 
         if (!$activeShift) {
             $this->flash('error', 'No open shift register found to close.');
-            $this->redirect('/m/cash_flow');
+            $this->redirect('/m/cash_flow?tab=shift');
             return;
         }
 
@@ -1113,40 +1283,86 @@ class FinanceController extends Controller {
         $closingFloatInput = trim((string)($_POST['closing_float'] ?? ''));
         if (preg_match('/^\d+(?:\.\d{1,2})?$/D', $closingFloatInput) !== 1 || (float)$closingFloatInput > 9999999999.99) {
             $this->flash('error', 'Physical closing cash must be a non-negative amount with no more than two decimal places.');
-            $this->redirect('/m/cash_flow?tab=shift');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
             return;
         }
         $closingFloat = (float)$closingFloatInput;
         $closingVarianceReason = trim($_POST['closing_variance_reason'] ?? '');
 
+        CashDenominationService::ensureSchema();
+        $noteValues = ['500' => 500, '200' => 200, '100' => 100, '50' => 50, '20' => 20, '10' => 10, '5' => 5];
+        $coinValues = [100, 20, 10, 5, 2, 1];
         $closingDenoms = [];
+        $coinCounts = [];
+        $customCoins = [];
+        $denomTotal = 0.0;
         $hasClosingDenominations = false;
-        foreach (['500', '200', '100', '50', '20', '10', '5', 'coins'] as $denomination) {
-            $rawCount = trim((string)($_POST['close_denom_' . $denomination] ?? ''));
-            $countPattern = $denomination === 'coins' ? '/^\d+(?:\.\d{1,2})?$/D' : '/^\d+$/D';
-            if ($rawCount !== '' && (preg_match($countPattern, $rawCount) !== 1 || !is_finite((float)$rawCount))) {
-                $this->flash('error', 'Closing denomination counts must be non-negative numbers.');
-                $this->redirect('/m/cash_flow?tab=shift');
-                return;
+        try {
+            foreach ($noteValues as $key => $value) {
+                $rawCount = trim((string)($_POST['close_denom_' . $key] ?? ''));
+                $hasClosingDenominations = $hasClosingDenominations || $rawCount !== '';
+                $count = $this->parseShiftDenominationCount($rawCount);
+                $closingDenoms[$key] = $count;
+                $denomTotal += $count * $value;
             }
-            if ($rawCount !== '') {
-                $hasClosingDenominations = true;
+            foreach ($coinValues as $value) {
+                $rawCount = trim((string)($_POST['close_denom_coin_' . $value] ?? ''));
+                $hasClosingDenominations = $hasClosingDenominations || $rawCount !== '';
+                $count = $this->parseShiftDenominationCount($rawCount);
+                $coinCounts[(string)$value] = $count;
+                $denomTotal += $count * $value;
             }
-            $closingDenoms[$denomination] = $denomination === 'coins'
-                ? (float)($rawCount === '' ? 0 : $rawCount)
-                : (int)($rawCount === '' ? 0 : $rawCount);
+            $legacyCoins = trim((string)($_POST['close_denom_coins'] ?? ''));
+            if ($legacyCoins !== '' && preg_match('/^\d+(?:\.\d{1,2})?$/D', $legacyCoins) !== 1) {
+                throw new \InvalidArgumentException('Closing denomination counts must be non-negative numbers.');
+            }
+            $legacyCoinAmount = (float)($legacyCoins === '' ? 0 : $legacyCoins);
+            $hasClosingDenominations = $hasClosingDenominations || $legacyCoins !== '';
+            $denomTotal += $legacyCoinAmount;
+
+            $openingDenominations = json_decode((string)($activeShift['denominations_json'] ?? '{}'), true);
+            $customCoinMap = [];
+            if (is_array($openingDenominations) && array_key_exists('custom_coins', $openingDenominations) && is_array($openingDenominations['custom_coins'])) {
+                foreach ($openingDenominations['custom_coins'] as $coinId => $openingCustomCoin) {
+                    $coinId = (int)$coinId;
+                    $value = (float)($openingCustomCoin['denomination'] ?? 0);
+                    if ($coinId > 0 && $value > 0) {
+                        $customCoinMap[$coinId] = [
+                            'id' => $coinId,
+                            'denomination_value' => $value,
+                        ];
+                    }
+                }
+            } else {
+                foreach (CashDenominationService::listForConcern($shiftCid, true) as $coinDenomination) {
+                    $customCoinMap[(int)$coinDenomination['id']] = $coinDenomination;
+                }
+            }
+            $postedCustomCoins = is_array($_POST['close_custom_coin_count'] ?? null) ? $_POST['close_custom_coin_count'] : [];
+            foreach ($customCoinMap as $coinId => $coinDenomination) {
+                $rawCount = trim((string)($postedCustomCoins[$coinId] ?? ''));
+                $hasClosingDenominations = $hasClosingDenominations || $rawCount !== '';
+                $count = $this->parseShiftDenominationCount($rawCount);
+                $value = (float)$coinDenomination['denomination_value'];
+                $customCoins[$coinId] = ['denomination' => $value, 'count' => $count];
+                $denomTotal += $count * $value;
+            }
+        } catch (\InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage());
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+            return;
         }
-        $denomTotal = ($closingDenoms['500'] * 500) + ($closingDenoms['200'] * 200) + ($closingDenoms['100'] * 100) +
-                      ($closingDenoms['50'] * 50) + ($closingDenoms['20'] * 20) + ($closingDenoms['10'] * 10) +
-                      ($closingDenoms['5'] * 5) + $closingDenoms['coins'];
         if (!is_finite($denomTotal) || $denomTotal > 9999999999.99) {
             $this->flash('error', 'Closing denomination total is too large.');
-            $this->redirect('/m/cash_flow?tab=shift');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
             return;
         }
         if ($hasClosingDenominations) {
             $closingFloat = round($denomTotal, 2);
         }
+        $closingDenoms['coins'] = $legacyCoinAmount;
+        $closingDenoms['coin_denominations'] = $coinCounts;
+        $closingDenoms['custom_coins'] = $customCoins;
         $closingDenoms['total'] = round($denomTotal, 2);
         $closingDenoms['counted'] = $hasClosingDenominations;
 
@@ -1181,7 +1397,7 @@ class FinanceController extends Controller {
 
         if (abs($variance) >= 0.01 && $closingVarianceReason === '') {
             $this->flash('error', 'Please provide a reason for the closing cash variance.');
-            $this->redirect('/m/cash_flow?tab=shift');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
             return;
         }
         if (abs($variance) >= 0.01) {
@@ -1213,7 +1429,7 @@ class FinanceController extends Controller {
 
         $varMsg = abs($variance) < 0.01 ? "Perfect Exact Match!" : ("Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2));
         $this->flash('success', "Shift '{$activeShift['shift_no']}' closed successfully. {$varMsg}");
-        $this->redirect('/m/cash_flow?tab=shift');
+        $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
     }
 
     public function updateLedgerTransaction(): void {

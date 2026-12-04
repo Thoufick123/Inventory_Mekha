@@ -116,15 +116,24 @@ $checks = [
         && strpos($salesInvoiceSchema, 'ADD COLUMN `void_reason` VARCHAR(255) NULL') !== false
         && strpos($salesInvoiceSchema, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false
         && strpos($invoiceMigration, 'ADD COLUMN `gst_amount` DECIMAL(12,2) NULL AFTER `total_price`') !== false,
-    'POS receipt price columns have fixed widths and clear labels' =>
+    'POS receipt removes HSN and places GST beside the selling price' =>
         strpos($thermalReceiptView, 'class="w-100 thermal-receipt-items"') !== false
-        && strpos($thermalReceiptView, '<col style="width: 38%;">') !== false
+        && strpos($terminalView, '<th>HSN CODE</th>') === false
+        && strpos($terminalView, 'hsn_code: v.hsn_code') === false
+        && strpos($terminalView, '<th>GST %</th>') !== false
+        && strpos($thermalReceiptView, '<col style="width: 29%;">') !== false
+        && strpos($thermalReceiptView, '<th class="text-center">HSN</th>') === false
         && strpos($thermalReceiptView, 'MRP<br>Price') !== false
         && strpos($thermalReceiptView, 'Selling<br>Price') !== false
+        && strpos($thermalReceiptView, '<th class="text-end">GST<br>%</th>') !== false
+        && strpos($thermalReceiptView, 'Selling<br>Price') < strpos($thermalReceiptView, 'GST<br>%')
         && strpos($thermalReceiptView, 'Bill<br>Amount') !== false
         && strpos($thermalReceiptView, "\$it['mrp_price']") !== false
         && strpos($thermalReceiptView, "\$it['selling_price']") !== false
+        && strpos($thermalReceiptView, '$formatPosGstRate($it)') !== false
         && strpos($thermalReceiptView, "\$it['total_price'] + (float)\$it['line_gst_amount']") !== false
+        && strpos($thermalReceiptView, "date('d/m/y', strtotime(\$printInvoice['invoice_date']))") !== false
+        && strpos($thermalReceiptView, 'max-height: 72px; max-width: 220px') !== false
         && strpos($salesController, "'mrp_price' => \$mrpPrice") !== false
         && strpos($salesController, 'sii.mrp_price AS saved_mrp_price') !== false
         && strpos($salesController, 'private function resolvePosVariantMrp(array $variant): float') !== false
@@ -142,6 +151,8 @@ $checks = [
         && strpos($terminalView, '.a4-invoice-parties{display:flex;') !== false,
     'A4 invoice item price columns use clear labels' =>
         strpos($terminalView, '<th class="number">Selling Price</th>') !== false
+        && strpos($terminalView, '<th class="number">GST %</th>') !== false
+        && strpos($a4InvoiceView, '<th>HSN</th>') === false
         && strpos($terminalView, '<th class="number">Taxable Amount</th>') !== false,
     'A4 invoice includes the concern logo and omits the redundant variant name' =>
         strpos($a4InvoiceView, "CloudinaryService::url(\$printInvoice['concern_logo'])") !== false
