@@ -4402,10 +4402,10 @@ class SalesController extends Controller {
         $rows = [];
         $totSub = 0; $totDisc = 0; $totTax = 0; $totGrand = 0; $totPaid = 0;
         foreach ($invoices as $i) {
-            $sub = (float)($i['subtotal'] ?? 0);
+            $sub = (float)($i['total_amount'] ?? $i['subtotal'] ?? 0);
             $dsc = (float)($i['discount_amount'] ?? 0);
             $tax = (float)($i['tax_amount'] ?? 0);
-            $grd = (float)($i['grand_total'] ?? 0);
+            $grd = (float)($i['net_amount'] ?? $i['grand_total'] ?? 0);
             $pd  = (float)($i['paid_amount'] ?? 0);
 
             $totSub += $sub; $totDisc += $dsc; $totTax += $tax; $totGrand += $grd; $totPaid += $pd;
@@ -4415,14 +4415,14 @@ class SalesController extends Controller {
                 date('d M Y, h:i A', strtotime($i['created_at'] ?? $i['invoice_date'])),
                 $i['customer_name'],
                 $i['customer_phone'] ?: '-',
-                strtoupper($i['payment_mode'] ?? 'CASH'),
+                strtoupper($i['payment_method'] ?? $i['payment_mode'] ?? 'CASH'),
                 (int)($i['items_count'] ?? 1),
                 '₹' . number_format($sub, 2),
                 '₹' . number_format($dsc, 2),
                 '₹' . number_format($tax, 2),
                 '₹' . number_format($grd, 2),
                 '₹' . number_format($pd, 2),
-                strtoupper($i['status'] ?? 'PAID'),
+                strtoupper($i['payment_status'] ?? $i['status'] ?? 'PAID'),
                 $i['concern_name'] ?? 'Consolidated'
             ];
         }

@@ -2232,7 +2232,7 @@ class AdminController extends Controller {
         $assets = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Asset Code', 'Asset Name', 'Concern / Location', 'Purchase Date', 
+            'Asset Code', 'Asset Name', 'Concern', 'Purchase Date', 
             'Cost Value (₹)', 'Current Value (₹)', 'Status'
         ];
 

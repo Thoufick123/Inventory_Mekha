@@ -186,8 +186,8 @@ $years = range($currentYear - 3, $currentYear + 1);
                     </div>
                 </div>
 
-                <div id="monthWiseInputs" class="row g-3 <?= $dateRange['mode'] === 'month' ? '' : 'd-none' ?>">
-                    <div class="col-md-6">
+                <div class="row g-3 align-items-end">
+                    <div id="monthWiseMonthCol" class="col-md-4 <?= $dateRange['mode'] === 'month' ? '' : 'd-none' ?>">
                         <label class="form-label small fw-semibold text-muted">Select Month</label>
                         <select name="month" id="ecMonth" class="form-select ec-filter-trigger">
                             <?php foreach ($months as $num => $label): ?>
@@ -195,7 +195,7 @@ $years = range($currentYear - 3, $currentYear + 1);
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-6">
+                    <div id="monthWiseYearCol" class="col-md-4 <?= $dateRange['mode'] === 'month' ? '' : 'd-none' ?>">
                         <label class="form-label small fw-semibold text-muted">Select Year</label>
                         <select name="year" id="ecYear" class="form-select ec-filter-trigger">
                             <?php foreach ($years as $yr): ?>
@@ -203,83 +203,42 @@ $years = range($currentYear - 3, $currentYear + 1);
                             <?php endforeach; ?>
                         </select>
                     </div>
-                </div>
-
-                <div id="customRangeInputs" class="row g-3 <?= $dateRange['mode'] === 'custom' ? '' : 'd-none' ?>">
-                    <div class="col-md-6">
+                    <div id="customFromCol" class="col-md-4 <?= $dateRange['mode'] === 'custom' ? '' : 'd-none' ?>">
                         <label class="form-label small fw-semibold text-muted">From Date</label>
                         <input type="date" name="from_date" id="ecFromDate" class="form-control ec-filter-trigger" value="<?= htmlspecialchars($dateRange['start_date']) ?>">
                     </div>
-                    <div class="col-md-6">
+                    <div id="customToCol" class="col-md-4 <?= $dateRange['mode'] === 'custom' ? '' : 'd-none' ?>">
                         <label class="form-label small fw-semibold text-muted">To Date</label>
                         <input type="date" name="to_date" id="ecToDate" class="form-control ec-filter-trigger" value="<?= htmlspecialchars($dateRange['end_date']) ?>">
                     </div>
-                </div>
-
-                <!-- Filter by Business Concern -->
-                <div class="ec-box mt-4">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                        <div>
-                            <div class="fw-bold small text-dark"><i class="bi bi-building me-1 text-danger"></i> Filter by Business Concern</div>
-                            <div class="text-muted" style="font-size:.75rem;">
-                                <?= $isSuperAdmin ? 'Choose one or more entities, or leave all unselected for a consolidated export.' : 'Scoped to your assigned business concern.' ?>
-                            </div>
-                        </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Select Concern</label>
                         <?php if ($isSuperAdmin): ?>
-                        <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAllConcerns"><i class="bi bi-check2-all me-1"></i>All Concerns</button>
-                            <button type="button" class="btn btn-sm btn-link text-decoration-none text-muted" id="btnClearConcerns">Clear</button>
-                        </div>
+                            <select name="concern_ids[]" id="ecConcernSelect" class="form-select ec-filter-trigger">
+                                <option value="" <?= empty($selectedCids) ? 'selected' : '' ?>>All Concerns (Consolidated)</option>
+                                <?php foreach ($concerns as $c):
+                                    $cid = (int)$c['id'];
+                                    $isSel = in_array($cid, $selectedCids, true);
+                                ?>
+                                    <option value="<?= $cid ?>" <?= $isSel ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($c['name']) ?> (<?= htmlspecialchars($c['code'] ?? ('C-' . $cid)) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php else:
+                            $firstConcern = $concerns[0] ?? null;
+                            $fixedCid = $firstConcern ? (int)$firstConcern['id'] : 0;
+                        ?>
+                            <select id="ecConcernSelect" class="form-select" disabled>
+                                <option selected>
+                                    <?= $firstConcern ? htmlspecialchars($firstConcern['name'] . ' (' . ($firstConcern['code'] ?? ('C-' . $fixedCid)) . ')') : 'Assigned Concern' ?>
+                                </option>
+                            </select>
+                            <?php if ($fixedCid > 0): ?>
+                                <input type="hidden" name="concern_ids[]" value="<?= $fixedCid ?>">
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
-
-                    <div class="ec-concern-grid">
-                        <?php foreach ($concerns as $c):
-                            $cid = (int)$c['id'];
-                            $checked = !$isSuperAdmin || in_array($cid, $selectedCids, true);
-                        ?>
-                        <label class="ec-concern-card <?= $checked ? 'selected' : '' ?>">
-                            <div class="d-flex align-items-start gap-2">
-                                <input type="checkbox"
-                                       class="form-check-input mt-1 ec-concern-cb ec-filter-trigger"
-                                       name="concern_ids[]"
-                                       value="<?= $cid ?>"
-                                       <?= $checked ? 'checked' : '' ?>
-                                       <?= !$isSuperAdmin ? 'onclick="return false;"' : '' ?>>
-                                <div>
-                                    <div class="fw-bold small text-dark"><?= htmlspecialchars($c['name']) ?></div>
-                                    <div class="text-muted" style="font-size:.72rem;"><?= htmlspecialchars($c['address'] ?: 'Business Concern') ?></div>
-                                    <?php if (!empty($c['gstin'])): ?>
-                                        <div class="text-muted" style="font-size:.7rem;">GSTIN: <?= htmlspecialchars($c['gstin']) ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                            <span class="ec-concern-code"><?= htmlspecialchars($c['code'] ?? ('C-' . $cid)) ?></span>
-                        </label>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3">
-                        <span class="text-muted" style="font-size:.73rem;">The selected concerns scope procurement, manufacturing, warehousing, and financial records.</span>
-                        <span class="ec-badge-maroon" id="concernScopeBadge">
-                            <?= empty($selectedCids) && $isSuperAdmin ? 'All Business Concerns (Consolidated)' : count($selectedCids ?: $concerns) . ' Concern(s) Selected' ?>
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Filter by Consignee / Destination Warehouse -->
-                <div class="ec-box mt-3">
-                    <label class="form-label fw-bold small text-dark mb-2">
-                        <i class="bi bi-buildings me-1 text-secondary"></i> Filter by Consignee / Destination Warehouse
-                    </label>
-                    <select name="unit_ids[]" id="ecUnitIds" class="form-select ec-filter-trigger" multiple size="3">
-                        <?php foreach ($warehouses as $wh): ?>
-                            <option value="<?= (int)$wh['id'] ?>" <?= in_array((int)$wh['id'], $selectedUnits, true) ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($wh['name']) ?> [<?= htmlspecialchars($wh['code']) ?>] [<?= htmlspecialchars($wh['concern_code']) ?>]
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="text-muted mt-1" style="font-size:.72rem;">Select one or more warehouses/units to filter inward receipts, outward dispatches, cutting outwards, stock ledger, and live stock balances by unit/location. Leave unselected to include every warehouse.</div>
                 </div>
 
                 <!-- Data Detail Level Selector -->
@@ -452,8 +411,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const periodModeInput = document.getElementById('periodModeInput');
     const detailLevelInput = document.getElementById('detailLevelInput');
-    const monthWiseInputs = document.getElementById('monthWiseInputs');
-    const customRangeInputs = document.getElementById('customRangeInputs');
     const onlyWithDataToggle = document.getElementById('toggleOnlyWithData');
     const validationAlert = document.getElementById('ecValidationAlert');
     const exportForm = document.getElementById('exportCenterForm');
@@ -517,8 +474,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const mode = btn.dataset.mode;
             periodModeInput.value = mode;
             document.querySelectorAll('.ec-seg-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-            monthWiseInputs.classList.toggle('d-none', mode !== 'month');
-            customRangeInputs.classList.toggle('d-none', mode !== 'custom');
+            document.getElementById('monthWiseMonthCol')?.classList.toggle('d-none', mode !== 'month');
+            document.getElementById('monthWiseYearCol')?.classList.toggle('d-none', mode !== 'month');
+            document.getElementById('customFromCol')?.classList.toggle('d-none', mode !== 'custom');
+            document.getElementById('customToCol')?.classList.toggle('d-none', mode !== 'custom');
             refreshCounts();
         });
     });
@@ -533,33 +492,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (lbl) lbl.textContent = lvl;
             refreshCounts();
         });
-    });
-
-    // Concern card highlight + All/Clear buttons
-    function syncConcernUI() {
-        const cbs = Array.from(document.querySelectorAll('.ec-concern-cb'));
-        let selectedCount = 0;
-        cbs.forEach(cb => {
-            cb.closest('.ec-concern-card').classList.toggle('selected', cb.checked);
-            if (cb.checked) selectedCount++;
-        });
-        const badge = document.getElementById('concernScopeBadge');
-        if (badge) {
-            badge.textContent = (isSuperAdmin && selectedCount === 0)
-                ? 'All Business Concerns (Consolidated)'
-                : selectedCount + ' Concern(s) Selected';
-        }
-    }
-
-    document.getElementById('btnAllConcerns')?.addEventListener('click', () => {
-        document.querySelectorAll('.ec-concern-cb').forEach(cb => cb.checked = true);
-        syncConcernUI();
-        refreshCounts();
-    });
-    document.getElementById('btnClearConcerns')?.addEventListener('click', () => {
-        document.querySelectorAll('.ec-concern-cb').forEach(cb => cb.checked = false);
-        syncConcernUI();
-        refreshCounts();
     });
 
     // Module selection controls
@@ -625,7 +557,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Live AJAX count refresh
     function refreshCounts() {
-        syncConcernUI();
         const params = new URLSearchParams();
         params.set('period_mode', periodModeInput.value);
         params.set('detail_level', detailLevelInput.value);
@@ -634,12 +565,10 @@ document.addEventListener('DOMContentLoaded', function() {
         params.set('from_date', document.getElementById('ecFromDate').value);
         params.set('to_date', document.getElementById('ecToDate').value);
 
-        document.querySelectorAll('.ec-concern-cb:checked').forEach(cb => {
-            params.append('concern_id[]', cb.value);
-        });
-        Array.from(document.getElementById('ecUnitIds').selectedOptions).forEach(opt => {
-            params.append('unit_ids[]', opt.value);
-        });
+        const concernVal = document.getElementById('ecConcernSelect')?.value || '';
+        if (concernVal !== '') {
+            params.append('concern_id[]', concernVal);
+        }
 
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
@@ -795,7 +724,6 @@ document.addEventListener('DOMContentLoaded', function() {
         el.addEventListener('change', refreshCounts);
     });
 
-    syncConcernUI();
     syncModuleUI();
 });
 </script>

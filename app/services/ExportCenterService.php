@@ -1113,10 +1113,10 @@ class ExportCenterService {
                 [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds, ['o.cutting_id IS NOT NULL']);
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'One row per Cutting Outward (pre-aggregated items)';
-                    $headers = ['Outward No', 'Date', 'Concern', 'Cutting Log', 'Warehouse', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
+                    $headers = ['Outward No', 'Date', 'Concern', 'Cutting Log', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
                         "SELECT o.outward_no, o.outward_date, c.name AS concern, cl.log_no AS cutting_log,
-                                o.warehouse_name, o.total_boxes, COALESCE(oi.total_qty, 0) AS dispatched_qty, o.vehicle_number, o.status
+                                o.total_boxes, COALESCE(oi.total_qty, 0) AS dispatched_qty, o.vehicle_number, o.status
                          FROM outwards o
                          LEFT JOIN cutting_logs cl ON o.cutting_id = cl.id
                          LEFT JOIN concerns c ON o.concern_id = c.id
@@ -1172,9 +1172,9 @@ class ExportCenterService {
                 [$w, $p] = self::buildWhere('qc.concern_id', 'qc.created_at', true, $startDate, $endDate, $concernIds);
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'One row per QC Inspection';
-                    $headers = ['QC No', 'Batch No', 'Concern', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Location', 'Status', 'Created At'];
+                    $headers = ['QC No', 'Batch No', 'Concern', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
-                        "SELECT qc.qc_no, qc.batch_no, c.name AS concern, qc.inspected_qty, qc.passed_qty, qc.rework_qty, qc.rejected_qty, qc.location, qc.status, qc.created_at
+                        "SELECT qc.qc_no, qc.batch_no, c.name AS concern, qc.inspected_qty, qc.passed_qty, qc.rework_qty, qc.rejected_qty, qc.status, qc.created_at
                          FROM qc_inspections qc LEFT JOIN concerns c ON qc.concern_id = c.id $w ORDER BY qc.id DESC",
                         $p
                     );
@@ -1227,9 +1227,9 @@ class ExportCenterService {
                 [$w, $p] = self::buildWhere('i.concern_id', 'i.inward_date', false, $startDate, $endDate, $concernIds, 'i.production_unit_id', $unitIds);
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'One row per Inward Receipt (pre-aggregated items)';
-                    $headers = ['Inward No', 'GRN', 'Date', 'Concern', 'Type', 'Location', 'Inwarded Qty', 'Accepted Qty', 'Rejected Qty', 'Remaining Qty', 'Vehicle', 'Status'];
+                    $headers = ['Inward No', 'GRN', 'Date', 'Concern', 'Type', 'Inwarded Qty', 'Accepted Qty', 'Rejected Qty', 'Remaining Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
-                        "SELECT i.inward_no, i.grn_number, i.inward_date, c.name AS concern, i.inward_type, i.location,
+                        "SELECT i.inward_no, i.grn_number, i.inward_date, c.name AS concern, i.inward_type,
                                 COALESCE(agg.qty, 0) AS inwarded_qty, COALESCE(agg.accepted_qty, 0) AS accepted_qty,
                                 COALESCE(agg.rejected_qty, 0) AS rejected_qty,
                                 (COALESCE(agg.qty, 0) - COALESCE(agg.accepted_qty, 0) - COALESCE(agg.rejected_qty, 0)) AS remaining_qty,
@@ -1263,30 +1263,30 @@ class ExportCenterService {
             case 'stocks':
                 [$w, $p] = self::buildWhere('s.concern_id', null, true, $startDate, $endDate, $concernIds, 'location', $unitIds);
                 if ($detailLevel === 'SUMMARY') {
-                    $grain = 'Live Snapshot grouped by Concern & Location';
-                    $headers = ['Concern', 'Location', 'Variant SKUs', 'On-Hand Qty', 'Stock Valuation'];
+                    $grain = 'Live Snapshot grouped by Concern';
+                    $headers = ['Concern', 'Variant SKUs', 'On-Hand Qty', 'Stock Valuation'];
                     $rows = DB::fetchAll(
-                        "SELECT c.name AS concern, s.location, COUNT(DISTINCT s.variant_id) AS sku_count,
+                        "SELECT c.name AS concern, COUNT(DISTINCT s.variant_id) AS sku_count,
                                 SUM(s.qty) AS on_hand_qty, ROUND(SUM(s.qty * v.price), 2) AS stock_value
                          FROM stocks s
                          JOIN variants v ON s.variant_id = v.id
                          LEFT JOIN concerns c ON s.concern_id = c.id
-                         $w GROUP BY s.concern_id, s.location ORDER BY c.name ASC, s.location ASC",
+                         $w GROUP BY s.concern_id ORDER BY c.name ASC",
                         $p
                     );
                 } else {
-                    $grain = 'Live Snapshot per Variant & Location';
-                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Brand', 'Size', 'Concern', 'Location', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
+                    $grain = 'Live Snapshot per Variant';
+                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Brand', 'Size', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
                     $rows = DB::fetchAll(
                         "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name, b.name AS brand_name, v.size,
-                                c.name AS concern, s.location, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
+                                c.name AS concern, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
                                 ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
                          FROM stocks s
                          JOIN variants v ON s.variant_id = v.id
                          LEFT JOIN catalogs cat ON v.catalog_id = cat.id
                          LEFT JOIN brands b ON v.brand_id = b.id
                          LEFT JOIN concerns c ON s.concern_id = c.id
-                         $w ORDER BY c.name ASC, v.name ASC, s.location ASC",
+                         $w ORDER BY c.name ASC, v.name ASC",
                         $p
                     );
                 }
@@ -1295,21 +1295,21 @@ class ExportCenterService {
             case 'stock_ledger':
                 [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds, 'location', $unitIds);
                 if ($detailLevel === 'SUMMARY') {
-                    $grain = 'Aggregated Movements by Reference Module & Location';
-                    $headers = ['Concern', 'Location', 'Ref Module', 'Entries', 'Total Qty In', 'Total Qty Out', 'Net Change'];
+                    $grain = 'Aggregated Movements by Reference Module';
+                    $headers = ['Concern', 'Ref Module', 'Entries', 'Total Qty In', 'Total Qty Out', 'Net Change'];
                     $rows = DB::fetchAll(
-                        "SELECT c.name AS concern, sl.location, sl.ref_module, COUNT(*) AS entries,
+                        "SELECT c.name AS concern, sl.ref_module, COUNT(*) AS entries,
                                 SUM(sl.qty_in) AS total_in, SUM(sl.qty_out) AS total_out, SUM(sl.qty_in - sl.qty_out) AS net_change
                          FROM stock_ledger sl LEFT JOIN concerns c ON sl.concern_id = c.id
-                         $w GROUP BY sl.concern_id, sl.location, sl.ref_module ORDER BY c.name ASC, sl.ref_module ASC",
+                         $w GROUP BY sl.concern_id, sl.ref_module ORDER BY c.name ASC, sl.ref_module ASC",
                         $p
                     );
                 } else {
                     $grain = 'One row per Stock Ledger Entry';
-                    $headers = ['Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Location', 'Qty In', 'Qty Out', 'Unit Cost', 'Selling Price', 'Ref Module', 'Ref ID', 'Note'];
+                    $headers = ['Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Qty In', 'Qty Out', 'Unit Cost', 'Selling Price', 'Ref Module', 'Ref ID', 'Note'];
                     $rows = DB::fetchAll(
                         "SELECT sl.created_at, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                                sl.location, sl.qty_in, sl.qty_out, sl.unit_cost, sl.selling_price, sl.ref_module, sl.ref_id, sl.note
+                                sl.qty_in, sl.qty_out, sl.unit_cost, sl.selling_price, sl.ref_module, sl.ref_id, sl.note
                          FROM stock_ledger sl
                          LEFT JOIN variants v ON sl.variant_id = v.id
                          LEFT JOIN concerns c ON sl.concern_id = c.id
@@ -1337,10 +1337,10 @@ class ExportCenterService {
             case 'warehouse_damage':
                 [$w, $p] = self::buildWhere('wd.concern_id', 'wd.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Warehouse Damage' : 'Variant-wise Warehouse Damage';
-                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Severity', 'Status', 'Loss Amount', 'Created At'];
+                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT wd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                            wd.qty, wd.location, wd.severity, wd.status, wd.loss_amount, wd.created_at
+                            wd.qty, wd.severity, wd.status, wd.loss_amount, wd.created_at
                      FROM warehouse_damages wd
                      LEFT JOIN concerns c ON wd.concern_id = c.id
                      LEFT JOIN variants v ON wd.variant_id = v.id
@@ -1352,10 +1352,10 @@ class ExportCenterService {
             case 'shop_damage':
                 [$w, $p] = self::buildWhere('sd.concern_id', 'sd.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Shop Damage' : 'Variant-wise Shop Damage';
-                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Severity', 'Status', 'Loss Amount', 'Created At'];
+                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT sd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                            sd.qty, sd.location, sd.severity, sd.status, sd.loss_amount, sd.created_at
+                            sd.qty, sd.severity, sd.status, sd.loss_amount, sd.created_at
                      FROM shop_damages sd
                      LEFT JOIN concerns c ON sd.concern_id = c.id
                      LEFT JOIN variants v ON sd.variant_id = v.id
@@ -1367,10 +1367,10 @@ class ExportCenterService {
             case 'purchase_damage':
                 [$w, $p] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Purchase Damage' : 'Variant-wise Purchase Damage';
-                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Location', 'Reason', 'Action Taken', 'Created At'];
+                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Reason', 'Action Taken', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT pd.damage_no, c.name AS concern, s.name AS supplier, v.product_code, v.name AS variant_name, v.size,
-                            pd.qty, pd.location, pd.reason, pd.action_taken, pd.created_at
+                            pd.qty, pd.reason, pd.action_taken, pd.created_at
                      FROM purchase_damages pd
                      LEFT JOIN concerns c ON pd.concern_id = c.id
                      LEFT JOIN suppliers s ON pd.supplier_id = s.id
@@ -1500,9 +1500,9 @@ class ExportCenterService {
                 [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds);
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'One row per Outward Dispatch (pre-aggregated items)';
-                    $headers = ['Outward No', 'Date', 'Concern', 'Transfer Type', 'Warehouse', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
+                    $headers = ['Outward No', 'Date', 'Concern', 'Transfer Type', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
-                        "SELECT o.outward_no, o.outward_date, c.name AS concern, o.transfer_type, o.warehouse_name, o.total_boxes,
+                        "SELECT o.outward_no, o.outward_date, c.name AS concern, o.transfer_type, o.total_boxes,
                                 COALESCE(agg.dispatched_qty, 0) AS dispatched_qty, o.vehicle_number, o.status
                          FROM outwards o
                          LEFT JOIN concerns c ON o.concern_id = c.id
@@ -1512,10 +1512,10 @@ class ExportCenterService {
                     );
                 } else {
                     $grain = 'Variant-wise Outward Items';
-                    $headers = ['Outward No', 'Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Dispatched Qty', 'Warehouse', 'Status'];
+                    $headers = ['Outward No', 'Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Dispatched Qty', 'Status'];
                     $rows = DB::fetchAll(
                         "SELECT o.outward_no, o.outward_date, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                                oi.qty AS dispatched_qty, o.warehouse_name, o.status
+                                oi.qty AS dispatched_qty, o.status
                          FROM outward_items oi
                          JOIN outwards o ON oi.outward_id = o.id
                          LEFT JOIN variants v ON oi.variant_id = v.id
@@ -1616,9 +1616,9 @@ class ExportCenterService {
             case 'admin_assets':
                 [$w, $p] = self::buildWhere('a.concern_id', null, false, $startDate, $endDate, $concernIds);
                 $grain = 'Live Snapshot per Asset';
-                $headers = ['Asset Code', 'Asset Name', 'Concern', 'Category', 'Purchase Date', 'Purchase Cost', 'Current Value', 'Location', 'Status'];
+                $headers = ['Asset Code', 'Asset Name', 'Concern', 'Category', 'Purchase Date', 'Purchase Cost', 'Current Value', 'Status'];
                 $rows = DB::fetchAll(
-                    "SELECT a.asset_code, a.name, c.name AS concern, a.category, a.purchase_date, a.purchase_cost, a.current_value, a.location, a.status
+                    "SELECT a.asset_code, a.name, c.name AS concern, a.category, a.purchase_date, a.purchase_cost, a.current_value, a.status
                      FROM assets a LEFT JOIN concerns c ON a.concern_id = c.id $w ORDER BY a.asset_code ASC",
                     $p
                 );

@@ -1219,7 +1219,7 @@ class DamageController extends Controller {
 
         $headers = [
             'Damage No', 'Date', 'Product Code', 'Variant Name', 'Size', 
-            'Damaged Qty', 'Unit Cost (₹)', 'Est. Loss (₹)', 'Location', 'Reason', 'Logged By', 'Concern'
+            'Damaged Qty', 'Unit Cost (₹)', 'Est. Loss (₹)', 'Reason', 'Logged By', 'Concern'
         ];
 
         $rows = [];
@@ -1238,14 +1238,13 @@ class DamageController extends Controller {
                 (float)$d['qty'],
                 '₹' . number_format((float)($d['price'] ?? 0), 2),
                 '₹' . number_format($loss, 2),
-                $d['location'] ?? 'Main Store',
                 $d['reason'] ?? '-',
                 $d['user_name'] ?? 'System',
                 $d['concern_name'] ?? 'Consolidated'
             ];
         }
 
-        $totals = ['Total: ' . count($damages) . ' Records', '', '', '', '', $totQty, '', '₹' . number_format($totLoss, 2), '', '', '', ''];
+        $totals = ['Total: ' . count($damages) . ' Records', '', '', '', '', $totQty, '', '₹' . number_format($totLoss, 2), '', '', ''];
         $metadata = [
             'Report Title' => 'Internal Concern Damages & Scrap Write-offs',
             'Scope / Period' => $dateScope['label'],
