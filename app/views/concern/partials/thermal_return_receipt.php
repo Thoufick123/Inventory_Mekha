@@ -110,7 +110,7 @@
         </div>
         <?php if ($printItemDiscountAmount > 0): ?>
             <div class="d-flex justify-content-between text-danger">
-                <span>Item Discount (included in subtotal):</span>
+                <span>Item Discount:</span>
                 <span>₹<?= number_format($printItemDiscountAmount, 2) ?></span>
             </div>
         <?php endif; ?>
