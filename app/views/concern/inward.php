@@ -98,25 +98,35 @@
     <!-- Search & Filter Bar -->
     <div class="card border-0 shadow-sm rounded-3 mb-4 p-3 bg-white">
         <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
                 <label class="form-label small text-muted mb-1 fw-semibold">Search Filter</label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" class="form-control form-control-sm border-start-0" id="filterSearch" placeholder="Search outward, product, source, vehicle..." onkeyup="filterBatches()">
+                    <input type="text" class="form-control form-control-sm border-start-0" id="filterSearch" placeholder="Search outward, product, source, vehicle..." oninput="filterBatches()" onkeyup="filterBatches()">
                 </div>
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1 fw-semibold">Inward Type</label>
+                <select class="form-select form-select-sm" id="filterType" onchange="filterBatches()" onkeyup="filterBatches()">
+                    <option value="">All Types</option>
+                    <option value="stock">Stock Inward</option>
+                    <option value="damage">Damage Inward</option>
+                    <option value="cutting">Cutting Inward</option>
+                    <option value="asset">Asset</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
                 <label class="form-label small text-muted mb-1 fw-semibold">Source</label>
-                <select class="form-select form-select-sm" id="filterSource" onchange="filterBatches()">
+                <select class="form-select form-select-sm" id="filterSource" onchange="filterBatches()" onkeyup="filterBatches()">
                     <option value="">All Sources</option>
                     <?php foreach ($allConcerns as $c): ?>
                         <option value="<?= htmlspecialchars($c['name']) ?>"><?= htmlspecialchars($c['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-12 col-md-3">
+            <div class="col-12 col-md-2">
                 <label class="form-label small text-muted mb-1 fw-semibold">Inward Status</label>
-                <select class="form-select form-select-sm" id="filterStatus" onchange="filterBatches()">
+                <select class="form-select form-select-sm" id="filterStatus" onchange="filterBatches()" onkeyup="filterBatches()">
                     <option value="">All Statuses</option>
                     <option value="partial">Partial Short</option>
                     <option value="awaiting">Awaiting Scan</option>
@@ -166,9 +176,21 @@
                             $scanUrl = \App\Core\Controller::url('/m/inward/scan/' . $ib['outward_id']);
                             $productTitle = $ib['product_name'] ?: ($ib['cutting_name'] ?: 'Garments');
                             $sourceConcernName = $ib['source_concern_name'] ?: '—';
+                            $inwardTypeKey = !empty($ib['asset_transfer'])
+                                ? 'asset'
+                                : (!empty($ib['cutting_id'])
+                                    ? 'cutting'
+                                    : (!empty($ib['damage_transfer']) ? 'damage' : 'stock'));
+                            $inwardTypeLabel = match ($inwardTypeKey) {
+                                'asset' => 'fixed asset outward asset inward',
+                                'cutting' => 'cutting outward cutting inward',
+                                'damage' => 'damaged stock damage inward',
+                                default => 'stock inward',
+                            };
                         ?>
                         <tr class="inward-batch-row" 
-                            data-search="<?= htmlspecialchars(strtolower($ib['outward_no'] . ' ' . $productTitle . ' ' . ($ib['asset_codes'] ?? '') . ' ' . $sourceConcernName . ' ' . ($ib['vehicle_number'] ?? ''))) ?>"
+                            data-search="<?= htmlspecialchars(strtolower($ib['outward_no'] . ' ' . $productTitle . ' ' . ($ib['asset_codes'] ?? '') . ' ' . $sourceConcernName . ' ' . ($ib['vehicle_number'] ?? '') . ' ' . $inwardTypeLabel)) ?>"
+                            data-type="<?= htmlspecialchars($inwardTypeKey) ?>"
                             data-source="<?= htmlspecialchars($sourceConcernName) ?>"
                             data-status="<?= htmlspecialchars($ib['status_badge']) ?>">
                             <td class="ps-3">
@@ -480,6 +502,7 @@ function openEditInwardModal(btn) {
 
 function filterBatches() {
     const q = (document.getElementById('filterSearch').value || '').toLowerCase().trim();
+    const type = (document.getElementById('filterType')?.value || '').trim();
     const source = (document.getElementById('filterSource').value || '').trim();
     const status = (document.getElementById('filterStatus').value || '').trim();
 
@@ -489,14 +512,16 @@ function filterBatches() {
 
     rows.forEach(row => {
         const rowSearch = row.getAttribute('data-search') || '';
+        const rowType = row.getAttribute('data-type') || '';
         const rowSource = row.getAttribute('data-source') || '';
         const rowStatus = row.getAttribute('data-status') || '';
 
         const matchQ = !q || rowSearch.includes(q);
+        const matchType = !type || rowType === type;
         const matchSource = !source || rowSource === source;
         const matchStatus = !status || rowStatus === status;
 
-        if (matchQ && matchSource && matchStatus) {
+        if (matchQ && matchType && matchSource && matchStatus) {
             row.style.display = '';
             visibleCount++;
         } else {
@@ -512,6 +537,9 @@ function filterBatches() {
 
 function resetFilters() {
     document.getElementById('filterSearch').value = '';
+    if (document.getElementById('filterType')) {
+        document.getElementById('filterType').value = '';
+    }
     document.getElementById('filterSource').value = '';
     document.getElementById('filterStatus').value = '';
     filterBatches();

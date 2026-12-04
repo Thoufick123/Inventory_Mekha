@@ -1650,6 +1650,107 @@ class StockController extends Controller {
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
         $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+                       COALESCE(
+                           NULLIF(v.cost_price, 0),
+                           NULLIF((
+                               SELECT si_c.purchase_cost
+                               FROM stitching_items si_c
+                               JOIN stitching_logs sl_c ON sl_c.id = si_c.stitching_id
+                               WHERE sl_c.concern_id = s.concern_id
+                                 AND (
+                                     si_c.variant_id = v.id
+                                     OR (
+                                         v.catalog_id IS NOT NULL
+                                         AND si_c.catalog_id = v.catalog_id
+                                         AND LOWER(TRIM(COALESCE(si_c.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
+                                     )
+                                 )
+                                 AND si_c.purchase_cost > 0
+                               ORDER BY CASE WHEN si_c.variant_id = v.id THEN 0 ELSE 1 END, si_c.id DESC
+                               LIMIT 1
+                           ), 0),
+                           NULLIF((
+                               SELECT pbi_c.unit_price
+                               FROM purchase_bill_items pbi_c
+                               WHERE (
+                                   pbi_c.variant_id = v.id
+                                   OR (v.catalog_id IS NOT NULL AND pbi_c.catalog_id = v.catalog_id)
+                                   OR pbi_c.item_code = v.product_code
+                               )
+                                 AND pbi_c.unit_price > 0
+                               ORDER BY CASE WHEN pbi_c.variant_id = v.id THEN 0 ELSE 1 END, pbi_c.id DESC
+                               LIMIT 1
+                           ), 0),
+                           0
+                       ) AS resolved_cost_price,
+                       COALESCE(
+                           NULLIF(v.price, 0),
+                           NULLIF(v.label_price_snapshot, 0),
+                           NULLIF((
+                               SELECT si_p.discount_price
+                               FROM stitching_items si_p
+                               JOIN stitching_logs sl_p ON sl_p.id = si_p.stitching_id
+                               WHERE sl_p.concern_id = s.concern_id
+                                 AND (
+                                     si_p.variant_id = v.id
+                                     OR (
+                                         v.catalog_id IS NOT NULL
+                                         AND si_p.catalog_id = v.catalog_id
+                                         AND LOWER(TRIM(COALESCE(si_p.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
+                                     )
+                                 )
+                                 AND si_p.discount_price > 0
+                               ORDER BY CASE WHEN si_p.variant_id = v.id THEN 0 ELSE 1 END, si_p.id DESC
+                               LIMIT 1
+                           ), 0),
+                           NULLIF((
+                               SELECT pbi_p.selling_price
+                               FROM purchase_bill_items pbi_p
+                               WHERE (
+                                   pbi_p.variant_id = v.id
+                                   OR (v.catalog_id IS NOT NULL AND pbi_p.catalog_id = v.catalog_id)
+                                   OR pbi_p.item_code = v.product_code
+                               )
+                                 AND pbi_p.selling_price > 0
+                               ORDER BY CASE WHEN pbi_p.variant_id = v.id THEN 0 ELSE 1 END, pbi_p.id DESC
+                               LIMIT 1
+                           ), 0),
+                           0
+                       ) AS resolved_price,
+                       COALESCE(
+                           NULLIF(v.mrp, 0),
+                           NULLIF((
+                               SELECT si_m.base_price
+                               FROM stitching_items si_m
+                               JOIN stitching_logs sl_m ON sl_m.id = si_m.stitching_id
+                               WHERE sl_m.concern_id = s.concern_id
+                                 AND (
+                                     si_m.variant_id = v.id
+                                     OR (
+                                         v.catalog_id IS NOT NULL
+                                         AND si_m.catalog_id = v.catalog_id
+                                         AND LOWER(TRIM(COALESCE(si_m.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
+                                     )
+                                 )
+                                 AND si_m.base_price > 0
+                               ORDER BY CASE WHEN si_m.variant_id = v.id THEN 0 ELSE 1 END, si_m.id DESC
+                               LIMIT 1
+                           ), 0),
+                           NULLIF((
+                               SELECT pbi_m.mrp
+                               FROM purchase_bill_items pbi_m
+                               WHERE (
+                                   pbi_m.variant_id = v.id
+                                   OR (v.catalog_id IS NOT NULL AND pbi_m.catalog_id = v.catalog_id)
+                                   OR pbi_m.item_code = v.product_code
+                               )
+                                 AND pbi_m.mrp > 0
+                               ORDER BY CASE WHEN pbi_m.variant_id = v.id THEN 0 ELSE 1 END, pbi_m.id DESC
+                               LIMIT 1
+                           ), 0),
+                           NULLIF(v.label_mrp_snapshot, 0),
+                           0
+                       ) AS resolved_mrp,
                        COALESCE(c.name, 'General') AS category_name, COALESCE(sub.name, ssc.name, '-') AS subcategory_name,
                        con.name AS concern_name, con.code AS concern_code
                 FROM stocks s
@@ -1695,7 +1796,10 @@ class StockController extends Controller {
         $totalQty = 0;
         $totalVal = 0;
         foreach ($stocks as $s) {
-            $val = (float)$s['qty'] * (float)$s['price'];
+            $costPrice = (float)($s['resolved_cost_price'] ?? $s['cost_price'] ?? 0);
+            $sellingPrice = (float)($s['resolved_price'] ?? $s['price'] ?? 0);
+            $mrpPrice = (float)($s['resolved_mrp'] ?? $s['mrp'] ?? 0);
+            $val = (float)$s['qty'] * $sellingPrice;
             $totalQty += (float)$s['qty'];
             $totalVal += $val;
             $rows[] = [
@@ -1705,9 +1809,9 @@ class StockController extends Controller {
                 $s['subcategory_name'] ?? '-',
                 (float)$s['qty'],
                 $s['weight_unit'] ?: 'Pcs',
-                '₹' . number_format((float)$s['cost_price'], 2),
-                '₹' . number_format((float)$s['price'], 2),
-                '₹' . number_format((float)$s['mrp'], 2),
+                '₹' . number_format($costPrice, 2),
+                '₹' . number_format($sellingPrice, 2),
+                '₹' . number_format($mrpPrice, 2),
                 '₹' . number_format($val, 2),
                 $s['concern_name'] ?? 'Consolidated'
             ];
