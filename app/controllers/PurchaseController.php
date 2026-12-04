@@ -192,6 +192,7 @@ class PurchaseController extends Controller
             'success' => true,
             'supplier' => [
                 'id' => (int) DB::lastInsertId(),
+                'concern_id' => $cid,
                 'code' => $code,
                 'name' => $name,
                 'company_name' => $company,
@@ -272,6 +273,7 @@ class PurchaseController extends Controller
             'success' => true,
             'supplier' => [
                 'id' => $id,
+                'concern_id' => $targetCid,
                 'code' => $existing['code'],
                 'name' => $name,
                 'company_name' => $company,
@@ -1718,6 +1720,7 @@ class PurchaseController extends Controller
                             'mrp' => $mrp,
                             'selling_price' => $sellingPrice,
                             'creation_date' => $fgPurchaseDate,
+                            'expiry_date' => $fgExpiryDate,
                             'allow_empty_creation_date' => true,
                             'custom_attributes' => $customAttributes,
                         ];
@@ -2067,6 +2070,9 @@ class PurchaseController extends Controller
         if ($size === '') {
             $size = 'Free Size';
         }
+        if ($color === '') {
+            $color = 'Standard';
+        }
         if (mb_strlen($size) > 50 || mb_strlen($color) > 100 || $weight < 0 || $weight > 999999) {
             throw new Exception('Choose a valid size and color for the new catalog variant.');
         }
@@ -2304,6 +2310,7 @@ class PurchaseController extends Controller
             'price' => $sellingPrice,
             'mrp' => $mrp,
             'creation_date' => $draft['creation_date'] ?? null,
+            'expiry_date' => $draft['expiry_date'] ?? null,
             'allow_empty_creation_date' => array_key_exists('allow_empty_creation_date', $draft) ? !empty($draft['allow_empty_creation_date']) : true,
             'custom_attributes' => $normalizedAttributes,
         ]);
@@ -2313,9 +2320,6 @@ class PurchaseController extends Controller
 
         $attributeValues = array_merge(['size' => $size, 'color' => $color], $normalizedAttributes);
         foreach ($attributeValues as $type => $value) {
-            if ($type === 'color' || trim((string) $value) === '') {
-                continue;
-            }
             $knownRows = DB::fetchAll(
                 'SELECT attribute_value FROM product_attributes
                  WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
@@ -2936,11 +2940,12 @@ class PurchaseController extends Controller
 
                 if ($isProductAddingEdit && ($item['section_type'] ?? '') === 'finished_goods' && $variantIdForCost > 0 && $itemInwardStatus !== 'completed') {
                     $itemPurchaseDate = $item['purchase_date'] ?? null;
+                    $itemExpiryDate = $item['expiry_date'] ?? null;
                     $itemCreationMonth = $itemPurchaseDate ? (int) date('n', strtotime($itemPurchaseDate)) : null;
                     $itemCreationYear = $itemPurchaseDate ? (int) date('Y', strtotime($itemPurchaseDate)) : null;
                     DB::query(
-                        'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ? WHERE id = ? AND concern_id = ?',
-                        [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $variantIdForCost, $cid]
+                        'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
+                        [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
                     );
                 }
 

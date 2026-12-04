@@ -24,6 +24,13 @@ $checks = [
         strpos($view, '$existingAttachments = array_values(array_unique(array_merge($existingAttachments, $savedBillAttachments)))') !== false
         && strpos($view, 'Existing invoice attachment(s):') !== false
         && strpos($purchaseController, '$this->uploadBillAttachments($this->getBillAttachmentPaths($bill))') !== false,
+    'Supplier search and directory follow the selected Target Concern' =>
+        strpos($view, 'const getVisibleSuppliers = function ()') !== false
+        && strpos($view, "return String(sup.concern_id || '') === concernId;") !== false
+        && substr_count($view, 'getVisibleSuppliers().filter(function (sup) {') >= 2
+        && strpos($view, "targetConcernSelect.addEventListener('change'") !== false
+        && strpos($purchaseController, "'concern_id' => \$cid") !== false
+        && strpos($purchaseController, "'concern_id' => \$targetCid") !== false,
 ];
 
 $failed = false;

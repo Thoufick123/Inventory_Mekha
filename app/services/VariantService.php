@@ -28,6 +28,9 @@ class VariantService
             if (!in_array('creation_year', $cols, true)) {
                 DB::query("ALTER TABLE variants ADD COLUMN creation_year SMALLINT UNSIGNED NULL AFTER creation_month");
             }
+            if (!in_array('expiry_date', $cols, true)) {
+                DB::query("ALTER TABLE variants ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER creation_date");
+            }
             self::$schemaEnsured = true;
         } catch (\Throwable $e) {
             // Silently handled
@@ -66,10 +69,7 @@ class VariantService
         $subcategoryId = !empty($data['subcategory_id']) ? (int)$data['subcategory_id'] : null;
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
         $size = trim((string)($data['size'] ?? '')) ?: 'Free Size';
-        $color = trim((string)($data['color'] ?? ''));
-        if (strcasecmp($color, 'standard') === 0) {
-            $color = '';
-        }
+        $color = trim((string)($data['color'] ?? '')) ?: 'Standard';
         $hsnCode = strtoupper(trim((string)($data['hsn_code'] ?? '')));
         $weight = round((float)($data['weight'] ?? 0), 3);
         $weightUnit = trim((string)($data['weight_unit'] ?? 'kg')) ?: 'kg';
@@ -80,6 +80,8 @@ class VariantService
         $allowEmptyCreationDate = !empty($data['allow_empty_creation_date']);
         $rawCreationDate = trim((string)($data['creation_date'] ?? ''));
         $normalizedCreationDate = self::normalizeOptionalDate($rawCreationDate);
+        $expiryDate = self::normalizeOptionalDate(isset($data['expiry_date']) ? (string)$data['expiry_date'] : null);
+
         if ($allowEmptyCreationDate && $normalizedCreationDate === null && empty($data['creation_month']) && empty($data['creation_year'])) {
             $creationDate = null;
             $creationMonth = null;
@@ -100,7 +102,7 @@ class VariantService
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
-        // Expiry belongs to a purchase line, not to the reusable Variant ID.
+        // Search existing active variants in the same concern with matching core fields and optional dates
         $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
@@ -127,6 +129,12 @@ class VariantService
         } else {
             $sql .= " AND v.creation_date IS NULL AND v.creation_month IS NULL AND v.creation_year IS NULL";
         }
+        if ($expiryDate !== null) {
+            $sql .= " AND v.expiry_date = ?";
+            $params[] = $expiryDate;
+        } else {
+            $sql .= " AND v.expiry_date IS NULL";
+        }
         $sql .= " ORDER BY v.id ASC";
         $candidates = DB::fetchAll($sql, $params);
 
@@ -134,8 +142,7 @@ class VariantService
             $candAttrs = json_decode((string)($cand['attributes'] ?? ''), true);
             $candAttrs = is_array($candAttrs) ? $candAttrs : [];
 
-            $storedColor = trim((string)($candAttrs['color'] ?? ''));
-            $candColor = strcasecmp($storedColor, 'standard') === 0 ? '' : $storedColor;
+            $candColor = trim((string)($candAttrs['color'] ?? 'Standard'));
             $candCustom = self::extractCustomAttributes($candAttrs);
 
             if (
@@ -143,10 +150,6 @@ class VariantService
                 && $candCustom === $customAttrs
             ) {
                 $existingId = (int)$cand['id'];
-                if ($color === '' && strcasecmp($storedColor, 'standard') === 0) {
-                    unset($candAttrs['color']);
-                    DB::query("UPDATE variants SET attributes = ? WHERE id = ?", [json_encode($candAttrs), $existingId]);
-                }
                 if ((string)($cand['product_code'] ?? '') !== (string)$existingId) {
                     DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [(string)$existingId, $existingId]);
                 }
@@ -167,6 +170,7 @@ class VariantService
                     'creation_date' => $cand['creation_date'] ?? $creationDate,
                     'creation_month' => !empty($cand['creation_month']) ? (int)$cand['creation_month'] : $creationMonth,
                     'creation_year' => !empty($cand['creation_year']) ? (int)$cand['creation_year'] : $creationYear,
+                    'expiry_date' => $cand['expiry_date'] ?? $expiryDate,
                     'reused' => true,
                 ];
             }
@@ -189,8 +193,8 @@ class VariantService
             "INSERT INTO variants (
                 concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, size,
                 weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
-                creation_date, creation_month, creation_year, status, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'active', NOW())",
+                creation_date, expiry_date, creation_month, creation_year, status, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
             [
                 $concernId,
                 $catalogId,
@@ -207,6 +211,7 @@ class VariantService
                 $price,
                 $mrp,
                 $creationDate,
+                $expiryDate,
                 $creationMonth,
                 $creationYear,
             ]
@@ -222,6 +227,7 @@ class VariantService
             'creation_date' => $creationDate,
             'creation_month' => $creationMonth,
             'creation_year' => $creationYear,
+            'expiry_date' => $expiryDate,
             'reused' => false,
         ];
     }
@@ -263,7 +269,7 @@ class VariantService
         self::ensureSchema();
         $sql = "SELECT v.id AS variant_id, v.concern_id, v.product_code, v.name, v.size,
                        v.weight, v.weight_unit, v.attributes, v.cost_price, v.price, v.mrp,
-                       v.creation_date, v.creation_month, v.creation_year, v.status, v.created_at,
+                       v.creation_date, v.expiry_date, v.creation_month, v.creation_year, v.status, v.created_at,
                        cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
                        cat.code AS main_category_code, sub.code AS sub_category_code, ssc.code AS sub_sub_category_code,
                        c.style_code, c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,

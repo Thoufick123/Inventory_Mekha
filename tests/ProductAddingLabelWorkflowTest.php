@@ -174,7 +174,15 @@ $checks = [
             < strpos($formSource, 'for="fgQuickMrp_${id}"')
         && strpos($formSource, 'for="fgQuickMrp_${id}"')
             < strpos($formSource, 'for="fgQuickSelling_${id}"')
-        && str_contains($formSource, 'data-hsn-gst-target="#fgQuickGst_${id}"'),
+        && strpos($formSource, 'for="fgQuickSelling_${id}"')
+            < strpos($formSource, 'for="fgQuickPurchaseDate_${id}"')
+        && strpos($formSource, 'for="fgQuickPurchaseDate_${id}"')
+            < strpos($formSource, 'for="fgQuickExpiryDate_${id}"')
+        && str_contains($formSource, 'data-hsn-gst-target="#fgQuickGst_${id}"')
+        && str_contains($formSource, 'data-quick-fill-field="purchase_date"')
+        && str_contains($formSource, 'data-quick-fill-field="expiry_date"')
+        && str_contains($formSource, "row.querySelector('.fg-variant-purchase-date')")
+        && str_contains($formSource, "row.querySelector('.fg-variant-expiry-date')"),
     'Bulk Add Stock uses selected lines and submits each purchased quantity' =>
         str_contains($formSource, 'id="productAddingBulkStockButton"')
         && str_contains($formSource, 'id="productAddingBulkStockForm"')

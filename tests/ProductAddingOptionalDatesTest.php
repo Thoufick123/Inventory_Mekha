@@ -105,33 +105,13 @@ class ProductAddingOptionalDatesTest
             ]);
             $vidEmpty = (int)$resEmpty['variant_id'];
             $createdVariantIds[] = $vidEmpty;
-            $rowEmpty = DB::fetch("SELECT id, creation_date, creation_month, creation_year FROM variants WHERE id = ?", [$vidEmpty]);
+            $rowEmpty = DB::fetch("SELECT id, creation_date, creation_month, creation_year, expiry_date FROM variants WHERE id = ?", [$vidEmpty]);
             $this->assert(
-                $rowEmpty
-                && $rowEmpty['creation_date'] === null
-                && $rowEmpty['creation_month'] === null
-                && $rowEmpty['creation_year'] === null,
-                'Finished Goods variant with empty optional dates stores no purchase date.'
+                $rowEmpty && $rowEmpty['creation_date'] === null && $rowEmpty['creation_month'] === null && $rowEmpty['creation_year'] === null && $rowEmpty['expiry_date'] === null,
+                'Finished Goods variant with empty optional dates stores NULL creation_date, creation_month, creation_year, expiry_date.'
             );
 
-            $resNoColor = VariantService::findOrCreate($cid, [
-                'name' => 'PA-NoColor-Shirt-' . $suffix,
-                'category_id' => $catId,
-                'size' => 'No Color',
-                'price' => 752.00,
-                'mrp' => 999.00,
-                'allow_empty_creation_date' => true,
-            ]);
-            $vidNoColor = (int)$resNoColor['variant_id'];
-            $createdVariantIds[] = $vidNoColor;
-            $noColorRow = DB::fetch("SELECT attributes FROM variants WHERE id = ?", [$vidNoColor]);
-            $noColorAttributes = json_decode((string)($noColorRow['attributes'] ?? ''), true);
-            $this->assert(
-                is_array($noColorAttributes) && trim((string)($noColorAttributes['color'] ?? '')) === '',
-                'Finished Goods variants without a color do not save the Standard color fallback.'
-            );
-
-            // 3. Purchase date remains part of the Variant ID; expiry is stored only on purchase lines.
+            // 3. VariantService::findOrCreate with Purchase Date + Expiry Date filled -> stores exact dates and avoids collision with empty-date variant
             $resDated = VariantService::findOrCreate($cid, [
                 'name' => 'PA-Dated-Shirt-' . $suffix,
                 'category_id' => $catId,
@@ -145,34 +125,18 @@ class ProductAddingOptionalDatesTest
             ]);
             $vidDated = (int)$resDated['variant_id'];
             $createdVariantIds[] = $vidDated;
-            $rowDated = DB::fetch("SELECT id, creation_date, creation_month, creation_year FROM variants WHERE id = ?", [$vidDated]);
+            $rowDated = DB::fetch("SELECT id, creation_date, creation_month, creation_year, expiry_date FROM variants WHERE id = ?", [$vidDated]);
             $this->assert(
                 $vidDated !== $vidEmpty
                 && $rowDated
                 && $rowDated['creation_date'] === '2026-12-04'
                 && (int)$rowDated['creation_month'] === 12
                 && (int)$rowDated['creation_year'] === 2026
-                && !array_key_exists('expiry_date', $resDated),
-                'Finished Goods variant retains its purchase date without a Variant ID expiry field.'
+                && $rowDated['expiry_date'] === '2028-06-30',
+                'Finished Goods variant with Purchase & Expiry dates persists exact dates and stays distinct from empty-date variant.'
             );
 
-            $resDifferentExpiry = VariantService::findOrCreate($cid, [
-                'name' => 'PA-Dated-Shirt-Expiry-Changed-' . $suffix,
-                'category_id' => $catId,
-                'size' => 'L',
-                'color' => 'White',
-                'price' => 750.00,
-                'mrp' => 999.00,
-                'creation_date' => '2026-12-04',
-                'expiry_date' => '2029-01-31',
-                'allow_empty_creation_date' => true,
-            ]);
-            $this->assert(
-                (int)$resDifferentExpiry['variant_id'] === $vidDated,
-                'Changing a purchase line expiry date does not create a separate Variant ID.'
-            );
-
-            // 4. Catalog Management Variant ID Details view renders purchase dates but never expiry dates.
+            // 4. Catalog Management Variant ID Details view renders QR + Purchase Date ONLY when filled
             $variantList = VariantService::getVariantDetailsList($cid);
             $testVariants = array_values(array_filter($variantList, static fn($r) => in_array((int)$r['variant_id'], [$vidEmpty, $vidDated], true)));
             $catalogHtml = $this->renderViewToString(__DIR__ . '/../app/views/concern/partials/hierarchy_attributes_hsn.php', [
@@ -184,16 +148,9 @@ class ProductAddingOptionalDatesTest
                 'variantDetails' => $testVariants,
                 'selectedCid' => $cid,
             ]);
-            $variantTableStart = strpos($catalogHtml, '<table class="table table-sm table-hover align-middle mb-0">');
-            $variantTableEnd = $variantTableStart !== false ? strpos($catalogHtml, '</table>', $variantTableStart) : false;
-            $variantTableHtml = ($variantTableStart !== false && $variantTableEnd !== false)
-                ? substr($catalogHtml, $variantTableStart, ($variantTableEnd - $variantTableStart) + 8)
-                : '';
             $this->assert(
-                str_contains($variantTableHtml, 'Pur: 04 Dec 2026 (L26)')
-                && !str_contains($variantTableHtml, 'Expiry Date')
-                && !str_contains($variantTableHtml, '30 Jun 2028'),
-                'Catalog Variant ID Details shows Variant ID purchase dates without exposing expiry dates.'
+                str_contains($catalogHtml, 'Pur: 04 Dec 2026 (L26)') && str_contains($catalogHtml, '30 Jun 2028'),
+                'Catalog Variant ID Details shows Purchase Date on Variant ID QR column and Expiry Date when filled.'
             );
             $emptyRowPos = strpos($catalogHtml, 'PA-EmptyDate-Shirt-' . $suffix);
             $emptyTrStart = $emptyRowPos !== false ? strrpos(substr($catalogHtml, 0, $emptyRowPos), '<tr') : false;
@@ -226,11 +183,7 @@ class ProductAddingOptionalDatesTest
                 [$cid, $billId]
             );
             $pbiCount = (int)DB::fetchValue("SELECT COUNT(*) FROM purchase_bill_items WHERE purchase_bill_id = ? AND variant_id IS NULL", [$billId]);
-            $rollExpiry = DB::fetchValue("SELECT expiry_date FROM purchase_bill_items WHERE purchase_bill_id = ? AND section_type = 'rolls' LIMIT 1", [$billId]);
-            $this->assert(
-                $pbiCount === 2 && $rollExpiry === '2028-01-31',
-                'Purchase expiry stays on purchase_bill_items without creating variants rows.'
-            );
+            $this->assert($pbiCount === 2, 'Rolls & Other Garment Supplies store optional dates on purchase_bill_items without creating variants rows.');
 
             // 5b. Exercise LabelController::generateProductAddingLabels() controller path end-to-end
             $rollItemId = (int)DB::fetchValue("SELECT id FROM purchase_bill_items WHERE purchase_bill_id = ? AND section_type = 'rolls' LIMIT 1", [$billId]);
@@ -353,15 +306,13 @@ class ProductAddingOptionalDatesTest
                     ],
                     [
                         'concern_name' => $concernName,
-                        'header_title' => 'PA-Colorless-Shirt-' . $suffix,
-                        'label_1_val' => 'PA-Colorless-Shirt-' . $suffix,
+                        'header_title' => 'No Color Or Size',
+                        'label_1_val' => 'No Color Or Size',
                         'label_2_val' => 'STANDARD',
-                        'variant_size' => 'Free Size',
-                        'variant_id' => $vidEmpty,
+                        'variant_size' => 'STANDARD',
                         'stock_tab' => 'finished_goods',
-                        'price' => 750.0,
-                        'price_mrp' => 999.0,
-                        'purchase_date' => null,
+                        'price' => 100.0,
+                        'price_mrp' => 100.0,
                         'tag_code' => 'GRMV' . $vidEmpty,
                         'qr_payload' => 'GRMV' . $vidEmpty,
                     ],
@@ -372,11 +323,39 @@ class ProductAddingOptionalDatesTest
             ]);
             $this->assert(
                 str_contains($emptyLabelHtml, '<div class="pa-label-attrs">L / WHITE</div>')
-                && str_contains($emptyLabelHtml, '<div class="pa-label-attrs">FREE SIZE</div>')
                 && !str_contains($emptyLabelHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && !str_contains($emptyLabelHtml, 'FREE /')
                 && !str_contains($emptyLabelHtml, 'L26')
                 && !str_contains($emptyLabelHtml, 'EXP:'),
-                'Product Adding QR labels omit purchase date / month-year code and expiry date completely when both optional fields are empty.'
+                'Product Adding QR labels omit placeholder color/size and optional dates when values are empty.'
+            );
+
+            $emptySingleLabelHtml = $this->renderViewToString(__DIR__ . '/../app/views/concern/label_print_sheet.php', [
+                'concernName' => $concernName,
+                'labelType' => 'product_adding',
+                'viewOnly' => true,
+                'isProduction' => false,
+                'qty' => 1,
+                'multiLabels' => [],
+                'labelData' => [
+                    'header_title' => 'No Color Or Size',
+                    'label_1_val' => 'No Color Or Size',
+                    'label_2_val' => 'STANDARD',
+                    'variant_size' => 'STANDARD',
+                    'variant_id' => $vidEmpty,
+                    'stock_tab' => 'finished_goods',
+                    'tag_code' => 'GRMV' . $vidEmpty,
+                    'qr_payload' => 'GRMV' . $vidEmpty,
+                ],
+                'printerCfg' => [],
+                'generatedItemCounts' => [],
+            ]);
+            $this->assert(
+                !str_contains($emptySingleLabelHtml, '<span class="detail-label">Color:</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-label">Size:</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-val text-uppercase">STANDARD</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-val text-uppercase fw-bold">Free</span>'),
+                'Product Adding single labels omit placeholder color and size values.'
             );
 
             // 7. Stocks view & StockController query pass data-purchase-code ONLY when purchase/creation date exists
