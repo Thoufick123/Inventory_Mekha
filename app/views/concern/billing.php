@@ -786,7 +786,12 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                     </td>
                                     <td class="text-center"><?= (int)$it['qty'] ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
-                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                    <?php
+                                    $lineQty = max(1, (int)($it['qty'] ?? 1));
+                                    $billedUnitPrice = isset($it['unit_price']) ? (float)$it['unit_price'] : ((float)($it['total_price'] ?? 0) / $lineQty);
+                                    $itemDiscountPerUnit = max(0.0, round((float)$it['selling_price'] - $billedUnitPrice, 2));
+                                    ?>
+                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0): ?>(<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
                                     <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
@@ -798,8 +803,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
                 <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
                     <div class="d-flex justify-content-between">
-                        <span>Total Qty:</span>
-                        <span><?= (int)$totalReceiptQty ?></span>
+                        <span>Total Qty: <?= (int)$totalReceiptQty ?></span>
+                        <?php if ($printItemDiscountAmount > 0): ?>
+                            <span class="text-danger">Discount: ₹<?= number_format($printItemDiscountAmount, 2) ?></span>
+                        <?php endif; ?>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span>Taxable Subtotal:</span>
@@ -809,12 +816,6 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <span>GST Tax Amount:</span>
                         <span>₹<?= number_format($printInvoice['tax_amount'], 2) ?></span>
                     </div>
-                    <?php if ($printItemDiscountAmount > 0): ?>
-                        <div class="d-flex justify-content-between text-danger">
-                            <span>Item Discount:</span>
-                            <span>₹<?= number_format($printItemDiscountAmount, 2) ?></span>
-                        </div>
-                    <?php endif; ?>
                     <?php if ($printCouponDiscountAmount > 0): ?>
                         <div class="d-flex justify-content-between text-primary fw-semibold">
                             <span>Coupon (<?= htmlspecialchars($printInvoice['applied_coupon_code'] ?? '') ?>):</span>
