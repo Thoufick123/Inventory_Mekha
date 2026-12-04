@@ -102,6 +102,7 @@ class ProductAddingOptionalDatesTest
                 'creation_date' => null,
                 'expiry_date' => null,
                 'allow_empty_creation_date' => true,
+                'custom_attributes' => ['test_case' => 'optional_dates_' . $suffix],
             ]);
             $vidEmpty = (int)$resEmpty['variant_id'];
             $createdVariantIds[] = $vidEmpty;
@@ -122,6 +123,7 @@ class ProductAddingOptionalDatesTest
                 'creation_date' => '2026-12-04',
                 'expiry_date' => '2028-06-30',
                 'allow_empty_creation_date' => true,
+                'custom_attributes' => ['test_case' => 'optional_dates_' . $suffix],
             ]);
             $vidDated = (int)$resDated['variant_id'];
             $createdVariantIds[] = $vidDated;

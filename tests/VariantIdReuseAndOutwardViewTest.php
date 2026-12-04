@@ -57,6 +57,7 @@ class VariantIdReuseAndOutwardViewTest
                 'cost_price' => 200.00,
                 'price' => 350.00,
                 'mrp' => 499.00,
+                'expiry_date' => '2028-06-30',
                 'custom_attributes' => ['fit' => 'Regular'],
             ]);
             $vid1 = (int)$res1['variant_id'];
@@ -88,8 +89,8 @@ class VariantIdReuseAndOutwardViewTest
             ]);
             $vid2 = (int)$res2['variant_id'];
 
-            $this->assert($res2['reused'] === true, "Different name, HSN, and weight reused the matching variant (reused = true).");
-            $this->assert($vid2 === $vid1, "Same variant ID #{$vid1} returned (no duplicate ID created).");
+            $this->assert($res2['reused'] === true, "Different name, HSN, weight, and expiry reused the matching variant (reused = true).");
+            $this->assert($vid2 === $vid1, "Same variant ID #{$vid1} returned when only expiry differs (no duplicate ID created).");
 
             StockService::move($cid, $vid2, 'Main Store', 5.0, 0.0, 'Test Stock', null, 'Second');
             $qty2 = (float)DB::fetchValue("SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'", [$cid, $vid2]);
