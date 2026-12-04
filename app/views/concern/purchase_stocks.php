@@ -234,6 +234,7 @@
                                 <th class="text-start">Fabric Name</th>
                                 <th class="text-start">Design / Pattern</th>
                                 <th>Color</th>
+                                <th>Purchase Date</th>
                                 <th>HSN</th>
                                 <th class="table-primary text-primary fw-bold">Stock</th>
                                 <th>Weight</th>
@@ -246,7 +247,7 @@
                         <tbody>
                             <?php if (empty($consolidatedRolls)): ?>
                                 <tr>
-                                    <td colspan="11" class="text-center py-5 text-muted">
+                                    <td colspan="12" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric roll specifications registered yet.</strong>
                                         <div class="small mt-1">Record a purchase bill and click <strong>Add to Stock</strong> in Label Generation to automatically populate the Color & Design roll stock registry.</div>
@@ -289,6 +290,7 @@
                                                 <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem; color: #4f46e5;"></i><?= htmlspecialchars($cr['color']) ?>
                                             </span>
                                         </td>
+                                        <td class="py-1 px-2"><?= htmlspecialchars($cr['purchase_date'] ?: 'No date', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="font-monospace small py-1 px-2"><?= htmlspecialchars($cr['hsn_code'] ?: '-') ?></td>
                                         <td class="table-primary text-primary fw-bold py-1 px-2">
                                             <?= (float)$cr['qty'] ?> <span class="fw-normal text-muted"><?= htmlspecialchars($cr['unit'] ?: 'Rolls') ?></span>
@@ -314,6 +316,7 @@
                                                 data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                 data-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                 data-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-purchase-date="<?= htmlspecialchars($cr['source_purchase_date'], ENT_QUOTES, 'UTF-8') ?>"
                                                 onclick="viewPurchaseStock(this)"
                                                 title="View roll stock details &amp; batches">
                                                 <i class="bi bi-eye"></i>
@@ -337,6 +340,7 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-purchase-date="<?= htmlspecialchars($cr['source_purchase_date'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-color="<?= htmlspecialchars($cr['color'], ENT_QUOTES, 'UTF-8') ?>"
@@ -358,6 +362,7 @@
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
                                                     data-source-color="<?= htmlspecialchars($cr['source_color'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-design="<?= htmlspecialchars($cr['source_design_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-source-purchase-date="<?= htmlspecialchars($cr['source_purchase_date'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-spec-qty="<?= htmlspecialchars(number_format((float)($cr['source_spec_qty'] ?? $cr['spec_qty'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-source-spec-weight="<?= htmlspecialchars(number_format((float)($cr['source_spec_weight'] ?? $cr['spec_weight'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label="<?= htmlspecialchars($cr['design_name'] . ' (' . $cr['color'] . ')', ENT_QUOTES, 'UTF-8') ?>"
@@ -1093,6 +1098,7 @@ function editConsolidatedRoll(button) {
         concern_id: button.dataset.concernId || '',
         color: button.dataset.sourceColor || '',
         design: button.dataset.sourceDesign || '',
+        purchase_date: button.dataset.sourcePurchaseDate || '',
         spec_qty: button.dataset.sourceSpecQty || '',
         spec_weight: button.dataset.sourceSpecWeight || ''
     });
@@ -1295,6 +1301,7 @@ function viewPurchaseStock(button) {
     if (sectionType === 'rolls') {
         params.set('color', button.dataset.color || '');
         params.set('design', button.dataset.design || '');
+        params.set('purchase_date', button.dataset.purchaseDate || '');
     } else {
         params.set('item_id', button.dataset.itemId || '');
     }
@@ -1355,6 +1362,7 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-3', 'Design / Pattern', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.design_name || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
+                    ${detailCard('col-md-3', 'Purchase Date', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.purchase_date || 'No date')}</span>`, true)}
                     ${detailCard('col-md-3', 'Accumulated Stock', `<span class="fw-bold text-primary fs-6">${parseFloat(item.qty || 0).toFixed(2)} ${escapeHtmlHtml(item.unit || 'Rolls')}</span>`)}
                     ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${parseFloat(item.net_weight || 0).toFixed(2)} kg</span>`)}
                     ${detailCard('col-md-3', 'Unit Rate', `<span class="fw-bold text-dark fs-6">${formatInr(item.last_unit_price || 0)}</span>`)}
@@ -1520,6 +1528,7 @@ function confirmDeletePurchaseStock(button) {
     document.getElementById('del_stock_item_id').value = button.dataset.itemId || '';
     document.getElementById('del_stock_source_color').value = button.dataset.sourceColor || '';
     document.getElementById('del_stock_source_design').value = button.dataset.sourceDesign || '';
+    document.getElementById('del_stock_source_purchase_date').value = button.dataset.sourcePurchaseDate || '';
     document.getElementById('del_stock_source_spec_qty').value = button.dataset.sourceSpecQty || '';
     document.getElementById('del_stock_source_spec_weight').value = button.dataset.sourceSpecWeight || '';
     document.getElementById('del_stock_label').textContent = button.dataset.label || 'this stock item';
@@ -1663,6 +1672,7 @@ function confirmDeletePurchaseStock(button) {
                 <input type="hidden" name="item_id" id="del_stock_item_id">
                 <input type="hidden" name="source_color" id="del_stock_source_color">
                 <input type="hidden" name="source_design_name" id="del_stock_source_design">
+                <input type="hidden" name="source_purchase_date" id="del_stock_source_purchase_date">
                 <input type="hidden" name="source_spec_qty" id="del_stock_source_spec_qty">
                 <input type="hidden" name="source_spec_weight" id="del_stock_source_spec_weight">
                 <div class="modal-header py-2 bg-danger-subtle">

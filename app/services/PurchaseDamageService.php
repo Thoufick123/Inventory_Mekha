@@ -213,7 +213,13 @@ class PurchaseDamageService
 
         $rollRows = [];
         foreach (RollRegistryService::getConsolidatedStock($concernId) as $row) {
-            $rollRows[strtoupper(trim($row['source_color'])) . "\0" . strtoupper(trim($row['source_design_name']))] = $row;
+            $rollRows[self::rollSourceKey(
+                (string)$row['source_color'],
+                (string)$row['source_design_name'],
+                (float)$row['source_spec_qty'],
+                (float)$row['source_spec_weight'],
+                (string)$row['source_purchase_date']
+            )] = $row;
         }
 
         $purchaseItems = PurchaseStockItemOverrideService::applyToItems(DB::fetchAll(
@@ -303,7 +309,13 @@ class PurchaseDamageService
                     continue;
                 }
 
-                $sourceKey = $sourceColor . "\0" . $sourceDesign;
+                $specQty = (float)($item['rq_qty'] ?? 0);
+                if ($specQty <= 0) {
+                    $specQty = (float)($item['qty'] ?? 0);
+                }
+                $specWeight = (float)($item['net_weight'] ?? $item['gross_weight'] ?? 0);
+                $sourcePurchaseDate = trim((string)($item['purchase_date'] ?? '')) ?: RollRegistryService::NO_PURCHASE_DATE;
+                $sourceKey = self::rollSourceKey($sourceColor, $sourceDesign, $specQty, $specWeight, $sourcePurchaseDate);
                 $row = $rollRows[$sourceKey] ?? null;
                 $key = hash('sha256', "rolls\0" . $sourceKey);
                 $matches[$key] = [
@@ -561,16 +573,24 @@ class PurchaseDamageService
                 if ($item['item_type'] === 'rolls') {
                     $base = DB::fetch(
                         'SELECT * FROM fabric_roll_specs
-                         WHERE concern_id = ? AND color = ? AND design_name = ? FOR UPDATE',
-                        [$concernId, $item['roll_row']['source_color'], $item['roll_row']['source_design_name']]
+                         WHERE id = ? AND concern_id = ? FOR UPDATE',
+                        [(int)$item['roll_row']['id'], $concernId]
                     );
                     if (!$base) {
                         throw new RuntimeException('The scanned roll is no longer available in Purchase Stock.');
                     }
                     $current = DB::fetch(
                         'SELECT * FROM fabric_roll_spec_overrides
-                         WHERE concern_id = ? AND source_color = ? AND source_design_name = ? FOR UPDATE',
-                        [$concernId, $item['roll_row']['source_color'], $item['roll_row']['source_design_name']]
+                         WHERE concern_id = ? AND source_color = ? AND source_design_name = ?
+                           AND source_purchase_date = ? AND source_spec_qty = ? AND source_spec_weight = ? FOR UPDATE',
+                        [
+                            $concernId,
+                            $item['roll_row']['source_color'],
+                            $item['roll_row']['source_design_name'],
+                            $item['roll_row']['source_purchase_date'],
+                            $item['roll_row']['source_spec_qty'],
+                            $item['roll_row']['source_spec_weight'],
+                        ]
                     );
                     if (!$current) {
                         $current = $base;
@@ -600,7 +620,10 @@ class PurchaseDamageService
                             'unit' => $current['unit'],
                             'last_unit_price' => $current['last_unit_price'],
                             'total_value' => $newValue,
-                        ]
+                        ],
+                        (float)$item['roll_row']['source_spec_qty'],
+                        (float)$item['roll_row']['source_spec_weight'],
+                        (string)$item['roll_row']['source_purchase_date']
                     );
                     if (!$saved) {
                         throw new RuntimeException('Could not update the consolidated roll stock. Please retry.');
@@ -857,19 +880,22 @@ class PurchaseDamageService
         $oldLoss = (float) $record['estimated_loss'];
 
         if ($record['item_type'] === 'rolls') {
-            [$sourceColor, $sourceDesign] = self::rollSourceCoordinates($concernId, $record);
+            [$sourceColor, $sourceDesign, $sourceSpecQty, $sourceSpecWeight, $sourcePurchaseDate] =
+                self::rollSourceCoordinates($concernId, $record);
             $base = DB::fetch(
                 'SELECT * FROM fabric_roll_specs
-                 WHERE concern_id = ? AND color = ? AND design_name = ? FOR UPDATE',
-                [$concernId, $sourceColor, $sourceDesign]
+                 WHERE concern_id = ? AND color = ? AND design_name = ?
+                   AND purchase_date = ? AND spec_qty = ? AND spec_weight = ? FOR UPDATE',
+                [$concernId, $sourceColor, $sourceDesign, $sourcePurchaseDate, $sourceSpecQty, $sourceSpecWeight]
             );
             if (!$base) {
                 throw new RuntimeException('The source fabric roll specification could not be found.');
             }
             $current = DB::fetch(
                 'SELECT * FROM fabric_roll_spec_overrides
-                 WHERE concern_id = ? AND source_color = ? AND source_design_name = ? FOR UPDATE',
-                [$concernId, $sourceColor, $sourceDesign]
+                 WHERE concern_id = ? AND source_color = ? AND source_design_name = ?
+                   AND source_purchase_date = ? AND source_spec_qty = ? AND source_spec_weight = ? FOR UPDATE',
+                [$concernId, $sourceColor, $sourceDesign, $sourcePurchaseDate, $sourceSpecQty, $sourceSpecWeight]
             ) ?: $base;
 
             $qtyDelta = $newQty - $oldQty;
@@ -889,7 +915,10 @@ class PurchaseDamageService
                     'unit' => $current['unit'],
                     'last_unit_price' => $current['last_unit_price'],
                     'total_value' => max(0.0, (float) $current['total_value'] - ($newLoss - $oldLoss)),
-                ]
+                ],
+                $sourceSpecQty,
+                $sourceSpecWeight,
+                $sourcePurchaseDate
             );
             if (!$saved) {
                 throw new RuntimeException('Could not reconcile the consolidated fabric stock.');
@@ -977,10 +1006,51 @@ class PurchaseDamageService
 
     private static function rollSourceCoordinates(int $concernId, array $record): array
     {
-        $sourceColor = strtoupper(trim((string) ($record['roll_source_color'] ?? '')));
-        $sourceDesign = strtoupper(trim((string) ($record['roll_source_design_name'] ?? '')));
+        $purchaseBillItemId = (int)($record['purchase_bill_item_id'] ?? 0);
+        if ($purchaseBillItemId > 0) {
+            $item = DB::fetch(
+                "SELECT pbi.*, pb.inward_status AS bill_inward_status
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 WHERE pbi.id = ? AND pbi.concern_id = ? AND pbi.section_type = 'rolls'",
+                [$purchaseBillItemId, $concernId]
+            );
+            if ($item) {
+                $item = PurchaseStockItemOverrideService::applyToItems([$item])[0];
+                $sourceColor = strtoupper(trim((string)($item['color'] ?? ''))) ?: 'STANDARD';
+                $sourceDesign = strtoupper(trim((string)($item['pattern'] ?: $item['item_name'])));
+                $sourceSpecQty = (float)($item['rq_qty'] ?? 0);
+                if ($sourceSpecQty <= 0) {
+                    $sourceSpecQty = (float)($item['qty'] ?? 0);
+                }
+                $sourceSpecWeight = (float)($item['net_weight'] ?? $item['gross_weight'] ?? 0);
+                $sourcePurchaseDate = trim((string)($item['purchase_date'] ?? '')) ?: RollRegistryService::NO_PURCHASE_DATE;
+                return [$sourceColor, $sourceDesign, round($sourceSpecQty, 2), round($sourceSpecWeight, 2), $sourcePurchaseDate];
+            }
+        }
+
+        $sourceColor = strtoupper(trim((string)($record['roll_source_color'] ?? '')));
+        $sourceDesign = strtoupper(trim((string)($record['roll_source_design_name'] ?? '')));
         if ($sourceColor !== '' && $sourceDesign !== '') {
-            return [$sourceColor, $sourceDesign];
+            $sourceRows = DB::fetchAll(
+                'SELECT color, design_name, purchase_date, spec_qty, spec_weight
+                 FROM fabric_roll_specs
+                 WHERE concern_id = ? AND color = ? AND design_name = ?',
+                [$concernId, $sourceColor, $sourceDesign]
+            );
+            if (count($sourceRows) === 1) {
+                $source = $sourceRows[0];
+                return [
+                    $sourceColor,
+                    $sourceDesign,
+                    (float)$source['spec_qty'],
+                    (float)$source['spec_weight'],
+                    (string)$source['purchase_date'],
+                ];
+            }
+            if (count($sourceRows) > 1) {
+                throw new RuntimeException('This older damage record matches multiple purchase-date stock groups. No stock was changed.');
+            }
         }
 
         $items = DB::fetchAll(
@@ -1002,10 +1072,36 @@ class PurchaseDamageService
             if ($sourceColor === '' || $sourceDesign === '') {
                 break;
             }
-            return [$sourceColor, $sourceDesign];
+            $sourceSpecQty = (float)($item['rq_qty'] ?? 0);
+            if ($sourceSpecQty <= 0) {
+                $sourceSpecQty = (float)($item['qty'] ?? 0);
+            }
+            $sourceSpecWeight = (float)($item['net_weight'] ?? $item['gross_weight'] ?? 0);
+            $sourcePurchaseDate = trim((string)($item['purchase_date'] ?? '')) ?: RollRegistryService::NO_PURCHASE_DATE;
+            return [
+                $sourceColor,
+                $sourceDesign,
+                round($sourceSpecQty, 2),
+                round($sourceSpecWeight, 2),
+                $sourcePurchaseDate,
+            ];
         }
 
         throw new RuntimeException('Could not map this older roll quarantine record to its source stock. No stock was changed.');
+    }
+
+    private static function rollSourceKey(
+        string $color,
+        string $design,
+        float $specQty,
+        float $specWeight,
+        string $purchaseDate
+    ): string {
+        return strtoupper(trim($color)) . "\0"
+            . strtoupper(trim($design)) . "\0"
+            . number_format(round($specQty, 2), 2, '.', '') . "\0"
+            . number_format(round($specWeight, 2), 2, '.', '') . "\0"
+            . (trim($purchaseDate) ?: RollRegistryService::NO_PURCHASE_DATE);
     }
 
     private static function tagForPurchaseItem(array $item): string

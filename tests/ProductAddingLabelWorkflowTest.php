@@ -169,8 +169,8 @@ $checks = [
         && strpos($formSource, 'for="fgQuickHsn_${id}"')
             < strpos($formSource, 'data-quick-fill-gst-preview')
         && strpos($formSource, 'data-quick-fill-gst-preview')
-            < strpos($formSource, 'for="fgQuickCost_${id}"')
-        && strpos($formSource, 'for="fgQuickCost_${id}"')
+            < strpos($formSource, 'for="fgQuickPurchaseCost_${id}"')
+        && strpos($formSource, 'for="fgQuickPurchaseCost_${id}"')
             < strpos($formSource, 'for="fgQuickMrp_${id}"')
         && strpos($formSource, 'for="fgQuickMrp_${id}"')
             < strpos($formSource, 'for="fgQuickSelling_${id}"')
@@ -181,6 +181,10 @@ $checks = [
         && str_contains($formSource, 'data-hsn-gst-target="#fgQuickGst_${id}"')
         && str_contains($formSource, 'data-quick-fill-field="purchase_date"')
         && str_contains($formSource, 'data-quick-fill-field="expiry_date"')
+        && str_contains($formSource, "const purchaseDateValue = field('purchase_date');")
+        && str_contains($formSource, "const expiryDateValue = field('expiry_date');")
+        && str_contains($formSource, 'purchaseDateInput.value = purchaseDateValue;')
+        && str_contains($formSource, 'expiryDateInput.value = expiryDateValue;')
         && str_contains($formSource, "row.querySelector('.fg-variant-purchase-date')")
         && str_contains($formSource, "row.querySelector('.fg-variant-expiry-date')"),
     'Bulk Add Stock uses selected lines and submits each purchased quantity' =>
