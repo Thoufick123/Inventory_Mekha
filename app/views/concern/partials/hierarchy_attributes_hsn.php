@@ -466,7 +466,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <tbody id="catalogVariantTableBody">
                                 <?php foreach ($variantDetails as $vd): ?>
                                     <?php
-<<<<<<< HEAD
                                         $vdQrCode = trim((string)($vd['qr_code'] ?? '')) ?: \App\Services\QrService::formatBrandVariantCode((int)$vd['variant_id']);
                                         $vdMonth = (int)($vd['creation_month'] ?? 0);
                                         $vdYear = (int)($vd['creation_year'] ?? 0);
@@ -530,24 +529,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                     <?php endif; ?>
                                                 </div>
                                             </div>
-=======
-                                    $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
-                                    $searchHay = strtolower(implode(' ', [
-                                        $vd['variant_id'] ?? '',
-                                        $vd['product_code'] ?? '',
-                                        $vd['name'] ?? '',
-                                        $vd['hierarchy_path'] ?? '',
-                                        $vd['size'] ?? '',
-                                        $vd['color'] ?? '',
-                                        $vd['hsn_code'] ?? '',
-                                        $vd['concern_name'] ?? '',
-                                        $attrSearch,
-                                    ]));
-                                    ?>
-                                    <tr class="catalog-variant-row" data-search="<?= htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8') ?>">
-                                        <td class="ps-3 text-nowrap">
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold fs-6">#<?= (int) $vd['variant_id'] ?></span>
->>>>>>> 5dc5a63456530334d1029f26149141604d6d686c
                                         </td>
                                         <td>
                                             <div class="fw-semibold text-dark"><?= htmlspecialchars($vd['name']) ?></div>
@@ -587,7 +568,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             </span>
                                         </td>
                                         <td class="text-nowrap">
-<<<<<<< HEAD
                                             <?php if ($vdPurchaseTs !== false): ?>
                                                 <span class="small fw-semibold text-dark"><?= htmlspecialchars($vdPurchaseLabel) ?></span>
                                                 <span class="badge bg-light text-secondary border font-monospace ms-1" style="font-size: 0.66rem;"><?= htmlspecialchars($vdPurchaseCode) ?></span>
@@ -601,22 +581,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             <?php else: ?>
                                                 <small class="text-muted">—</small>
                                             <?php endif; ?>
-=======
-                                            <?php
-                                            $vdMonth = (int) ($vd['creation_month'] ?? 0);
-                                            $vdYear = (int) ($vd['creation_year'] ?? 0);
-                                            if ($vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
-                                                $vdMonthYearLabel = date('M Y', mktime(0, 0, 0, $vdMonth, 1, $vdYear));
-                                            } elseif (!empty($vd['creation_date'])) {
-                                                $vdMonthYearLabel = date('M Y', strtotime((string) $vd['creation_date']));
-                                            } elseif (!empty($vd['created_at'])) {
-                                                $vdMonthYearLabel = date('M Y', strtotime((string) $vd['created_at']));
-                                            } else {
-                                                $vdMonthYearLabel = '—';
-                                            }
-                                            ?>
-                                            <small class="text-muted"><?= htmlspecialchars($vdMonthYearLabel) ?></small>
->>>>>>> 5dc5a63456530334d1029f26149141604d6d686c
                                         </td>
                                         <td class="pe-3 text-center">
                                             <?php if (($vd['status'] ?? 'active') === 'active'): ?>
