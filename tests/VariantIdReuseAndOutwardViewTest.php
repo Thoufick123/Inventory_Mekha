@@ -117,6 +117,30 @@ class VariantIdReuseAndOutwardViewTest
             $this->assert($vid3 !== $vid1, "New variant ID #{$vid3} is distinct from #{$vid1}.");
             $this->assert($res3['product_code'] === (string)$vid3, "New variant product_code equals new variant ID ('{$vid3}').");
 
+            // 3b. Same hierarchy, attributes, and selling price in a DIFFERENT month/year -> MUST generate a NEW variant_id
+            $nextMonthTs = strtotime('+1 month');
+            $res4 = VariantService::findOrCreate($cid, [
+                'name' => $uniqueName,
+                'category_id' => $catId,
+                'subcategory_id' => $subId,
+                'sub_sub_category_id' => null,
+                'size' => 'M',
+                'color' => 'Navy',
+                'hsn_code' => '6109',
+                'weight' => 0.25,
+                'cost_price' => 200.00,
+                'price' => 350.00,
+                'mrp' => 499.00,
+                'custom_attributes' => ['fit' => 'Regular'],
+                'creation_month' => (int)date('n', $nextMonthTs),
+                'creation_year' => (int)date('Y', $nextMonthTs),
+            ]);
+            $vid4 = (int)$res4['variant_id'];
+            $createdIds[] = $vid4;
+
+            $this->assert($res4['reused'] === false, "Changed month/year generated a new variant (reused = false).");
+            $this->assert($vid4 !== $vid1, "New month/year variant ID #{$vid4} is distinct from #{$vid1}.");
+
             // 4. Test OutwardController::traceability() returns valid JSON without SQL error
             $outward = DB::fetch("SELECT id, concern_id FROM outwards ORDER BY id DESC LIMIT 1");
             if ($outward) {

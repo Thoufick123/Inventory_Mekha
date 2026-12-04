@@ -55,17 +55,19 @@ class VariantService
 
         $rawCreationDate = trim((string)($data['creation_date'] ?? ''));
         $ts = $rawCreationDate !== '' ? strtotime($rawCreationDate) : false;
-        $creationDate = $ts !== false ? date('Y-m-d', $ts) : date('Y-m-d');
+        $baseDate = $ts !== false ? $ts : time();
         $creationMonth = !empty($data['creation_month'])
             ? max(1, min(12, (int)$data['creation_month']))
-            : (int)date('n', strtotime($creationDate));
+            : (int)date('n', $baseDate);
         $creationYear = !empty($data['creation_year'])
             ? max(2000, (int)$data['creation_year'])
-            : (int)date('Y', strtotime($creationDate));
+            : (int)date('Y', $baseDate);
+        // Store month & year only (normalized to first day of month)
+        $creationDate = sprintf('%04d-%02d-01', $creationYear, $creationMonth);
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
-        // Search existing active variants in the same concern with matching core fields
+        // Search existing active variants in the same concern with matching core fields and month/year
         $candidates = DB::fetchAll(
             "SELECT v.*
              FROM variants v
@@ -77,6 +79,8 @@ class VariantService
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
                AND ROUND(v.price, 2) = ?
+               AND COALESCE(v.creation_month, MONTH(COALESCE(v.creation_date, v.created_at))) = ?
+               AND COALESCE(v.creation_year, YEAR(COALESCE(v.creation_date, v.created_at))) = ?
              ORDER BY v.id ASC",
             [
                 $concernId,
@@ -85,6 +89,8 @@ class VariantService
                 $subSubcategoryId ?? 0,
                 $size,
                 $price,
+                $creationMonth,
+                $creationYear,
             ]
         );
 
@@ -213,7 +219,7 @@ class VariantService
     {
         $sql = "SELECT v.id AS variant_id, v.concern_id, v.product_code, v.name, v.size,
                        v.weight, v.weight_unit, v.attributes, v.cost_price, v.price, v.mrp,
-                       v.creation_date, v.status, v.created_at,
+                       v.creation_date, v.creation_month, v.creation_year, v.status, v.created_at,
                        cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
                        c.style_code, c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,
                        con.name AS concern_name,

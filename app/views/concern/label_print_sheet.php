@@ -709,7 +709,9 @@ if (!empty($multiLabels)) {
                 $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
                 $paDateRaw = trim((string)($lbl['bill_date'] ?? $lbl['purchase_date'] ?? $lbl['created_at'] ?? $lbl['date'] ?? ''));
                 $paDateTs = $paDateRaw !== '' ? strtotime($paDateRaw) : false;
-                $paMonthYear = $paDateTs ? date('my', $paDateTs) : date('my');
+                $paEffectiveTs = $paDateTs ?: time();
+                $paMonthLetter = chr(64 + (int)date('n', $paEffectiveTs));
+                $paMonthYear = $paMonthLetter . date('y', $paEffectiveTs);
                 $paAttrLine = ($isPurchaseFinishedGoodsLabel
                     ? strtoupper(trim((string)$vSize)) . ' / ' . strtoupper(trim((string)$l2Val))
                     : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : ''))

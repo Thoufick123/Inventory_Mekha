@@ -479,7 +479,20 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             </span>
                                         </td>
                                         <td class="text-nowrap">
-                                            <small class="text-muted"><?= !empty($vd['creation_date']) ? htmlspecialchars(date('d M Y', strtotime((string)$vd['creation_date']))) : (!empty($vd['created_at']) ? htmlspecialchars(date('d M Y', strtotime((string)$vd['created_at']))) : '—') ?></small>
+                                            <?php
+                                                $vdMonth = (int)($vd['creation_month'] ?? 0);
+                                                $vdYear = (int)($vd['creation_year'] ?? 0);
+                                                if ($vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
+                                                    $vdMonthYearLabel = date('M Y', mktime(0, 0, 0, $vdMonth, 1, $vdYear));
+                                                } elseif (!empty($vd['creation_date'])) {
+                                                    $vdMonthYearLabel = date('M Y', strtotime((string)$vd['creation_date']));
+                                                } elseif (!empty($vd['created_at'])) {
+                                                    $vdMonthYearLabel = date('M Y', strtotime((string)$vd['created_at']));
+                                                } else {
+                                                    $vdMonthYearLabel = '—';
+                                                }
+                                            ?>
+                                            <small class="text-muted"><?= htmlspecialchars($vdMonthYearLabel) ?></small>
                                         </td>
                                         <td class="pe-3 text-center">
                                             <?php if (($vd['status'] ?? 'active') === 'active'): ?>
