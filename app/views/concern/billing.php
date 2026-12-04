@@ -691,12 +691,12 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
             </div>
 
             <!-- Printable Receipt Area -->
-            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto; color: #111; font-weight: 500;">
+            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto; color: #000; font-weight: 700;">
                 <div class="text-center pb-2 border-bottom">
                     <?php if (!empty($printInvoice['concern_logo'])): ?>
-                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 72px; max-width: 220px; object-fit: contain; margin-bottom: 8px;">
+                        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 72px; max-width: 220px; object-fit: contain; display: block; margin: 0 auto 1px;">
                     <?php endif; ?>
-                    <h5 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($printInvoice['concern_name']) ?></h5>
+                    <h5 class="fw-bold mb-0 text-dark" style="margin-top: 0; line-height: 1.1;"><?= htmlspecialchars($printInvoice['concern_name']) ?></h5>
                     <div style="font-size: 0.72rem;"><?= htmlspecialchars($printInvoice['concern_address'] ?: 'Retail Store Outlet') ?></div>
                     <div style="font-size: 0.72rem;">GSTIN: <?= htmlspecialchars($printInvoice['concern_gstin'] ?: '33AAACG1234F1Z8') ?></div>
                     <div style="font-size: 0.72rem;">TAX INVOICE / RETAIL RECEIPT</div>
@@ -795,7 +795,12 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     </table>
                 </div>
 
-                <div class="py-2 border-bottom" style="font-size: 0.78rem;">
+                <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
+                <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
+                    <div class="d-flex justify-content-between">
+                        <span>Total Qty:</span>
+                        <span><?= (int)$totalReceiptQty ?></span>
+                    </div>
                     <div class="d-flex justify-content-between">
                         <span>Taxable Subtotal:</span>
                         <span>₹<?= number_format($printInvoice['total_amount'], 2) ?></span>
@@ -823,9 +828,9 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         </div>
                     <?php endif; ?>
                     <hr class="my-1">
-                    <div class="d-flex justify-content-between fw-bold fs-6 text-dark">
+                    <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: 900;">
                         <span>NET AMOUNT:</span>
-                        <span>₹<?= number_format($printInvoice['net_amount'], 2) ?></span>
+                        <span>₹<?= number_format(ceil((float)$printInvoice['net_amount']), 0) ?></span>
                     </div>
                     <?php if ($paymentStatusLabel !== 'PAID'): ?>
                         <div class="d-flex justify-content-between">
@@ -3069,14 +3074,20 @@ function printReceiptArea(format) {
             .a4-invoice-discount{font-size:9pt;color:#444}
             .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:45px;padding-top:10px}
             .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
-        : `@page{size:80mm auto;margin:1mm 3mm 1mm 1mm}
-            html,body{width:100%;margin:0;padding:0;font-family:monospace;color:#111;font-weight:500}
-            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:1mm 2mm 1mm 0!important;border:0!important;background:#fff!important;font-family:monospace!important;font-size:9.5px!important;color:#111!important;font-weight:500;overflow-wrap:anywhere}
-            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8px!important}
-            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2.5px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}
-            #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1}
-            #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}
-            #thermal_receipt_print_area h5{font-size:13px}`;
+        : `@page{size:80mm auto;margin:0mm 2mm 0mm 1mm}
+            html,body{width:100%;margin:0;padding:0;font-family:'Courier New',Consolas,monospace;color:#000;font-weight:700}
+            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:0 2mm 0 0!important;border:0!important;background:#fff!important;font-family:'Courier New',Consolas,monospace!important;font-size:9.5px!important;color:#000!important;font-weight:700!important;line-height:1.25!important;overflow-wrap:anywhere}
+            #thermal_receipt_print_area *{font-weight:700!important;color:#000!important}
+            #thermal_receipt_print_area img{display:block;margin:0 auto 1px!important;max-height:38px!important}
+            #thermal_receipt_print_area h5{font-size:13px!important;font-weight:900!important;margin:0 0 2px!important;color:#000!important}
+            #thermal_receipt_print_area .pos-net-amount,#thermal_receipt_print_area .pos-net-amount span{font-size:13px!important;font-weight:900!important}
+            #thermal_receipt_print_area .py-2{padding-top:3px!important;padding-bottom:3px!important}
+            #thermal_receipt_print_area .pb-2{padding-bottom:3px!important}
+            #thermal_receipt_print_area .pt-2{padding-top:3px!important}
+            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:700!important;color:#000!important}
+            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:700!important}
+            #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:800!important}
+            #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}`;
 
     printWindow.document.open();
     printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice' : 'POS Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#333}.text-danger{color:#b91c1c}.text-success{color:#047857}.border-bottom{border-bottom:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mb-0{margin-bottom:0}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');

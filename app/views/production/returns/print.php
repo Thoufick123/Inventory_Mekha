@@ -92,12 +92,13 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
             @page { size: 80mm auto; margin: 0mm 2mm 0mm 1mm; }
             html, body { width: 100% !important; margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; font-family: 'Courier New', Consolas, monospace !important; font-weight: 700 !important; }
             .pos { width: 100% !important; max-width: 66mm !important; margin: 0 !important; padding: 0 2mm 0 0 !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; font-size: 9.5px !important; font-weight: 700 !important; color: #000 !important; line-height: 1.25 !important; }
-            .pos img { display: block; margin: 0 auto 2px !important; max-height: 38px !important; }
-            .pos h5 { font-size: 13px !important; font-weight: 900 !important; margin: 2px 0 !important; color: #000 !important; }
+            .pos * { font-weight: 700 !important; color: #000 !important; }
+            .pos img { display: block; margin: 0 auto 1px !important; max-height: 38px !important; }
+            .pos h5 { font-size: 13px !important; font-weight: 900 !important; margin: 0 0 2px !important; color: #000 !important; }
+            .pos .pos-net-amount, .pos .pos-net-amount span { font-size: 13px !important; font-weight: 900 !important; }
             .pos .py-2 { padding-top: 3px !important; padding-bottom: 3px !important; }
             .pos .pb-2 { padding-bottom: 3px !important; }
             .pos .pt-2 { padding-top: 3px !important; }
-            .pos .text-muted, .pos small { color: #000 !important; font-weight: 600 !important; }
             .pos table { font-size: 8.5px !important; font-weight: 700 !important; color: #000 !important; }
             .pos .thermal-receipt-items th, .pos .thermal-receipt-items td { padding: 2px 1px !important; white-space: normal !important; color: #000 !important; font-weight: 700 !important; }
             .pos .thermal-receipt-items th { line-height: 1.1; font-weight: 800 !important; }
