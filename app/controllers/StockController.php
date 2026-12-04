@@ -11,6 +11,7 @@ use App\Services\VariantLabelPriceSnapshotService;
 use App\Services\StockService;
 use App\Services\PurchaseStockItemOverrideService;
 use App\Services\PurchaseBillSourceService;
+use App\Services\StockExpiryAlertService;
 use App\Services\VariantService;
 
 class StockController extends Controller {
@@ -358,6 +359,13 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY COALESCE(NULLIF(TRIM(v.name), ''), NULLIF(TRIM(cat.name), ''), ssc.name, sub.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        $expiryAlertDays = StockExpiryAlertService::alertDays();
+        $expiryAlertProducts = StockExpiryAlertService::getExpiringProducts($cid, $expiryAlertDays);
+        $expiryAlertByStockKey = [];
+        foreach ($expiryAlertProducts as $expiryProduct) {
+            $stockKey = (int)$expiryProduct['concern_id'] . ':' . (int)$expiryProduct['variant_id'];
+            $expiryAlertByStockKey[$stockKey] = $expiryProduct;
+        }
         $purchaseItemIds = array_values(array_unique(array_filter(array_map('intval', array_column($stocks, 'purchase_item_id')))));
         $purchaseWeights = [];
         if ($purchaseItemIds) {
@@ -503,6 +511,9 @@ class StockController extends Controller {
             'stockSourceMetrics' => $stockSourceMetrics,
             'uniqueVariantCount' => $uniqueVariantCount,
             'selectedCid'    => $cid,
+            'expiryAlertDays' => $expiryAlertDays,
+            'expiryAlertProducts' => $expiryAlertProducts,
+            'expiryAlertByStockKey' => $expiryAlertByStockKey,
             'canEditStock'   => Auth::isSuperAdmin() || Auth::can('stocks', 'edit'),
             'canDeleteStock' => Auth::isSuperAdmin() || Auth::can('stocks', 'delete'),
             'categories'     => $categories,
