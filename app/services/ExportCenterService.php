@@ -1020,10 +1020,10 @@ class ExportCenterService {
                     );
                 } else {
                     $grain = 'Snapshot per Product Variant';
-                    $headers = ['Product Code', 'Variant Name', 'Concern', 'Catalog', 'Brand', 'Size', 'Weight', 'Cost Price', 'MRP', 'Selling Price', 'Creation Date', 'Expiry Date', 'Status'];
+                    $headers = ['Product Code', 'Variant Name', 'Concern', 'Catalog', 'Brand', 'Size', 'Weight', 'Cost Price', 'MRP', 'Selling Price', 'Creation Date', 'Status'];
                     $rows = DB::fetchAll(
                         "SELECT v.product_code, v.name, c.name AS concern, cat.name AS catalog_name, b.name AS brand_name,
-                                v.size, v.weight, v.cost_price, v.mrp, v.price, v.creation_date, v.expiry_date, v.status
+                                v.size, v.weight, v.cost_price, v.mrp, v.price, v.creation_date, v.status
                          FROM variants v
                          LEFT JOIN concerns c ON v.concern_id = c.id
                          LEFT JOIN catalogs cat ON v.catalog_id = cat.id
@@ -1206,14 +1206,14 @@ class ExportCenterService {
                         $p
                     );
                 } else {
-                    $grain = 'Item-level QR/Label Rows with Variant & Dates';
-                    $headers = ['Job ID', 'Concern', 'Label Type', 'Source Module', 'Product Code', 'Variant Name', 'Size', 'QR Payload', 'Qty', 'Purchased/Creation Date', 'Expiry Date', 'Created At'];
+                    $grain = 'Item-level QR/Label Rows with Variant & Creation Date';
+                    $headers = ['Job ID', 'Concern', 'Label Type', 'Source Module', 'Product Code', 'Variant Name', 'Size', 'QR Payload', 'Qty', 'Purchased/Creation Date', 'Created At'];
                     $rows = DB::fetchAll(
                         "SELECT lj.id, c.name AS concern, lj.label_type, lj.source_module,
                                 COALESCE(v.product_code, lj.item_code) AS product_code,
                                 COALESCE(v.name, lj.item_title) AS variant_name,
                                 COALESCE(v.size, '-') AS size,
-                                lj.qr_payload, lj.qty, v.creation_date AS purchased_date, v.expiry_date, lj.created_at
+                                lj.qr_payload, lj.qty, v.creation_date AS purchased_date, lj.created_at
                          FROM label_jobs lj
                          LEFT JOIN variants v ON lj.variant_id = v.id
                          LEFT JOIN concerns c ON lj.concern_id = c.id

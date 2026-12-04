@@ -266,10 +266,10 @@ FROM `concerns` `c`
 CROSS JOIN `modules` `m`
 WHERE `m`.`code` = 'audit_logs';
 
--- Backfill creation_month & creation_year on any existing variants missing them
+-- Backfill creation_month & creation_year only for variants with an explicit Purchase/Creation Date
 UPDATE `variants`
-SET `creation_month` = MONTH(COALESCE(`creation_date`, DATE(`created_at`), CURDATE())),
-    `creation_year`  = YEAR(COALESCE(`creation_date`, DATE(`created_at`), CURDATE()))
-WHERE `creation_month` IS NULL OR `creation_year` IS NULL;
+SET `creation_month` = MONTH(`creation_date`),
+    `creation_year`  = YEAR(`creation_date`)
+WHERE `creation_date` IS NOT NULL AND (`creation_month` IS NULL OR `creation_year` IS NULL);
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -6605,7 +6605,7 @@ function loadInitialData() {
                     setValue('.fg-variant-mrp', item.mrp || item.variant_mrp || '');
                     setValue('.fg-variant-selling', item.selling_price || item.variant_selling_price || item.unit_price || '');
                     setValue('.fg-variant-purchase-date', item.purchase_date ? String(item.purchase_date).slice(0, 10) : (item.variant_creation_date ? String(item.variant_creation_date).slice(0, 10) : ''));
-                    setValue('.fg-variant-expiry-date', item.expiry_date ? String(item.expiry_date).slice(0, 10) : (item.variant_expiry_date ? String(item.variant_expiry_date).slice(0, 10) : ''));
+                    setValue('.fg-variant-expiry-date', item.expiry_date ? String(item.expiry_date).slice(0, 10) : '');
                     setValue('.fg-variant-bill-item-id', item.id);
                     setValue('.fg-variant-tax-mode', item.tax_mode || 'Exclude GST');
                     setValue('.fg-variant-gst-type', item.gst_type || 'Exempted');

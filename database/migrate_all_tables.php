@@ -720,6 +720,10 @@ if (!in_array('mrp_price', $salesItemCols, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `mrp_price` DECIMAL(12,2) NULL AFTER `unit_price`");
     echo "  + Added `mrp_price` to `sales_invoice_items`\n";
 }
+if (!in_array('is_coupon_applied', $salesItemCols, true)) {
+    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `is_coupon_applied` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_amount`");
+    echo "  + Added `is_coupon_applied` to `sales_invoice_items`\n";
+}
 $salesItemIndexes = array_column(DB::fetchAll("SHOW INDEX FROM `sales_invoice_items`"), 'Key_name');
 if (!in_array('idx_sii_production_batch', $salesItemIndexes, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD INDEX `idx_sii_production_batch` (`production_batch_id`)");
@@ -897,11 +901,9 @@ if (!in_array('creation_year', $varCols, true)) {
 } else {
     echo "  . `creation_year` already exists\n";
 }
-if (!in_array('expiry_date', $varCols, true)) {
-    DB::query("ALTER TABLE `variants` ADD COLUMN `expiry_date` DATE NULL DEFAULT NULL AFTER `creation_date`");
-    echo "  + Added `expiry_date` to `variants`\n";
-} else {
-    echo "  . `expiry_date` already exists\n";
+if (in_array('expiry_date', $varCols, true)) {
+    DB::query("ALTER TABLE `variants` DROP COLUMN `expiry_date`");
+    echo "  - Removed legacy `expiry_date` from `variants`; purchase expiry remains on purchase bill items\n";
 }
 DB::query("UPDATE `variants` SET `creation_month` = MONTH(`creation_date`), `creation_year` = YEAR(`creation_date`) WHERE `creation_date` IS NOT NULL AND (`creation_month` IS NULL OR `creation_year` IS NULL)");
 

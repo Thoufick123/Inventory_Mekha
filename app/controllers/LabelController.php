@@ -571,6 +571,20 @@ class LabelController extends Controller {
         ]);
     }
 
+    private static function resolveProductionLabelColor(array $row): string {
+        $attrArr = json_decode((string)($row['v_attributes'] ?? ''), true);
+        $attrColor = is_array($attrArr) ? trim((string)($attrArr['color'] ?? '')) : '';
+        $color = trim((string)($row['variant_color'] ?? ''))
+            ?: trim((string)($row['color'] ?? ''))
+            ?: trim((string)($row['si_color'] ?? ''))
+            ?: $attrColor
+            ?: trim((string)($row['roll_color'] ?? ''));
+        if ($color === '' && preg_match('/\(([^)]+)\)/', (string)($row['variant_name'] ?? $row['v_name'] ?? ''), $cm)) {
+            $color = trim($cm[1]);
+        }
+        return strtoupper($color !== '' ? $color : 'STANDARD');
+    }
+
     /**
      * Generate & render printable label sheet for any of the 3 sections
      */
@@ -666,7 +680,7 @@ class LabelController extends Controller {
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
                     fg_concern.name AS item_concern_name,
                     v.product_code, v.name AS variant_name, v.size AS variant_size,
-                    v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year, v.expiry_date AS variant_expiry_date,
+                    v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year,
                     COALESCE(NULLIF(v.label_price_snapshot, 0), v.price) AS variant_price,
                     COALESCE(NULLIF(v.label_mrp_snapshot, 0), v.mrp) AS variant_mrp,
                     v.attributes AS variant_attributes,
@@ -720,7 +734,7 @@ class LabelController extends Controller {
                     if ($variantId > 0) {
                         $refreshedVar = DB::fetch(
                             "SELECT id, product_code, name, size,
-                                    creation_date, creation_month, creation_year, expiry_date,
+                                    creation_date, creation_month, creation_year,
                                     COALESCE(NULLIF(label_price_snapshot, 0), price) AS price,
                                     COALESCE(NULLIF(label_mrp_snapshot, 0), mrp) AS mrp,
                                     attributes
@@ -735,7 +749,6 @@ class LabelController extends Controller {
                             $item['variant_creation_date'] = $refreshedVar['creation_date'];
                             $item['variant_creation_month'] = $refreshedVar['creation_month'];
                             $item['variant_creation_year'] = $refreshedVar['creation_year'];
-                            $item['variant_expiry_date'] = $refreshedVar['expiry_date'];
                             $item['variant_price'] = $refreshedVar['price'];
                             $item['variant_mrp'] = $refreshedVar['mrp'];
                             $item['variant_attributes'] = $refreshedVar['attributes'];
@@ -780,8 +793,7 @@ class LabelController extends Controller {
                         $itemPurchaseDate = sprintf('%04d-%02d-01', (int)$item['variant_creation_year'], (int)$item['variant_creation_month']);
                     }
                 }
-                $itemExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null)
-                    ?? VariantService::normalizeOptionalDate(isset($item['variant_expiry_date']) ? (string)$item['variant_expiry_date'] : null);
+                $itemExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
                 $lineLabel = [
                     'concern_name' => $concernName,
                     'ref_no' => $bill['bill_no'],
@@ -1178,7 +1190,7 @@ class LabelController extends Controller {
                 "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.source_module, s.name AS supplier_name, s.company_name AS supplier_company,
                         fg_concern.name AS item_concern_name,
                         v.product_code, v.name AS variant_name, v.size AS variant_size,
-                        v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year, v.expiry_date AS variant_expiry_date,
+                        v.creation_date AS variant_creation_date, v.creation_month AS variant_creation_month, v.creation_year AS variant_creation_year,
                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
                         COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                         v.attributes AS variant_attributes, v.category_id, v.subcategory_id,
@@ -1224,7 +1236,6 @@ class LabelController extends Controller {
                     $item['variant_creation_date'] = $v['creation_date'] ?? null;
                     $item['variant_creation_month'] = $v['creation_month'] ?? null;
                     $item['variant_creation_year'] = $v['creation_year'] ?? null;
-                    $item['variant_expiry_date'] = $v['expiry_date'] ?? null;
                     $item['variant_mrp']      = $v['label_mrp_snapshot'] ?? $v['mrp'];
                     $item['variant_attributes'] = $v['attributes'] ?? '';
                     $item['category_id']      = $v['category_id'];
@@ -1259,8 +1270,7 @@ class LabelController extends Controller {
                     $singleFgPurchaseDate = sprintf('%04d-%02d-01', (int)$item['variant_creation_year'], (int)$item['variant_creation_month']);
                 }
             }
-            $singleFgExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null)
-                ?? VariantService::normalizeOptionalDate(isset($item['variant_expiry_date']) ? (string)$item['variant_expiry_date'] : null);
+            $singleFgExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
             $fgExtraDetails = [
                 'MRP'        => '₹' . number_format($mrp, 2),
                 'Discount Price' => '₹' . number_format($sellingPrice, 2),
@@ -1483,6 +1493,8 @@ class LabelController extends Controller {
                             b.name AS brand_name,
                             v.product_code AS v_sku,
                             v.name AS v_name,
+                            v.attributes AS v_attributes,
+                            pbi.color AS roll_color,
                             v.creation_date AS v_creation_date,
                             v.creation_month AS v_creation_month,
                             v.creation_year AS v_creation_year,
@@ -1493,6 +1505,7 @@ class LabelController extends Controller {
                      LEFT JOIN production_programs pp ON sl.program_id = pp.id
                      LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
                      LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
+                     LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                      LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
                      LEFT JOIN categories c ON cat.category_id = c.id
                      LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
@@ -1562,7 +1575,7 @@ class LabelController extends Controller {
                     $itemVariantId = !empty($bItem['variant_id']) ? (int)$bItem['variant_id'] : 0;
                     $itemSku = $bItem['product_code'] ?? ($bItem['v_sku'] ?? '');
                     $itemSize = $bItem['variant_size'] ?: ($bItem['size'] ?: 'Standard');
-                    $itemColor = $bItem['variant_color'] ?? ($bItem['color'] ?? 'STANDARD');
+                    $itemColor = self::resolveProductionLabelColor($bItem);
                     $itemProg = $bItem['program_no'] ?: 'Standard Program';
                     $itemMrp = (float)($bItem['variant_mrp'] ?: ($bItem['v_mrp'] ?? 0));
                     $itemPrice = (float)($bItem['variant_price'] ?: ($bItem['v_price'] ?? $itemMrp));
@@ -1654,6 +1667,7 @@ class LabelController extends Controller {
                         'item_code'      => $tagCode,
                         'item_id'        => (int)($bItem['stitching_item_id'] ?: 0),
                         'variant_size'   => $itemSize,
+                        'variant_color'  => strtoupper($itemColor),
                         'product_code'   => $tagCode,
                         'stock_tab'      => 'production',
                         'stitching_date' => $resolvedStitchDate,
@@ -1754,6 +1768,8 @@ class LabelController extends Controller {
                         c.name AS category_name,
                         sc.name AS subcategory_name,
                         b.name AS brand_name,
+                        v.attributes AS v_attributes,
+                        pbi.color AS roll_color,
                         v.creation_date AS v_creation_date,
                         v.creation_month AS v_creation_month,
                         v.creation_year AS v_creation_year
@@ -1762,6 +1778,7 @@ class LabelController extends Controller {
                  LEFT JOIN production_programs pp ON sl.program_id = pp.id
                  LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
                  LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
+                 LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                  LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
                  LEFT JOIN categories c ON cat.category_id = c.id
                  LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
@@ -1777,7 +1794,8 @@ class LabelController extends Controller {
                     "SELECT sl.*, 
                             sl.id AS stitching_log_id,
                             sl.batch_no AS log_no,
-                            v.product_code, v.name AS variant_name, v.size AS variant_size,
+                            v.product_code, v.name AS variant_name, v.size AS variant_size, v.attributes AS v_attributes,
+                            (SELECT si_c.color FROM stitching_items si_c WHERE si_c.stitching_id = sl.id AND si_c.color IS NOT NULL AND TRIM(si_c.color) != '' ORDER BY si_c.id ASC LIMIT 1) AS si_color,
                             COALESCE(v.label_price_snapshot, v.price) AS variant_price,
                             COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                             v.category_id, v.subcategory_id,
@@ -1809,6 +1827,8 @@ class LabelController extends Controller {
                             'product_code'            => $v['product_code'],
                             'variant_name'        => $v['name'],
                             'variant_size'        => $v['size'],
+                            'variant_color'       => $v['color'] ?? '',
+                            'v_attributes'        => $v['attributes'] ?? '',
                             'variant_mrp'         => $v['label_mrp_snapshot'] ?? $v['mrp'],
                             'variant_price'       => $v['label_price_snapshot'] ?? $v['price'],
                             'v_creation_date'     => $v['creation_date'] ?? null,
@@ -1891,6 +1911,7 @@ class LabelController extends Controller {
             $qrText = $tagCode;
 
             $designVal = trim(!empty($item['variant_size']) ? ('SIZE: ' . $item['variant_size']) : (!empty($item['pattern']) ? $item['pattern'] : ($item['program_no'] ?: 'STANDARD')));
+            $singleColor = self::resolveProductionLabelColor($item);
             $basePriceVal = (float)($item['variant_mrp'] ?: ($item['variant_price'] ?? 0));
             $priceVal = (float)($item['variant_price'] ?: $basePriceVal);
 
@@ -1901,7 +1922,8 @@ class LabelController extends Controller {
                 'label_1_name'   => 'Program',
                 'label_1_val'    => $item['program_no'] ?: 'In-House Production',
                 'label_2_name'   => 'Color',
-                'label_2_val'    => $item['variant_color'] ?? ($item['color'] ?? 'STANDARD'),
+                'label_2_val'    => strtoupper($singleColor),
+                'variant_color'  => strtoupper($singleColor),
                 'label_3_name'   => 'Design',
                 'label_3_val'    => $designVal,
                 'design'         => $designVal,
@@ -3538,7 +3560,6 @@ class LabelController extends Controller {
             'price' => $sellingPrice,
             'mrp' => $mrp,
             'creation_date' => $item['purchase_date'] ?? null,
-            'expiry_date' => $item['expiry_date'] ?? null,
             'allow_empty_creation_date' => true,
         ]);
         $variantId = (int)$resolved['variant_id'];

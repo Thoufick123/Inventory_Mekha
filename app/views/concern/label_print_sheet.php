@@ -576,11 +576,13 @@ $multiLabelUnit = ($labelType ?? '') === 'product_adding' ? 'bill lines' : 'vari
 $variantSummary = [];
 if (!empty($multiLabels)) {
     foreach ($multiLabels as $_lbl) {
-        $sz = $_lbl['variant_size'] ?? '—';
-        if (!isset($variantSummary[$sz])) {
-            $variantSummary[$sz] = ['sku' => $_lbl['product_code'] ?? '', 'count' => 0];
+        $sz = trim((string)($_lbl['variant_size'] ?? '—'));
+        $clr = trim((string)($_lbl['variant_color'] ?? ($_lbl['label_2_val'] ?? '')));
+        $summaryKey = ($clr !== '' && strtoupper($clr) !== 'STANDARD') ? "{$sz} / {$clr}" : $sz;
+        if (!isset($variantSummary[$summaryKey])) {
+            $variantSummary[$summaryKey] = ['sku' => $_lbl['product_code'] ?? '', 'count' => 0];
         }
-        $variantSummary[$sz]['count']++;
+        $variantSummary[$summaryKey]['count']++;
     }
 }
 ?>
@@ -810,6 +812,7 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                         <?php elseif ($isProduction):
                             $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
+                            $prodColor = trim((string)($lbl['variant_color'] ?? ($l2Val ?? '')));
                             $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
                             $prodMonthYear = '';
                             if ($prodDateRaw !== '') {
@@ -828,6 +831,12 @@ if (!empty($multiLabels)) {
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodSizeWithMonth) ?></span>
                             </div>
+                            <?php if ($prodColor !== ''): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-label">Color:</span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodColor) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($basePriceVal, 2) ?></span>
@@ -953,6 +962,7 @@ if (!empty($multiLabels)) {
                             $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
                             $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
+                            $sProdColor = trim((string)($labelData['variant_color'] ?? ($label2Val ?? '')));
                             $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
                             $sProdMonthYear = '';
                             if ($sProdDateRaw !== '') {
@@ -971,6 +981,12 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars(trim($sSize . ($sProdMonthYear !== '' ? ' / ' . $sProdMonthYear : ''))) ?></span>
                             </div>
+                            <?php if ($sProdColor !== ''): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-label">Color:</span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdColor) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($sBasePrice, 2) ?></span>

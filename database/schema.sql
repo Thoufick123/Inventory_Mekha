@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-01)
+-- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-04)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -2074,7 +2074,6 @@ CREATE TABLE IF NOT EXISTS `variants` (
   `creation_date` date DEFAULT NULL,
   `creation_month` tinyint(3) unsigned DEFAULT NULL,
   `creation_year` smallint(5) unsigned DEFAULT NULL,
-  `expiry_date` date DEFAULT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
@@ -2132,9 +2131,8 @@ CREATE TABLE IF NOT EXISTS `warehouse_damages` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `settings`
 --
-
-SET FOREIGN_KEY_CHECKS = 1;
 
 CREATE TABLE IF NOT EXISTS `settings` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -2145,4 +2143,6 @@ CREATE TABLE IF NOT EXISTS `settings` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_settings_group_key` (`setting_group`,`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
 

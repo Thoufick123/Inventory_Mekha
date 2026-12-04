@@ -105,13 +105,13 @@ class ProductAddingOptionalDatesTest
             ]);
             $vidEmpty = (int)$resEmpty['variant_id'];
             $createdVariantIds[] = $vidEmpty;
-            $rowEmpty = DB::fetch("SELECT id, creation_date, creation_month, creation_year, expiry_date FROM variants WHERE id = ?", [$vidEmpty]);
+            $rowEmpty = DB::fetch("SELECT id, creation_date, creation_month, creation_year FROM variants WHERE id = ?", [$vidEmpty]);
             $this->assert(
-                $rowEmpty && $rowEmpty['creation_date'] === null && $rowEmpty['creation_month'] === null && $rowEmpty['creation_year'] === null && $rowEmpty['expiry_date'] === null,
-                'Finished Goods variant with empty optional dates stores NULL creation_date, creation_month, creation_year, expiry_date.'
+                $rowEmpty && $rowEmpty['creation_date'] === null && $rowEmpty['creation_month'] === null && $rowEmpty['creation_year'] === null,
+                'Finished Goods variant with empty optional dates stores NULL creation_date, creation_month, and creation_year.'
             );
 
-            // 3. VariantService::findOrCreate with Purchase Date + Expiry Date filled -> stores exact dates and avoids collision with empty-date variant
+            // 3. Purchase date remains part of the Variant ID; expiry is stored only on purchase lines.
             $resDated = VariantService::findOrCreate($cid, [
                 'name' => 'PA-Dated-Shirt-' . $suffix,
                 'category_id' => $catId,
@@ -125,18 +125,34 @@ class ProductAddingOptionalDatesTest
             ]);
             $vidDated = (int)$resDated['variant_id'];
             $createdVariantIds[] = $vidDated;
-            $rowDated = DB::fetch("SELECT id, creation_date, creation_month, creation_year, expiry_date FROM variants WHERE id = ?", [$vidDated]);
+            $rowDated = DB::fetch("SELECT id, creation_date, creation_month, creation_year FROM variants WHERE id = ?", [$vidDated]);
             $this->assert(
                 $vidDated !== $vidEmpty
                 && $rowDated
                 && $rowDated['creation_date'] === '2026-12-04'
                 && (int)$rowDated['creation_month'] === 12
                 && (int)$rowDated['creation_year'] === 2026
-                && $rowDated['expiry_date'] === '2028-06-30',
-                'Finished Goods variant with Purchase & Expiry dates persists exact dates and stays distinct from empty-date variant.'
+                && !array_key_exists('expiry_date', $resDated),
+                'Finished Goods variant retains its purchase date without a Variant ID expiry field.'
             );
 
-            // 4. Catalog Management Variant ID Details view renders QR + Purchase Date ONLY when filled
+            $resDifferentExpiry = VariantService::findOrCreate($cid, [
+                'name' => 'PA-Dated-Shirt-Expiry-Changed-' . $suffix,
+                'category_id' => $catId,
+                'size' => 'L',
+                'color' => 'White',
+                'price' => 750.00,
+                'mrp' => 999.00,
+                'creation_date' => '2026-12-04',
+                'expiry_date' => '2029-01-31',
+                'allow_empty_creation_date' => true,
+            ]);
+            $this->assert(
+                (int)$resDifferentExpiry['variant_id'] === $vidDated,
+                'Changing a purchase line expiry date does not create a separate Variant ID.'
+            );
+
+            // 4. Catalog Management Variant ID Details view renders purchase dates but never expiry dates.
             $variantList = VariantService::getVariantDetailsList($cid);
             $testVariants = array_values(array_filter($variantList, static fn($r) => in_array((int)$r['variant_id'], [$vidEmpty, $vidDated], true)));
             $catalogHtml = $this->renderViewToString(__DIR__ . '/../app/views/concern/partials/hierarchy_attributes_hsn.php', [
@@ -148,9 +164,16 @@ class ProductAddingOptionalDatesTest
                 'variantDetails' => $testVariants,
                 'selectedCid' => $cid,
             ]);
+            $variantTableStart = strpos($catalogHtml, '<table class="table table-sm table-hover align-middle mb-0">');
+            $variantTableEnd = $variantTableStart !== false ? strpos($catalogHtml, '</table>', $variantTableStart) : false;
+            $variantTableHtml = ($variantTableStart !== false && $variantTableEnd !== false)
+                ? substr($catalogHtml, $variantTableStart, ($variantTableEnd - $variantTableStart) + 8)
+                : '';
             $this->assert(
-                str_contains($catalogHtml, 'Pur: 04 Dec 2026 (L26)') && str_contains($catalogHtml, '30 Jun 2028'),
-                'Catalog Variant ID Details shows Purchase Date on Variant ID QR column and Expiry Date when filled.'
+                str_contains($variantTableHtml, 'Pur: 04 Dec 2026 (L26)')
+                && !str_contains($variantTableHtml, 'Expiry Date')
+                && !str_contains($variantTableHtml, '30 Jun 2028'),
+                'Catalog Variant ID Details shows Variant ID purchase dates without exposing expiry dates.'
             );
             $emptyRowPos = strpos($catalogHtml, 'PA-EmptyDate-Shirt-' . $suffix);
             $emptyTrStart = $emptyRowPos !== false ? strrpos(substr($catalogHtml, 0, $emptyRowPos), '<tr') : false;
@@ -183,7 +206,11 @@ class ProductAddingOptionalDatesTest
                 [$cid, $billId]
             );
             $pbiCount = (int)DB::fetchValue("SELECT COUNT(*) FROM purchase_bill_items WHERE purchase_bill_id = ? AND variant_id IS NULL", [$billId]);
-            $this->assert($pbiCount === 2, 'Rolls & Other Garment Supplies store optional dates on purchase_bill_items without creating variants rows.');
+            $rollExpiry = DB::fetchValue("SELECT expiry_date FROM purchase_bill_items WHERE purchase_bill_id = ? AND section_type = 'rolls' LIMIT 1", [$billId]);
+            $this->assert(
+                $pbiCount === 2 && $rollExpiry === '2028-01-31',
+                'Purchase expiry stays on purchase_bill_items without creating variants rows.'
+            );
 
             // 5b. Exercise LabelController::generateProductAddingLabels() controller path end-to-end
             $rollItemId = (int)DB::fetchValue("SELECT id FROM purchase_bill_items WHERE purchase_bill_id = ? AND section_type = 'rolls' LIMIT 1", [$billId]);
@@ -383,8 +410,9 @@ class ProductAddingOptionalDatesTest
                 && str_contains($stitchCreateSrc, "value=\"<?= date('Y-m-d') ?>\"")
                 && str_contains($stitchEditSrc, 'name="stitching_date"')
                 && str_contains($prodCtrlSrc, 'stitching_date')
-                && str_contains($prodLabelHtml, 'M / J26'),
-                'Stitching form defaults stitching_date to today and reflects its month/year code dynamically on Production labels.'
+                && str_contains($prodLabelHtml, 'M / J26')
+                && str_contains($prodLabelHtml, 'PINK'),
+                'Stitching form defaults stitching_date to today and reflects its month/year code and color dynamically on Production labels.'
             );
         } finally {
             foreach ($createdBillIds as $bid) {
