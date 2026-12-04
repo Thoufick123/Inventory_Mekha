@@ -12,6 +12,7 @@ use App\Services\StockService;
 use App\Services\PurchaseStockItemOverrideService;
 use App\Services\PurchaseBillSourceService;
 use App\Services\StockExpiryAlertService;
+use App\Services\StockLowStockAlertService;
 use App\Services\VariantService;
 
 class StockController extends Controller {
@@ -359,6 +360,16 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY COALESCE(NULLIF(TRIM(v.name), ''), NULLIF(TRIM(cat.name), ''), ssc.name, sub.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        $lowStockAlertThresholds = StockLowStockAlertService::getThresholds(array_column($stocks, 'concern_id'));
+        $lowStockAlertProducts = [];
+        foreach ($stocks as $stock) {
+            $concernId = (int)$stock['concern_id'];
+            $threshold = (int)($lowStockAlertThresholds[$concernId] ?? StockLowStockAlertService::DEFAULT_THRESHOLD);
+            if ((float)$stock['qty'] <= $threshold) {
+                $stock['low_stock_threshold'] = $threshold;
+                $lowStockAlertProducts[] = $stock;
+            }
+        }
         $expiryAlertDays = StockExpiryAlertService::alertDays();
         $expiryAlertProducts = StockExpiryAlertService::getExpiringProducts($cid, $expiryAlertDays);
         $expiryAlertByStockKey = [];
@@ -511,6 +522,8 @@ class StockController extends Controller {
             'stockSourceMetrics' => $stockSourceMetrics,
             'uniqueVariantCount' => $uniqueVariantCount,
             'selectedCid'    => $cid,
+            'lowStockAlertThresholds' => $lowStockAlertThresholds,
+            'lowStockAlertProducts' => $lowStockAlertProducts,
             'expiryAlertDays' => $expiryAlertDays,
             'expiryAlertProducts' => $expiryAlertProducts,
             'expiryAlertByStockKey' => $expiryAlertByStockKey,

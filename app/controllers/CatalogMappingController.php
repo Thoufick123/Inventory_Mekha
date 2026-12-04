@@ -7,6 +7,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\DB;
 use App\Services\AuditLog;
+use App\Services\StockLowStockAlertService;
 use App\Services\StockExpiryAlertService;
 use Exception;
 
@@ -155,6 +156,24 @@ class CatalogMappingController extends Controller
     {
         $this->ensureSchema();
         $cid = Auth::concernId();
+        $stockAlertConcerns = Auth::isSuperAdmin() ? Auth::allConcerns() : [];
+        $stockAlertConcernId = $cid;
+        if (Auth::isSuperAdmin()) {
+            $availableConcernIds = array_map('intval', array_column($stockAlertConcerns, 'id'));
+            $requestedConcernIdRaw = $_GET['stock_alert_concern_id'] ?? null;
+            $requestedConcernId = is_scalar($requestedConcernIdRaw) ? (int)$requestedConcernIdRaw : 0;
+            if ($requestedConcernId > 0 && in_array($requestedConcernId, $availableConcernIds, true)) {
+                $stockAlertConcernId = $requestedConcernId;
+            } elseif ($cid && in_array($cid, $availableConcernIds, true)) {
+                $stockAlertConcernId = $cid;
+            } else {
+                $stockAlertConcernId = $availableConcernIds[0] ?? 0;
+            }
+        }
+        $lowStockAlertThreshold = $stockAlertConcernId > 0
+            ? StockLowStockAlertService::getThreshold($stockAlertConcernId)
+            : StockLowStockAlertService::DEFAULT_THRESHOLD;
+        $canEditLowStockAlert = Auth::isSuperAdmin() || Auth::can('catalog_mapping', 'edit');
 
         // Load 3-Tier Hierarchy, Attributes & HSN Master
         if ($cid) {
@@ -233,8 +252,12 @@ class CatalogMappingController extends Controller
             'attributeTypes' => $attributeTypes,
             'variantDetails' => $variantDetails,
             'selectedCid' => $cid,
+            'stockAlertConcerns' => $stockAlertConcerns,
+            'stockAlertConcernId' => $stockAlertConcernId,
+            'lowStockAlertThreshold' => $lowStockAlertThreshold,
+            'canEditLowStockAlert' => $canEditLowStockAlert,
             'expiryAlertDays' => StockExpiryAlertService::alertDays(),
-            'allConcerns' => Auth::isSuperAdmin() ? Auth::allConcerns() : [],
+            'allConcerns' => $stockAlertConcerns,
         ]);
     }
 
@@ -264,6 +287,43 @@ class CatalogMappingController extends Controller
         StockExpiryAlertService::saveAlertDays($days);
         $this->flash('success', 'Global expiry alert window saved.');
         $this->redirect('/production/catalog-mapping');
+    }
+
+    public function updateLowStockAlertThreshold(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
+
+        $token = $_POST['csrf_token'] ?? null;
+        if (!Auth::verifyCsrfToken(is_string($token) ? $token : null)) {
+            $this->flash('error', 'Your session token is invalid. Please try again.');
+            $this->redirect('/production/catalog-mapping');
+            return;
+        }
+
+        $concernId = Auth::concernId();
+        if (Auth::isSuperAdmin()) {
+            $requestedConcernId = $_POST['concern_id'] ?? null;
+            $concernId = is_scalar($requestedConcernId) ? (int)$requestedConcernId : 0;
+        }
+        if (!$concernId || !DB::fetchValue(
+            "SELECT id FROM concerns WHERE id = ? AND (status = 'active' OR status IS NULL OR status = '')",
+            [$concernId]
+        )) {
+            $this->flash('error', 'Choose an active concern before setting its low-stock threshold.');
+            $this->redirect('/production/catalog-mapping');
+            return;
+        }
+
+        try {
+            StockLowStockAlertService::saveThreshold($concernId, $_POST['low_stock_threshold'] ?? null);
+        } catch (\InvalidArgumentException $exception) {
+            $this->flash('error', $exception->getMessage());
+            $this->redirect('/production/catalog-mapping?stock_alert_concern_id=' . $concernId);
+            return;
+        }
+
+        $this->flash('success', 'Low-stock threshold saved for the selected concern.');
+        $this->redirect('/production/catalog-mapping?stock_alert_concern_id=' . $concernId);
     }
 
     /**
