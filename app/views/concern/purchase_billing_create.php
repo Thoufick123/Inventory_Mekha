@@ -825,7 +825,7 @@ if ($isEdit && !empty($existingItems)) {
                             <select name="supplier_id" id="supplierSelect" class="d-none" <?= $supplierIsOptional ? '' : 'required' ?>>
                                 <option value=""><?= $supplierIsOptional ? '-- No supplier --' : '-- Select registered supplier --' ?></option>
                                 <?php foreach ($suppliers as $sup): ?>
-                                    <option value="<?= (int) $sup['id'] ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($isEdit && $bill['supplier_id'] == $sup['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($isEdit && $bill['supplier_id'] == $sup['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($sup['name']) ?> <?= !empty($sup['company_name']) ? ('(' . htmlspecialchars($sup['company_name']) . ')') : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -1463,6 +1463,13 @@ if ($isEdit && !empty($existingItems)) {
 
     if (openBtn) {
         openBtn.addEventListener('click', resetQuickSupplierModalMode);
+        openBtn.addEventListener('click', function () {
+            const mainConcern = document.getElementById('billConcernId');
+            const modalConcern = form.querySelector('select[name="concern_id"]');
+            if (mainConcern && modalConcern) {
+                modalConcern.value = mainConcern.value;
+            }
+        });
     }
 
     window.openQuickSupplierEdit = function (sup) {
@@ -1512,10 +1519,12 @@ if ($isEdit && !empty($existingItems)) {
             const existingOpt = Array.from(supplierSelect.options).find(function (opt) { return String(opt.value) === String(supplier.id); });
             if (existingOpt) {
                 existingOpt.text = label;
+                existingOpt.dataset.concernId = String(supplier.concern_id || '');
                 existingOpt.dataset.district = supplier.district || '';
                 existingOpt.selected = true;
             } else {
                 const option = new Option(label, supplier.id, true, true);
+                option.dataset.concernId = String(supplier.concern_id || '');
                 option.dataset.district = supplier.district || '';
                 supplierSelect.add(option);
             }
@@ -1617,7 +1626,7 @@ if ($isEdit && !empty($existingItems)) {
             </div>
             <div class="modal-footer bg-light justify-content-between">
                 <button type="button" class="btn btn-outline-primary btn-sm" id="viewSupBrowseAllBtn" style="display: none;">
-                    <i class="bi bi-list-ul me-1"></i> Browse All Suppliers
+                    <i class="bi bi-list-ul me-1"></i> Browse Suppliers
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm ms-auto" data-bs-dismiss="modal">Close</button>
             </div>
@@ -1629,6 +1638,8 @@ if ($isEdit && !empty($existingItems)) {
 (function () {
     const suppliersCatalog = <?= json_encode(array_values($suppliers ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const supplierSelect = document.getElementById('supplierSelect');
+    const targetConcernSelect = document.getElementById('billConcernId');
+    const fixedConcernId = <?= json_encode((int) ($selectedCid ?? 0)) ?>;
     const searchInput = document.getElementById('supplierSearchInput');
     const menu = document.getElementById('supplierAutocompleteMenu');
     const viewBtn = document.getElementById('viewSupplierBtn');
@@ -1638,17 +1649,28 @@ if ($isEdit && !empty($existingItems)) {
         return (sup.name || '') + (sup.company_name ? ' (' + sup.company_name + ')' : '');
     };
 
+    const getVisibleSuppliers = function () {
+        const concernId = targetConcernSelect
+            ? String(targetConcernSelect.value || '')
+            : String(fixedConcernId || '');
+        if (!concernId) return suppliersCatalog;
+        return suppliersCatalog.filter(function (sup) {
+            return String(sup.concern_id || '') === concernId;
+        });
+    };
+
     const findSupplierById = function (id) {
         const targetId = String(id || '');
-        return suppliersCatalog.find(function (s) { return String(s.id) === targetId; }) || null;
+        return getVisibleSuppliers().find(function (s) { return String(s.id) === targetId; }) || null;
     };
 
     const syncViewButton = function () {
-        // Keep View button always clickable: shows selected supplier details or full supplier directory.
+        // Keep View available for the selected supplier or current concern's directory.
         if (viewBtn) viewBtn.disabled = false;
     };
 
     const selectSupplier = function (sup) {
+        if (!sup || !getVisibleSuppliers().some(function (item) { return String(item.id) === String(sup.id); })) return;
         supplierSelect.value = String(sup.id);
         searchInput.value = formatSupplierLabel(sup);
         searchInput.setCustomValidity('');
@@ -1659,7 +1681,7 @@ if ($isEdit && !empty($existingItems)) {
 
     const renderSuggestions = function (query) {
         const q = String(query || '').trim().toLowerCase();
-        const matches = suppliersCatalog.filter(function (sup) {
+        const matches = getVisibleSuppliers().filter(function (sup) {
             if (!q) return true;
             const hay = [sup.name, sup.company_name, sup.phone, sup.code, sup.district]
                 .filter(Boolean)
@@ -1672,7 +1694,9 @@ if ($isEdit && !empty($existingItems)) {
         if (matches.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'dropdown-item-text text-muted small py-2';
-            empty.textContent = 'No matching suppliers found.';
+            empty.textContent = targetConcernSelect && !targetConcernSelect.value
+                ? 'Choose a target concern first.'
+                : 'No matching suppliers found.';
             menu.appendChild(empty);
         } else {
             matches.forEach(function (sup) {
@@ -1725,7 +1749,14 @@ if ($isEdit && !empty($existingItems)) {
         } else {
             suppliersCatalog[idx] = Object.assign({}, suppliersCatalog[idx], sup);
         }
-        selectSupplier(sup);
+        const supplierIsVisible = getVisibleSuppliers().some(function (item) { return String(item.id) === String(sup.id); });
+        if (supplierIsVisible) {
+            selectSupplier(sup);
+        } else if (String(supplierSelect.value) === String(sup.id)) {
+            supplierSelect.value = '';
+            searchInput.value = '';
+            syncViewButton();
+        }
     };
 
     const deleteSupplierById = async function (sup) {
@@ -1767,7 +1798,7 @@ if ($isEdit && !empty($existingItems)) {
         const tbody = document.getElementById('viewSupDirectoryTbody');
         if (!tbody) return;
         const q = String(filterText || '').trim().toLowerCase();
-        const rows = suppliersCatalog.filter(function (sup) {
+        const rows = getVisibleSuppliers().filter(function (sup) {
             if (!q) return true;
             const hay = [sup.code, sup.name, sup.company_name, sup.phone, sup.email, sup.gstin, sup.address, sup.district, sup.state]
                 .filter(Boolean)
@@ -1781,7 +1812,9 @@ if ($isEdit && !empty($existingItems)) {
             const td = document.createElement('td');
             td.colSpan = 10;
             td.className = 'text-center text-muted py-3';
-            td.textContent = 'No suppliers found.';
+            td.textContent = targetConcernSelect && !targetConcernSelect.value
+                ? 'Choose a target concern to view its suppliers.'
+                : 'No suppliers found for this concern.';
             tr.appendChild(td);
             tbody.appendChild(tr);
             return;
@@ -1846,6 +1879,27 @@ if ($isEdit && !empty($existingItems)) {
         if (filterEl) filterEl.value = '';
         renderSupplierDirectory('');
     };
+
+    if (targetConcernSelect) {
+        targetConcernSelect.addEventListener('change', function () {
+            if (!findSupplierById(supplierSelect.value)) {
+                supplierSelect.value = '';
+                searchInput.value = '';
+                searchInput.setCustomValidity('');
+                syncViewButton();
+            }
+            if (menu.classList.contains('show')) {
+                renderSuggestions(searchInput.value);
+            }
+            const listPane = document.getElementById('viewSupListPane');
+            const detailsPane = document.getElementById('viewSupDetailsPane');
+            if (listPane && listPane.style.display !== 'none') {
+                renderSupplierDirectory(document.getElementById('viewSupDirectoryFilter')?.value || '');
+            } else if (detailsPane && detailsPane.style.display !== 'none' && !supplierSelect.value) {
+                showSupplierDirectoryPane();
+            }
+        });
+    }
 
     const dirFilter = document.getElementById('viewSupDirectoryFilter');
     if (dirFilter) {
@@ -3270,7 +3324,9 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     values.forEach(value => {
         options += `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`;
     });
-    options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
+    if (!['color', 'size'].includes(type)) {
+        options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
+    }
     return `<td data-label="${escapeHtml(label)}"><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
 }
 
@@ -3925,6 +3981,14 @@ function buildProductAddingFields(id) {
                         <label class="fg-quick-fill-label" for="fgQuickSelling_${id}">Selling (₹)</label>
                         <input id="fgQuickSelling_${id}" type="number" min="0.01" step="0.01" class="form-control form-control-sm" data-quick-fill-field="selling" placeholder="Selling...">
                     </div>
+                    <div>
+                        <label class="fg-quick-fill-label" for="fgQuickPurchaseDate_${id}">Purchase Date</label>
+                        <input id="fgQuickPurchaseDate_${id}" type="date" class="form-control form-control-sm" data-quick-fill-field="purchase_date">
+                    </div>
+                    <div>
+                        <label class="fg-quick-fill-label" for="fgQuickExpiryDate_${id}">Expiry Date</label>
+                        <input id="fgQuickExpiryDate_${id}" type="date" class="form-control form-control-sm" data-quick-fill-field="expiry_date">
+                    </div>
                 </div>
             </div>
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
@@ -4220,6 +4284,8 @@ function applyProductAddingQuickFill(fgId) {
     const purchaseCostValue = field('purchase_cost');
     const mrpValue = field('mrp');
     const sellingValue = field('selling');
+    const purchaseDateValue = field('purchase_date');
+    const expiryDateValue = field('expiry_date');
     let quantities = [];
     if (quantityValue) {
         const quantity = parseInt(quantityValue, 10);
@@ -4324,6 +4390,14 @@ function applyProductAddingQuickFill(fgId) {
         }
         if (mrpValue !== '') row.querySelector('.fg-variant-mrp').value = mrpValue;
         if (sellingValue !== '') row.querySelector('.fg-variant-selling').value = sellingValue;
+        if (purchaseDateValue !== '') {
+            const purchaseDateInput = row.querySelector('.fg-variant-purchase-date');
+            if (purchaseDateInput) purchaseDateInput.value = purchaseDateValue;
+        }
+        if (expiryDateValue !== '') {
+            const expiryDateInput = row.querySelector('.fg-variant-expiry-date');
+            if (expiryDateInput) expiryDateInput.value = expiryDateValue;
+        }
         delete row.dataset.quickFillTarget;
         updateProductAddingVariantRow(fgId, parseInt(row.dataset.rowIndex, 10));
     });

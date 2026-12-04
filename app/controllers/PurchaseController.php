@@ -192,6 +192,7 @@ class PurchaseController extends Controller
             'success' => true,
             'supplier' => [
                 'id' => (int) DB::lastInsertId(),
+                'concern_id' => $cid,
                 'code' => $code,
                 'name' => $name,
                 'company_name' => $company,
@@ -272,6 +273,7 @@ class PurchaseController extends Controller
             'success' => true,
             'supplier' => [
                 'id' => $id,
+                'concern_id' => $targetCid,
                 'code' => $existing['code'],
                 'name' => $name,
                 'company_name' => $company,

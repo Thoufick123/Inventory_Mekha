@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-01)
+-- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-04)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -630,6 +630,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `concern_id` int(11) NOT NULL,
   `source_color` varchar(100) NOT NULL,
   `source_design_name` varchar(150) NOT NULL,
+  `source_purchase_date` date NOT NULL DEFAULT '1000-01-01',
   `source_spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `source_spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `color` varchar(100) NOT NULL,
@@ -645,7 +646,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`,`source_spec_qty`,`source_spec_weight`),
+  UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`,`source_purchase_date`,`source_spec_qty`,`source_spec_weight`),
   KEY `idx_frso_concern` (`concern_id`),
   CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -659,6 +660,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `concern_id` int(11) NOT NULL,
   `color` varchar(100) NOT NULL,
   `design_name` varchar(150) NOT NULL,
+  `purchase_date` date NOT NULL DEFAULT '1000-01-01',
   `spec_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `spec_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -673,7 +675,7 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`,`color`,`design_name`,`spec_qty`,`spec_weight`),
+  UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`,`color`,`design_name`,`purchase_date`,`spec_qty`,`spec_weight`),
   KEY `idx_frs_concern` (`concern_id`),
   CONSTRAINT `fk_frs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2132,9 +2134,8 @@ CREATE TABLE IF NOT EXISTS `warehouse_damages` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `settings`
 --
-
-SET FOREIGN_KEY_CHECKS = 1;
 
 CREATE TABLE IF NOT EXISTS `settings` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -2145,4 +2146,6 @@ CREATE TABLE IF NOT EXISTS `settings` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_settings_group_key` (`setting_group`,`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
 

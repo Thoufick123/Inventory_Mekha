@@ -571,6 +571,20 @@ class LabelController extends Controller {
         ]);
     }
 
+    private static function resolveProductionLabelColor(array $row): string {
+        $attrArr = json_decode((string)($row['v_attributes'] ?? ''), true);
+        $attrColor = is_array($attrArr) ? trim((string)($attrArr['color'] ?? '')) : '';
+        $color = trim((string)($row['variant_color'] ?? ''))
+            ?: trim((string)($row['color'] ?? ''))
+            ?: trim((string)($row['si_color'] ?? ''))
+            ?: $attrColor
+            ?: trim((string)($row['roll_color'] ?? ''));
+        if ($color === '' && preg_match('/\(([^)]+)\)/', (string)($row['variant_name'] ?? $row['v_name'] ?? ''), $cm)) {
+            $color = trim($cm[1]);
+        }
+        return strtoupper($color !== '' ? $color : 'STANDARD');
+    }
+
     /**
      * Generate & render printable label sheet for any of the 3 sections
      */
@@ -749,11 +763,18 @@ class LabelController extends Controller {
                 }
                 $attributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
                 $attributes = is_array($attributes) ? $attributes : [];
-                $variantSize = trim((string)($item['variant_size'] ?? ''));
+                $variantSize = trim((string)($item['specification'] ?? ''));
+                if (strcasecmp($variantSize, 'STANDARD') === 0) {
+                    $variantSize = '';
+                }
                 $variantName = trim((string)($item['variant_name'] ?? '')) ?: $item['item_name'];
-                $labelColor = trim((string)($attributes['color'] ?? ''))
-                    ?: trim((string)($item['color'] ?? ''))
-                    ?: 'STANDARD';
+                $labelColor = trim((string)($attributes['color'] ?? ''));
+                if ($labelColor === '' || strcasecmp($labelColor, 'STANDARD') === 0) {
+                    $labelColor = trim((string)($item['color'] ?? ''));
+                }
+                if (strcasecmp($labelColor, 'STANDARD') === 0) {
+                    $labelColor = '';
+                }
                 $labelDesign = trim((string)($attributes['design'] ?? ''))
                     ?: trim((string)($item['sub_subcategory_name'] ?? ''))
                     ?: trim((string)($item['pattern'] ?? ''))
@@ -1237,10 +1258,17 @@ class LabelController extends Controller {
             $prodName = $item['variant_name'] ?: ($item['item_name'] ?: 'Finished Garment');
             $variantAttributeData = json_decode((string) ($item['variant_attributes'] ?? ''), true);
             $variantAttributeData = is_array($variantAttributeData) ? $variantAttributeData : [];
-            $labelColor = trim((string) ($variantAttributeData['color'] ?? ''))
-                ?: trim((string) ($item['color'] ?? ''))
-                ?: 'STANDARD';
-            $variantSize = trim((string) ($item['variant_size'] ?? ''));
+            $labelColor = trim((string) ($variantAttributeData['color'] ?? ''));
+            if ($labelColor === '' || strcasecmp($labelColor, 'STANDARD') === 0) {
+                $labelColor = trim((string) ($item['color'] ?? ''));
+            }
+            if (strcasecmp($labelColor, 'STANDARD') === 0) {
+                $labelColor = '';
+            }
+            $variantSize = trim((string) ($item['specification'] ?? ''));
+            if (strcasecmp($variantSize, 'STANDARD') === 0) {
+                $variantSize = '';
+            }
             $labelVariantAttributes = self::buildLabelVariantAttributes($variantAttributeData, $variantSize);
             $tagCode = QrService::generateFinishedGoodsCode($varId);
             if ($tagCode === null) {
@@ -1483,6 +1511,8 @@ class LabelController extends Controller {
                             b.name AS brand_name,
                             v.product_code AS v_sku,
                             v.name AS v_name,
+                            v.attributes AS v_attributes,
+                            pbi.color AS roll_color,
                             v.creation_date AS v_creation_date,
                             v.creation_month AS v_creation_month,
                             v.creation_year AS v_creation_year,
@@ -1493,6 +1523,7 @@ class LabelController extends Controller {
                      LEFT JOIN production_programs pp ON sl.program_id = pp.id
                      LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
                      LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
+                     LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                      LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
                      LEFT JOIN categories c ON cat.category_id = c.id
                      LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
@@ -1562,7 +1593,7 @@ class LabelController extends Controller {
                     $itemVariantId = !empty($bItem['variant_id']) ? (int)$bItem['variant_id'] : 0;
                     $itemSku = $bItem['product_code'] ?? ($bItem['v_sku'] ?? '');
                     $itemSize = $bItem['variant_size'] ?: ($bItem['size'] ?: 'Standard');
-                    $itemColor = $bItem['variant_color'] ?? ($bItem['color'] ?? 'STANDARD');
+                    $itemColor = self::resolveProductionLabelColor($bItem);
                     $itemProg = $bItem['program_no'] ?: 'Standard Program';
                     $itemMrp = (float)($bItem['variant_mrp'] ?: ($bItem['v_mrp'] ?? 0));
                     $itemPrice = (float)($bItem['variant_price'] ?: ($bItem['v_price'] ?? $itemMrp));
@@ -1654,6 +1685,7 @@ class LabelController extends Controller {
                         'item_code'      => $tagCode,
                         'item_id'        => (int)($bItem['stitching_item_id'] ?: 0),
                         'variant_size'   => $itemSize,
+                        'variant_color'  => strtoupper($itemColor),
                         'product_code'   => $tagCode,
                         'stock_tab'      => 'production',
                         'stitching_date' => $resolvedStitchDate,
@@ -1754,6 +1786,8 @@ class LabelController extends Controller {
                         c.name AS category_name,
                         sc.name AS subcategory_name,
                         b.name AS brand_name,
+                        v.attributes AS v_attributes,
+                        pbi.color AS roll_color,
                         v.creation_date AS v_creation_date,
                         v.creation_month AS v_creation_month,
                         v.creation_year AS v_creation_year
@@ -1762,6 +1796,7 @@ class LabelController extends Controller {
                  LEFT JOIN production_programs pp ON sl.program_id = pp.id
                  LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
                  LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
+                 LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                  LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
                  LEFT JOIN categories c ON cat.category_id = c.id
                  LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
@@ -1777,7 +1812,8 @@ class LabelController extends Controller {
                     "SELECT sl.*, 
                             sl.id AS stitching_log_id,
                             sl.batch_no AS log_no,
-                            v.product_code, v.name AS variant_name, v.size AS variant_size,
+                            v.product_code, v.name AS variant_name, v.size AS variant_size, v.attributes AS v_attributes,
+                            (SELECT si_c.color FROM stitching_items si_c WHERE si_c.stitching_id = sl.id AND si_c.color IS NOT NULL AND TRIM(si_c.color) != '' ORDER BY si_c.id ASC LIMIT 1) AS si_color,
                             COALESCE(v.label_price_snapshot, v.price) AS variant_price,
                             COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                             v.category_id, v.subcategory_id,
@@ -1809,6 +1845,8 @@ class LabelController extends Controller {
                             'product_code'            => $v['product_code'],
                             'variant_name'        => $v['name'],
                             'variant_size'        => $v['size'],
+                            'variant_color'       => $v['color'] ?? '',
+                            'v_attributes'        => $v['attributes'] ?? '',
                             'variant_mrp'         => $v['label_mrp_snapshot'] ?? $v['mrp'],
                             'variant_price'       => $v['label_price_snapshot'] ?? $v['price'],
                             'v_creation_date'     => $v['creation_date'] ?? null,
@@ -1891,6 +1929,7 @@ class LabelController extends Controller {
             $qrText = $tagCode;
 
             $designVal = trim(!empty($item['variant_size']) ? ('SIZE: ' . $item['variant_size']) : (!empty($item['pattern']) ? $item['pattern'] : ($item['program_no'] ?: 'STANDARD')));
+            $singleColor = self::resolveProductionLabelColor($item);
             $basePriceVal = (float)($item['variant_mrp'] ?: ($item['variant_price'] ?? 0));
             $priceVal = (float)($item['variant_price'] ?: $basePriceVal);
 
@@ -1901,7 +1940,8 @@ class LabelController extends Controller {
                 'label_1_name'   => 'Program',
                 'label_1_val'    => $item['program_no'] ?: 'In-House Production',
                 'label_2_name'   => 'Color',
-                'label_2_val'    => $item['variant_color'] ?? ($item['color'] ?? 'STANDARD'),
+                'label_2_val'    => strtoupper($singleColor),
+                'variant_color'  => strtoupper($singleColor),
                 'label_3_name'   => 'Design',
                 'label_3_val'    => $designVal,
                 'design'         => $designVal,

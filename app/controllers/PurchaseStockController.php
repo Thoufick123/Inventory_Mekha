@@ -401,6 +401,7 @@ class PurchaseStockController extends Controller {
         if ($sectionType === 'rolls') {
             $color = strtoupper(trim((string)($_GET['color'] ?? '')));
             $design = strtoupper(trim((string)($_GET['design'] ?? '')));
+            $sourcePurchaseDate = trim((string)($_GET['purchase_date'] ?? ''));
             if (!$concernId || $color === '' || $design === '') {
                 $this->renderJson(['success' => false, 'message' => 'Invalid roll specification.'], 400);
                 return;
@@ -412,7 +413,8 @@ class PurchaseStockController extends Controller {
             foreach ($rows as $row) {
                 if (
                     strtoupper(trim((string)($row['source_color'] ?? $row['color'] ?? ''))) === $color &&
-                    strtoupper(trim((string)($row['source_design_name'] ?? $row['design_name'] ?? ''))) === $design
+                    strtoupper(trim((string)($row['source_design_name'] ?? $row['design_name'] ?? ''))) === $design &&
+                    ($sourcePurchaseDate === '' || (string)($row['source_purchase_date'] ?? '') === $sourcePurchaseDate)
                 ) {
                     $matched = $row;
                     break;
@@ -426,7 +428,7 @@ class PurchaseStockController extends Controller {
             PurchaseStockItemOverrideService::initTable();
             $batches = DB::fetchAll(
                 "SELECT pbi.id, pbi.section_type, pbi.purchase_bill_id, pbi.item_code, pbi.item_name, pbi.pattern,
-                        pbi.hsn_code, pbi.qty, pbi.net_weight, pbi.unit, pbi.unit_price, pbi.total_price,
+                        pbi.hsn_code, pbi.qty, pbi.net_weight, pbi.unit, pbi.unit_price, pbi.total_price, pbi.purchase_date,
                         pb.bill_no, pb.supplier_invoice_no, pb.bill_date, pb.payment_status,
                         COALESCE(s.company_name, s.name, 'Direct Entry') AS supplier_name
                  FROM purchase_bill_items pbi
@@ -441,8 +443,9 @@ class PurchaseStockController extends Controller {
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
                    AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
                    AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
+                   AND (? = '' OR COALESCE(pbi.purchase_date, '" . RollRegistryService::NO_PURCHASE_DATE . "') = ?)
                  ORDER BY pbi.id DESC",
-                [$concernId, $color, $design]
+                [$concernId, $color, $design, $sourcePurchaseDate, $sourcePurchaseDate]
             );
             $batches = PurchaseStockItemOverrideService::applyToItems($batches);
             $editHistory = PurchaseStockItemOverrideService::getEditHistory(
@@ -510,10 +513,12 @@ class PurchaseStockController extends Controller {
             : (int)Auth::concernId();
         $color = strtoupper(trim((string)($_GET['color'] ?? '')));
         $design = strtoupper(trim((string)($_GET['design'] ?? '')));
+        $purchaseDate = trim((string)($_GET['purchase_date'] ?? ''));
         $specQty = $_GET['spec_qty'] ?? null;
         $specWeight = $_GET['spec_weight'] ?? null;
         if (
             !$concernId || $color === '' || $design === '' ||
+            ($purchaseDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $purchaseDate)) ||
             !is_scalar($specQty) || !is_numeric($specQty) ||
             !is_scalar($specWeight) || !is_numeric($specWeight)
         ) {
@@ -576,8 +581,16 @@ class PurchaseStockController extends Controller {
                AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
                AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), stock_override.qty, pbi.qty, 0), 2) = ?
                AND ROUND(COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0), 2) = ?
+               AND COALESCE(pbi.purchase_date, '" . RollRegistryService::NO_PURCHASE_DATE . "') = ?
              ORDER BY pbi.id DESC",
-            [$concernId, $color, $design, round((float)$specQty, 2), round((float)$specWeight, 2)]
+            [
+                $concernId,
+                $color,
+                $design,
+                round((float)$specQty, 2),
+                round((float)$specWeight, 2),
+                $purchaseDate !== '' ? $purchaseDate : RollRegistryService::NO_PURCHASE_DATE,
+            ]
         );
         $batches = PurchaseStockItemOverrideService::applyToItems($batches);
 
@@ -763,10 +776,14 @@ class PurchaseStockController extends Controller {
         if ($sectionType === 'rolls') {
             $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
             $sourceDesign = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+            $sourcePurchaseDate = trim((string)($_POST['source_purchase_date'] ?? RollRegistryService::NO_PURCHASE_DATE));
             $hasSpecDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
             $sourceSpecQty = $hasSpecDims ? round((float)$_POST['source_spec_qty'], 2) : null;
             $sourceSpecWeight = $hasSpecDims ? round((float)$_POST['source_spec_weight'], 2) : null;
-            if ($sourceColor === '' || $sourceDesign === '') {
+            if (
+                $sourceColor === '' || $sourceDesign === '' ||
+                ($sourcePurchaseDate !== RollRegistryService::NO_PURCHASE_DATE && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sourcePurchaseDate))
+            ) {
                 $this->flash('error', 'Invalid fabric roll specification selected for deletion.');
                 $this->redirect($returnUrl);
                 return;
@@ -775,14 +792,20 @@ class PurchaseStockController extends Controller {
             $specSql = "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
                         FROM purchase_bill_items pbi
                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
+                        LEFT JOIN purchase_stock_item_overrides stock_override
+                          ON stock_override.purchase_bill_item_id = pbi.id
+                         AND stock_override.concern_id = pbi.concern_id
+                         AND stock_override.section_type = 'rolls'
                         WHERE pbi.concern_id = ?
                           AND pbi.section_type = 'rolls'
                           AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
-                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.color, ''), 'STANDARD'))) = ?
-                          AND UPPER(TRIM(COALESCE(NULLIF(pbi.pattern, ''), pbi.item_name))) = ?";
-            $specParams = [$concernId, $sourceColor, $sourceDesign];
+                          AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
+                          AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
+                          AND COALESCE(pbi.purchase_date, '" . RollRegistryService::NO_PURCHASE_DATE . "') = ?";
+            $specParams = [$concernId, $sourceColor, $sourceDesign, $sourcePurchaseDate];
             if ($hasSpecDims) {
-                $specSql .= " AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), pbi.qty, 0), 2) = ? AND ROUND(COALESCE(pbi.net_weight, pbi.gross_weight, 0), 2) = ?";
+                $specSql .= " AND ROUND(COALESCE(NULLIF(pbi.rq_qty, 0), stock_override.qty, pbi.qty, 0), 2) = ?
+                              AND ROUND(COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0), 2) = ?";
                 $specParams[] = $sourceSpecQty;
                 $specParams[] = $sourceSpecWeight;
             }
@@ -819,13 +842,13 @@ class PurchaseStockController extends Controller {
                 RollRegistryService::initTable();
                 if ($hasSpecDims) {
                     DB::query(
-                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_spec_qty = ? AND source_spec_weight = ?",
-                        [$concernId, $sourceColor, $sourceDesign, $sourceSpecQty, $sourceSpecWeight]
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_purchase_date = ? AND source_spec_qty = ? AND source_spec_weight = ?",
+                        [$concernId, $sourceColor, $sourceDesign, $sourcePurchaseDate, $sourceSpecQty, $sourceSpecWeight]
                     );
                 } else {
                     DB::query(
-                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
-                        [$concernId, $sourceColor, $sourceDesign]
+                        "DELETE FROM fabric_roll_spec_overrides WHERE concern_id = ? AND source_color = ? AND source_design_name = ? AND source_purchase_date = ?",
+                        [$concernId, $sourceColor, $sourceDesign, $sourcePurchaseDate]
                     );
                 }
 
@@ -854,6 +877,7 @@ class PurchaseStockController extends Controller {
                     'concern_id' => $concernId,
                     'color' => $sourceColor,
                     'design_name' => $sourceDesign,
+                    'purchase_date' => $sourcePurchaseDate === RollRegistryService::NO_PURCHASE_DATE ? null : $sourcePurchaseDate,
                 ], null);
 
                 $this->flash('success', "Fabric roll stock ({$sourceDesign} - {$sourceColor}) removed from Purchase Stocks.");
@@ -959,6 +983,7 @@ class PurchaseStockController extends Controller {
 
         $sourceColor = strtoupper(trim((string)($_POST['source_color'] ?? '')));
         $sourceDesignName = strtoupper(trim((string)($_POST['source_design_name'] ?? '')));
+        $sourcePurchaseDate = trim((string)($_POST['source_purchase_date'] ?? RollRegistryService::NO_PURCHASE_DATE));
         $hasSourceDims = isset($_POST['source_spec_qty']) && $_POST['source_spec_qty'] !== '' && isset($_POST['source_spec_weight']) && $_POST['source_spec_weight'] !== '';
         $sourceSpecQty = $hasSourceDims ? round((float)$_POST['source_spec_qty'], 2) : null;
         $sourceSpecWeight = $hasSourceDims ? round((float)$_POST['source_spec_weight'], 2) : null;
@@ -977,6 +1002,7 @@ class PurchaseStockController extends Controller {
         if (
             $sourceColor === '' || strlen($sourceColor) > 100 ||
             $sourceDesignName === '' || strlen($sourceDesignName) > 150 ||
+            ($sourcePurchaseDate !== RollRegistryService::NO_PURCHASE_DATE && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sourcePurchaseDate)) ||
             $color === '' || strlen($color) > 100 ||
             $designName === '' || strlen($designName) > 150 ||
             ($hsnCode !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) ||
@@ -1027,7 +1053,8 @@ class PurchaseStockController extends Controller {
                 'edit_reason' => $editReason,
             ],
             $sourceSpecQty,
-            $sourceSpecWeight
+            $sourceSpecWeight,
+            $sourcePurchaseDate
         );
 
         if (!$result) {

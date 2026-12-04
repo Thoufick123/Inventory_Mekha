@@ -952,12 +952,22 @@ class ExportCenterService {
                 break;
 
             case 'fabric_rolls':
+                RollRegistryService::initTable();
                 if ($detailLevel === 'SUMMARY') {
+                    if ($concernIds) {
+                        foreach ($concernIds as $concernId) {
+                            RollRegistryService::syncSpecs((int)$concernId);
+                        }
+                    } else {
+                        RollRegistryService::syncSpecs();
+                    }
                     $grain = 'Live Snapshot per Fabric Roll Spec';
                     [$w, $p] = self::buildWhere('frs.concern_id', null, false, $startDate, $endDate, $concernIds);
-                    $headers = ['Concern', 'Color', 'Design Name', 'HSN', 'Roll Qty', 'Net Weight', 'Unit', 'Last Unit Price', 'Total Value', 'Bills Count', 'Last Bill No', 'Last Supplier'];
+                    $headers = ['Concern', 'Color', 'Design Name', 'Purchase Date', 'HSN', 'Roll Qty', 'Net Weight', 'Unit', 'Last Unit Price', 'Total Value', 'Bills Count', 'Last Bill No', 'Last Supplier'];
                     $rows = DB::fetchAll(
-                        "SELECT c.name AS concern, frs.color, frs.design_name, frs.hsn_code, frs.qty, frs.net_weight,
+                        "SELECT c.name AS concern, frs.color, frs.design_name,
+                                NULLIF(frs.purchase_date, '" . \App\Services\RollRegistryService::NO_PURCHASE_DATE . "') AS purchase_date,
+                                frs.hsn_code, frs.qty, frs.net_weight,
                                 frs.unit, frs.last_unit_price, frs.total_value, frs.bills_count, frs.last_bill_no, frs.last_supplier_name
                          FROM fabric_roll_specs frs
                          LEFT JOIN concerns c ON frs.concern_id = c.id

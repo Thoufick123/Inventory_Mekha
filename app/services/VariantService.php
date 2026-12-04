@@ -102,7 +102,7 @@ class VariantService
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
-        // Search existing active variants in the same concern with matching core fields and optional dates
+        // Search active variants by purchase month/year; expiry does not split variant identity.
         $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
@@ -128,12 +128,6 @@ class VariantService
             $params[] = $creationYear;
         } else {
             $sql .= " AND v.creation_date IS NULL AND v.creation_month IS NULL AND v.creation_year IS NULL";
-        }
-        if ($expiryDate !== null) {
-            $sql .= " AND v.expiry_date = ?";
-            $params[] = $expiryDate;
-        } else {
-            $sql .= " AND v.expiry_date IS NULL";
         }
         $sql .= " ORDER BY v.id ASC";
         $candidates = DB::fetchAll($sql, $params);

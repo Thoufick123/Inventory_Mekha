@@ -523,7 +523,11 @@ $headerTitle = $labelData['header_title'] ?? ($labelData['item_title'] ?? 'Garme
 $label1Name  = $labelData['label_1_name'] ?? 'Item';
 $label1Val   = $labelData['label_1_val'] ?? ($labelData['item_title'] ?? '-');
 $label2Name  = $labelData['label_2_name'] ?? 'Color';
-$label2Val   = $labelData['label_2_val'] ?? ($labelData['color_or_spec'] ?? 'STANDARD');
+$withoutStandardPlaceholder = static function ($value): string {
+    $value = trim((string)$value);
+    return strcasecmp($value, 'STANDARD') === 0 ? '' : $value;
+};
+$label2Val   = $withoutStandardPlaceholder($labelData['label_2_val'] ?? ($labelData['color_or_spec'] ?? ''));
 $designVal   = $labelData['design'] ?? ($labelData['label_3_val'] ?? ($labelData['pattern'] ?? 'STANDARD'));
 $variantAttributes = $labelData['variant_attributes'] ?? [];
 $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
@@ -571,16 +575,19 @@ $isProduction = ($labelType === 'production')
     || (($labelData['stock_tab'] ?? '') === 'production');
 $isPurchaseFinishedGoods = $isFinishedGoods && !$isProduction;
 $multiLabelUnit = ($labelType ?? '') === 'product_adding' ? 'bill lines' : 'variants';
+$isProductAddingLabel = ($labelType ?? '') === 'product_adding';
 
 // Precalculate variant summary for batch mode
 $variantSummary = [];
 if (!empty($multiLabels)) {
     foreach ($multiLabels as $_lbl) {
-        $sz = $_lbl['variant_size'] ?? '—';
-        if (!isset($variantSummary[$sz])) {
-            $variantSummary[$sz] = ['sku' => $_lbl['product_code'] ?? '', 'count' => 0];
+        $sz = $withoutStandardPlaceholder($_lbl['variant_size'] ?? '');
+        $clr = $withoutStandardPlaceholder($_lbl['variant_color'] ?? ($_lbl['label_2_val'] ?? ''));
+        $summaryKey = implode(' / ', array_filter([$sz, $clr], static fn($value) => $value !== '')) ?: '—';
+        if (!isset($variantSummary[$summaryKey])) {
+            $variantSummary[$summaryKey] = ['sku' => $_lbl['product_code'] ?? '', 'count' => 0];
         }
-        $variantSummary[$sz]['count']++;
+        $variantSummary[$summaryKey]['count']++;
     }
 }
 ?>
@@ -668,7 +675,7 @@ if (!empty($multiLabels)) {
             $l1Name    = $lbl['label_1_name'] ?? 'Program';
             $l1Val     = $lbl['label_1_val'] ?? '-';
             $l2Name    = $lbl['label_2_name'] ?? 'Color';
-            $l2Val     = $lbl['label_2_val'] ?? 'STANDARD';
+            $l2Val     = $withoutStandardPlaceholder($lbl['label_2_val'] ?? '');
             $dVal      = $lbl['design'] ?? ($lbl['label_3_val'] ?? 'STANDARD');
             $lblVariantAttributes = $lbl['variant_attributes'] ?? [];
             $lblVariantAttributes = is_array($lblVariantAttributes) ? $lblVariantAttributes : [];
@@ -695,10 +702,10 @@ if (!empty($multiLabels)) {
                 : ($isPurchaseFinishedGoodsLabel
                     ? ($lblVariantAttributes['Size'] ?? '')
                     : preg_replace('/^SIZE:\s*/i', '', $dVal));
-            if (empty($vSize) || $vSize === 'STANDARD') {
+            $vSize = $withoutStandardPlaceholder($vSize);
+            if ($vSize === '' && !$isProductAddingLabel) {
                 $vSize = 'Free';
             }
-            $isProductAddingLabel = ($labelType ?? '') === 'product_adding';
         ?>
             <?php if ($isProductAddingLabel):
                 $paBrandTag = strtoupper(trim((string)($lbl['brand_name'] ?? '')));
@@ -716,10 +723,17 @@ if (!empty($multiLabels)) {
                         $paMonthYear = $paMonthLetter . date('y', $paDateTs);
                     }
                 }
-                $paBaseAttrs = ($isPurchaseFinishedGoodsLabel
-                    ? strtoupper(trim((string)$vSize)) . ' / ' . strtoupper(trim((string)$l2Val))
-                    : strtoupper(trim((string)$l2Val)) . ($dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? ' / ' . strtoupper(trim((string)$dVal)) : ''));
-                $paAttrLine = $paMonthYear !== '' ? ($paBaseAttrs . ' ' . $paMonthYear) : $paBaseAttrs;
+                $paAttrParts = $isPurchaseFinishedGoodsLabel
+                    ? [$vSize, $l2Val]
+                    : [$l2Val, $dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? $dVal : ''];
+                $paBaseAttrs = implode(' / ', array_map(
+                    static fn($value) => strtoupper(trim((string)$value)),
+                    array_filter($paAttrParts, static fn($value) => trim((string)$value) !== '')
+                ));
+                $paAttrLine = implode(' ', array_filter(
+                    [$paBaseAttrs, $paMonthYear],
+                    static fn($value) => trim((string)$value) !== ''
+                ));
                 $paMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
                 $paSellVal = (float)($lbl['price'] ?? $pVal);
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
@@ -739,7 +753,9 @@ if (!empty($multiLabels)) {
                     <div class="pa-label-info-col">
                         <div class="pa-label-brand"><?= htmlspecialchars($paBrandTag) ?></div>
                         <div class="pa-label-product"><?= htmlspecialchars($paProductTitle) ?></div>
-                        <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
+                        <?php if ($paAttrLine !== ''): ?>
+                            <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
+                        <?php endif; ?>
                         <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">Discount Price: ₹<?= number_format($paSellVal, 0) ?></div>
@@ -775,10 +791,12 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label">Design:</span>
                                 <span class="detail-val text-uppercase"><?= htmlspecialchars($dVal) ?></span>
                             </div>
+                            <?php if ($l2Val !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label"><?= htmlspecialchars($l2Name) ?>:</span>
                                 <span class="detail-val text-uppercase"><?= htmlspecialchars($l2Val) ?></span>
                             </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($vSize) ?></span>
@@ -810,6 +828,7 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                         <?php elseif ($isProduction):
                             $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
+                            $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
                             $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
                             $prodMonthYear = '';
                             if ($prodDateRaw !== '') {
@@ -818,16 +837,24 @@ if (!empty($multiLabels)) {
                                     $prodMonthYear = chr(64 + (int)date('n', $prodDateTs)) . date('y', $prodDateTs);
                                 }
                             }
-                            $prodSizeWithMonth = trim($vSize . ($prodMonthYear !== '' ? ' / ' . $prodMonthYear : ''));
+                            $prodSizeWithMonth = implode(' / ', array_filter([$vSize, $prodMonthYear], static fn($value) => trim((string)$value) !== ''));
                         ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodBrand) ?></span>
                             </div>
                             <?php endif; ?>
+                            <?php if ($prodSizeWithMonth !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodSizeWithMonth) ?></span>
                             </div>
+                            <?php endif; ?>
+                            <?php if ($prodColor !== ''): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-label">Color:</span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodColor) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($basePriceVal, 2) ?></span>
@@ -844,10 +871,12 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label"><?= htmlspecialchars($l1Name) ?>:</span>
                                 <span class="detail-val"><?= htmlspecialchars($l1Val) ?></span>
                             </div>
+                            <?php if ($l2Val !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label"><?= htmlspecialchars($l2Name) ?>:</span>
                                 <span class="detail-val text-uppercase"><?= htmlspecialchars($l2Val) ?></span>
                             </div>
+                            <?php endif; ?>
                             <?php foreach ($lblVariantAttributes as $attributeName => $attributeValue): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label"><?= htmlspecialchars((string) $attributeName) ?>:</span>
@@ -883,7 +912,8 @@ if (!empty($multiLabels)) {
             : ($isPurchaseFinishedGoods
                 ? ($variantAttributes['Size'] ?? '')
                 : preg_replace('/^SIZE:\s*/i', '', $designVal));
-        if (empty($sSize) || $sSize === 'STANDARD') {
+        $sSize = $withoutStandardPlaceholder($sSize);
+        if ($sSize === '' && !$isProductAddingLabel) {
             $sSize = 'Free';
         }
         ?>
@@ -915,14 +945,18 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label"><?= htmlspecialchars($label1Name) ?>:</span>
                                 <span class="detail-val"><?= htmlspecialchars($label1Val) ?></span>
                             </div>
+                            <?php if ($label2Val !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label"><?= htmlspecialchars($label2Name) ?>:</span>
                                 <span class="detail-val text-uppercase"><?= htmlspecialchars($label2Val) ?></span>
                             </div>
+                            <?php endif; ?>
+                            <?php if ($sSize !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sSize) ?></span>
                             </div>
+                            <?php endif; ?>
                             <?php if ($singleHasDiscount): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label">MRP:</span>
@@ -953,6 +987,7 @@ if (!empty($multiLabels)) {
                             $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
                             $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
+                            $sProdColor = trim((string)($labelData['variant_color'] ?? ($label2Val ?? '')));
                             $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
                             $sProdMonthYear = '';
                             if ($sProdDateRaw !== '') {
@@ -967,10 +1002,18 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdBrand) ?></span>
                             </div>
                             <?php endif; ?>
+                            <?php if ($sSize !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">Size:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars(trim($sSize . ($sProdMonthYear !== '' ? ' / ' . $sProdMonthYear : ''))) ?></span>
                             </div>
+                            <?php endif; ?>
+                            <?php if ($sProdColor !== '' && strcasecmp($sProdColor, 'STANDARD') !== 0): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-label">Color:</span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdColor) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="label-detail-row">
                                 <span class="detail-label">MRP:</span>
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($sBasePrice, 2) ?></span>
@@ -988,10 +1031,12 @@ if (!empty($multiLabels)) {
                                 <span class="detail-label"><?= htmlspecialchars($label1Name) ?>:</span>
                                 <span class="detail-val"><?= htmlspecialchars($label1Val) ?></span>
                             </div>
+                            <?php if ($label2Val !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-label"><?= htmlspecialchars($label2Name) ?>:</span>
                                 <span class="detail-val text-uppercase"><?= htmlspecialchars($label2Val) ?></span>
                             </div>
+                            <?php endif; ?>
                             <?php foreach ($variantAttributes as $attributeName => $attributeValue): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label"><?= htmlspecialchars((string) $attributeName) ?>:</span>

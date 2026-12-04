@@ -459,7 +459,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <th class="text-end text-nowrap">Selling Price</th>
                                     <th class="text-end text-nowrap">Stock Qty</th>
                                     <th class="text-nowrap">Purchase Date</th>
-                                    <th class="text-nowrap">Expiry Date</th>
                                     <th class="pe-3 text-center">Status</th>
                                 </tr>
                             </thead>
@@ -470,7 +469,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         $vdMonth = (int)($vd['creation_month'] ?? 0);
                                         $vdYear = (int)($vd['creation_year'] ?? 0);
                                         $vdRawCreationDate = trim((string)($vd['creation_date'] ?? ''));
-                                        $vdRawExpiryDate = trim((string)($vd['expiry_date'] ?? ''));
                                         $vdPurchaseTs = $vdRawCreationDate !== '' ? strtotime($vdRawCreationDate) : false;
                                         if ($vdPurchaseTs === false && $vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
                                             $vdPurchaseTs = mktime(0, 0, 0, $vdMonth, 1, $vdYear);
@@ -483,8 +481,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 ? date('d M Y', $vdPurchaseTs)
                                                 : date('M Y', $vdPurchaseTs);
                                         }
-                                        $vdExpiryTs = $vdRawExpiryDate !== '' ? strtotime($vdRawExpiryDate) : false;
-                                        $vdExpiryLabel = $vdExpiryTs !== false ? date('d M Y', $vdExpiryTs) : '—';
                                         $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
                                         $searchHay = strtolower(implode(' ', [
                                             $vd['variant_id'] ?? '',
@@ -498,7 +494,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             $vd['concern_name'] ?? '',
                                             $vdPurchaseCode,
                                             $vdPurchaseLabel,
-                                            $vdExpiryLabel,
                                             $attrSearch,
                                         ]));
                                     ?>
@@ -513,8 +508,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                         data-qr-code="<?= htmlspecialchars($vdQrCode, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-name="<?= htmlspecialchars($vd['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                                         data-purchase-date="<?= htmlspecialchars($vdPurchaseLabel, ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-purchase-code="<?= htmlspecialchars($vdPurchaseCode, ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-expiry-date="<?= htmlspecialchars($vdExpiryLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                                        data-purchase-code="<?= htmlspecialchars($vdPurchaseCode, ENT_QUOTES, 'UTF-8') ?>">
                                                     <span class="catalog-variant-mini-qr" data-qr-code="<?= htmlspecialchars($vdQrCode, ENT_QUOTES, 'UTF-8') ?>"></span>
                                                 </button>
                                                 <div class="d-flex flex-column gap-1">
@@ -571,13 +565,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             <?php if ($vdPurchaseTs !== false): ?>
                                                 <span class="small fw-semibold text-dark"><?= htmlspecialchars($vdPurchaseLabel) ?></span>
                                                 <span class="badge bg-light text-secondary border font-monospace ms-1" style="font-size: 0.66rem;"><?= htmlspecialchars($vdPurchaseCode) ?></span>
-                                            <?php else: ?>
-                                                <small class="text-muted">—</small>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="text-nowrap">
-                                            <?php if ($vdExpiryTs !== false): ?>
-                                                <span class="small text-warning-emphasis fw-semibold"><?= htmlspecialchars($vdExpiryLabel) ?></span>
                                             <?php else: ?>
                                                 <small class="text-muted">—</small>
                                             <?php endif; ?>

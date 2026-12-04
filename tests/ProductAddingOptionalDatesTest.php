@@ -102,6 +102,7 @@ class ProductAddingOptionalDatesTest
                 'creation_date' => null,
                 'expiry_date' => null,
                 'allow_empty_creation_date' => true,
+                'custom_attributes' => ['test_case' => 'optional_dates_' . $suffix],
             ]);
             $vidEmpty = (int)$resEmpty['variant_id'];
             $createdVariantIds[] = $vidEmpty;
@@ -122,6 +123,7 @@ class ProductAddingOptionalDatesTest
                 'creation_date' => '2026-12-04',
                 'expiry_date' => '2028-06-30',
                 'allow_empty_creation_date' => true,
+                'custom_attributes' => ['test_case' => 'optional_dates_' . $suffix],
             ]);
             $vidDated = (int)$resDated['variant_id'];
             $createdVariantIds[] = $vidDated;
@@ -208,7 +210,7 @@ class ProductAddingOptionalDatesTest
                 str_contains(strtoupper($controllerHtml), 'COTTON ROLL DATED')
                 && str_contains($controllerHtml, 'K26')
                 && !str_contains($controllerHtml, 'EXP: 31-01-2028')
-                && str_contains($controllerHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && !str_contains($controllerHtml, '<div class="pa-label-attrs">STANDARD</div>')
                 && !str_contains($controllerHtml, 'L26'),
                 'LabelController::generateProductAddingLabels() renders without 500 error, omits expiry date on roll labels, and reflects purchase month/year when filled.'
             );
@@ -304,6 +306,18 @@ class ProductAddingOptionalDatesTest
                         'tag_code' => 'THR-S-ST',
                         'qr_payload' => 'THR-S-ST',
                     ],
+                    [
+                        'concern_name' => $concernName,
+                        'header_title' => 'No Color Or Size',
+                        'label_1_val' => 'No Color Or Size',
+                        'label_2_val' => 'STANDARD',
+                        'variant_size' => 'STANDARD',
+                        'stock_tab' => 'finished_goods',
+                        'price' => 100.0,
+                        'price_mrp' => 100.0,
+                        'tag_code' => 'GRMV' . $vidEmpty,
+                        'qr_payload' => 'GRMV' . $vidEmpty,
+                    ],
                 ],
                 'labelData' => [],
                 'printerCfg' => [],
@@ -311,10 +325,39 @@ class ProductAddingOptionalDatesTest
             ]);
             $this->assert(
                 str_contains($emptyLabelHtml, '<div class="pa-label-attrs">L / WHITE</div>')
-                && str_contains($emptyLabelHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && !str_contains($emptyLabelHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && !str_contains($emptyLabelHtml, 'FREE /')
                 && !str_contains($emptyLabelHtml, 'L26')
                 && !str_contains($emptyLabelHtml, 'EXP:'),
-                'Product Adding QR labels omit purchase date / month-year code and expiry date completely when both optional fields are empty.'
+                'Product Adding QR labels omit placeholder color/size and optional dates when values are empty.'
+            );
+
+            $emptySingleLabelHtml = $this->renderViewToString(__DIR__ . '/../app/views/concern/label_print_sheet.php', [
+                'concernName' => $concernName,
+                'labelType' => 'product_adding',
+                'viewOnly' => true,
+                'isProduction' => false,
+                'qty' => 1,
+                'multiLabels' => [],
+                'labelData' => [
+                    'header_title' => 'No Color Or Size',
+                    'label_1_val' => 'No Color Or Size',
+                    'label_2_val' => 'STANDARD',
+                    'variant_size' => 'STANDARD',
+                    'variant_id' => $vidEmpty,
+                    'stock_tab' => 'finished_goods',
+                    'tag_code' => 'GRMV' . $vidEmpty,
+                    'qr_payload' => 'GRMV' . $vidEmpty,
+                ],
+                'printerCfg' => [],
+                'generatedItemCounts' => [],
+            ]);
+            $this->assert(
+                !str_contains($emptySingleLabelHtml, '<span class="detail-label">Color:</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-label">Size:</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-val text-uppercase">STANDARD</span>')
+                && !str_contains($emptySingleLabelHtml, '<span class="detail-val text-uppercase fw-bold">Free</span>'),
+                'Product Adding single labels omit placeholder color and size values.'
             );
 
             // 7. Stocks view & StockController query pass data-purchase-code ONLY when purchase/creation date exists
@@ -383,8 +426,9 @@ class ProductAddingOptionalDatesTest
                 && str_contains($stitchCreateSrc, "value=\"<?= date('Y-m-d') ?>\"")
                 && str_contains($stitchEditSrc, 'name="stitching_date"')
                 && str_contains($prodCtrlSrc, 'stitching_date')
-                && str_contains($prodLabelHtml, 'M / J26'),
-                'Stitching form defaults stitching_date to today and reflects its month/year code dynamically on Production labels.'
+                && str_contains($prodLabelHtml, 'M / J26')
+                && str_contains($prodLabelHtml, 'PINK'),
+                'Stitching form defaults stitching_date to today and reflects its month/year code and color dynamically on Production labels.'
             );
         } finally {
             foreach ($createdBillIds as $bid) {

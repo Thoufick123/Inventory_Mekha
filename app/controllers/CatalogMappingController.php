@@ -7,6 +7,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\DB;
 use App\Services\AuditLog;
+use App\Services\StockExpiryAlertService;
 use Exception;
 
 class CatalogMappingController extends Controller
@@ -232,8 +233,37 @@ class CatalogMappingController extends Controller
             'attributeTypes' => $attributeTypes,
             'variantDetails' => $variantDetails,
             'selectedCid' => $cid,
+            'expiryAlertDays' => StockExpiryAlertService::alertDays(),
             'allConcerns' => Auth::isSuperAdmin() ? Auth::allConcerns() : [],
         ]);
+    }
+
+    public function updateExpiryAlertDays(): void
+    {
+        if (!Auth::isSuperAdmin()) {
+            $this->flash('error', 'Only a Super Admin can change the global expiry alert window.');
+            $this->redirect('/production/catalog-mapping');
+            return;
+        }
+
+        $token = $_POST['csrf_token'] ?? null;
+        if (!Auth::verifyCsrfToken(is_string($token) ? $token : null)) {
+            $this->flash('error', 'Your session token is invalid. Please try again.');
+            $this->redirect('/production/catalog-mapping');
+            return;
+        }
+
+        $rawDays = $_POST['expiry_alert_days'] ?? null;
+        $days = is_scalar($rawDays) ? filter_var((string)$rawDays, FILTER_VALIDATE_INT) : false;
+        if ($days === false || $days < 0 || $days > 3650) {
+            $this->flash('error', 'Expiry alert days must be a whole number between 0 and 3650.');
+            $this->redirect('/production/catalog-mapping');
+            return;
+        }
+
+        StockExpiryAlertService::saveAlertDays($days);
+        $this->flash('success', 'Global expiry alert window saved.');
+        $this->redirect('/production/catalog-mapping');
     }
 
     /**

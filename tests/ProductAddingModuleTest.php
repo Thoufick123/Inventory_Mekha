@@ -96,7 +96,8 @@ $checks = [
         && str_contains($viewSource, 'promptAddProductAddingAttribute')
         && str_contains($viewSource, 'handleProductAddingAttributeChange')
         && str_contains($viewSource, 'saveProductAddingAttributeValue')
-        && str_contains($viewSource, '+ Add New Value...'),
+        && str_contains($viewSource, '+ Add New Value...')
+        && str_contains($viewSource, "if (!['color', 'size'].includes(type))"),
     'Product Adding has a scoped quick-supplier save route' => str_contains($routeSource, "'/m/product_adding/suppliers/store'")
         && str_contains($routeSource, 'storeSupplierAjax'),
     'Product Adding invoices use the Purchase Billing persistence path' => str_contains($routeSource, "'/m/product_adding/store', [PurchaseController::class, 'storeBill']")

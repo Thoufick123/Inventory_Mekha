@@ -122,6 +122,11 @@
     font-weight: 800;
 }
 </style>
+<?php
+$expiryAlertDays = $expiryAlertDays ?? 30;
+$expiryAlertProducts = $expiryAlertProducts ?? [];
+$expiryAlertByStockKey = $expiryAlertByStockKey ?? [];
+?>
 <div class="container-fluid px-0">
     <!-- Export Intelligence Toolbar -->
     <?php
@@ -197,7 +202,7 @@
     <?php
     $effectiveCanDelete = isset($canDeleteStock) ? !empty($canDeleteStock) : !empty($canEditStock);
     $showConcernColumn = $isSuperAdmin && empty($selectedCid);
-    $stockColumnCount = $showConcernColumn ? 8 : 7;
+    $stockColumnCount = ($showConcernColumn ? 8 : 7) + 1;
     $stockFilterConcerns = [];
     $stockFilterCategories = [];
     foreach ($stocks as $stock) {
@@ -219,6 +224,10 @@
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-box-seam me-2 text-primary"></i> Current Stock</h6>
             <div class="d-flex align-items-center gap-2">
                 <span class="badge bg-light text-dark border" id="stockLinesCountBadge"><?= $visibleStocksCount ?> Stock Lines</span>
+                <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="offcanvas" data-bs-target="#stockExpiryAlertOffcanvas" aria-controls="stockExpiryAlertOffcanvas">
+                    <i class="bi bi-calendar2-week me-1"></i> Expiry Alerts
+                    <span class="badge bg-warning text-dark ms-1"><?= count($expiryAlertProducts ?? []) ?></span>
+                </button>
                 <a href="<?= \App\Core\Controller::url('/m/stock_ledger') ?>" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-clock-history me-1"></i> Stock Ledger
                 </a>
@@ -263,6 +272,7 @@
                         <?php endif; ?>
                         <th>Variant Description</th>
                         <th>Category / Specs</th>
+                        <th class="text-center">Expiry</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Selling Price</th>
                         <th class="text-end">Net Value</th>
@@ -274,6 +284,8 @@
                         <tr><td colspan="<?= $stockColumnCount ?>" class="text-center py-4 text-muted">No stock is available.</td></tr>
                     <?php else: ?>
                         <?php foreach ($stocks as $s):
+                                    $stockAlertKey = (int)$s['concern_id'] . ':' . (int)$s['variant_id'];
+                                    $expiryAlert = $expiryAlertByStockKey[$stockAlertKey] ?? null;
                                     $variantAttributes = json_decode((string)($s['variant_attributes'] ?? ''), true);
                                     $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
                                     $displayAttributes = [];
@@ -438,6 +450,30 @@
                                             </div>
                                         </td>
                                         <td class="text-center">
+                                            <?php if ($expiryAlert): ?>
+                                                <?php
+                                                    $expiryDaysRemaining = (int)$expiryAlert['days_to_expiry'];
+                                                    $expiryDateLabel = date('d M Y', strtotime((string)$expiryAlert['expiry_date']));
+                                                    if ($expiryDaysRemaining < 0) {
+                                                        $expiryStatusLabel = 'Expired ' . abs($expiryDaysRemaining) . 'd ago';
+                                                        $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
+                                                    } elseif ($expiryDaysRemaining === 0) {
+                                                        $expiryStatusLabel = 'Expires today';
+                                                        $expiryStatusClass = 'bg-danger-subtle text-danger border border-danger-subtle';
+                                                    } else {
+                                                        $expiryStatusLabel = 'In ' . $expiryDaysRemaining . 'd';
+                                                        $expiryStatusClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                                    }
+                                                ?>
+                                                <span class="badge <?= $expiryStatusClass ?>" title="Expiry date: <?= htmlspecialchars($expiryDateLabel) ?>">
+                                                    <?= htmlspecialchars($expiryStatusLabel) ?>
+                                                </span>
+                                                <div class="small text-muted"><?= htmlspecialchars($expiryDateLabel) ?></div>
+                                            <?php else: ?>
+                                                <span class="text-muted">—</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-center">
                                             <?php $isLowStock = (float)$s['qty'] <= 5; ?>
                                             <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
                                                 <span class="badge <?= $isLowStock ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' ?> px-2 py-1 font-monospace">
@@ -573,6 +609,76 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="stockExpiryAlertOffcanvas" aria-labelledby="stockExpiryAlertOffcanvasLabel" style="--bs-offcanvas-width: 560px;">
+    <div class="offcanvas-header border-bottom">
+        <div>
+            <h5 class="offcanvas-title fw-bold" id="stockExpiryAlertOffcanvasLabel">
+                <i class="bi bi-calendar2-week text-warning me-2"></i>Stock Expiry Alerts
+            </h5>
+            <small class="text-muted">Expired and expiring within <?= (int)($expiryAlertDays ?? 30) ?> days</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-0">
+        <div class="alert alert-info m-3 mb-0 small">
+            Expiry dates are summarized per product variant. Stock quantities are not separated by expiry batch.
+        </div>
+        <?php if (empty($expiryAlertProducts)): ?>
+            <div class="alert alert-success m-3 mb-0">
+                <i class="bi bi-check-circle me-1"></i>No in-stock products are expired or expiring within this window.
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <?php if ($showConcernColumn): ?><th>Concern</th><?php endif; ?>
+                            <th>Product</th>
+                            <th class="text-end">Stock</th>
+                            <th class="text-end">Expiry</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($expiryAlertProducts as $expiryProduct): ?>
+                            <?php
+                                $daysToExpiry = (int)$expiryProduct['days_to_expiry'];
+                                if ($daysToExpiry < 0) {
+                                    $expiryText = 'Expired ' . abs($daysToExpiry) . 'd ago';
+                                    $expiryBadgeClass = 'bg-danger';
+                                } elseif ($daysToExpiry === 0) {
+                                    $expiryText = 'Expires today';
+                                    $expiryBadgeClass = 'bg-danger';
+                                } else {
+                                    $expiryText = 'In ' . $daysToExpiry . 'd';
+                                    $expiryBadgeClass = 'bg-warning text-dark';
+                                }
+                            ?>
+                            <tr>
+                                <?php if ($showConcernColumn): ?>
+                                    <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars((string)($expiryProduct['concern_name'] ?? 'Concern')) ?></span></td>
+                                <?php endif; ?>
+                                <td>
+                                    <div class="fw-semibold"><?= htmlspecialchars((string)$expiryProduct['variant_name']) ?></div>
+                                    <small class="text-muted">
+                                        <?= htmlspecialchars((string)($expiryProduct['product_code'] ?? '')) ?>
+                                        <?= trim((string)($expiryProduct['size'] ?? '')) !== '' ? ' · Size ' . htmlspecialchars((string)$expiryProduct['size']) : '' ?>
+                                    </small>
+                                    <div class="small text-muted"><?= htmlspecialchars((string)($expiryProduct['category_name'] ?? 'General')) ?> / <?= htmlspecialchars((string)($expiryProduct['subcategory_name'] ?? '-')) ?></div>
+                                </td>
+                                <td class="text-end"><?= number_format((float)$expiryProduct['current_qty'], 0) ?></td>
+                                <td class="text-end">
+                                    <span class="badge <?= $expiryBadgeClass ?>"><?= htmlspecialchars($expiryText) ?></span>
+                                    <div class="small text-muted"><?= htmlspecialchars(date('d M Y', strtotime((string)$expiryProduct['expiry_date']))) ?></div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 

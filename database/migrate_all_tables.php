@@ -720,6 +720,10 @@ if (!in_array('mrp_price', $salesItemCols, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `mrp_price` DECIMAL(12,2) NULL AFTER `unit_price`");
     echo "  + Added `mrp_price` to `sales_invoice_items`\n";
 }
+if (!in_array('is_coupon_applied', $salesItemCols, true)) {
+    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `is_coupon_applied` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_amount`");
+    echo "  + Added `is_coupon_applied` to `sales_invoice_items`\n";
+}
 $salesItemIndexes = array_column(DB::fetchAll("SHOW INDEX FROM `sales_invoice_items`"), 'Key_name');
 if (!in_array('idx_sii_production_batch', $salesItemIndexes, true)) {
     DB::query("ALTER TABLE `sales_invoice_items` ADD INDEX `idx_sii_production_batch` (`production_batch_id`)");
