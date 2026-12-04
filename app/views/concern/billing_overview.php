@@ -73,6 +73,17 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
     $prefix = 'pos_ov_exp';
     include __DIR__ . '/../partials/export_card.php';
     ?>
+    <?php if (empty($hasOpenShift)): ?>
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 border-warning-subtle shadow-sm">
+        <div>
+            <i class="bi bi-lock-fill me-1 text-warning-emphasis"></i>
+            <strong>Cashier Shift Closed:</strong> POS bill creation is disabled until a shift is opened in <strong>Cash &amp; Cash Flow</strong>.
+        </div>
+        <a href="<?= \App\Core\Controller::url('/m/cash_flow') ?>" class="btn btn-sm btn-warning fw-semibold">
+            <i class="bi bi-cash-stack me-1"></i> Open Shift in Cash &amp; Flow
+        </a>
+    </div>
+    <?php endif; ?>
     <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <?php if (\App\Core\Auth::can('customers', 'view') || \App\Core\Auth::can('billing', 'view')): ?>
@@ -81,9 +92,15 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
             </a>
             <?php endif; ?>
             <?php if ($canCreateBill): ?>
-            <a href="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary px-4 py-2 fw-semibold">
-                <i class="bi bi-plus-lg me-1"></i> Create Bill
-            </a>
+                <?php if (!empty($hasOpenShift)): ?>
+                    <a href="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary px-4 py-2 fw-semibold">
+                        <i class="bi bi-plus-lg me-1"></i> Create Bill
+                    </a>
+                <?php else: ?>
+                    <button type="button" class="btn btn-secondary px-4 py-2 fw-semibold" disabled title="Open a shift in Cash &amp; Cash Flow first">
+                        <i class="bi bi-lock me-1"></i> Create Bill (Shift Closed)
+                    </button>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>

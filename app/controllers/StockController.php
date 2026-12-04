@@ -615,6 +615,7 @@ class StockController extends Controller {
                         COALESCE(s.name, 'Direct Entry') AS supplier_name,
                         pbi.qty, pbi.unit, pbi.unit_price, pbi.net_weight,
                         pbi.hsn_code, pbi.gst_rate, pbi.selling_price, pbi.mrp,
+                        pbi.purchase_date, pbi.expiry_date,
                         pbi.inward_status
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
@@ -1059,6 +1060,14 @@ class StockController extends Controller {
                     'gst_rate'              => $gstRate,
                     'creation_month'        => !empty($variant['creation_month']) ? (int)$variant['creation_month'] : (!empty($variant['creation_date']) ? (int)date('n', strtotime((string)$variant['creation_date'])) : null),
                     'creation_year'         => !empty($variant['creation_year']) ? (int)$variant['creation_year'] : (!empty($variant['creation_date']) ? (int)date('Y', strtotime((string)$variant['creation_date'])) : null),
+                    'purchase_date'         => !empty($variant['creation_date'])
+                        ? date('Y-m-d', strtotime((string)$variant['creation_date']))
+                        : (!empty($purchaseInvoiceHistory[0]['purchase_date'])
+                            ? date('Y-m-d', strtotime((string)$purchaseInvoiceHistory[0]['purchase_date']))
+                            : (!empty($purchaseInvoiceHistory[0]['bill_date']) ? date('Y-m-d', strtotime((string)$purchaseInvoiceHistory[0]['bill_date'])) : null)),
+                    'expiry_date'           => !empty($variant['expiry_date'])
+                        ? date('Y-m-d', strtotime((string)$variant['expiry_date']))
+                        : (!empty($purchaseInvoiceHistory[0]['expiry_date']) ? date('Y-m-d', strtotime((string)$purchaseInvoiceHistory[0]['expiry_date'])) : null),
                     'attributes'            => $variantAttributes,
                 ],
                 'stock' => $stock ? [
@@ -1279,15 +1288,69 @@ class StockController extends Controller {
             $attributes['weight'] = $weight;
             $attributes['gst_rate'] = $gstRate;
 
+            $rawPurchaseDate = trim((string)($_POST['purchase_date'] ?? ''));
+            $rawExpiryDate = trim((string)($_POST['expiry_date'] ?? ''));
+            $purchaseDateVal = null;
+            if ($rawPurchaseDate !== '') {
+                $pDt = \DateTime::createFromFormat('Y-m-d', $rawPurchaseDate);
+                if (!$pDt || $pDt->format('Y-m-d') !== $rawPurchaseDate) {
+                    throw new \InvalidArgumentException('Enter a valid Purchase Date (YYYY-MM-DD).');
+                }
+                $purchaseDateVal = $rawPurchaseDate;
+            }
+            $expiryDateVal = null;
+            if ($rawExpiryDate !== '') {
+                $eDt = \DateTime::createFromFormat('Y-m-d', $rawExpiryDate);
+                if (!$eDt || $eDt->format('Y-m-d') !== $rawExpiryDate) {
+                    throw new \InvalidArgumentException('Enter a valid Expiry Date (YYYY-MM-DD).');
+                }
+                $expiryDateVal = $rawExpiryDate;
+            }
+
+            $updateFields = [
+                'weight = ?',
+                'weight_unit = ?',
+                'cost_price = ?',
+                'price = ?',
+                'mrp = ?',
+                'attributes = ?',
+            ];
+            $updateParams = [$weight, $weightUnit, $costPrice, $price, $mrp, json_encode($attributes)];
+            if (array_key_exists('purchase_date', $_POST)) {
+                $updateFields[] = 'creation_date = ?';
+                $updateParams[] = $purchaseDateVal;
+                $updateFields[] = 'creation_month = ?';
+                $updateParams[] = $purchaseDateVal ? (int)date('n', strtotime($purchaseDateVal)) : null;
+                $updateFields[] = 'creation_year = ?';
+                $updateParams[] = $purchaseDateVal ? (int)date('Y', strtotime($purchaseDateVal)) : null;
+            }
+            if (array_key_exists('expiry_date', $_POST)) {
+                $updateFields[] = 'expiry_date = ?';
+                $updateParams[] = $expiryDateVal;
+            }
+            $updateParams[] = $variantId;
+            $updateParams[] = $concernId;
+
             DB::query(
-                "UPDATE variants
-                 SET weight = ?, weight_unit = ?, cost_price = ?, price = ?, mrp = ?, attributes = ?
-                 WHERE id = ? AND concern_id = ?",
-                [
-                    $weight, $weightUnit, $costPrice, $price, $mrp, json_encode($attributes),
-                    $variantId, $concernId
-                ]
+                "UPDATE variants SET " . implode(', ', $updateFields) . " WHERE id = ? AND concern_id = ?",
+                $updateParams
             );
+            if ($selectedPurchaseItem && (array_key_exists('purchase_date', $_POST) || array_key_exists('expiry_date', $_POST))) {
+                $pbiSet = [];
+                $pbiParams = [];
+                if (array_key_exists('purchase_date', $_POST)) {
+                    $pbiSet[] = 'purchase_date = ?';
+                    $pbiParams[] = $purchaseDateVal;
+                }
+                if (array_key_exists('expiry_date', $_POST)) {
+                    $pbiSet[] = 'expiry_date = ?';
+                    $pbiParams[] = $expiryDateVal;
+                }
+                if ($pbiSet) {
+                    $pbiParams[] = $purchaseItemId;
+                    DB::query('UPDATE purchase_bill_items SET ' . implode(', ', $pbiSet) . ' WHERE id = ?', $pbiParams);
+                }
+            }
 
             $invoiceTotalQty = 0.0;
             foreach ($matchingPurchaseItems as $purchaseItem) {

@@ -757,6 +757,14 @@
                                 <span class="text-muted d-block">Created (Month / Year)</span>
                                 <strong id="detailCreationMonthYear" class="text-dark">-</strong>
                             </div>
+                            <div class="col-sm-6 col-md-4">
+                                <span class="text-muted d-block">Purchase Date</span>
+                                <strong id="detailPurchaseDate" class="text-dark">-</strong>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <span class="text-muted d-block">Expiry Date</span>
+                                <strong id="detailExpiryDate" class="text-dark">-</strong>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -943,6 +951,19 @@
                         <div class="col-12">
                             <div id="stockEditPriceValidation" class="small text-danger" aria-live="polite"></div>
                             <small class="form-text text-muted">Prices must follow: Purchase Cost &lt; Selling Price &lt; MRP.</small>
+                        </div>
+                    </div>
+
+                    <!-- 4. Purchase & Expiry Dates -->
+                    <h6 class="fw-bold text-dark mt-4 mb-3 border-bottom pb-1"><i class="bi bi-calendar-event me-1 text-primary"></i> 4. Purchase &amp; Expiry Dates</h6>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditPurchaseDate">Purchase Date</label>
+                            <input type="date" class="form-control" id="stockEditPurchaseDate" name="purchase_date">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditExpiryDate">Expiry Date</label>
+                            <input type="date" class="form-control" id="stockEditExpiryDate" name="expiry_date">
                         </div>
                     </div>
 
@@ -1226,6 +1247,10 @@ function renderStockSourceHistory(history, target) {
                     ${escapeStockHistory(invoice.supplier_name || 'Direct Entry')}
                     <div class="text-muted">${escapeStockHistory(invoice.bill_date || '-')}</div>
                 </td>
+                <td class="small text-nowrap">
+                    <div>Pur: ${escapeStockHistory(invoice.purchase_date || invoice.bill_date || '-')}</div>
+                    <div class="text-muted">Exp: ${escapeStockHistory(invoice.expiry_date || '-')}</div>
+                </td>
                 <td class="small text-end">${Number(invoice.qty || 0).toLocaleString('en-IN')} ${escapeStockHistory(invoice.unit || 'pcs')}
                     ${Number(invoice.net_weight || 0) > 0 ? `<div class="text-muted">${Number(invoice.net_weight).toLocaleString('en-IN')} kg</div>` : ''}
                 </td>
@@ -1248,7 +1273,7 @@ function renderStockSourceHistory(history, target) {
                 <div class="table-responsive border rounded">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
-                            <tr><th>Invoice / Bill</th><th>Supplier / Date</th><th class="text-end">Qty / Weight</th><th class="text-center">HSN / GST</th><th class="text-end">Purchase Rate</th><th class="text-end">Selling / MRP</th><th>Edit Reason</th></tr>
+                            <tr><th>Invoice / Bill</th><th>Supplier / Date</th><th>Pur / Exp Date</th><th class="text-end">Qty / Weight</th><th class="text-center">HSN / GST</th><th class="text-end">Purchase Rate</th><th class="text-end">Selling / MRP</th><th>Edit Reason</th></tr>
                         </thead>
                         <tbody>${rows}</tbody>
                     </table>
@@ -1433,6 +1458,10 @@ document.querySelectorAll('[data-stock-view]').forEach(button => {
                             detailMyEl.textContent = '-';
                         }
                     }
+                    const detailPurEl = document.getElementById('detailPurchaseDate');
+                    if (detailPurEl) detailPurEl.textContent = v.purchase_date || '-';
+                    const detailExpEl = document.getElementById('detailExpiryDate');
+                    if (detailExpEl) detailExpEl.textContent = v.expiry_date || '-';
                 }
 
                 // Update QR details from backend if available
@@ -1649,6 +1678,10 @@ function applyStockEditInvoice(invoice, variant) {
     stockEditMrp.value = Number(invoice.mrp) > 0
         ? Number(invoice.mrp).toFixed(2)
         : Number(variant.mrp || 0).toFixed(2);
+    const purInput = document.getElementById('stockEditPurchaseDate');
+    const expInput = document.getElementById('stockEditExpiryDate');
+    if (purInput) purInput.value = invoice.purchase_date || invoice.bill_date || variant.purchase_date || '';
+    if (expInput) expInput.value = invoice.expiry_date || variant.expiry_date || '';
     validateStockEditPrices();
 }
 
@@ -1659,6 +1692,10 @@ function applyStockEditVariant(variant) {
     if (stockEditCostPrice) stockEditCostPrice.value = costPrice.toFixed(2);
     stockEditSellingPrice.value = price.toFixed(2);
     stockEditMrp.value = mrp.toFixed(2);
+    const purInput = document.getElementById('stockEditPurchaseDate');
+    const expInput = document.getElementById('stockEditExpiryDate');
+    if (purInput) purInput.value = variant.purchase_date || '';
+    if (expInput) expInput.value = variant.expiry_date || '';
     validateStockEditPrices();
 }
 
