@@ -44,6 +44,16 @@ $checks = [
         && strpos($stockView, 'id="stockLowStockAlertOffcanvas"') !== false
         && strpos($stockView, 'foreach ($lowStockAlertProducts as $lowStockProduct)') !== false
         && strpos($stockView, '$lowStockProduct[\'low_stock_threshold\']') !== false,
+    'Expiry and low-stock drawers export their own alert lists' =>
+        strpos($routes, "'/m/stocks/export-alerts'") !== false
+        && strpos($stockController, 'public function exportAlerts(): void') !== false
+        && strpos($stockView, 'openExportPreview(\'excel\'') !== false
+        && strpos($stockView, 'alert=expiry&format=excel') !== false
+        && strpos($stockView, 'alert=low_stock&format=excel') !== false
+        && strpos($stockView, '<th>Variant ID</th>') !== false
+        && strpos($stockController, "'Variant ID', 'Alert Type'") !== false
+        && strpos($stockController, 'StockExpiryAlertService::getExpiringProducts($cid, $alertDays)') !== false
+        && strpos($stockController, 'StockLowStockAlertService::getThresholds(array_column($stockRows, \'concern_id\'))') !== false,
     'Dashboard low-stock alerts use concern-specific thresholds' =>
         strpos($dashboardController, 'StockLowStockAlertService::getThresholds') !== false
         && strpos($dashboardController, 's.qty <= ?') !== false

@@ -261,6 +261,142 @@ class CatalogMappingController extends Controller
         ]);
     }
 
+    public function exportCatalog(): void
+    {
+        $this->ensureSchema();
+        $cid = Auth::concernId();
+        $format = strtolower((string)($_GET['format'] ?? 'excel'));
+        $headers = [
+            'Record Type', 'Concern', 'Category', 'Subcategory', 'Sub-Subcategory',
+            'Name / Value', 'Code / Type', 'Attribute Name', 'Default HSN',
+            'GST Rate (%)', 'Description / Note', 'Status',
+        ];
+        $rows = [];
+        $params = [];
+        $concernFilter = '';
+        if ($cid) {
+            $concernFilter = ' WHERE c.concern_id = ?';
+            $params[] = $cid;
+        }
+
+        $categories = DB::fetchAll(
+            "SELECT c.name, c.code, c.default_hsn, c.default_gst_rate, c.status,
+                    COALESCE(con.name, 'Global') AS concern_name
+             FROM categories c
+             LEFT JOIN concerns con ON con.id = c.concern_id{$concernFilter}
+             ORDER BY c.name ASC",
+            $params
+        );
+        foreach ($categories as $category) {
+            $rows[] = [
+                'Category', $category['concern_name'], $category['name'], '', '', '',
+                $category['code'] ?? '', '', $category['default_hsn'] ?? '',
+                $category['default_gst_rate'] ?? '', '', strtoupper((string)($category['status'] ?? 'active')),
+            ];
+        }
+
+        $params = [];
+        $concernFilter = '';
+        if ($cid) {
+            $concernFilter = ' WHERE s.concern_id = ?';
+            $params[] = $cid;
+        }
+        $subcategories = DB::fetchAll(
+            "SELECT s.name, s.code, s.status, c.name AS category_name,
+                    COALESCE(con.name, 'Global') AS concern_name
+             FROM subcategories s
+             JOIN categories c ON c.id = s.category_id
+             LEFT JOIN concerns con ON con.id = s.concern_id{$concernFilter}
+             ORDER BY c.name ASC, s.name ASC",
+            $params
+        );
+        foreach ($subcategories as $subcategory) {
+            $rows[] = [
+                'Subcategory', $subcategory['concern_name'], $subcategory['category_name'],
+                $subcategory['name'], '', '', $subcategory['code'] ?? '', '', '', '', '',
+                strtoupper((string)($subcategory['status'] ?? 'active')),
+            ];
+        }
+
+        $params = [];
+        $concernFilter = '';
+        if ($cid) {
+            $concernFilter = ' WHERE ss.concern_id = ?';
+            $params[] = $cid;
+        }
+        $subSubcategories = DB::fetchAll(
+            "SELECT ss.name, ss.code, ss.status, s.name AS subcategory_name,
+                    c.name AS category_name, COALESCE(con.name, 'Global') AS concern_name
+             FROM sub_subcategories ss
+             LEFT JOIN subcategories s ON s.id = ss.subcategory_id
+             LEFT JOIN categories c ON c.id = s.category_id
+             LEFT JOIN concerns con ON con.id = ss.concern_id{$concernFilter}
+             ORDER BY c.name ASC, s.name ASC, ss.name ASC",
+            $params
+        );
+        foreach ($subSubcategories as $subSubcategory) {
+            $rows[] = [
+                'Sub-Subcategory', $subSubcategory['concern_name'], $subSubcategory['category_name'] ?? '',
+                $subSubcategory['subcategory_name'] ?? '', $subSubcategory['name'], '',
+                $subSubcategory['code'] ?? '', '', '', '', '',
+                strtoupper((string)($subSubcategory['status'] ?? 'active')),
+            ];
+        }
+
+        $attributeSql = "SELECT pa.concern_id, pa.attribute_type, pa.attribute_name, pa.attribute_value,
+                                COALESCE(con.name, 'Global') AS concern_name
+                         FROM product_attributes pa
+                         LEFT JOIN concerns con ON con.id = pa.concern_id";
+        $attributeParams = [];
+        if ($cid) {
+            $attributeSql .= ' WHERE pa.concern_id = ? OR pa.concern_id = 1 OR pa.concern_id IS NULL';
+            $attributeParams[] = $cid;
+        }
+        $attributeSql .= ' ORDER BY pa.attribute_type ASC, pa.sort_order ASC';
+        foreach (DB::fetchAll($attributeSql, $attributeParams) as $attribute) {
+            $rows[] = [
+                'Attribute', $attribute['concern_name'], '', '', '', $attribute['attribute_value'],
+                $attribute['attribute_type'], $attribute['attribute_name'], '', '', '', 'ACTIVE',
+            ];
+        }
+
+        $hsnSql = "SELECT hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate,
+                          hm.rate_note, COALESCE(con.name, 'Global') AS concern_name
+                   FROM hsn_masters hm
+                   LEFT JOIN concerns con ON con.id = hm.concern_id
+                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
+        $hsnParams = [];
+        if ($cid) {
+            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
+            $hsnParams[] = $cid;
+        }
+        $hsnSql .= ' ORDER BY hm.hsn_code ASC';
+        foreach (DB::fetchAll($hsnSql, $hsnParams) as $hsn) {
+            $rows[] = [
+                'HSN', $hsn['concern_name'], $hsn['category'] ?? '', '', '', $hsn['hsn_code'],
+                $hsn['code_type'], '', '', $hsn['gst_rate'], trim((string)($hsn['description'] ?? '') . ' ' . (string)($hsn['rate_note'] ?? '')),
+                'ACTIVE',
+            ];
+        }
+
+        $metadata = [
+            'Report Title' => 'Catalog Management Master Data',
+            'Scope' => $cid ? 'Current concern' : 'All concerns',
+            'Generated At' => date('d M Y, h:i A'),
+            'Total Records' => count($rows),
+        ];
+        $filename = 'catalog_management_' . date('Ymd_His');
+        $totals = ['Total Records: ' . count($rows), '', '', '', '', '', '', '', '', '', '', ''];
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView('Catalog Management Master Data', $metadata, $headers, $rows, $totals);
+        } elseif ($format === 'csv') {
+            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+        } else {
+            \App\Services\ExportService::downloadExcel($filename, 'Catalog Management Master Data', $metadata, $headers, $rows, $totals);
+        }
+    }
+
     public function updateExpiryAlertDays(): void
     {
         if (!Auth::isSuperAdmin()) {
