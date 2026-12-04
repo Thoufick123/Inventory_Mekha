@@ -14,6 +14,29 @@
         </div>
     <?php endif; ?>
 
+    <?php
+    $exportTitle = 'Export Catalog Management (Excel, PDF & CSV)';
+    $exportSubtitle = 'Download categories, hierarchy, attributes and HSN master data';
+    $exportUrl = \App\Core\Controller::url('/production/catalog-mapping/export');
+    $prefix = 'catalog_mapping_exp';
+    include __DIR__ . '/../partials/export_card.php';
+    ?>
+
+    <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'export')): ?>
+        <div class="d-flex justify-content-end mb-3">
+            <div class="dropdown">
+                <button class="btn btn-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-download me-1"></i>Export Catalog
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('excel', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=excel')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('pdf', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=pdf')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('csv', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=csv')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
+                </ul>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if (!empty($isSuperAdmin)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">

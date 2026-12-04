@@ -205,13 +205,14 @@ class VariantController extends Controller {
         $variants = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Product Code', 'Variant Name', 'Brand', 'Category', 'Subcategory', 
+            'Variant ID', 'Product Code', 'Variant Name', 'Brand', 'Category', 'Subcategory',
             'Size', 'Weight / Unit', 'Cost Price (₹)', 'Selling MRP (₹)', 'Status', 'Concern'
         ];
 
         $rows = [];
         foreach ($variants as $v) {
             $rows[] = [
+                (int)$v['id'],
                 $v['product_code'],
                 $v['name'],
                 $v['brand_name'] ?: '-',
@@ -226,7 +227,7 @@ class VariantController extends Controller {
             ];
         }
 
-        $totals = ['Total Variants: ' . count($variants), '', '', '', '', '', '', '', '', '', ''];
+        $totals = ['Total Variants: ' . count($variants), '', '', '', '', '', '', '', '', '', '', ''];
         $metadata = [
             'Report Title' => 'Product Variant & Master Product Catalog Directory',
             'Scope / Period' => $dateScope['label'],

@@ -666,7 +666,21 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
             </h5>
             <small class="text-muted">Expired and expiring within <?= (int)($expiryAlertDays ?? 30) ?> days</small>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        <div class="d-flex align-items-center gap-2">
+            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+                <div class="dropdown">
+                    <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-download me-1"></i>Export
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('excel', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=expiry&format=excel')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('pdf', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=expiry&format=pdf')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('csv', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=expiry&format=csv')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
+                    </ul>
+                </div>
+            <?php endif; ?>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
     </div>
     <div class="offcanvas-body p-0">
         <div class="alert alert-info m-3 mb-0 small">
@@ -682,6 +696,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                     <thead class="table-light">
                         <tr>
                             <?php if ($showConcernColumn): ?><th>Concern</th><?php endif; ?>
+                            <th>Variant ID</th>
                             <th>Product</th>
                             <th class="text-end">Stock</th>
                             <th class="text-end">Expiry</th>
@@ -706,6 +721,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                 <?php if ($showConcernColumn): ?>
                                     <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars((string)($expiryProduct['concern_name'] ?? 'Concern')) ?></span></td>
                                 <?php endif; ?>
+                                <td class="font-monospace">#<?= (int)$expiryProduct['variant_id'] ?></td>
                                 <td>
                                     <div class="fw-semibold"><?= htmlspecialchars((string)$expiryProduct['variant_name']) ?></div>
                                     <small class="text-muted">
@@ -736,7 +752,21 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
             </h5>
             <small class="text-muted">Stock at or below each concern's configured threshold</small>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        <div class="d-flex align-items-center gap-2">
+            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+                <div class="dropdown">
+                    <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-download me-1"></i>Export
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('excel', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=low_stock&format=excel')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('pdf', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=low_stock&format=pdf')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('csv', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/stocks/export-alerts?alert=low_stock&format=csv')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
+                    </ul>
+                </div>
+            <?php endif; ?>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
     </div>
     <div class="offcanvas-body p-0">
         <div class="alert alert-info m-3 mb-0 small">
@@ -752,6 +782,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                     <thead class="table-light">
                         <tr>
                             <?php if ($showConcernColumn): ?><th>Concern</th><?php endif; ?>
+                            <th>Variant ID</th>
                             <th>Product</th>
                             <th>Location</th>
                             <th class="text-end">Stock</th>
@@ -764,6 +795,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                 <?php if ($showConcernColumn): ?>
                                     <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars((string)($lowStockProduct['concern_name'] ?? 'Concern')) ?></span></td>
                                 <?php endif; ?>
+                                <td class="font-monospace">#<?= (int)$lowStockProduct['variant_id'] ?></td>
                                 <td>
                                     <div class="fw-semibold"><?= htmlspecialchars((string)($lowStockProduct['variant_name'] ?? 'Product')) ?></div>
                                     <small class="text-muted">

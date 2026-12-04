@@ -4,11 +4,25 @@
             <h4 class="fw-bold mb-1 text-dark">Product Variants Catalog</h4>
             <p class="text-secondary small mb-0">Master catalog holding all attributes (size, weight, fabric, GSM, prices) with strict concern isolation.</p>
         </div>
-        <?php if (\App\Core\Auth::can('variants', 'add')): ?>
-        <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddVariant">
-            <i class="bi bi-plus-circle me-1"></i> Add New Variant
-        </button>
-        <?php endif; ?>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+                <div class="dropdown">
+                    <button class="btn btn-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-download me-1"></i>Export Catalog
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="triggerCardExport('var_exp', 'excel', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/variants/export')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="triggerCardExport('var_exp', 'pdf', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/variants/export')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
+                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="triggerCardExport('var_exp', 'csv', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/m/variants/export')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
+                    </ul>
+                </div>
+            <?php endif; ?>
+            <?php if (\App\Core\Auth::can('variants', 'add')): ?>
+                <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddVariant">
+                    <i class="bi bi-plus-circle me-1"></i> Add New Variant
+                </button>
+            <?php endif; ?>
+        </div>
     </div>
 
     <!-- Export Intelligence Toolbar -->

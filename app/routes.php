@@ -122,6 +122,7 @@ $router->post('/m/product_adding/brands/store', [ProductAddingController::class,
 $router->post('/m/product_adding/brands/update', [ProductAddingController::class, 'updateBrandAjax'], 'product_adding', 'edit');
 $router->post('/m/product_adding/brands/delete', [ProductAddingController::class, 'deleteBrandAjax'], 'product_adding', 'delete');
 $router->get('/production/catalog-mapping', [CatalogMappingController::class, 'index'], 'catalog_mapping', 'view');
+$router->get('/production/catalog-mapping/export', [CatalogMappingController::class, 'exportCatalog'], 'catalog_mapping', 'export');
 $router->post('/production/catalog-mapping/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/update-expiry-alert-days', [CatalogMappingController::class, 'updateExpiryAlertDays'], 'catalog_mapping', 'edit');
@@ -185,6 +186,7 @@ $router->post('/m/stocks/update-quantity', [StockController::class, 'updateQuant
 $router->post('/m/stocks/delete-line', [StockController::class, 'deleteStockLine'], 'stocks', 'delete');
 $router->post('/m/stocks/bulk-update-price', [StockController::class, 'bulkUpdatePrice'], 'stocks', 'edit');
 $router->get('/m/stocks/export', [StockController::class, 'exportStocks'], 'stocks', 'export');
+$router->get('/m/stocks/export-alerts', [StockController::class, 'exportAlerts'], 'stocks', 'export');
 $router->get('/m/stock_ledger', [StockController::class, 'ledger'], 'stocks', 'view');
 $router->get('/m/stock_ledger/export', [StockController::class, 'exportLedger'], 'stocks', 'export');
 

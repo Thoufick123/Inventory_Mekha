@@ -1733,6 +1733,117 @@ class StockController extends Controller {
         ]);
     }
 
+    public function exportAlerts(): void {
+        self::ensureVariantSchema();
+        $cid = Auth::concernId();
+        $alertType = strtolower((string)($_GET['alert'] ?? ''));
+        $format = strtolower((string)($_GET['format'] ?? 'excel'));
+        if (!in_array($alertType, ['low_stock', 'expiry'], true)) {
+            http_response_code(400);
+            echo 'Unsupported stock alert export type.';
+            return;
+        }
+
+        $rows = [];
+        $totalUnits = 0.0;
+        if ($alertType === 'expiry') {
+            $alertDays = StockExpiryAlertService::alertDays();
+            $products = StockExpiryAlertService::getExpiringProducts($cid, $alertDays);
+            $headers = ['Variant ID', 'Alert Type', 'Concern', 'Product Code', 'Product', 'Category', 'Subcategory', 'Size', 'Current Stock', 'Expiry Date', 'Days to Expiry'];
+            foreach ($products as $product) {
+                $daysToExpiry = (int)$product['days_to_expiry'];
+                $quantity = (float)$product['current_qty'];
+                $totalUnits += $quantity;
+                $rows[] = [
+                    (int)$product['variant_id'],
+                    $daysToExpiry < 0 ? 'Expired' : 'Expiring',
+                    $product['concern_name'] ?? 'Consolidated',
+                    $product['product_code'] ?? '',
+                    $product['variant_name'] ?? '',
+                    $product['category_name'] ?? 'General',
+                    $product['subcategory_name'] ?? '-',
+                    $product['size'] ?? '',
+                    $quantity,
+                    date('d/m/Y', strtotime((string)$product['expiry_date'])),
+                    $daysToExpiry,
+                ];
+            }
+            $reportTitle = 'Stock Expiry Alerts';
+            $metadata = [
+                'Report Title' => $reportTitle,
+                'Warning Window' => $alertDays . ' days',
+                'Generated At' => date('d M Y, h:i A'),
+                'Alert Lines' => count($rows),
+                'Total Units' => number_format($totalUnits, 2),
+            ];
+        } else {
+            $sql = "SELECT s.concern_id, s.variant_id, s.location, s.qty,
+                           v.name AS variant_name, v.product_code, v.size, v.weight_unit,
+                           COALESCE(c.name, 'General') AS category_name,
+                           COALESCE(con.name, 'Consolidated') AS concern_name
+                    FROM stocks s
+                    JOIN variants v ON v.id = s.variant_id AND v.concern_id = s.concern_id
+                    LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                    LEFT JOIN categories c ON c.id = COALESCE(v.category_id, cat.category_id)
+                    LEFT JOIN concerns con ON con.id = s.concern_id
+                    WHERE s.qty > 0
+                      AND s.location NOT LIKE '%:DAMAGED%'
+                      AND s.location NOT LIKE '%:QUARANTINE%'
+                      AND s.location NOT LIKE '%:RESERVED%'
+                      AND s.location NOT LIKE '%IN_TRANSIT%'";
+            $params = [];
+            if ($cid) {
+                $sql .= ' AND s.concern_id = ?';
+                $params[] = $cid;
+            }
+            $sql .= ' ORDER BY s.qty ASC, v.name ASC';
+            $stockRows = DB::fetchAll($sql, $params);
+            $thresholds = StockLowStockAlertService::getThresholds(array_column($stockRows, 'concern_id'));
+            $headers = ['Variant ID', 'Alert Type', 'Concern', 'Product Code', 'Product', 'Category', 'Size', 'Location', 'Stock', 'Alert Threshold'];
+            foreach ($stockRows as $stock) {
+                $concernId = (int)$stock['concern_id'];
+                $threshold = (int)($thresholds[$concernId] ?? StockLowStockAlertService::DEFAULT_THRESHOLD);
+                $quantity = (float)$stock['qty'];
+                if ($quantity > $threshold) {
+                    continue;
+                }
+                $totalUnits += $quantity;
+                $unit = trim((string)($stock['weight_unit'] ?? '')) ?: 'Pcs';
+                $rows[] = [
+                    (int)$stock['variant_id'],
+                    'Low Stock',
+                    $stock['concern_name'],
+                    $stock['product_code'] ?? '',
+                    $stock['variant_name'] ?? '',
+                    $stock['category_name'] ?? 'General',
+                    $stock['size'] ?? '',
+                    $stock['location'] ?? 'Main Store',
+                    number_format($quantity, 2) . ' ' . $unit,
+                    '≤ ' . $threshold,
+                ];
+            }
+            $reportTitle = 'Low Stock Alerts';
+            $metadata = [
+                'Report Title' => $reportTitle,
+                'Threshold Scope' => 'Concern-specific configured quantities',
+                'Generated At' => date('d M Y, h:i A'),
+                'Alert Lines' => count($rows),
+                'Total Units' => number_format($totalUnits, 2),
+            ];
+        }
+
+        $filename = $alertType . '_alerts_' . date('Ymd_His');
+        $totals = array_fill(0, count($headers), '');
+        $totals[0] = 'Total alert lines: ' . count($rows);
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView($reportTitle, $metadata, $headers, $rows, $totals);
+        } elseif ($format === 'csv') {
+            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+        } else {
+            \App\Services\ExportService::downloadExcel($filename, $reportTitle, $metadata, $headers, $rows, $totals);
+        }
+    }
+
     public function exportStocks(): void {
         self::ensureVariantSchema();
         $cid = Auth::concernId();
