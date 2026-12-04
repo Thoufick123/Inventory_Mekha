@@ -3162,6 +3162,7 @@ function getProductAddingAttributeValues(type, categoryId = '', subcategoryId = 
         }
         String(attribute.attribute_value || '').split(/[,;|]+/).forEach(value => {
             value = value.trim();
+            if (type === 'color' && value.toLowerCase() === 'standard') return;
             if (value && !values.includes(value)) values.push(value);
         });
     });
@@ -3261,16 +3262,19 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     const required = false;
     const label = type.charAt(0).toUpperCase() + type.slice(1);
     if (values.length === 0) {
+        const saveButton = type === 'color' ? '' : `<button type="button" class="btn btn-outline-primary btn-sm" data-attribute-type="${escapeHtml(type)}" title="Save this ${escapeHtml(label.toLowerCase())} as an option" aria-label="Save ${escapeHtml(label.toLowerCase())} as an option" onclick="saveProductAddingAttributeValue(this.dataset.attributeType, this.parentElement.querySelector('[data-attribute-type]')?.value, ${cardId}, ${rowIndex})"><i class="bi bi-plus-lg"></i></button>`;
         return `<td data-label="${escapeHtml(label)}"><div class="fg-variant-attribute-control">
             <input type="text" name="${escapeHtml(name)}" class="form-control form-control-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})">
-            <button type="button" class="btn btn-outline-primary btn-sm" data-attribute-type="${escapeHtml(type)}" title="Save this ${escapeHtml(label.toLowerCase())} as an option" aria-label="Save ${escapeHtml(label.toLowerCase())} as an option" onclick="saveProductAddingAttributeValue(this.dataset.attributeType, this.parentElement.querySelector('[data-attribute-type]')?.value, ${cardId}, ${rowIndex})"><i class="bi bi-plus-lg"></i></button>
+            ${saveButton}
         </div></td>`;
     }
     let options = `<option value="">-- ${escapeHtml(label)} --</option>`;
     values.forEach(value => {
         options += `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`;
     });
-    options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
+    if (type !== 'color') {
+        options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
+    }
     return `<td data-label="${escapeHtml(label)}"><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
 }
 
@@ -3330,6 +3334,11 @@ async function submitAddProductAttributeModal() {
     ];
     if (reservedTypes.includes(type)) {
         showErr('That name is reserved for a built-in product field. Use the existing field instead.');
+        nameInput?.focus();
+        return;
+    }
+    if (type === 'color') {
+        showErr('Color values are managed in Catalog Management. Select an existing color value.');
         nameInput?.focus();
         return;
     }
@@ -3422,6 +3431,10 @@ function ensureProductAddingAttributeColumn(type, preferredCardId, preferredRowI
 }
 
 async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, attributeName = '') {
+    if (String(type).toLowerCase() === 'color') {
+        alert('Color values are managed in Catalog Management.');
+        return;
+    }
     const value = String(rawValue || '').trim();
     if (!value) {
         alert('Enter an attribute value before saving.');
@@ -3647,7 +3660,7 @@ function openQuickAddAttributeValueModal(cardId) {
     const categoryId = firstRow?.querySelector('.fg-variant-category')?.value || '';
     const subcategoryId = firstRow?.querySelector('.fg-variant-subcategory')?.value || '';
     const subSubcategoryId = firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '';
-    const types = getProductAddingMatrixAttributeTypes();
+    const types = getProductAddingMatrixAttributeTypes().filter(type => type !== 'color');
     const rowsEl = document.getElementById('quickAddAttrRowsContainer');
     const subtitleEl = document.getElementById('quickAddAttrModalSubtitle');
     if (!rowsEl) return;
@@ -6553,12 +6566,19 @@ function loadInitialData() {
                     }
                     const normalizedAttributes = {};
                     Object.entries(attributes).forEach(([type, value]) => {
-                        normalizedAttributes[String(type).toLowerCase()] = Array.isArray(value)
+                        const attributeType = String(type).toLowerCase();
+                        const attributeValue = Array.isArray(value)
                             ? value.join(', ')
                             : String(value ?? '');
+                        normalizedAttributes[attributeType] = attributeType === 'color' && attributeValue.trim().toLowerCase() === 'standard'
+                            ? ''
+                            : attributeValue;
                     });
                     if (!normalizedAttributes.size) normalizedAttributes.size = item.variant_size || item.specification || '';
-                    if (!normalizedAttributes.color) normalizedAttributes.color = item.color || '';
+                    if (!normalizedAttributes.color) {
+                        const itemColor = String(item.color || '').trim();
+                        normalizedAttributes.color = itemColor.toLowerCase() === 'standard' ? '' : itemColor;
+                    }
 
                     const rowIndex = addFinishedVariantRow(cardId, normalizedAttributes);
                     const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);

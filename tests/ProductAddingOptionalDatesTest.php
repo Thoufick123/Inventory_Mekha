@@ -107,8 +107,28 @@ class ProductAddingOptionalDatesTest
             $createdVariantIds[] = $vidEmpty;
             $rowEmpty = DB::fetch("SELECT id, creation_date, creation_month, creation_year FROM variants WHERE id = ?", [$vidEmpty]);
             $this->assert(
-                $rowEmpty && $rowEmpty['creation_date'] === null && $rowEmpty['creation_month'] === null && $rowEmpty['creation_year'] === null,
-                'Finished Goods variant with empty optional dates stores NULL creation_date, creation_month, and creation_year.'
+                $rowEmpty
+                && $rowEmpty['creation_date'] === null
+                && $rowEmpty['creation_month'] === null
+                && $rowEmpty['creation_year'] === null,
+                'Finished Goods variant with empty optional dates stores no purchase date.'
+            );
+
+            $resNoColor = VariantService::findOrCreate($cid, [
+                'name' => 'PA-NoColor-Shirt-' . $suffix,
+                'category_id' => $catId,
+                'size' => 'No Color',
+                'price' => 752.00,
+                'mrp' => 999.00,
+                'allow_empty_creation_date' => true,
+            ]);
+            $vidNoColor = (int)$resNoColor['variant_id'];
+            $createdVariantIds[] = $vidNoColor;
+            $noColorRow = DB::fetch("SELECT attributes FROM variants WHERE id = ?", [$vidNoColor]);
+            $noColorAttributes = json_decode((string)($noColorRow['attributes'] ?? ''), true);
+            $this->assert(
+                is_array($noColorAttributes) && trim((string)($noColorAttributes['color'] ?? '')) === '',
+                'Finished Goods variants without a color do not save the Standard color fallback.'
             );
 
             // 3. Purchase date remains part of the Variant ID; expiry is stored only on purchase lines.
@@ -235,7 +255,7 @@ class ProductAddingOptionalDatesTest
                 str_contains(strtoupper($controllerHtml), 'COTTON ROLL DATED')
                 && str_contains($controllerHtml, 'K26')
                 && !str_contains($controllerHtml, 'EXP: 31-01-2028')
-                && str_contains($controllerHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && !str_contains($controllerHtml, '<div class="pa-label-attrs">STANDARD</div>')
                 && !str_contains($controllerHtml, 'L26'),
                 'LabelController::generateProductAddingLabels() renders without 500 error, omits expiry date on roll labels, and reflects purchase month/year when filled.'
             );
@@ -331,6 +351,20 @@ class ProductAddingOptionalDatesTest
                         'tag_code' => 'THR-S-ST',
                         'qr_payload' => 'THR-S-ST',
                     ],
+                    [
+                        'concern_name' => $concernName,
+                        'header_title' => 'PA-Colorless-Shirt-' . $suffix,
+                        'label_1_val' => 'PA-Colorless-Shirt-' . $suffix,
+                        'label_2_val' => 'STANDARD',
+                        'variant_size' => 'Free Size',
+                        'variant_id' => $vidEmpty,
+                        'stock_tab' => 'finished_goods',
+                        'price' => 750.0,
+                        'price_mrp' => 999.0,
+                        'purchase_date' => null,
+                        'tag_code' => 'GRMV' . $vidEmpty,
+                        'qr_payload' => 'GRMV' . $vidEmpty,
+                    ],
                 ],
                 'labelData' => [],
                 'printerCfg' => [],
@@ -338,7 +372,8 @@ class ProductAddingOptionalDatesTest
             ]);
             $this->assert(
                 str_contains($emptyLabelHtml, '<div class="pa-label-attrs">L / WHITE</div>')
-                && str_contains($emptyLabelHtml, '<div class="pa-label-attrs">STANDARD</div>')
+                && str_contains($emptyLabelHtml, '<div class="pa-label-attrs">FREE SIZE</div>')
+                && !str_contains($emptyLabelHtml, '<div class="pa-label-attrs">STANDARD</div>')
                 && !str_contains($emptyLabelHtml, 'L26')
                 && !str_contains($emptyLabelHtml, 'EXP:'),
                 'Product Adding QR labels omit purchase date / month-year code and expiry date completely when both optional fields are empty.'

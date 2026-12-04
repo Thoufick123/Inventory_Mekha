@@ -66,7 +66,10 @@ class VariantService
         $subcategoryId = !empty($data['subcategory_id']) ? (int)$data['subcategory_id'] : null;
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
         $size = trim((string)($data['size'] ?? '')) ?: 'Free Size';
-        $color = trim((string)($data['color'] ?? '')) ?: 'Standard';
+        $color = trim((string)($data['color'] ?? ''));
+        if (strcasecmp($color, 'standard') === 0) {
+            $color = '';
+        }
         $hsnCode = strtoupper(trim((string)($data['hsn_code'] ?? '')));
         $weight = round((float)($data['weight'] ?? 0), 3);
         $weightUnit = trim((string)($data['weight_unit'] ?? 'kg')) ?: 'kg';
@@ -131,7 +134,8 @@ class VariantService
             $candAttrs = json_decode((string)($cand['attributes'] ?? ''), true);
             $candAttrs = is_array($candAttrs) ? $candAttrs : [];
 
-            $candColor = trim((string)($candAttrs['color'] ?? 'Standard'));
+            $storedColor = trim((string)($candAttrs['color'] ?? ''));
+            $candColor = strcasecmp($storedColor, 'standard') === 0 ? '' : $storedColor;
             $candCustom = self::extractCustomAttributes($candAttrs);
 
             if (
@@ -139,6 +143,10 @@ class VariantService
                 && $candCustom === $customAttrs
             ) {
                 $existingId = (int)$cand['id'];
+                if ($color === '' && strcasecmp($storedColor, 'standard') === 0) {
+                    unset($candAttrs['color']);
+                    DB::query("UPDATE variants SET attributes = ? WHERE id = ?", [json_encode($candAttrs), $existingId]);
+                }
                 if ((string)($cand['product_code'] ?? '') !== (string)$existingId) {
                     DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [(string)$existingId, $existingId]);
                 }

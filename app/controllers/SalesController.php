@@ -4500,7 +4500,7 @@ class SalesController extends Controller {
         $outwards = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Outward No', 'Date', 'Customer Name', 'Invoice Ref', 'Total Items', 
+            'Outward No', 'Date', 'Customer Name', 'Total Items', 
             'Total Qty', 'Transport Mode', 'Vehicle No', 'LR / Gate Pass', 'Status', 'Concern'
         ];
 
@@ -4515,7 +4515,6 @@ class SalesController extends Controller {
                 $o['outward_no'],
                 !empty($o['outward_date']) ? date('d M Y', strtotime((string)$o['outward_date'])) : '-',
                 $o['customer_name'] ?: ($o['dest_concern_name'] ? "Unit Transfer: {$o['dest_concern_name']} ({$o['dest_concern_code']})" : 'Inter-Unit Transfer'),
-                $o['invoice_no'] ?: '-',
                 $itms,
                 $qty,
                 ($o['transporter_name'] ?? '') ?: 'Road Transport',
@@ -4526,7 +4525,7 @@ class SalesController extends Controller {
             ];
         }
 
-        $totals = ['Total Outwards: ' . count($outwards), '', '', '', $totItems, $totQty, '', '', '', '', ''];
+        $totals = ['Total Outwards: ' . count($outwards), '', '', $totItems, $totQty, '', '', '', '', ''];
         $metadata = [
             'Report Title' => 'Outward Consignments & Material Deliveries',
             'Scope / Period' => $dateScope['label'],

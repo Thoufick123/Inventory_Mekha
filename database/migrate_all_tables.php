@@ -901,9 +901,11 @@ if (!in_array('creation_year', $varCols, true)) {
 } else {
     echo "  . `creation_year` already exists\n";
 }
-if (in_array('expiry_date', $varCols, true)) {
-    DB::query("ALTER TABLE `variants` DROP COLUMN `expiry_date`");
-    echo "  - Removed legacy `expiry_date` from `variants`; purchase expiry remains on purchase bill items\n";
+if (!in_array('expiry_date', $varCols, true)) {
+    DB::query("ALTER TABLE `variants` ADD COLUMN `expiry_date` DATE NULL DEFAULT NULL AFTER `creation_date`");
+    echo "  + Added `expiry_date` to `variants`\n";
+} else {
+    echo "  . `expiry_date` already exists\n";
 }
 DB::query("UPDATE `variants` SET `creation_month` = MONTH(`creation_date`), `creation_year` = YEAR(`creation_date`) WHERE `creation_date` IS NOT NULL AND (`creation_month` IS NULL OR `creation_year` IS NULL)");
 

@@ -574,15 +574,24 @@ class LabelController extends Controller {
     private static function resolveProductionLabelColor(array $row): string {
         $attrArr = json_decode((string)($row['v_attributes'] ?? ''), true);
         $attrColor = is_array($attrArr) ? trim((string)($attrArr['color'] ?? '')) : '';
-        $color = trim((string)($row['variant_color'] ?? ''))
-            ?: trim((string)($row['color'] ?? ''))
-            ?: trim((string)($row['si_color'] ?? ''))
-            ?: $attrColor
-            ?: trim((string)($row['roll_color'] ?? ''));
+        $color = '';
+        foreach ([
+            $row['variant_color'] ?? '',
+            $row['color'] ?? '',
+            $row['si_color'] ?? '',
+            $attrColor,
+            $row['roll_color'] ?? '',
+        ] as $candidate) {
+            $candidate = trim((string)$candidate);
+            if ($candidate !== '' && strcasecmp($candidate, 'STANDARD') !== 0) {
+                $color = $candidate;
+                break;
+            }
+        }
         if ($color === '' && preg_match('/\(([^)]+)\)/', (string)($row['variant_name'] ?? $row['v_name'] ?? ''), $cm)) {
             $color = trim($cm[1]);
         }
-        return strtoupper($color !== '' ? $color : 'STANDARD');
+        return strtoupper($color);
     }
 
     /**
@@ -764,9 +773,13 @@ class LabelController extends Controller {
                 $attributes = is_array($attributes) ? $attributes : [];
                 $variantSize = trim((string)($item['variant_size'] ?? ''));
                 $variantName = trim((string)($item['variant_name'] ?? '')) ?: $item['item_name'];
-                $labelColor = trim((string)($attributes['color'] ?? ''))
-                    ?: trim((string)($item['color'] ?? ''))
-                    ?: 'STANDARD';
+                $labelColor = trim((string)($attributes['color'] ?? ''));
+                if ($labelColor === '' || strcasecmp($labelColor, 'STANDARD') === 0) {
+                    $labelColor = trim((string)($item['color'] ?? ''));
+                }
+                if (strcasecmp($labelColor, 'STANDARD') === 0) {
+                    $labelColor = '';
+                }
                 $labelDesign = trim((string)($attributes['design'] ?? ''))
                     ?: trim((string)($item['sub_subcategory_name'] ?? ''))
                     ?: trim((string)($item['pattern'] ?? ''))
@@ -845,7 +858,7 @@ class LabelController extends Controller {
                     'label_1_name' => $isRoll ? 'Fabric' : 'Item',
                     'label_1_val' => $productName,
                     'label_2_name' => 'Color',
-                    'label_2_val' => $item['color'] ?: 'STANDARD',
+                    'label_2_val' => trim((string) ($item['color'] ?? '')),
                     'label_3_name' => 'Design',
                     'label_3_val' => $design,
                     'design' => $design,
@@ -1059,7 +1072,7 @@ class LabelController extends Controller {
             'label_1_name'   => 'Fabric',
             'label_1_val'    => 'Standard',
             'label_2_name'   => 'Color',
-            'label_2_val'    => 'STANDARD',
+            'label_2_val'    => '',
             'label_3_name'   => 'Design',
             'label_3_val'    => 'STANDARD',
             'design'         => 'STANDARD',
@@ -1155,7 +1168,7 @@ class LabelController extends Controller {
                 'label_1_name'   => $isRoll ? 'Fabric' : 'Item',
                 'label_1_val'    => $fabricName,
                 'label_2_name'   => 'Color',
-                'label_2_val'    => $item['color'] ?: 'STANDARD',
+                'label_2_val'    => trim((string) ($item['color'] ?? '')),
                 'label_3_name'   => 'Design',
                 'label_3_val'    => $designVal,
                 'design'         => $designVal,
@@ -1248,9 +1261,13 @@ class LabelController extends Controller {
             $prodName = $item['variant_name'] ?: ($item['item_name'] ?: 'Finished Garment');
             $variantAttributeData = json_decode((string) ($item['variant_attributes'] ?? ''), true);
             $variantAttributeData = is_array($variantAttributeData) ? $variantAttributeData : [];
-            $labelColor = trim((string) ($variantAttributeData['color'] ?? ''))
-                ?: trim((string) ($item['color'] ?? ''))
-                ?: 'STANDARD';
+            $labelColor = trim((string) ($variantAttributeData['color'] ?? ''));
+            if ($labelColor === '' || strcasecmp($labelColor, 'STANDARD') === 0) {
+                $labelColor = trim((string) ($item['color'] ?? ''));
+            }
+            if (strcasecmp($labelColor, 'STANDARD') === 0) {
+                $labelColor = '';
+            }
             $variantSize = trim((string) ($item['variant_size'] ?? ''));
             $labelVariantAttributes = self::buildLabelVariantAttributes($variantAttributeData, $variantSize);
             $tagCode = QrService::generateFinishedGoodsCode($varId);
@@ -1382,6 +1399,10 @@ class LabelController extends Controller {
                         'trim',
                         preg_split('/[,;|]+/', (string) ($item['color'] ?? ''))
                     )));
+                    $itemColors = array_values(array_filter(
+                        $itemColors,
+                        static fn(string $color): bool => strcasecmp($color, 'STANDARD') !== 0
+                    ));
                     $fallbackColor = count($itemColors) === 1 ? $itemColors[0] : '';
                     $includedVariantIds = [];
                     $multiLabels = [];
@@ -1396,11 +1417,11 @@ class LabelController extends Controller {
                         $variantName = trim((string) ($mappedVariant['name'] ?? '')) ?: $prodName;
                         $variantSize = trim((string) ($mappedVariant['size'] ?? ''));
                         $variantColor = trim((string) ($attributes['color'] ?? ''));
-                        if ($variantColor === '') {
+                        if ($variantColor === '' || strcasecmp($variantColor, 'STANDARD') === 0) {
                             $variantColor = (int) $mappedVariant['id'] === $varId ? $labelColor : $fallbackColor;
                         }
-                        if ($variantColor === '') {
-                            $variantColor = 'STANDARD';
+                        if (strcasecmp($variantColor, 'STANDARD') === 0) {
+                            $variantColor = '';
                         }
                         $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
                         $variantMrp = (float) ($mappedVariant['mrp'] ?: ($item['mrp'] ?: $item['unit_price']));
@@ -1539,7 +1560,7 @@ class LabelController extends Controller {
                             'variant_id'        => $sl['produced_variant_id'],
                             'variant_name'      => $sl['variant_name'] ?: 'In-House Garment',
                             'variant_size'      => $sl['variant_size'] ?: 'Standard',
-                            'variant_color'     => $sl['color'] ?? 'STANDARD',
+                            'variant_color'     => $sl['color'] ?? '',
                             'variant_mrp'       => $sl['variant_mrp'] ?? 0,
                             'variant_price'     => $sl['variant_price'] ?? 0,
                             'stitched_pieces'   => $sl['pieces_produced'] ?? 1,
@@ -1952,7 +1973,7 @@ class LabelController extends Controller {
                 'extra_details'  => [
                     'Program'    => $item['program_no'] ?: 'Standard',
                     'Batch'      => $item['log_no'] ?? $item['batch_no'] ?? '1',
-                    'Color'      => $item['variant_color'] ?? ($item['color'] ?? 'STANDARD'),
+                    'Color'      => $item['variant_color'] ?? ($item['color'] ?? ''),
                     'Design'     => $designVal,
                     'Price'      => '₹' . number_format($priceVal, 2),
                     'Product Code'        => $item['product_code'] ?? 'Product Code',
@@ -1990,7 +2011,10 @@ class LabelController extends Controller {
             $qrText = $tagCode;
             $variantAttributes = json_decode((string)($v['attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
-            $variantColor = trim((string)($variantAttributes['color'] ?? '')) ?: 'STANDARD';
+            $variantColor = trim((string)($variantAttributes['color'] ?? ''));
+            if (strcasecmp($variantColor, 'STANDARD') === 0) {
+                $variantColor = '';
+            }
             $variantSize = trim((string)($variantAttributes['size'] ?? $v['size'] ?? ''));
 
             $variantPurchaseDate = VariantService::normalizeOptionalDate(isset($v['creation_date']) ? (string)$v['creation_date'] : null);
@@ -3508,7 +3532,7 @@ class LabelController extends Controller {
     {
         $itemName = trim((string)($item['item_name'] ?? 'Product'));
         $size = trim((string)($item['specification'] ?? '')) ?: 'Free Size';
-        $color = trim((string)($item['color'] ?? '')) ?: 'Standard';
+        $color = trim((string)($item['color'] ?? ''));
         $hsnCode = trim((string)($item['hsn_code'] ?? ''));
         $costPrice = (float)($item['unit_price'] ?? 0);
         $sellingPrice = (float)($item['selling_price'] ?? 0) ?: $costPrice;

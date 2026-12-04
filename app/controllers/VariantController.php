@@ -55,6 +55,7 @@ class VariantController extends Controller {
         $price        = (float)($_POST['price'] ?? 0);
         $mrp          = (float)($_POST['mrp'] ?? 0);
         $creationDate = $_POST['creation_date'] ?: date('Y-m-d');
+        $expiryDate   = !empty($_POST['expiry_date']) ? $_POST['expiry_date'] : null;
 
         // Custom JSON attributes
         $color  = trim($_POST['attr_color'] ?? '');
@@ -85,6 +86,7 @@ class VariantController extends Controller {
                 'price'          => $price,
                 'mrp'            => $mrp,
                 'creation_date'  => $creationDate,
+                'expiry_date'    => $expiryDate,
                 'status'         => 'active',
             ]);
 

@@ -2074,6 +2074,7 @@ CREATE TABLE IF NOT EXISTS `variants` (
   `creation_date` date DEFAULT NULL,
   `creation_month` tinyint(3) unsigned DEFAULT NULL,
   `creation_year` smallint(5) unsigned DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),

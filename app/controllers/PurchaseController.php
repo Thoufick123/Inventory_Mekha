@@ -2067,9 +2067,6 @@ class PurchaseController extends Controller
         if ($size === '') {
             $size = 'Free Size';
         }
-        if ($color === '') {
-            $color = 'Standard';
-        }
         if (mb_strlen($size) > 50 || mb_strlen($color) > 100 || $weight < 0 || $weight > 999999) {
             throw new Exception('Choose a valid size and color for the new catalog variant.');
         }
@@ -2316,6 +2313,9 @@ class PurchaseController extends Controller
 
         $attributeValues = array_merge(['size' => $size, 'color' => $color], $normalizedAttributes);
         foreach ($attributeValues as $type => $value) {
+            if ($type === 'color' || trim((string) $value) === '') {
+                continue;
+            }
             $knownRows = DB::fetchAll(
                 'SELECT attribute_value FROM product_attributes
                  WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)

@@ -188,6 +188,7 @@ class ProductAddingController extends Controller
                     "SELECT pbi.*, pbi.qty AS purchase_qty_original,
                             v.size AS variant_size,
                             v.creation_date AS variant_creation_date,
+                            v.expiry_date AS variant_expiry_date,
                             v.attributes AS variant_attributes,
                             COALESCE((
                                 SELECT lj.qty
