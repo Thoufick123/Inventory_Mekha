@@ -8,9 +8,9 @@
 ?>
 <div class="text-center pb-2 border-bottom">
     <?php if (!empty($headerSource['concern_logo'])): ?>
-        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($headerSource['concern_logo'])) ?>" alt="<?= htmlspecialchars($headerSource['concern_name'] ?? '') ?>" style="max-height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 6px;">
+        <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($headerSource['concern_logo'])) ?>" alt="<?= htmlspecialchars($headerSource['concern_name'] ?? '') ?>" style="max-height: 48px; max-width: 140px; object-fit: contain; display: block; margin: 0 auto 1px;">
     <?php endif; ?>
-    <h5 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($headerSource['concern_name'] ?? '') ?></h5>
+    <h5 class="fw-bold mb-0 text-dark" style="margin-top: 0; line-height: 1.1;"><?= htmlspecialchars($headerSource['concern_name'] ?? '') ?></h5>
     <div style="font-size: 0.72rem;"><?= htmlspecialchars(($headerSource['concern_address'] ?? '') ?: 'Retail Store Outlet') ?></div>
     <div style="font-size: 0.72rem;">GSTIN: <?= htmlspecialchars(($headerSource['concern_gstin'] ?? '') ?: '33AAACG1234F1Z8') ?></div>
     <div style="font-size: 0.72rem;">TAX INVOICE / RETAIL RECEIPT</div>
@@ -94,7 +94,12 @@
         </table>
     </div>
 
-    <div class="py-2 border-bottom" style="font-size: 0.78rem;">
+    <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
+    <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
+        <div class="d-flex justify-content-between">
+            <span>Total Qty:</span>
+            <span><?= (int)$totalReceiptQty ?></span>
+        </div>
         <div class="d-flex justify-content-between">
             <span>Taxable Subtotal:</span>
             <span>₹<?= number_format((float)$printInvoice['total_amount'], 2) ?></span>
@@ -105,7 +110,7 @@
         </div>
         <?php if ($printItemDiscountAmount > 0): ?>
             <div class="d-flex justify-content-between text-danger">
-                <span>Item Discount (included in subtotal):</span>
+                <span>Item Discount:</span>
                 <span>₹<?= number_format($printItemDiscountAmount, 2) ?></span>
             </div>
         <?php endif; ?>
@@ -122,9 +127,9 @@
             </div>
         <?php endif; ?>
         <hr class="my-1">
-        <div class="d-flex justify-content-between fw-bold fs-6 text-dark">
+        <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: 900;">
             <span>NET AMOUNT:</span>
-            <span>₹<?= number_format((float)$printInvoice['net_amount'], 2) ?></span>
+            <span>₹<?= number_format(ceil((float)$printInvoice['net_amount']), 0) ?></span>
         </div>
         <?php if ($paymentStatusLabel !== 'PAID'): ?>
             <div class="d-flex justify-content-between">

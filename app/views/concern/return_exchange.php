@@ -983,12 +983,13 @@ function printReturnReceiptArea(format) {
         : `@page{size:80mm auto;margin:0mm 2mm 0mm 1mm}
             html,body{width:100%;margin:0;padding:0;font-family:'Courier New',Consolas,monospace;color:#000;font-weight:700}
             #thermal_return_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:0 2mm 0 0!important;border:0!important;background:#fff!important;font-family:'Courier New',Consolas,monospace!important;font-size:9.5px!important;font-weight:700!important;color:#000!important;line-height:1.25!important;overflow-wrap:anywhere}
-            #thermal_return_receipt_print_area img{display:block;margin:0 auto 2px!important;max-height:38px!important}
-            #thermal_return_receipt_print_area h5{font-size:13px!important;font-weight:900!important;margin:2px 0!important;color:#000!important}
+            #thermal_return_receipt_print_area *{font-weight:700!important;color:#000!important}
+            #thermal_return_receipt_print_area img{display:block;margin:0 auto 1px!important;max-height:38px!important}
+            #thermal_return_receipt_print_area h5{font-size:13px!important;font-weight:900!important;margin:0 0 2px!important;color:#000!important}
+            #thermal_return_receipt_print_area .pos-net-amount,#thermal_return_receipt_print_area .pos-net-amount span{font-size:13px!important;font-weight:900!important}
             #thermal_return_receipt_print_area .py-2{padding-top:3px!important;padding-bottom:3px!important}
             #thermal_return_receipt_print_area .pb-2{padding-bottom:3px!important}
             #thermal_return_receipt_print_area .pt-2{padding-top:3px!important}
-            #thermal_return_receipt_print_area .text-muted,#thermal_return_receipt_print_area small{color:#000!important;font-weight:600!important}
             #thermal_return_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:700!important;color:#000!important}
             #thermal_return_receipt_print_area .thermal-receipt-items th,#thermal_return_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:700!important}
             #thermal_return_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:800!important}
@@ -1042,7 +1043,7 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
 
             <!-- Printable Thermal POS Receipt Area (Original POS Bill + Return/Exchange Details) -->
             <div class="modal-body p-0">
-                <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_return_receipt_print_area" style="overflow-x: auto;">
+                <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_return_receipt_print_area" style="overflow-x: auto; font-weight: 700; color: #000;">
                     <?php include __DIR__ . '/partials/thermal_return_receipt.php'; ?>
                 </div>
 
