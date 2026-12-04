@@ -794,7 +794,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                         : (float)($it['total_price'] ?? 0);
                                     $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                                     ?>
-                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?>(<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
+                                    <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
                                     <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
