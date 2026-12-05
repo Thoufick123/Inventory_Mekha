@@ -277,6 +277,20 @@ class ExportCenterService {
                 'is_snapshot'      => false,
                 'supports_variant' => true,
             ],
+            'profit_loss' => [
+                'title'            => 'Profit and Loss',
+                'group'            => 'MODULES',
+                'icon'             => 'bi-graph-up-arrow',
+                'module_code'      => 'billing',
+                'description'      => 'Concern-wise and consolidated batch profit, realized sales, and paid/pending operating expenses.',
+                'table'            => 'batches',
+                'date_col'         => 'b.created_at',
+                'is_datetime'      => true,
+                'unit_col'         => null,
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+                'show_for_super_admin_when_module_disabled' => true,
+            ],
             'direct_billing' => [
                 'title'            => 'Direct Billing',
                 'group'            => 'MODULES',
@@ -676,7 +690,10 @@ class ExportCenterService {
                 continue;
             }
             $modCode = $spec['module_code'];
-            if (empty($spec['is_super_admin_only']) && $enabledCodes !== null && !in_array($modCode, $enabledCodes, true)) {
+            if (empty($spec['is_super_admin_only'])
+                && $enabledCodes !== null
+                && !in_array($modCode, $enabledCodes, true)
+                && (!$isSuperAdmin || empty($spec['show_for_super_admin_when_module_disabled']))) {
                 continue;
             }
             if ($enforcePermissions && !$isSuperAdmin && !Auth::can($modCode, 'view')) {
@@ -814,6 +831,12 @@ class ExportCenterService {
                 // Use the exact same dataset query logic (wrapped in COUNT or row count) for guaranteed alignment
                 $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
                 $counts[$key] = count($ds['rows']);
+                if ($key === 'profit_loss' && $counts[$key] >= 3) {
+                    $lastRow = $ds['rows'][$counts[$key] - 1] ?? [];
+                    if (str_starts_with((string)($lastRow[0] ?? ''), 'FINAL NET')) {
+                        $counts[$key] -= 3;
+                    }
+                }
             } catch (\Throwable $e) {
                 $counts[$key] = 0;
             }
@@ -847,6 +870,7 @@ class ExportCenterService {
         $headers = [];
         $rows = [];
         $grain = $detailLevel;
+        $datasetNote = '';
 
         switch ($key) {
             case 'purchase_billing':
@@ -1505,6 +1529,19 @@ class ExportCenterService {
                 }
                 break;
 
+            case 'profit_loss':
+                $profitLossDataset = self::fetchProfitLossDataset(
+                    $startDate,
+                    $endDate,
+                    $concernIds,
+                    'DETAILED'
+                );
+                $grain = $profitLossDataset['grain'];
+                $headers = $profitLossDataset['headers'];
+                $rows = $profitLossDataset['rows'];
+                $datasetNote = $profitLossDataset['note'] ?? '';
+                break;
+
             case 'coupons':
                 CouponService::ensureSchema();
                 [$w, $p] = self::buildWhere('pc.concern_id', 'pc.created_at', true, $startDate, $endDate, $concernIds);
@@ -1692,9 +1729,552 @@ class ExportCenterService {
             'detail_level' => $detailLevel,
             'is_snapshot'  => $isSnapshot,
             'grain'        => $grain,
-            'note'         => trim($snapshotNote . ($snapshotNote && $variantNote ? ' | ' : '') . $variantNote),
+            'note'         => trim(implode(' | ', array_filter([$snapshotNote, $variantNote, $datasetNote]))),
             'headers'      => $headers,
             'rows'         => $rows,
+        ];
+    }
+
+    private static function fetchProfitLossDataset(
+        string $startDate,
+        string $endDate,
+        array $concernIds,
+        string $detailLevel
+    ): array {
+        [$batchWhere, $batchParams] = self::buildWhere(
+            'b.concern_id',
+            'b.created_at',
+            true,
+            $startDate,
+            $endDate,
+            $concernIds
+        );
+        [$salesWhere, $salesParams] = self::buildWhere(
+            'si.concern_id',
+            'si.invoice_date',
+            false,
+            $startDate,
+            $endDate,
+            $concernIds,
+            null,
+            [],
+            ['si.voided_at IS NULL']
+        );
+        [$concernWhere, $concernParams] = self::buildWhere(
+            'c.id',
+            null,
+            false,
+            $startDate,
+            $endDate,
+            $concernIds
+        );
+        [$expenseWhere, $expenseParams] = self::buildWhere(
+            'e.concern_id',
+            'e.expense_date',
+            false,
+            $startDate,
+            $endDate,
+            $concernIds
+        );
+
+        $batchRows = DB::fetchAll(
+            "SELECT b.id AS batch_id, b.concern_id, c.name AS concern, b.batch_no,
+                    DATE(b.created_at) AS batch_date,
+                    COALESCE(bi.variant_id, b.variant_id) AS variant_id,
+                    COALESCE(NULLIF(bi.product_code, ''), v.product_code, '-') AS product_code,
+                    COALESCE(NULLIF(v.name, ''), NULLIF(bi.variant_name, ''), '-') AS variant_name,
+                    COALESCE(NULLIF(bi.size, ''), v.size, '-') AS size,
+                    COALESCE(NULLIF(bi.color, ''), '-') AS color,
+                    COALESCE(br.name, '') AS brand_name,
+                    COALESCE(cat.hsn_code, '') AS catalog_hsn,
+                    COALESCE(v.attributes, '') AS variant_attributes,
+                    COALESCE(p.hsn_code, '') AS purchase_hsn,
+                    COALESCE(catg.default_hsn, '') AS category_hsn,
+                    COALESCE(p.supplier_names, '') AS supplier_names,
+                    COALESCE(sales.buyer_refs, '') AS buyer_refs,
+                    COALESCE(bi.generated_qty, b.batch_qty, 0) AS generated_qty,
+                    COALESCE(NULLIF(v.cost_price, 0), NULLIF(p.purchase_rate, 0)) AS purchase_rate,
+                    COALESCE(v.price, 0) AS selling_price,
+                    COALESCE(sales.sold_qty, 0) AS sold_qty,
+                    COALESCE(sales.realized_sales, 0) AS realized_sales,
+                    b.status
+             FROM batches b
+             LEFT JOIN (
+                 SELECT batch_id, variant_id, SUM(qty) AS generated_qty,
+                        MAX(product_code) AS product_code, MAX(variant_name) AS variant_name,
+                        MAX(size) AS size, MAX(color) AS color
+                 FROM batch_items
+                 GROUP BY batch_id, variant_id
+             ) bi ON bi.batch_id = b.id
+             LEFT JOIN variants v ON v.id = COALESCE(bi.variant_id, b.variant_id)
+             LEFT JOIN brands br ON br.id = v.brand_id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories catg ON catg.id = v.category_id
+             LEFT JOIN concerns c ON c.id = b.concern_id
+             LEFT JOIN (
+                 SELECT pbi.concern_id, pbi.variant_id, MAX(pbi.hsn_code) AS hsn_code,
+                        SUBSTRING_INDEX(
+                            GROUP_CONCAT(NULLIF(pbi.unit_price, 0) ORDER BY pb.bill_date DESC, pb.id DESC),
+                            ',',
+                            1
+                        ) AS purchase_rate,
+                        GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS supplier_names
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 WHERE pbi.variant_id IS NOT NULL
+                 GROUP BY pbi.concern_id, pbi.variant_id
+             ) p ON p.concern_id = b.concern_id AND p.variant_id = COALESCE(bi.variant_id, b.variant_id)
+             LEFT JOIN (
+                 SELECT sii.production_batch_id, sii.variant_id,
+                        SUM(sii.qty) AS sold_qty,
+                        SUM(GREATEST(
+                            0,
+                            sii.total_price - CASE
+                                WHEN si.total_amount > 0
+                                THEN sii.total_price * COALESCE(si.coupon_discount_amount, 0) / si.total_amount
+                                ELSE 0
+                            END
+                        )) AS realized_sales,
+                        GROUP_CONCAT(
+                            DISTINCT CONCAT(
+                                COALESCE(NULLIF(si.billing_company_name, ''), cust.name, 'Customer'),
+                                ' (', si.invoice_no, ')'
+                            )
+                            ORDER BY si.invoice_no SEPARATOR ', '
+                        ) AS buyer_refs
+                 FROM sales_invoice_items sii
+                 JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                 LEFT JOIN customers cust ON cust.id = si.customer_id
+                 $salesWhere
+                 GROUP BY sii.production_batch_id, sii.variant_id
+             ) sales ON sales.production_batch_id = b.id
+                    AND sales.variant_id = COALESCE(bi.variant_id, b.variant_id)
+             $batchWhere
+             ORDER BY c.name ASC, b.created_at ASC, b.batch_no ASC, product_code ASC",
+            array_merge($salesParams, $batchParams)
+        );
+        $unlinkedSalesRows = DB::fetchAll(
+            "SELECT sii.concern_id, sii.variant_id, si.invoice_date AS sale_date,
+                    SUM(sii.qty) AS sold_qty,
+                    SUM(GREATEST(
+                        0,
+                        sii.total_price - CASE
+                            WHEN si.total_amount > 0
+                            THEN sii.total_price * COALESCE(si.coupon_discount_amount, 0) / si.total_amount
+                            ELSE 0
+                        END
+                    )) AS realized_sales,
+                    GROUP_CONCAT(
+                        DISTINCT CONCAT(
+                            COALESCE(NULLIF(si.billing_company_name, ''), cust.name, 'Customer'),
+                            ' (', si.invoice_no, ')'
+                        )
+                        ORDER BY si.invoice_no SEPARATOR ', '
+                    ) AS buyer_refs
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             LEFT JOIN customers cust ON cust.id = si.customer_id
+             $salesWhere
+               AND sii.production_batch_id IS NULL
+             GROUP BY sii.concern_id, sii.variant_id, si.invoice_date
+             ORDER BY sii.concern_id ASC, sii.variant_id ASC, si.invoice_date ASC",
+            $salesParams
+        );
+        $unlinkedSalesByVariant = [];
+        foreach ($unlinkedSalesRows as $unlinkedSalesRow) {
+            $key = (int)$unlinkedSalesRow['concern_id'] . ':' . (int)$unlinkedSalesRow['variant_id'];
+            $unlinkedSalesByVariant[$key][] = [
+                'sale_date' => (string)$unlinkedSalesRow['sale_date'],
+                'sold_qty' => (float)$unlinkedSalesRow['sold_qty'],
+                'realized_sales' => (float)$unlinkedSalesRow['realized_sales'],
+                'buyer_refs' => (string)($unlinkedSalesRow['buyer_refs'] ?? ''),
+            ];
+        }
+        $usedFifoAllocation = false;
+        $batchIndexesByVariant = [];
+        $remainingBatchQty = [];
+        foreach ($batchRows as $batchIndex => $batchRow) {
+            $key = (int)$batchRow['concern_id'] . ':' . (int)$batchRow['variant_id'];
+            $batchIndexesByVariant[$key][] = $batchIndex;
+            $remainingBatchQty[$batchIndex] = max(
+                0.0,
+                (float)$batchRow['generated_qty'] - (float)$batchRow['sold_qty']
+            );
+        }
+
+        foreach ($unlinkedSalesByVariant as $key => $saleBuckets) {
+            foreach ($saleBuckets as $saleBucket) {
+                if ($saleBucket['sold_qty'] <= 0) {
+                    continue;
+                }
+                $remainingSaleQty = $saleBucket['sold_qty'];
+                $realizedPerUnit = $saleBucket['realized_sales'] / $saleBucket['sold_qty'];
+                foreach ($batchIndexesByVariant[$key] ?? [] as $batchIndex) {
+                    if ((string)$batchRows[$batchIndex]['batch_date'] > $saleBucket['sale_date']) {
+                        break;
+                    }
+                    $allocatedQty = min($remainingSaleQty, $remainingBatchQty[$batchIndex]);
+                    if ($allocatedQty <= 0) {
+                        continue;
+                    }
+                    $allocatedSales = $allocatedQty * $realizedPerUnit;
+                    $batchRows[$batchIndex]['sold_qty'] = (float)$batchRows[$batchIndex]['sold_qty'] + $allocatedQty;
+                    $batchRows[$batchIndex]['realized_sales'] = (float)$batchRows[$batchIndex]['realized_sales'] + $allocatedSales;
+                    $buyerRefs = array_values(array_unique(array_filter([
+                        trim((string)$batchRows[$batchIndex]['buyer_refs']),
+                        trim($saleBucket['buyer_refs']),
+                    ])));
+                    $batchRows[$batchIndex]['buyer_refs'] = implode("\n", $buyerRefs);
+                    $remainingBatchQty[$batchIndex] -= $allocatedQty;
+                    $remainingSaleQty -= $allocatedQty;
+                    $usedFifoAllocation = true;
+                    if ($remainingSaleQty <= 0) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        $concerns = DB::fetchAll(
+            "SELECT c.id, c.name FROM concerns c $concernWhere ORDER BY c.name ASC, c.id ASC",
+            $concernParams
+        );
+        $expenseRows = DB::fetchAll(
+            "SELECT e.concern_id, COUNT(*) AS expense_entries,
+                    SUM(CASE WHEN LOWER(TRIM(e.status)) = 'paid' THEN 1 ELSE 0 END) AS paid_entries,
+                    COALESCE(SUM(CASE WHEN LOWER(TRIM(e.status)) = 'paid' THEN e.amount ELSE 0 END), 0) AS paid_expenses,
+                    SUM(CASE WHEN LOWER(TRIM(e.status)) <> 'paid' THEN 1 ELSE 0 END) AS pending_entries,
+                    COALESCE(SUM(CASE WHEN LOWER(TRIM(e.status)) <> 'paid' THEN e.amount ELSE 0 END), 0) AS pending_expenses
+             FROM expenses e
+             $expenseWhere
+             GROUP BY e.concern_id",
+            $expenseParams
+        );
+
+        $emptyMetrics = [
+            'batch_ids' => [],
+            'generated_qty' => 0.0,
+            'sold_qty' => 0.0,
+            'total_cost' => 0.0,
+            'total_selling' => 0.0,
+            'costed_total_selling' => 0.0,
+            'expected_profit' => 0.0,
+            'realized_profit' => 0.0,
+            'uncosted_batch_ids' => [],
+            'expense_entries' => 0,
+            'paid_entries' => 0,
+            'paid_expenses' => 0.0,
+            'pending_entries' => 0,
+            'pending_expenses' => 0.0,
+        ];
+        $metricsByConcern = [];
+        $concernNames = [];
+        foreach ($concerns as $concern) {
+            $concernId = (int)$concern['id'];
+            $metricsByConcern[$concernId] = $emptyMetrics;
+            $concernNames[$concernId] = (string)$concern['name'];
+        }
+
+        $detailRows = [];
+        foreach ($batchRows as $batchRow) {
+            $concernId = (int)$batchRow['concern_id'];
+            if (!isset($metricsByConcern[$concernId])) {
+                $metricsByConcern[$concernId] = $emptyMetrics;
+                $concernNames[$concernId] = (string)$batchRow['concern'];
+            }
+
+            $generatedQty = (float)$batchRow['generated_qty'];
+            $soldQty = (float)$batchRow['sold_qty'];
+            $purchaseRate = is_numeric($batchRow['purchase_rate'] ?? null)
+                ? (float)$batchRow['purchase_rate']
+                : null;
+            $sellingPrice = (float)$batchRow['selling_price'];
+            $costKnown = $purchaseRate !== null && $purchaseRate > 0;
+            $unitProfit = $costKnown ? $sellingPrice - $purchaseRate : null;
+            $totalCost = $costKnown ? $purchaseRate * $generatedQty : null;
+            $totalSelling = $sellingPrice * $generatedQty;
+            $expectedProfit = $costKnown ? $unitProfit * $generatedQty : null;
+            $realizedProfit = $soldQty <= 0
+                ? 0.0
+                : ($costKnown ? (float)$batchRow['realized_sales'] - ($purchaseRate * $soldQty) : null);
+            $parties = [];
+            if (trim((string)$batchRow['supplier_names']) !== '') {
+                $parties[] = 'Suppliers: ' . $batchRow['supplier_names'];
+            }
+            if (trim((string)$batchRow['buyer_refs']) !== '') {
+                $parties[] = 'Buyers: ' . $batchRow['buyer_refs'];
+            }
+            if (empty($parties)) {
+                $parties[] = 'No supplier or buyer linked';
+            }
+            $variantAttributes = json_decode((string)$batchRow['variant_attributes'], true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $hsnCode = '';
+            foreach ([
+                $batchRow['catalog_hsn'],
+                $variantAttributes['hsn'] ?? '',
+                $batchRow['purchase_hsn'],
+                $batchRow['category_hsn'],
+            ] as $candidateHsn) {
+                $candidateHsn = trim((string)$candidateHsn);
+                if ($candidateHsn !== '' && $candidateHsn !== '-') {
+                    $hsnCode = $candidateHsn;
+                    break;
+                }
+            }
+            $productIdentity = array_values(array_filter(
+                [
+                    (string)$batchRow['product_code'],
+                    (string)$batchRow['size'],
+                    (string)$batchRow['color'],
+                ],
+                static fn(string $part): bool => $part !== '' && $part !== '-'
+            ));
+            $productParts = array_values(array_filter([
+                (string)$batchRow['variant_name'],
+                (string)$batchRow['brand_name'],
+                implode(' ', $productIdentity),
+            ], static fn(string $part): bool => $part !== '' && $part !== '-'));
+
+            $metrics = &$metricsByConcern[$concernId];
+            $metrics['batch_ids'][(int)$batchRow['batch_id']] = true;
+            $metrics['generated_qty'] += $generatedQty;
+            $metrics['sold_qty'] += $soldQty;
+            $metrics['total_selling'] += $totalSelling;
+            if ($costKnown) {
+                $metrics['total_cost'] += $totalCost;
+                $metrics['costed_total_selling'] += $totalSelling;
+                $metrics['expected_profit'] += $expectedProfit;
+            } else {
+                $metrics['uncosted_batch_ids'][(int)$batchRow['batch_id']] = true;
+            }
+            if ($realizedProfit !== null) {
+                $metrics['realized_profit'] += $realizedProfit;
+            }
+            unset($metrics);
+
+            $detailRows[] = [
+                'batch_id' => (int)$batchRow['batch_id'],
+                'concern' => (string)$batchRow['concern'],
+                'batch_no' => (string)$batchRow['batch_no'],
+                'batch_date' => (string)$batchRow['batch_date'],
+                'product' => empty($productParts) ? '-' : implode("\n", $productParts),
+                'hsn_code' => $hsnCode !== '' ? $hsnCode : '-',
+                'supplier_buyers' => implode("\n", $parties),
+                'generated_qty' => $generatedQty,
+                'sold_qty' => $soldQty,
+                'purchase_rate' => $costKnown ? $purchaseRate : 'COST NOT SET',
+                'selling_price' => $sellingPrice,
+                'unit_profit' => $costKnown ? $unitProfit : 'COST NOT SET',
+                'margin_percent' => $costKnown
+                    ? ($sellingPrice > 0 ? ($unitProfit / $sellingPrice) * 100 : 0.0)
+                    : 'COST NOT SET',
+                'total_cost' => $costKnown ? $totalCost : 'COST NOT SET',
+                'total_selling' => $totalSelling,
+                'expected_profit' => $costKnown ? $expectedProfit : 'COST NOT SET',
+                'realized_profit' => $realizedProfit ?? 'COST NOT SET',
+                'status' => !$costKnown
+                    ? 'COST NOT SET'
+                    : ($expectedProfit > 0 ? 'PROFIT' : ($expectedProfit < 0 ? 'LOSS' : 'BREAK-EVEN')),
+            ];
+        }
+
+        foreach ($expenseRows as $expenseRow) {
+            $concernId = (int)$expenseRow['concern_id'];
+            if (!isset($metricsByConcern[$concernId])) {
+                continue;
+            }
+            $metricsByConcern[$concernId]['expense_entries'] = (int)$expenseRow['expense_entries'];
+            $metricsByConcern[$concernId]['paid_entries'] = (int)$expenseRow['paid_entries'];
+            $metricsByConcern[$concernId]['paid_expenses'] = (float)$expenseRow['paid_expenses'];
+            $metricsByConcern[$concernId]['pending_entries'] = (int)$expenseRow['pending_entries'];
+            $metricsByConcern[$concernId]['pending_expenses'] = (float)$expenseRow['pending_expenses'];
+        }
+
+        $overall = $emptyMetrics;
+        foreach ($metricsByConcern as &$metrics) {
+            foreach (['generated_qty', 'sold_qty', 'total_cost', 'total_selling', 'costed_total_selling', 'expected_profit', 'realized_profit', 'expense_entries', 'paid_entries', 'paid_expenses', 'pending_entries', 'pending_expenses'] as $field) {
+                $overall[$field] += $metrics[$field];
+            }
+            foreach ($metrics['batch_ids'] as $batchId => $_) {
+                $overall['batch_ids'][$batchId] = true;
+            }
+            foreach ($metrics['uncosted_batch_ids'] as $batchId => $_) {
+                $overall['uncosted_batch_ids'][$batchId] = true;
+            }
+        }
+        unset($metrics);
+
+        $expectedProfitByBatch = [];
+        foreach ($detailRows as $detailRow) {
+            if (!is_numeric($detailRow['expected_profit'])) {
+                continue;
+            }
+            $batchId = $detailRow['batch_id'];
+            $expectedProfitByBatch[$batchId] = ($expectedProfitByBatch[$batchId] ?? 0.0) + $detailRow['expected_profit'];
+        }
+        $profitBatchCount = 0;
+        $lossBatchCount = 0;
+        foreach ($expectedProfitByBatch as $expectedBatchProfit) {
+            if ($expectedBatchProfit > 0) {
+                $profitBatchCount++;
+            } elseif ($expectedBatchProfit < 0) {
+                $lossBatchCount++;
+            }
+        }
+        $reportNotes = [];
+        $uncostedBatchCount = count($overall['uncosted_batch_ids']);
+        if ($uncostedBatchCount > 0) {
+            $reportNotes[] = $uncostedBatchCount . ' batch(es) have no cost price. Totals and margins include only batches with a known cost; set a variant cost price or record a purchase to complete the report.';
+        }
+        if ($usedFifoAllocation) {
+            $reportNotes[] = 'POS sales without a batch link were allocated FIFO to the oldest matching batches by variant.';
+        }
+        $reportNote = implode(' ', $reportNotes);
+
+        if ($detailLevel === 'SUMMARY') {
+            $headers = ['Concern', 'Batches', 'Generated Qty', 'Sold Qty', 'Total Cost', 'Total Selling', 'Expected P/L', 'Realized P/L', 'Expense Entries', 'Paid Expense Entries', 'Paid Expenses', 'Pending Expense Entries', 'Pending Expenses', 'Net P/L', 'Status'];
+            $rows = [];
+            foreach ($metricsByConcern as $concernId => $metrics) {
+                $netProfit = $metrics['realized_profit'] - $metrics['paid_expenses'];
+                $rows[] = [
+                    $concernNames[$concernId],
+                    count($metrics['batch_ids']),
+                    $metrics['generated_qty'],
+                    $metrics['sold_qty'],
+                    $metrics['total_cost'],
+                    $metrics['total_selling'],
+                    $metrics['expected_profit'],
+                    $metrics['realized_profit'],
+                    $metrics['expense_entries'],
+                    $metrics['paid_entries'],
+                    $metrics['paid_expenses'],
+                    $metrics['pending_entries'],
+                    $metrics['pending_expenses'],
+                    $netProfit,
+                    $netProfit > 0 ? 'PROFIT' : ($netProfit < 0 ? 'LOSS' : 'BREAK-EVEN'),
+                ];
+            }
+            if (count($metricsByConcern) > 1) {
+                $overallNet = $overall['realized_profit'] - $overall['paid_expenses'];
+                $rows[] = [
+                    'OVERALL',
+                    count($overall['batch_ids']),
+                    $overall['generated_qty'],
+                    $overall['sold_qty'],
+                    $overall['total_cost'],
+                    $overall['total_selling'],
+                    $overall['expected_profit'],
+                    $overall['realized_profit'],
+                    $overall['expense_entries'],
+                    $overall['paid_entries'],
+                    $overall['paid_expenses'],
+                    $overall['pending_entries'],
+                    $overall['pending_expenses'],
+                    $overallNet,
+                    $overallNet > 0 ? 'PROFIT' : ($overallNet < 0 ? 'LOSS' : 'BREAK-EVEN'),
+                ];
+            }
+            return [
+                'grain' => 'Concern-wise summary with an overall total when multiple concerns are selected',
+                'headers' => $headers,
+                'rows' => $rows,
+                'profit_batch_count' => $profitBatchCount,
+                'loss_batch_count' => $lossBatchCount,
+                'uncosted_batch_count' => $uncostedBatchCount,
+                'costed_selling_value' => $overall['costed_total_selling'],
+                'fifo_allocation_used' => $usedFifoAllocation,
+                'note' => $reportNote,
+            ];
+        }
+
+        $showConcernColumn = count($metricsByConcern) > 1;
+        $headers = ['BATCH CODE'];
+        if ($showConcernColumn) {
+            $headers[] = 'CONCERN';
+        }
+        $headers = array_merge($headers, [
+            'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
+            'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
+            'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
+        ]);
+        $formatQty = static function (float $qty): string {
+            return abs($qty - round($qty)) < 0.00001
+                ? number_format($qty, 0)
+                : rtrim(rtrim(number_format($qty, 2), '0'), '.');
+        };
+        $toRow = static function (array $fields) use ($headers): array {
+            return array_map(static function (string $header) use ($fields) {
+                return $fields[$header] ?? '';
+            }, $headers);
+        };
+        $rows = [];
+        foreach ($detailRows as $row) {
+            $rows[] = $toRow([
+                'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
+                'CONCERN' => $row['concern'],
+                'PRODUCT / BRAND / VARIANT' => $row['product'],
+                'HSN CODE' => $row['hsn_code'],
+                'SUPPLIER / BUYERS' => $row['supplier_buyers'],
+                'GEN / SOLD' => $formatQty($row['generated_qty']) . ' / ' . $formatQty($row['sold_qty']),
+                'PURCHASE RATE' => $row['purchase_rate'],
+                'SELLING PRICE' => $row['selling_price'],
+                'UNIT P/L' => $row['unit_profit'],
+                'MARGIN %' => $row['margin_percent'],
+                'TOTAL COST' => $row['total_cost'],
+                'TOTAL SELLING' => $row['total_selling'],
+                'EXPECTED P/L' => $row['expected_profit'],
+                'REALIZED P/L' => $row['realized_profit'],
+                'STATUS' => $row['status'],
+            ]);
+        }
+
+        $overallNetProfit = $overall['realized_profit'] - $overall['paid_expenses'];
+        $missingCostLabel = $uncostedBatchCount > 0
+            ? '; Cost missing: ' . $uncostedBatchCount . ' batch(es)'
+            : '';
+        if (!empty($rows) || $overall['expense_entries'] > 0) {
+            $overallMargin = $overall['costed_total_selling'] > 0
+                ? ($overall['expected_profit'] / $overall['costed_total_selling']) * 100
+                : 0.0;
+            $rows[] = $toRow([
+                'BATCH CODE' => 'TOTAL GROSS (' . count($overall['batch_ids']) . ' Batches' . $missingCostLabel . ')',
+                'CONCERN' => 'OVERALL',
+                'GEN / SOLD' => $formatQty($overall['generated_qty']) . ' / ' . $formatQty($overall['sold_qty']),
+                'MARGIN %' => $overallMargin,
+                'TOTAL COST' => $overall['total_cost'],
+                'TOTAL SELLING' => $overall['total_selling'],
+                'EXPECTED P/L' => $overall['expected_profit'],
+                'REALIZED P/L' => $overall['realized_profit'],
+                'STATUS' => ($overall['expected_profit'] >= 0 ? 'GROSS PROFIT' : 'GROSS LOSS')
+                    . ($uncostedBatchCount > 0 ? ' (COST MISSING)' : ''),
+            ]);
+            $rows[] = $toRow([
+                'BATCH CODE' => 'LESS: OPERATING EXPENSES (' . $overall['expense_entries'] . ' entries; Paid: ₹' . number_format($overall['paid_expenses'], 2) . '; Pending: ₹' . number_format($overall['pending_expenses'], 2) . ')',
+                'CONCERN' => 'OVERALL',
+                'REALIZED P/L' => -$overall['paid_expenses'],
+                'STATUS' => 'EXPENSES',
+            ]);
+            $rows[] = $toRow([
+                'BATCH CODE' => 'FINAL NET PROFIT / LOSS (AFTER REDUCING EXPENSES)',
+                'CONCERN' => 'OVERALL',
+                'EXPECTED P/L' => $overall['expected_profit'],
+                'REALIZED P/L' => $overallNetProfit,
+                'STATUS' => $overallNetProfit > 0 ? 'NET PROFIT' : ($overallNetProfit < 0 ? 'NET LOSS' : 'BREAK-EVEN'),
+            ]);
+        }
+
+        return [
+            'grain' => 'Batch-wise P&L with gross, expense, and net totals',
+            'note' => $reportNote,
+            'headers' => $headers,
+            'rows' => $rows,
+            'profit_batch_count' => $profitBatchCount,
+            'loss_batch_count' => $lossBatchCount,
+            'uncosted_batch_count' => $uncostedBatchCount,
+            'costed_selling_value' => $overall['costed_total_selling'],
+            'fifo_allocation_used' => $usedFifoAllocation,
         ];
     }
 
@@ -1717,6 +2297,75 @@ class ExportCenterService {
         $hasRevenue = false;
         $hasExpenditure = false;
         $expenditureSources = [];
+
+        if (isset($selectedModules['profit_loss'])) {
+            $profitLoss = self::fetchProfitLossDataset($startDate, $endDate, $concernIds, 'SUMMARY');
+            $profitLossSummary = null;
+            foreach ($profitLoss['rows'] as $row) {
+                if (($row[0] ?? '') === 'OVERALL') {
+                    $profitLossSummary = $row;
+                    break;
+                }
+            }
+            if ($profitLossSummary === null && !empty($profitLoss['rows'])) {
+                $profitLossSummary = $profitLoss['rows'][0];
+            }
+
+            if ($profitLossSummary !== null) {
+                $batchCount = (int)$profitLossSummary[1];
+                $generatedQty = (float)$profitLossSummary[2];
+                $soldQty = (float)$profitLossSummary[3];
+                $costedSelling = (float)($profitLoss['costed_selling_value'] ?? $profitLossSummary[5]);
+                $expectedProfit = (float)$profitLossSummary[6];
+                $realizedProfit = (float)$profitLossSummary[7];
+                $uncostedBatchCount = (int)($profitLoss['uncosted_batch_count'] ?? 0);
+                $paidExpenseEntries = (int)$profitLossSummary[9];
+                $paidExpenses = (float)$profitLossSummary[10];
+                $pendingExpenseEntries = (int)$profitLossSummary[11];
+                $pendingExpenses = (float)$profitLossSummary[12];
+                $netProfit = (float)$profitLossSummary[13];
+
+                $cards[] = [
+                    'label' => 'Generated Pieces',
+                    'value' => $generatedQty,
+                    'format' => 'quantity',
+                    'detail' => number_format($soldQty) . ' sold',
+                    'tone' => 'primary',
+                ];
+                $cards[] = [
+                    'label' => 'Overall Margin',
+                    'value' => $costedSelling > 0 ? ($expectedProfit / $costedSelling) * 100 : 0,
+                    'format' => 'percentage',
+                    'detail' => 'Expected profit as a percentage of selling value for costed batches'
+                        . ($uncostedBatchCount > 0 ? '; ' . number_format($uncostedBatchCount) . ' batch(es) missing cost' : ''),
+                    'tone' => 'primary',
+                ];
+                $cards[] = [
+                    'label' => 'Gross Realized P/L',
+                    'value' => $realizedProfit,
+                    'format' => 'currency',
+                    'detail' => number_format((int)($profitLoss['profit_batch_count'] ?? 0)) . ' Profit · '
+                        . number_format((int)($profitLoss['loss_batch_count'] ?? 0)) . ' Loss · Net after expenses: ₹'
+                        . number_format($netProfit, 2)
+                        . ($uncostedBatchCount > 0 ? ' · ' . number_format($uncostedBatchCount) . ' batch(es) missing cost' : '')
+                        . (!empty($profitLoss['fifo_allocation_used']) ? ' · FIFO used for unlinked POS sales' : ''),
+                    'tone' => $realizedProfit >= 0 ? 'success' : 'danger',
+                ];
+                $cards[] = [
+                    'label' => 'Operating Expenses',
+                    'value' => $paidExpenses,
+                    'format' => 'currency',
+                    'detail' => number_format($paidExpenseEntries) . ' paid · ' . number_format($pendingExpenseEntries) . ' pending (₹' . number_format($pendingExpenses, 2) . ')',
+                    'tone' => 'warning',
+                ];
+
+                $financialRows[] = ['label' => 'Expected batch P/L', 'records' => $batchCount, 'amount' => $expectedProfit];
+                $financialRows[] = ['label' => 'Gross realized P/L', 'records' => $batchCount, 'amount' => $realizedProfit];
+                $financialRows[] = ['label' => 'Paid operating expenses', 'records' => $paidExpenseEntries, 'amount' => $paidExpenses];
+                $financialRows[] = ['label' => 'Pending operating expenses', 'records' => $pendingExpenseEntries, 'amount' => $pendingExpenses];
+                $financialRows[] = ['label' => 'Net realized P/L', 'records' => $batchCount, 'amount' => $netProfit];
+            }
+        }
 
         $billTypes = [];
         if (isset($selectedModules['billing'])) {
@@ -2057,7 +2706,9 @@ class ExportCenterService {
             'cards' => $cards,
             'financial_rows' => $financialRows,
             'operation_rows' => $operationRows,
-            'financial_note' => 'Net operating balance is sales less selected purchase bills and expense vouchers. Returns/exchanges are shown as quantities because a consistent credit value is not available for every record.',
+            'financial_note' => isset($selectedModules['profit_loss'])
+                ? 'Expected P/L uses batch quantity and variant cost/selling prices. Realized P/L uses batch-linked sales less the cost of sold items; paid operating expenses are deducted from net P/L, while pending expenses are shown separately.'
+                : 'Net operating balance is sales less selected purchase bills and expense vouchers. Returns/exchanges are shown as quantities because a consistent credit value is not available for every record.',
             'stock_note' => 'Stock figures are current live balances and are not restricted by the selected date range.',
         ];
     }
@@ -2245,7 +2896,7 @@ class ExportCenterService {
         $totalRows = 0;
         foreach ($moduleKeys as $key) {
             $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
-            if (!empty($selectedAttrs)) {
+            if ($key !== 'profit_loss' && !empty($selectedAttrs)) {
                 $ds = self::applyColumnFilter($ds, $selectedAttrs);
             }
             $totalRows += count($ds['rows']);

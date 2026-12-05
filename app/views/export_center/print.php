@@ -40,14 +40,31 @@
         th { background: #1e293b; color: #fff; text-align: left; padding: 6px 8px; border: 1px solid #334155; font-weight: 600; }
         td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: top; }
         tr:nth-child(even) td { background: #f8fafc; }
+        .profit-loss-section { overflow-x: auto; }
+        .profit-loss-table { min-width: 1000px; font-size: 9px; }
+        .profit-loss-table td { white-space: pre-line; }
+        .profit-loss-table .pnl-gross-row td { background: #e9f8ee !important; color: #166534; font-weight: 700; }
+        .profit-loss-table .pnl-expense-row td { background: #fff7ed !important; color: #9a3412; font-weight: 650; }
+        .profit-loss-table .pnl-net-row td { background: #eaf2ff !important; color: #1e3a8a; font-weight: 750; border-top: 2px solid #93c5fd; }
+        .pnl-status { display: inline-block; padding: 3px 7px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+        .pnl-status.profit { background: #dcfce7; color: #166534; }
+        .pnl-status.loss { background: #fee2e2; color: #991b1b; }
+        .pnl-status.neutral { background: #e2e8f0; color: #475569; }
+        .pnl-status.warning { background: #fef3c7; color: #92400e; }
         .empty-row { color: #64748b; font-style: italic; text-align: center; padding: 10px; }
         @media print {
             .print-toolbar { display: none !important; }
             body { margin: 8mm; }
             .mod-section { page-break-inside: auto; }
+            .profit-loss-section { overflow: visible; }
+            .profit-loss-table { min-width: 0; width: 100%; table-layout: fixed; font-size: 8px; }
+            .profit-loss-table th, .profit-loss-table td { padding: 3px 4px; overflow-wrap: anywhere; }
             tr { page-break-inside: avoid; }
         }
     </style>
+    <?php if (!empty(array_filter($printDatasets, static fn(array $dataset): bool => ($dataset['key'] ?? '') === 'profit_loss'))): ?>
+        <style>@media print { @page { size: landscape; margin: 8mm; } }</style>
+    <?php endif; ?>
 </head>
 <body>
     <div class="print-toolbar">
@@ -83,9 +100,13 @@
                         <?php
                             $cardFormat = $card['format'] ?? 'quantity';
                             $cardValue = (float)($card['value'] ?? 0);
-                            $formattedCardValue = $cardFormat === 'currency'
-                                ? '₹' . number_format($cardValue, 2)
-                                : number_format($cardValue, 2);
+                            if ($cardFormat === 'currency') {
+                                $formattedCardValue = '₹' . number_format($cardValue, 2);
+                            } elseif ($cardFormat === 'percentage') {
+                                $formattedCardValue = number_format($cardValue, 2) . '%';
+                            } else {
+                                $formattedCardValue = number_format($cardValue, 2);
+                            }
                         ?>
                         <div class="overview-card <?= htmlspecialchars($card['tone'] ?? '') ?>">
                             <div class="overview-label"><?= htmlspecialchars($card['label']) ?></div>
@@ -157,15 +178,26 @@
         </div>
     <?php else: ?>
         <?php foreach ($printDatasets as $ds): ?>
-            <div class="mod-section">
+            <?php
+                $isProfitLoss = ($ds['key'] ?? '') === 'profit_loss';
+                $headers = array_values($ds['headers'] ?? []);
+                $headerIndexes = array_flip($headers);
+                $rows = $ds['rows'] ?? [];
+                $recordCount = (int)($ds['record_count'] ?? count($rows));
+                if ($isProfitLoss && !isset($ds['record_count']) && count($rows) >= 3
+                    && str_starts_with((string)($rows[count($rows) - 1][0] ?? ''), 'FINAL NET')) {
+                    $recordCount = max(0, $recordCount - 3);
+                }
+            ?>
+            <div class="mod-section <?= $isProfitLoss ? 'profit-loss-section' : '' ?>">
                 <div class="mod-title">
-                    <span><?= htmlspecialchars($ds['title']) ?> (<?= count($ds['rows']) ?> records)</span>
+                    <span><?= htmlspecialchars($ds['title']) ?> (<?= number_format($recordCount) ?> records)</span>
                     <span style="font-weight: 500; font-size: 11px;">Grain: <?= htmlspecialchars($ds['grain']) ?></span>
                 </div>
                 <?php if (!empty($ds['note'])): ?>
                     <div class="mod-note"><?= htmlspecialchars($ds['note']) ?></div>
                 <?php endif; ?>
-                <table>
+                <table class="<?= $isProfitLoss ? 'profit-loss-table' : '' ?>">
                     <?php if (!empty($ds['headers'])): ?>
                         <thead>
                             <tr>
@@ -176,17 +208,52 @@
                         </thead>
                     <?php endif; ?>
                     <tbody>
-                        <?php if (empty($ds['rows'])): ?>
+                        <?php if (empty($rows)): ?>
                             <tr>
-                                <td colspan="<?= max(1, count($ds['headers'])) ?>" class="empty-row">No records found for selected filters.</td>
+                                <td colspan="<?= max(1, count($headers)) ?>" class="empty-row">No records found for selected filters.</td>
                             </tr>
                         <?php else: ?>
-                            <?php foreach ($ds['rows'] as $row): ?>
-                                <tr>
-                                    <?php foreach (\App\Core\MoneyFormatter::formatExportRow($row, $ds['headers']) as $cell): ?>
-                                        <td><?= htmlspecialchars((string)($cell ?? '')) ?></td>
-                                    <?php endforeach; ?>
-                                </tr>
+                            <?php foreach ($rows as $row): ?>
+                                <?php
+                                    $cells = \App\Core\MoneyFormatter::formatExportRow($row, $headers);
+                                    $rowLabel = (string)($cells[0] ?? '');
+                                    $footer = null;
+                                    if ($isProfitLoss && str_starts_with($rowLabel, 'TOTAL GROSS')) {
+                                        $footer = ['pnl-gross-row', 'GEN / SOLD'];
+                                    } elseif ($isProfitLoss && str_starts_with($rowLabel, 'LESS: OPERATING EXPENSES')) {
+                                        $footer = ['pnl-expense-row', 'REALIZED P/L'];
+                                    } elseif ($isProfitLoss && str_starts_with($rowLabel, 'FINAL NET PROFIT / LOSS')) {
+                                        $footer = ['pnl-net-row', 'EXPECTED P/L'];
+                                    }
+                                    $statusIndex = $headerIndexes['STATUS'] ?? -1;
+                                    $renderCell = static function ($cell, int $index) use ($isProfitLoss, $statusIndex): string {
+                                        $value = htmlspecialchars((string)($cell ?? ''));
+                                        if ($isProfitLoss && $index === $statusIndex && $value !== '') {
+                                            $tone = stripos($value, 'cost not set') !== false || stripos($value, 'cost missing') !== false
+                                                ? 'warning'
+                                                : (stripos($value, 'loss') !== false
+                                                    ? 'loss'
+                                                    : (stripos($value, 'profit') !== false ? 'profit' : 'neutral'));
+                                            return '<td><span class="pnl-status ' . $tone . '">' . $value . '</span></td>';
+                                        }
+                                        return '<td>' . $value . '</td>';
+                                    };
+                                ?>
+                                <?php if ($footer !== null): ?>
+                                    <?php $span = $headerIndexes[$footer[1]] ?? 1; ?>
+                                    <tr class="<?= $footer[0] ?>">
+                                        <td colspan="<?= $span ?>"><?= htmlspecialchars($rowLabel) ?></td>
+                                        <?php for ($cellIndex = $span; $cellIndex < count($cells); $cellIndex++): ?>
+                                            <?= $renderCell($cells[$cellIndex], $cellIndex) ?>
+                                        <?php endfor; ?>
+                                    </tr>
+                                <?php else: ?>
+                                    <tr>
+                                        <?php foreach ($cells as $cellIndex => $cell): ?>
+                                            <?= $renderCell($cell, (int)$cellIndex) ?>
+                                        <?php endforeach; ?>
+                                    </tr>
+                                <?php endif; ?>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </tbody>

@@ -134,6 +134,16 @@ $years = range($currentYear - 3, $currentYear + 1);
 .ec-preview-table { margin-bottom:0; font-size:.8rem; }
 .ec-preview-table thead th { position:sticky; top:0; z-index:1; white-space:nowrap; background:#334155; color:#fff; border-color:#475569; }
 .ec-preview-table td { min-width:90px; vertical-align:middle; }
+.ec-preview-pnl-table { min-width:1200px; font-size:.76rem; }
+.ec-preview-pnl-table td { white-space:pre-line; }
+.ec-preview-pnl-table .pnl-gross-row td { background:#e9f8ee !important; color:#166534; font-weight:700; }
+.ec-preview-pnl-table .pnl-expense-row td { background:#fff7ed !important; color:#9a3412; font-weight:650; }
+.ec-preview-pnl-table .pnl-net-row td { background:#eaf2ff !important; color:#1e3a8a; font-weight:750; border-top:2px solid #93c5fd; }
+.ec-pnl-status { display:inline-block; padding:3px 8px; border-radius:999px; font-size:.7rem; font-weight:750; white-space:nowrap; }
+.ec-pnl-status.profit { background:#dcfce7; color:#166534; }
+.ec-pnl-status.loss { background:#fee2e2; color:#991b1b; }
+.ec-pnl-status.neutral { background:#e2e8f0; color:#475569; }
+.ec-pnl-status.warning { background:#fef3c7; color:#92400e; }
 .ec-preview-dataset-note { padding:8px 14px; background:#eff6ff; color:#1e40af; font-size:.78rem; border-bottom:1px solid #dbeafe; }
 .ec-preview-empty { padding:22px; color:#64748b; text-align:center; font-size:.85rem; }
 @media (max-width: 575.98px) {
@@ -655,6 +665,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 maximumFractionDigits: 2
             }).format(number);
         }
+        if (format === 'percentage') {
+            return number.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + '%';
+        }
         return number.toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
 
@@ -794,7 +807,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 html += `<div class="accordion-item preview-dataset-item" data-search="${escapeHtml(ds.title).toLocaleLowerCase()}">`;
                 html += `<h3 class="accordion-header" id="${titleId}"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" aria-controls="${collapseId}">`;
                 html += `<span class="ec-preview-module-name">${escapeHtml(ds.title)}</span>`;
-                html += `<span class="ec-preview-module-count">${Number(ds.total_count || 0).toLocaleString('en-IN')} records</span>`;
+                html += `<span class="ec-preview-module-count">${Number(ds.record_count ?? ds.total_count ?? 0).toLocaleString('en-IN')} records</span>`;
                 html += `<span class="ec-preview-grain">Grain: ${escapeHtml(ds.grain)}</span></button></h3>`;
                 html += `<div id="${collapseId}" class="accordion-collapse collapse" aria-labelledby="${titleId}"><div class="accordion-body">`;
                 if (ds.note) {
@@ -803,7 +816,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (ds.truncated) {
                     html += `<div class="px-3 py-2 bg-warning-subtle text-warning-emphasis small border-bottom">Showing first 100 of ${ds.total_count} rows in preview. Download CSV/Excel for all rows.</div>`;
                 }
-                html += `<div class="table-responsive"><table class="table table-sm table-hover table-striped ec-preview-table">`;
+                const isProfitLoss = ds.key === 'profit_loss';
+                const headers = ds.headers || [];
+                const headerIndexes = Object.fromEntries(headers.map((header, i) => [header, i]));
+                const tableClass = isProfitLoss ? 'ec-preview-table ec-preview-pnl-table' : 'ec-preview-table';
+                html += `<div class="table-responsive"><table class="table table-sm table-hover table-striped ${tableClass}">`;
                 if (ds.headers && ds.headers.length) {
                     html += `<thead class="table-dark"><tr>${ds.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
                 }
@@ -813,7 +830,46 @@ document.addEventListener('DOMContentLoaded', function() {
                     html += `<tr><td colspan="${span}" class="ec-preview-empty">No records found for the selected filters.</td></tr>`;
                 } else {
                     ds.rows.forEach(row => {
-                        html += `<tr>${Object.values(row).map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`;
+                        const cells = Array.isArray(row) ? row : Object.values(row);
+                        const label = String(cells[0] ?? '');
+                        const footer = isProfitLoss
+                            ? ({
+                                'TOTAL GROSS': ['pnl-gross-row', 'GEN / SOLD'],
+                                'LESS: OPERATING EXPENSES': ['pnl-expense-row', 'REALIZED P/L'],
+                                'FINAL NET PROFIT / LOSS': ['pnl-net-row', 'EXPECTED P/L']
+                            }[label.split(' (')[0]] || null)
+                            : null;
+                        const statusIndex = headerIndexes['STATUS'];
+                        const renderCell = (cell, cellIndex) => {
+                            const value = cell ?? '';
+                            if (cellIndex === statusIndex && value !== '') {
+                                const status = String(value);
+                                const tone = /cost not set|cost missing/i.test(status)
+                                    ? 'warning'
+                                    : (/loss/i.test(status) ? 'loss' : (/profit/i.test(status) ? 'profit' : 'neutral'));
+                                return `<td><span class="ec-pnl-status ${tone}">${escapeHtml(status)}</span></td>`;
+                            }
+                            const moneyHeaders = ['PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L'];
+                            if (moneyHeaders.includes(headers[cellIndex]) && value !== '' && Number.isFinite(Number(value))) {
+                                return `<td>${escapeHtml(formatOverviewValue(value, 'currency'))}</td>`;
+                            }
+                            if (headers[cellIndex] === 'MARGIN %' && value !== '' && Number.isFinite(Number(value))) {
+                                return `<td>${escapeHtml(formatOverviewValue(value, 'percentage'))}</td>`;
+                            }
+                            return `<td>${escapeHtml(value)}</td>`;
+                        };
+
+                        if (footer) {
+                            const [rowClass, spanHeader] = footer;
+                            const span = headerIndexes[spanHeader] || 1;
+                            html += `<tr class="${rowClass}"><td colspan="${span}">${escapeHtml(label)}</td>`;
+                            for (let cellIndex = span; cellIndex < cells.length; cellIndex++) {
+                                html += renderCell(cells[cellIndex], cellIndex);
+                            }
+                            html += '</tr>';
+                        } else {
+                            html += `<tr>${cells.map((cell, cellIndex) => renderCell(cell, cellIndex)).join('')}</tr>`;
+                        }
                     });
                 }
                 html += `</tbody></table></div></div></div></div>`;

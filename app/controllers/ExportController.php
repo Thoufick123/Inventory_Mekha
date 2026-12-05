@@ -160,14 +160,20 @@ class ExportController extends Controller {
                 $ctx['unit_ids'],
                 $detailLevel
             );
-            if (!empty($validation['variant_attrs'])) {
+            if ($key !== 'profit_loss' && !empty($validation['variant_attrs'])) {
                 $ds = ExportCenterService::applyColumnFilter($ds, $validation['variant_attrs']);
             }
             $rowCount = count($ds['rows']);
             $totalRows += $rowCount;
+            $hasProfitLossFooter = $key === 'profit_loss'
+                && $rowCount >= 3
+                && str_starts_with((string)($ds['rows'][$rowCount - 1][0] ?? ''), 'FINAL NET');
+            $ds['record_count'] = max(0, $rowCount - ($hasProfitLossFooter ? 3 : 0));
             // Limit preview payload per module to keep modal responsive
             if ($rowCount > 100) {
-                $ds['rows'] = array_slice($ds['rows'], 0, 100);
+                $ds['rows'] = $hasProfitLossFooter
+                    ? array_merge(array_slice($ds['rows'], 0, 97), array_slice($ds['rows'], -3))
+                    : array_slice($ds['rows'], 0, 100);
                 $ds['truncated'] = true;
                 $ds['total_count'] = $rowCount;
             } else {
