@@ -45,6 +45,14 @@ check('CSV formula-injection escaping & unformatted numeric decimals', function 
     }
 });
 
+check('P/L amount columns format as currency in exports', function () {
+    foreach (['UNIT P/L', 'EXPECTED P/L', 'REALIZED P/L'] as $header) {
+        if (\App\Core\MoneyFormatter::formatExportCell(1250, $header) !== '₹1,250') {
+            throw new Exception("Currency formatting failed for {$header}.");
+        }
+    }
+});
+
 check('Validation rejects empty modules, invalid format, invalid detail_level, and bad dates', function () {
     $res = ExportCenterService::validateExportRequest([
         'format'       => 'invalid',
@@ -129,6 +137,93 @@ check('Admin Export Center defaults to the active concern', function () {
         } else {
             unset($_SESSION['super_admin_concern_id']);
         }
+    }
+});
+
+check('Profit and Loss export supports concern and consolidated views', function () {
+    $concerns = Auth::allConcerns();
+    if (empty($concerns)) {
+        throw new Exception('Expected at least one concern for the P&L scope test.');
+    }
+
+    $start = date('Y-m-01');
+    $end = date('Y-m-d');
+    $concern = $concerns[0];
+    $concernId = (int)$concern['id'];
+    $summary = ExportCenterService::fetchModuleDataset('profit_loss', $start, $end, [$concernId], [], 'SUMMARY');
+    if (($summary['headers'][0] ?? '') !== 'BATCH CODE'
+        || !in_array('EXPECTED P/L', $summary['headers'], true)
+        || !in_array('REALIZED P/L', $summary['headers'], true)
+        || !in_array('STATUS', $summary['headers'], true)) {
+        throw new Exception('The P&L report is missing its batch-level columns.');
+    }
+    foreach ($summary['rows'] as $row) {
+        if (count($row) !== count($summary['headers'])) {
+            throw new Exception('A concern P&L row does not match its headers.');
+        }
+    }
+
+    $consolidated = ExportCenterService::fetchModuleDataset('profit_loss', $start, $end, [], [], 'SUMMARY');
+    if (count($concerns) > 1 && !in_array('CONCERN', $consolidated['headers'], true)) {
+        throw new Exception('The consolidated P&L report is missing its concern column.');
+    }
+
+    $overview = ExportCenterService::buildLiveReportSummary(['profit_loss'], $start, $end, [$concernId]);
+    $hasPercentageCard = false;
+    foreach ($overview['cards'] as $card) {
+        if (($card['format'] ?? '') === 'percentage') {
+            $hasPercentageCard = true;
+            break;
+        }
+    }
+    if (!$hasPercentageCard || empty($overview['financial_rows'])) {
+        throw new Exception('The P&L preview summary is missing margin or financial totals.');
+    }
+
+    $detailed = ExportCenterService::fetchModuleDataset('profit_loss', $start, $end, [$concernId], [], 'DETAILED');
+    $printOverview = $overview;
+    $printDatasets = [$detailed];
+    $printMeta = ExportCenterService::buildScopeMetadata($start, $end, [$concernId], [], 'DETAILED');
+    $printTotalRows = count($detailed['rows']);
+    $printMaxRows = ExportCenterService::PRINT_MAX_ROWS;
+    $printOversized = false;
+    ob_start();
+    require __DIR__ . '/../app/views/export_center/print.php';
+    $printHtml = ob_get_clean();
+    if (!preg_match('/Overall Margin<\\/div>\\s*<div class="overview-value">[0-9,.]+%/s', $printHtml)
+        || strpos($printHtml, 'Profit and Loss') === false
+        || strpos($printHtml, 'profit-loss-table') === false
+        || strpos($printHtml, '@page { size: landscape') === false) {
+        throw new Exception('The printable P&L preview is missing the margin card or formatted batch table.');
+    }
+    if (!empty($detailed['note']) && strpos($printHtml, htmlspecialchars($detailed['note'])) === false) {
+        throw new Exception('The printable P&L report is missing its cost-data warning.');
+    }
+
+    $expenseLine = null;
+    $netLine = null;
+    $realizedIndex = array_search('REALIZED P/L', $detailed['headers'], true);
+    $expectedIndex = array_search('EXPECTED P/L', $detailed['headers'], true);
+    foreach ($detailed['rows'] as $row) {
+        if (count($row) !== count($detailed['headers'])) {
+            throw new Exception('A detailed P&L row does not match its headers.');
+        }
+        if (($row[0] ?? '') === 'LESS: OPERATING EXPENSES') {
+            $expenseLine = $row;
+        } elseif (($row[0] ?? '') === 'FINAL NET PROFIT / LOSS') {
+            $netLine = $row;
+        }
+    }
+    if ($realizedIndex === false || $expectedIndex === false) {
+        throw new Exception('The detailed P&L amount columns are missing.');
+    }
+    if (($expenseLine !== null && !is_numeric($expenseLine[$realizedIndex]))
+        || ($netLine !== null && (!is_numeric($netLine[$expectedIndex]) || !is_numeric($netLine[$realizedIndex])))) {
+        throw new Exception('The detailed P&L expense and net-profit totals are misaligned.');
+    }
+    if (($expenseLine !== null && strpos($printHtml, 'class="pnl-expense-row"') === false)
+        || ($netLine !== null && strpos($printHtml, 'class="pnl-net-row"') === false)) {
+        throw new Exception('Printable P&L totals are missing their distinct report styling.');
     }
 });
 

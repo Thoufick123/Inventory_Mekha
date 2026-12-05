@@ -764,10 +764,10 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                             <tr class="text-dark fw-bold border-bottom">
                                 <th>Item</th>
                                 <th class="text-center">Qty</th>
-                                <th class="text-end">MRP<br>Price</th>
-                                <th class="text-end">Selling<br>Price</th>
+                                <th class="text-end">MRP</th>
+                                <th class="text-end">Selling</th>
                                 <th class="text-end">GST<br>%</th>
-                                <th class="text-end">Bill<br>Amount</th>
+                                <th class="text-end">Bill<br>Amt</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -775,7 +775,6 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                 <tr>
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
-                                        <small>Size: <?= htmlspecialchars($it['size'] ?: '-') ?></small>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
                                             <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                         <?php endif; ?>
@@ -815,10 +814,26 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <span>Taxable Subtotal:</span>
                         <span>₹<?= number_format($printInvoice['total_amount'], 2) ?></span>
                     </div>
-                    <div class="d-flex justify-content-between">
-                        <span>GST Tax Amount:</span>
-                        <span>₹<?= number_format($printInvoice['tax_amount'], 2) ?></span>
-                    </div>
+                    <?php if ($printGstType === 'both'): ?>
+                        <div class="d-flex justify-content-between">
+                            <span>CGST:</span>
+                            <span>₹<?= number_format($printCgstAmount, 2) ?></span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>SGST:</span>
+                            <span>₹<?= number_format($printSgstAmount, 2) ?></span>
+                        </div>
+                    <?php elseif ($printGstType === 'igst'): ?>
+                        <div class="d-flex justify-content-between">
+                            <span>IGST:</span>
+                            <span>₹<?= number_format($printGstAmount, 2) ?></span>
+                        </div>
+                    <?php else: ?>
+                        <div class="d-flex justify-content-between">
+                            <span>GST Exempt (0%):</span>
+                            <span>₹<?= number_format($printGstAmount, 2) ?></span>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($printCouponDiscountAmount > 0): ?>
                         <div class="d-flex justify-content-between text-primary fw-semibold">
                             <span>Coupon (<?= htmlspecialchars($printInvoice['applied_coupon_code'] ?? '') ?>):</span>

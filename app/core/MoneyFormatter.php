@@ -39,7 +39,7 @@ final class MoneyFormatter {
         }
 
         $isMoneyColumn = (bool)preg_match(
-            '/amount|price|mrp|cost|balance|salary|wage|rate|subtotal|taxable|tax|gst|refund|charge|valuation|value|discount|spend|revenue|paid|payable|net|gross|profit|inflow|outflow|cash|total/',
+            '/amount|price|mrp|cost|balance|salary|wage|rate|subtotal|taxable|tax|gst|refund|charge|valuation|value|discount|spend|revenue|paid|payable|net|gross|profit|p\/l|inflow|outflow|cash|total/',
             $normalized
         );
         if (!$isMoneyColumn) {
@@ -47,7 +47,7 @@ final class MoneyFormatter {
         }
 
         return !preg_match('/\bunits?\b/', $normalized)
-            || (bool)preg_match('/price|amount|cost|rate|value/', $normalized);
+            || (bool)preg_match('/price|amount|cost|rate|value|p\/l/', $normalized);
     }
 
     public static function isMoneyFieldName(string $fieldName): bool {
