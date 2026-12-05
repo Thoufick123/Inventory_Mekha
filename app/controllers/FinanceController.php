@@ -1882,6 +1882,47 @@ class FinanceController extends Controller {
         $extraWhere = [];
         \App\Services\ExportService::applySearchFilter($extraWhere, $params, ['ca.name', 'ct.ref_module', 'ct.description']);
         \App\Services\ExportService::applyExactFilter($extraWhere, $params, 'type', 'ct.type');
+        $streamFilter = strtolower(trim((string)($_GET['stream'] ?? '')));
+        if ($streamFilter !== '') {
+            if ($streamFilter === 'expense') {
+                $extraWhere[] = "ct.ref_module IN ('Warehouse Expense', 'Expense')";
+            } else {
+                $extraWhere[] = "LOWER(ct.ref_module) = ?";
+                $params[] = $streamFilter;
+            }
+        }
+        $dirFilter = strtolower(trim((string)($_GET['direction'] ?? '')));
+        if ($dirFilter === 'inflow') {
+            $extraWhere[] = "ct.type = 'credit'";
+        } elseif ($dirFilter === 'outflow') {
+            $extraWhere[] = "ct.type = 'debit'";
+        }
+        $cardPeriodExport = strtolower(trim((string)($_GET['card_period'] ?? '')));
+        if ($period === 'all' && $cardPeriodExport !== '' && $cardPeriodExport !== 'all') {
+            if ($cardPeriodExport === 'today') {
+                $extraWhere[] = "DATE(ct.txn_date) = ?";
+                $params[] = date('Y-m-d');
+            } elseif ($cardPeriodExport === 'week') {
+                $extraWhere[] = "DATE(ct.txn_date) >= ? AND DATE(ct.txn_date) <= ?";
+                $params[] = date('Y-m-d', strtotime('monday this week'));
+                $params[] = date('Y-m-d');
+            } elseif ($cardPeriodExport === 'month') {
+                $extraWhere[] = "DATE(ct.txn_date) >= ? AND DATE(ct.txn_date) <= ?";
+                $params[] = date('Y-m-01');
+                $params[] = date('Y-m-t');
+            } elseif ($cardPeriodExport === 'shift') {
+                $openShiftRow = $cid
+                    ? DB::fetch("SELECT concern_id, opened_at FROM cashier_shifts WHERE concern_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", [$cid])
+                    : DB::fetch("SELECT concern_id, opened_at FROM cashier_shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1");
+                if ($openShiftRow) {
+                    $extraWhere[] = "ct.concern_id = ? AND ct.created_at >= ? AND ct.ref_module != 'Shift Register'";
+                    $params[] = (int)$openShiftRow['concern_id'];
+                    $params[] = $openShiftRow['opened_at'];
+                } else {
+                    $extraWhere[] = "1 = 0";
+                }
+            }
+        }
         if (!empty($extraWhere)) {
             $sql .= " AND " . implode(" AND ", $extraWhere);
         }

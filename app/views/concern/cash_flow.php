@@ -303,13 +303,13 @@ $formatCashDenomination = static function ($value): string {
                 <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i> Consolidated Cash Flow Ledger</h6>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <select id="ledgerStreamFilter" class="form-select form-select-sm" style="width: auto; min-width: 150px;" aria-label="Filter by Flow Stream">
+                        <select id="ledgerStreamFilter" name="stream" class="form-select form-select-sm" style="width: auto; min-width: 150px;" aria-label="Filter by Flow Stream">
                             <option value="">All Streams</option>
                             <?php foreach ($availableStreams as $streamOpt): ?>
                                 <option value="<?= htmlspecialchars(strtolower($streamOpt)) ?>"><?= htmlspecialchars($streamOpt) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <select id="ledgerDirectionFilter" class="form-select form-select-sm" style="width: auto; min-width: 155px;" aria-label="Filter by Inflow or Outflow">
+                        <select id="ledgerDirectionFilter" name="direction" class="form-select form-select-sm" style="width: auto; min-width: 155px;" aria-label="Filter by Inflow or Outflow">
                             <option value="">All (Inflow &amp; Outflow)</option>
                             <option value="inflow">Inflow (+) Only</option>
                             <option value="outflow">Outflow (-) Only</option>
