@@ -1,3 +1,33 @@
+<?php
+$assetPrinterCfg = \App\Services\StickerPrinterConfigService::getConfig();
+$assetPrinterDims = \App\Services\StickerPrinterConfigService::getComputedPageDimensions($assetPrinterCfg);
+$assetCfgCols = max(1, (int)$assetPrinterCfg['columns_per_row']);
+$assetCfgW = (float)$assetPrinterCfg['sticker_width_mm'];
+$assetCfgH = (float)$assetPrinterCfg['sticker_height_mm'];
+$assetCfgHGap = (float)$assetPrinterCfg['horizontal_gap_mm'];
+$assetCfgVGap = (float)$assetPrinterCfg['vertical_gap_mm'];
+$assetCfgPadMm = (float)($assetPrinterCfg['content_padding_mm'] ?? 0.8);
+$assetCfgQrPx = (int)($assetPrinterCfg['qr_size_px'] ?? 56);
+$assetCfgQrW = (int)($assetPrinterCfg['qr_width_px'] ?? $assetCfgQrPx);
+$assetCfgQrH = (int)($assetPrinterCfg['qr_height_px'] ?? $assetCfgQrPx);
+$assetCfgQrGap = (int)($assetPrinterCfg['qr_text_gap_px'] ?? 4);
+$assetCfgFontScale = (int)($assetPrinterCfg['font_scale'] ?? 100);
+$assetCfgHeadFontPx = round(((float)($assetPrinterCfg['heading_font_px'] ?? 8)) * $assetCfgFontScale / 100, 1);
+$assetCfgBodyFontPx = round(((float)($assetPrinterCfg['body_font_px'] ?? 8)) * $assetCfgFontScale / 100, 1);
+$assetCfgCodeFontPx = round(((float)($assetPrinterCfg['code_font_px'] ?? 7.5)) * $assetCfgFontScale / 100, 1);
+$assetCfgLineH = (float)($assetPrinterCfg['line_height'] ?? 1.15);
+$assetCfgOffX = (float)($assetPrinterCfg['offset_x_mm'] ?? 0);
+$assetCfgOffY = (float)($assetPrinterCfg['offset_y_mm'] ?? 0);
+$assetCfgRowBreak = !empty($assetPrinterCfg['row_break_per_row']) && (($assetPrinterCfg['paper_mode'] ?? 'roll') === 'roll');
+$assetPageSizeCss = !empty($assetPrinterDims['css_page_size']) ? ('size: ' . $assetPrinterDims['css_page_size'] . ';') : '';
+$assetPageMarginCss = sprintf(
+    'margin: %smm %smm %smm %smm;',
+    (float)$assetPrinterCfg['page_margin_top_mm'],
+    (float)$assetPrinterCfg['page_margin_right_mm'],
+    (float)$assetPrinterCfg['page_margin_bottom_mm'],
+    (float)$assetPrinterCfg['page_margin_left_mm']
+);
+?>
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -27,9 +57,16 @@
     ?>
 
     <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-building-gear me-2 text-primary"></i> Fixed Assets Register</h6>
-            <span class="badge bg-light text-dark border"><?= count($assets) ?> Assets Listed</span>
+            <div class="d-flex align-items-center gap-2">
+                <?php if (\App\Core\Auth::can('admin_assets', 'view')): ?>
+                <button type="button" id="btnPrintSelectedAssetLabels" class="btn btn-sm btn-primary d-none" onclick="printSelectedAssetLabels()">
+                    <i class="bi bi-printer me-1"></i> Print Selected Labels (<span id="selectedAssetLabelCount">0</span>)
+                </button>
+                <?php endif; ?>
+                <span class="badge bg-light text-dark border"><?= count($assets) ?> Assets Listed</span>
+            </div>
         </div>
         <style>
         .assets-table-format {
@@ -61,6 +98,9 @@
             <table class="table table-bordered table-hover align-middle mb-0 assets-table-format">
                 <thead>
                     <tr>
+                        <th class="text-center" style="width: 36px;">
+                            <input type="checkbox" class="form-check-input" id="selectAllAssetsCheckbox" title="Select all assets">
+                        </th>
                         <th>Asset Code</th>
                         <th>Asset Name</th>
                         <th>Description</th>
@@ -75,10 +115,13 @@
                 </thead>
                 <tbody>
                     <?php if (empty($assets)): ?>
-                        <tr><td colspan="10" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
+                        <tr><td colspan="11" class="text-center py-4 text-muted">No company assets registered yet.</td></tr>
                     <?php else: ?>
                         <?php foreach ($assets as $a): ?>
                             <tr>
+                                <td class="text-center">
+                                    <input type="checkbox" class="form-check-input asset-row-checkbox" value="<?= (int)$a['id'] ?>" data-asset="<?= htmlspecialchars(json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>" aria-label="Select <?= htmlspecialchars($a['asset_code']) ?>">
+                                </td>
                                 <td><span class="badge bg-dark font-monospace"><?= htmlspecialchars($a['asset_code']) ?></span></td>
                                 <td class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></td>
                                 <td class="text-muted small" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($a['notes'] ?: '') ?>"><?= htmlspecialchars($a['notes'] ?: '-') ?></td>
@@ -821,38 +864,100 @@ document.getElementById('asset_transfer_scan').addEventListener('keydown', event
     }
 });
 
+function updateAssetSelectionUi() {
+    const checkboxes = Array.from(document.querySelectorAll('.asset-row-checkbox'));
+    const checkedCount = checkboxes.filter(cb => cb.checked).length;
+    const selectAll = document.getElementById('selectAllAssetsCheckbox');
+    const printBtn = document.getElementById('btnPrintSelectedAssetLabels');
+    const countSpan = document.getElementById('selectedAssetLabelCount');
+
+    if (selectAll) {
+        selectAll.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+        selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+    }
+    if (countSpan) {
+        countSpan.textContent = String(checkedCount);
+    }
+    if (printBtn) {
+        printBtn.classList.toggle('d-none', checkedCount === 0);
+    }
+}
+
+document.addEventListener('change', function(event) {
+    if (event.target && event.target.id === 'selectAllAssetsCheckbox') {
+        const checked = event.target.checked;
+        document.querySelectorAll('.asset-row-checkbox').forEach(cb => {
+            cb.checked = checked;
+        });
+        updateAssetSelectionUi();
+    } else if (event.target && event.target.classList.contains('asset-row-checkbox')) {
+        updateAssetSelectionUi();
+    }
+});
+
+function printSelectedAssetLabels() {
+    const selectedAssets = Array.from(document.querySelectorAll('.asset-row-checkbox:checked'))
+        .map(cb => {
+            try {
+                return JSON.parse(cb.getAttribute('data-asset') || 'null');
+            } catch (e) {
+                return null;
+            }
+        })
+        .filter(Boolean);
+
+    if (selectedAssets.length === 0) {
+        window.alert('Select at least one asset to print labels.');
+        return;
+    }
+    printAssetLabels(selectedAssets);
+}
+
 function printAssetLabel(asset) {
     if (!asset) return;
+    printAssetLabels([asset]);
+}
 
-    const printWindow = window.open('', '_blank', 'width=420,height=300');
+function printAssetLabels(assets) {
+    if (!Array.isArray(assets) || assets.length === 0) return;
+
+    const printWindow = window.open('', '_blank', 'width=460,height=420');
     if (!printWindow) {
-        window.alert('Allow pop-ups to print the asset label.');
+        window.alert('Allow pop-ups to print the asset labels.');
         return;
     }
 
     printWindow.document.open();
-    printWindow.document.write('<!doctype html><html><head><title>Asset Label</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{width:60mm;height:40mm;font-family:Arial,sans-serif;margin:0;color:#111}.asset-label{width:60mm;height:40mm;border:1px solid #222;padding:3mm;display:grid;grid-template-columns:22mm minmax(0,1fr);align-items:center;gap:3mm}.asset-qr{width:22mm;height:22mm;display:flex;align-items:center;justify-content:center}.asset-qr canvas,.asset-qr img{width:22mm!important;height:22mm!important}.asset-label-details{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1.5mm}.asset-code{font-family:monospace;font-size:12pt;font-weight:700;letter-spacing:.2px;border-bottom:1px solid #888;padding-bottom:1mm;overflow-wrap:anywhere}.asset-name{font-size:9pt;font-weight:700;line-height:1.15;overflow-wrap:anywhere}.asset-detail{font-size:7pt;line-height:1.15;overflow-wrap:anywhere}@media screen{body{padding:10px;background:#eee}.asset-label{background:#fff}}</style></head><body></body></html>');
+    printWindow.document.write('<!doctype html><html><head><title>Asset Labels</title><style>@page{<?= $assetPageSizeCss ?><?= $assetPageMarginCss ?>}*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:0;color:#111}.asset-labels-grid{display:grid;grid-template-columns:repeat(<?= $assetCfgCols ?>,<?= $assetCfgW ?>mm);column-gap:<?= $assetCfgHGap ?>mm;row-gap:<?= $assetCfgVGap ?>mm;max-width:max-content}.asset-label{width:<?= $assetCfgW ?>mm;height:<?= max(10, $assetCfgH - 2.5) ?>mm;border:none;padding:<?= $assetCfgPadMm ?>mm;display:grid;grid-template-columns:<?= $assetCfgQrW ?>px minmax(0,1fr);align-items:center;gap:<?= $assetCfgQrGap ?>px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}.asset-label>*{position:relative;left:<?= $assetCfgOffX ?>mm;top:<?= $assetCfgOffY ?>mm}.asset-qr{width:<?= $assetCfgQrW ?>px;height:<?= $assetCfgQrH ?>px;display:flex;align-items:center;justify-content:center;flex-shrink:0}.asset-qr canvas,.asset-qr img{width:<?= $assetCfgQrW ?>px!important;height:<?= $assetCfgQrH ?>px!important}.asset-label-details{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:<?= $assetCfgLineH ?>}.asset-code{font-family:monospace;font-size:<?= $assetCfgHeadFontPx ?>px;font-weight:700;border-bottom:1px solid #888;padding-bottom:1px;overflow-wrap:anywhere}.asset-name{font-size:<?= $assetCfgBodyFontPx ?>px;font-weight:700;overflow-wrap:anywhere}.asset-detail{font-size:<?= $assetCfgCodeFontPx ?>px;overflow-wrap:anywhere}@media print{<?php if ($assetCfgRowBreak): ?>.asset-labels-grid{display:flex;flex-wrap:wrap;width:<?= ($assetCfgCols * $assetCfgW) + (($assetCfgCols - 1) * $assetCfgHGap) ?>mm;row-gap:0}.asset-label{flex:0 0 <?= $assetCfgW ?>mm}.asset-label:nth-child(<?= $assetCfgCols ?>n){page-break-after:always;break-after:page}.asset-label:last-child{page-break-after:auto;break-after:auto}<?php endif; ?>}@media screen{body{padding:10px;background:#eee}.asset-label{background:#fff}}</style></head><body></body></html>');
     printWindow.document.close();
 
-    const label = printWindow.document.createElement('main');
-    label.className = 'asset-label';
-    const details = printWindow.document.createElement('section');
-    details.className = 'asset-label-details';
-    const addLine = (className, text) => {
-        const element = printWindow.document.createElement('div');
-        element.className = className;
-        element.textContent = text;
-        details.appendChild(element);
-    };
-    addLine('asset-code', asset.asset_code || '');
-    addLine('asset-name', asset.name || '');
-    addLine('asset-detail', asset.category || 'General');
-    addLine('asset-detail', [asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
-    const qr = printWindow.document.createElement('div');
-    qr.className = 'asset-qr';
-    qr.id = 'asset-label-qr';
-    label.append(qr, details);
-    printWindow.document.body.appendChild(label);
+    const grid = printWindow.document.createElement('div');
+    grid.className = 'asset-labels-grid';
+    printWindow.document.body.appendChild(grid);
+
+    const qrTargets = [];
+    assets.forEach((asset, index) => {
+        const label = printWindow.document.createElement('main');
+        label.className = 'asset-label';
+        const details = printWindow.document.createElement('section');
+        details.className = 'asset-label-details';
+        const addLine = (className, text) => {
+            const element = printWindow.document.createElement('div');
+            element.className = className;
+            element.textContent = text;
+            details.appendChild(element);
+        };
+        addLine('asset-code', asset.asset_code || '');
+        addLine('asset-name', asset.name || '');
+        addLine('asset-detail', asset.category || 'General');
+        addLine('asset-detail', [asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
+        const qr = printWindow.document.createElement('div');
+        qr.className = 'asset-qr';
+        qr.id = 'asset-label-qr-' + index;
+        label.append(qr, details);
+        grid.appendChild(label);
+        qrTargets.push({ qr, asset });
+    });
 
     const qrScript = printWindow.document.createElement('script');
     qrScript.src = <?= json_encode(\App\Core\Controller::url('/assets/js/qrcode.min.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
@@ -862,19 +967,21 @@ function printAssetLabel(asset) {
             window.alert('The QR code generator could not be loaded.');
             return;
         }
-        new printWindow.QRCode(qr, {
-            text: String(asset.id || ''),
-            width: 96,
-            height: 96,
-            colorDark: '#000000',
-            colorLight: '#ffffff',
-            correctLevel: printWindow.QRCode.CorrectLevel.M
+        qrTargets.forEach(({ qr, asset }) => {
+            new printWindow.QRCode(qr, {
+                text: String(asset.id || ''),
+                width: <?= $assetCfgQrW ?>,
+                height: <?= $assetCfgQrH ?>,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: printWindow.QRCode.CorrectLevel.M
+            });
         });
         window.setTimeout(() => {
             printWindow.focus();
             printWindow.onafterprint = () => printWindow.close();
             printWindow.print();
-        }, 100);
+        }, 120);
     };
     qrScript.onerror = () => {
         printWindow.close();

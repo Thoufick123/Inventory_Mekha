@@ -870,7 +870,8 @@ class SalesController extends Controller {
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
             'canDeleteBill' => Auth::isSuperAdmin() || Auth::can('billing', 'delete'),
-            'hasOpenShift' => $this->getOpenCashierShift($cid ? (int)$cid : null) !== null,
+            'hasOpenShift' => ((\App\Services\SettingsService::getGroup('pos')['require_open_shift'] ?? '1') !== '1')
+                || $this->getOpenCashierShift($cid ? (int)$cid : null) !== null,
         ]);
     }
 
@@ -1020,7 +1021,10 @@ class SalesController extends Controller {
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
         }
-        if ($printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
+        $posSettings = \App\Services\SettingsService::getGroup('pos');
+        $generalSettings = \App\Services\SettingsService::getGroup('general');
+        $requireOpenShift = ($posSettings['require_open_shift'] ?? '1') === '1';
+        if ($requireOpenShift && $printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
             $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
             $this->redirect('/m/billing');
             return;
@@ -1281,6 +1285,8 @@ class SalesController extends Controller {
             'editInvoice'       => $editInvoice,
             'editData'          => $editData,
             'canEditBilledPrice'=> Auth::can('billing', 'edit_price'),
+            'posSettings'       => $posSettings,
+            'generalSettings'   => $generalSettings,
         ]);
     }
 
@@ -1850,17 +1856,14 @@ class SalesController extends Controller {
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
         }
-        if ($printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
-            $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
-            $this->redirect('/m/billing');
-            return;
-        }
+        $posSettings = \App\Services\SettingsService::getGroup('pos');
+        $requireOpenShift = ($posSettings['require_open_shift'] ?? '1') === '1';
         if (!$cid || !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
             $this->flash('error', 'No active concern is available for POS billing. Select an active concern before completing a sale.');
             $this->redirect($terminalPath);
             return;
         }
-        if ($editingInvoiceId === 0 && !$this->getOpenCashierShift((int)$cid)) {
+        if ($requireOpenShift && $editingInvoiceId === 0 && !$this->getOpenCashierShift((int)$cid)) {
             $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
             $this->redirect('/m/billing');
             return;
@@ -1890,8 +1893,8 @@ class SalesController extends Controller {
         $companyGstin = $_POST['company_gstin'] ?? '';
         $invoiceDateRaw = $_POST['invoice_date'] ?? date('Y-m-d');
         $directBillRaw = $_POST['is_direct_bill'] ?? '0';
-        $gstType     = $_POST['gst_type'] ?? 'both'; // 'both', 'igst', 'exempt'
-        $gstPriceMode = $_POST['gst_price_mode'] ?? 'exclude';
+        $gstType     = $_POST['gst_type'] ?? ($posSettings['default_gst_type'] ?? 'both'); // 'both', 'igst', 'exempt'
+        $gstPriceMode = $_POST['gst_price_mode'] ?? ($posSettings['default_gst_mode'] ?? 'exclude');
         $payMethod   = $_POST['payment_method'] ?? 'cash';
         $paymentStatus = ($isOrderChannel || $editingInvoiceId > 0) ? ($_POST['payment_status'] ?? 'paid') : 'paid';
         $isOnline    = $payMethod !== 'cash' || !empty($_POST['is_online']) || $isOrderChannel;
