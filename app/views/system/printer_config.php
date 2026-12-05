@@ -33,6 +33,7 @@ $cfg = $config;
                                 <button type="button" class="btn btn-outline-danger" id="preset40x20">40×20mm (2-Up Compact)</button>
                                 <button type="button" class="btn btn-outline-primary" id="preset40x40Fill">40×40mm (2-Up Large Fill)</button>
                                 <button type="button" class="btn btn-outline-dark" id="preset40x40Center">40×40mm (2-Up Centered)</button>
+                                <button type="button" class="btn btn-outline-info" id="preset42x24Single" title="Use when the loaded label stock is 42×24 mm">42×24mm (1-Up Roll)</button>
                                 <button type="button" class="btn btn-outline-success" id="preset50x22Single" title="Use when the loaded TSC stock is 50×22 mm">50×22mm (1-Up Roll)</button>
                             </div>
                         </div>
@@ -399,6 +400,15 @@ document.addEventListener('DOMContentLoaded', function() {
         cfgWidth: 40, cfgHeight: 40, cfgCols: 2, cfgHGap: 2, cfgVGap: 2,
         cfgQrW: 54, cfgQrH: 54, cfgHeadFont: 9.5, cfgBodyFont: 9, cfgLineH: 1.25,
         cfgPad: 1.5, cfgVAlign: 'center', cfgContentW: 0, cfgContentH: 0
+    }));
+    document.getElementById('preset42x24Single')?.addEventListener('click', () => applyPreset({
+        cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
+        cfgWidth: 42, cfgHeight: 24, cfgCols: 1, cfgHGap: 0, cfgVGap: 0,
+        cfgMTop: 0, cfgMRight: 0, cfgMBottom: 0, cfgMLeft: 0,
+        cfgOffX: 0, cfgOffY: 0, cfgQrW: 54, cfgQrH: 54,
+        cfgQrGap: 4, cfgPad: 1, cfgHeadFont: 9.5, cfgBodyFont: 10,
+        cfgCodeFont: 7.5, cfgHeadGap: 1, cfgLineH: 1.15,
+        cfgFont: 100, cfgContentW: 0, cfgContentH: 0, cfgVAlign: 'top'
     }));
     document.getElementById('preset50x22Single')?.addEventListener('click', () => applyPreset({
         cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
