@@ -667,6 +667,23 @@ class StockController extends Controller {
             );
             $purchaseInvoiceHistory = PurchaseStockItemOverrideService::applyToItems($purchaseInvoiceHistory, false);
 
+            $inwardHistory = DB::fetchAll(
+                "SELECT ii.id, i.id AS inward_id, i.inward_no, i.grn_number, i.inward_type,
+                        i.inward_date, i.location, i.status, i.remarks,
+                        ii.qty, ii.accepted_qty, ii.rejected_qty, ii.unit_cost,
+                        COALESCE(s.name, fc.name, 'Direct') AS source_name,
+                        pb.bill_no AS purchase_bill_no
+                 FROM inward_items ii
+                 JOIN inwards i ON i.id = ii.inward_id
+                 LEFT JOIN suppliers s ON s.id = i.supplier_id
+                 LEFT JOIN concerns fc ON fc.id = i.from_concern_id
+                 LEFT JOIN purchase_bills pb ON pb.id = i.purchase_bill_id
+                 WHERE ii.concern_id = ? AND ii.variant_id = ?
+                 ORDER BY i.inward_date DESC, i.id DESC, ii.id DESC
+                 LIMIT 100",
+                [$concernId, $variantId]
+            );
+
             $stock = null;
             if ($location !== '') {
                 $stock = DB::fetch(
@@ -1105,6 +1122,7 @@ class StockController extends Controller {
                 'production_journey' => $productionJourney,
                 'source_history' => [
                     'purchase_invoices' => $purchaseInvoiceHistory,
+                    'inward_records' => $inwardHistory,
                     'production_records' => $productionHistory,
                     'stock_adjustments' => $stockEditHistory,
                 ],

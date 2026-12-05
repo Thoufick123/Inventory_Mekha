@@ -23,10 +23,10 @@ class NumberSeries {
                 [$concernId, $docType]
             );
 
-            if ($docType === 'INVOICE') {
+            if (in_array($docType, ['INVOICE', 'ONLINE_INVOICE'], true)) {
                 $concernCode = DB::fetchValue("SELECT code FROM concerns WHERE id = ?", [$concernId]);
                 $prefix = rtrim(strtoupper(trim((string)$concernCode)), '-');
-                $prefix = ($prefix !== '' ? $prefix : 'INV') . '-';
+                $prefix = ($prefix !== '' ? $prefix : 'INV') . ($docType === 'ONLINE_INVOICE' ? '-ONL-' : '-');
                 $nextNo = $row ? max(1, (int)$row['next_no']) : 1;
 
                 if ($row) {

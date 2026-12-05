@@ -101,9 +101,68 @@ $formatCashDenomination = static function ($value): string {
         </div>
     <?php endif; ?>
 
+    <!-- Card Period Filter Bar -->
+    <?php
+    $cardPeriod = $cardPeriod ?? 'all';
+    $cardDateFrom = (string)($cardDateFrom ?? '');
+    $cardDateTo = (string)($cardDateTo ?? '');
+    $baseCardParams = $_GET;
+    unset($baseCardParams['card_period'], $baseCardParams['card_from'], $baseCardParams['card_to']);
+    $buildCardFilterUrl = static function (string $period) use ($baseCardParams): string {
+        $q = array_merge($baseCardParams, ['card_period' => $period]);
+        return \App\Core\Controller::url('/m/cash_flow') . '?' . http_build_query($q);
+    };
+    $cardPeriodLabels = [
+        'all' => 'All Time',
+        'shift' => $activeShift
+            ? ('Current Shift #' . ($activeShift['shift_no'] ?? $activeShift['id']))
+            : 'No Open Shift',
+        'today' => 'Today (' . date('d M Y') . ')',
+        'week' => 'This Week',
+        'month' => 'This Month (' . date('M Y') . ')',
+        'custom' => ($cardDateFrom !== '' || $cardDateTo !== '')
+            ? trim(($cardDateFrom ?: 'Start') . ' to ' . ($cardDateTo ?: 'Today'))
+            : 'Custom Range',
+    ];
+    ?>
+    <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-semibold text-secondary me-1"><i class="bi bi-calendar3 me-1"></i> Cards Period:</span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Cash flow cards period">
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('all')) ?>" class="btn <?= $cardPeriod === 'all' ? 'btn-primary' : 'btn-outline-secondary' ?>">All</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('shift')) ?>" class="btn <?= $cardPeriod === 'shift' ? 'btn-primary' : 'btn-outline-secondary' ?>">Current Shift</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('today')) ?>" class="btn <?= $cardPeriod === 'today' ? 'btn-primary' : 'btn-outline-secondary' ?>">Today</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('week')) ?>" class="btn <?= $cardPeriod === 'week' ? 'btn-primary' : 'btn-outline-secondary' ?>">Week</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('month')) ?>" class="btn <?= $cardPeriod === 'month' ? 'btn-primary' : 'btn-outline-secondary' ?>">Month</a>
+                    <button type="button" id="btnCardPeriodCustom" class="btn <?= $cardPeriod === 'custom' ? 'btn-primary' : 'btn-outline-secondary' ?>">Custom</button>
+                </div>
+                <span class="badge bg-light text-dark border small fw-normal"><?= htmlspecialchars($cardPeriodLabels[$cardPeriod] ?? 'All Time') ?></span>
+            </div>
+            <form method="GET" action="<?= \App\Core\Controller::url('/m/cash_flow') ?>" id="cardCustomPeriodForm" class="d-flex flex-wrap align-items-center gap-2 <?= $cardPeriod === 'custom' ? '' : 'd-none' ?>">
+                <?php foreach ($baseCardParams as $gk => $gv): ?>
+                    <?php if (is_scalar($gv)): ?>
+                        <input type="hidden" name="<?= htmlspecialchars((string)$gk) ?>" value="<?= htmlspecialchars((string)$gv) ?>">
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <input type="hidden" name="card_period" value="custom">
+                <input type="date" name="card_from" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($cardDateFrom) ?>" aria-label="From date">
+                <span class="small text-muted">to</span>
+                <input type="date" name="card_to" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($cardDateTo) ?>" aria-label="To date">
+                <button type="submit" class="btn btn-sm btn-primary px-3">Apply</button>
+            </form>
+        </div>
+    </div>
+    <script>
+    document.getElementById('btnCardPeriodCustom')?.addEventListener('click', function() {
+        const form = document.getElementById('cardCustomPeriodForm');
+        if (form) form.classList.toggle('d-none');
+    });
+    </script>
+
     <!-- Summary KPI Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-3">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3 mb-4">
+        <div class="col">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Till Drawer Status</span>
@@ -121,7 +180,7 @@ $formatCashDenomination = static function ($value): string {
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Total Inflows</span>
@@ -134,7 +193,33 @@ $formatCashDenomination = static function ($value): string {
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col">
+            <div class="card-stat d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-secondary small fw-semibold text-uppercase">Cash Inflows</span>
+                    <h4 class="fw-bold text-success mt-1 mb-0">+₹<?= number_format($cashOnlyInflow ?? 0, 2) ?></h4>
+                    <small class="text-muted">Cash receipts only</small>
+                </div>
+                <div class="stat-icon-box bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col">
+            <div class="card-stat d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-secondary small fw-semibold text-uppercase">Online Inflows</span>
+                    <h4 class="fw-bold text-info mt-1 mb-0">+₹<?= number_format($onlineOnlyInflow ?? 0, 2) ?></h4>
+                    <small class="text-muted">UPI, Card &amp; Bank only</small>
+                </div>
+                <div class="stat-icon-box bg-info bg-opacity-10 text-info">
+                    <i class="bi bi-credit-card-2-front"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Total Outflows</span>
@@ -147,17 +232,32 @@ $formatCashDenomination = static function ($value): string {
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col">
             <div class="card-stat d-flex align-items-center justify-content-between">
                 <div>
                     <span class="text-secondary small fw-semibold text-uppercase">Net Liquid Position</span>
-                    <h4 class="fw-bold <?= $netFlow >= 0 ? 'text-primary' : 'text-danger' ?> mt-1 mb-0">
-                        ₹<?= number_format($netFlow, 2) ?>
+                    <h4 class="fw-bold <?= ($pettyCashAvailable ?? 0) >= 0 ? 'text-primary' : 'text-danger' ?> mt-1 mb-0">
+                        ₹<?= number_format($pettyCashAvailable ?? 0, 2) ?>
                     </h4>
-                    <small class="text-muted">Cash &amp; Bank: ₹<?= number_format($totalCashInHand, 2) ?></small>
+                    <small class="text-muted">Current petty cash available</small>
                 </div>
                 <div class="stat-icon-box bg-primary bg-opacity-10 text-primary">
                     <i class="bi bi-graph-up-arrow"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col">
+            <div class="card-stat d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-secondary small fw-semibold text-uppercase">Bank / UPI Balance</span>
+                    <h4 class="fw-bold <?= ($bankOnlineAvailable ?? 0) >= 0 ? 'text-info' : 'text-danger' ?> mt-1 mb-0">
+                        ₹<?= number_format($bankOnlineAvailable ?? 0, 2) ?>
+                    </h4>
+                    <small class="text-muted">Current bank &amp; UPI available</small>
+                </div>
+                <div class="stat-icon-box bg-info bg-opacity-10 text-info">
+                    <i class="bi bi-bank"></i>
                 </div>
             </div>
         </div>
@@ -190,9 +290,33 @@ $formatCashDenomination = static function ($value): string {
         <!-- 1. CASH FLOW STATEMENT & LEDGER TAB -->
         <div class="tab-pane fade show active" id="tab-flow" role="tabpanel">
             <div class="card border-0 shadow-sm rounded-3">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <?php
+                $availableStreams = [];
+                foreach ($feed as $fRow) {
+                    $streamLabel = ($fRow['ref_module'] ?? '') === 'Warehouse Expense' ? 'Expense' : (string)($fRow['ref_module'] ?? '-');
+                    if ($streamLabel !== '' && $streamLabel !== '-') {
+                        $availableStreams[$streamLabel] = $streamLabel;
+                    }
+                }
+                ksort($availableStreams);
+                ?>
+                <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i> Consolidated Cash Flow Ledger</h6>
-                    <span class="badge bg-light text-dark border"><?= count($feed) ?> Total Entries</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <select id="ledgerStreamFilter" class="form-select form-select-sm" style="width: auto; min-width: 150px;" aria-label="Filter by Flow Stream">
+                            <option value="">All Streams</option>
+                            <?php foreach ($availableStreams as $streamOpt): ?>
+                                <option value="<?= htmlspecialchars(strtolower($streamOpt)) ?>"><?= htmlspecialchars($streamOpt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <select id="ledgerDirectionFilter" class="form-select form-select-sm" style="width: auto; min-width: 155px;" aria-label="Filter by Inflow or Outflow">
+                            <option value="">All (Inflow &amp; Outflow)</option>
+                            <option value="inflow">Inflow (+) Only</option>
+                            <option value="outflow">Outflow (-) Only</option>
+                        </select>
+                        <button type="button" id="btnResetLedgerFilter" class="btn btn-sm btn-outline-secondary d-none">Reset</button>
+                        <span class="badge bg-light text-dark border" id="ledgerCountBadge"><?= count($feed) ?> Total Entries</span>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 table-custom">
@@ -205,33 +329,40 @@ $formatCashDenomination = static function ($value): string {
                                 <th>Transaction Particulars</th>
                                 <th class="text-end">Inflow (+)</th>
                                 <th class="text-end">Outflow (-)</th>
+                                <th class="text-end">Before Bal.</th>
+                                <th class="text-end">After Bal.</th>
                                 <th class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($feed)): ?>
-                                <tr><td colspan="8" class="text-center py-4 text-muted">No cash flow movements recorded.</td></tr>
+                                <tr><td colspan="10" class="text-center py-4 text-muted">No cash flow movements recorded.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($feed as $row): ?>
                                     <?php $flowStream = ($row['ref_module'] ?? '') === 'Warehouse Expense' ? 'Expense' : ($row['ref_module'] ?? '-'); ?>
                                     <?php
-                                    $paymentMethod = strtolower((string)($row['billing_payment_method'] ?? ''));
+                                    $paymentMethod = strtolower(trim((string)($row['billing_payment_method'] ?? ($row['payment_mode'] ?? ''))));
                                     $paymentDescription = strtolower((string)($row['description'] ?? ''));
                                     $paymentMethodLabels = [
                                         'cash' => 'Cash',
+                                        'petty_cash' => 'Petty Cash',
                                         'upi' => 'UPI / QR',
                                         'card' => 'Card / POS',
                                         'bank_transfer' => 'Bank Transfer',
+                                        'bank' => 'Bank',
+                                        'online' => 'Online',
+                                        'cheque' => 'Cheque',
                                         'split' => 'Cash + UPI',
                                     ];
-                                    $paymentLabel = $paymentMethodLabels[$paymentMethod] ?? '';
+                                    $paymentLabel = $paymentMethodLabels[$paymentMethod]
+                                        ?? ($paymentMethod !== '' ? ucwords(str_replace('_', ' ', $paymentMethod)) : trim((string)($row['account_name'] ?? '')));
                                     if ($paymentMethod === 'split' && strpos($paymentDescription, '[split cash]') !== false) {
                                         $paymentLabel = 'Cash';
                                     } elseif ($paymentMethod === 'split' && strpos($paymentDescription, '[split upi]') !== false) {
                                         $paymentLabel = 'UPI / QR';
                                     }
                                     ?>
-                                    <tr>
+                                    <tr class="ledger-entry-row" data-stream="<?= htmlspecialchars(strtolower($flowStream)) ?>" data-direction="<?= ($row['type'] ?? '') === 'credit' ? 'inflow' : 'outflow' ?>">
                                         <td class="small text-muted font-monospace"><?= date('d M Y', strtotime($row['txn_date'])) ?></td>
                                         <td>
                                             <span class="badge bg-light text-dark border"><?= htmlspecialchars($flowStream) ?></span>
@@ -269,6 +400,18 @@ $formatCashDenomination = static function ($value): string {
                                                 <span class="text-danger fw-bold">-₹<?= number_format($row['amount'], 2) ?></span>
                                             <?php else: ?>
                                                 <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end font-monospace small text-muted">
+                                            <div>₹<?= number_format((float)($row['balance_before'] ?? 0), 2) ?></div>
+                                            <?php if (!empty($row['account_name'])): ?>
+                                                <div class="text-muted" style="font-size: 0.7rem;"><?= htmlspecialchars($row['account_name']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end font-monospace small fw-semibold text-dark">
+                                            <div>₹<?= number_format((float)($row['balance_after'] ?? 0), 2) ?></div>
+                                            <?php if (!empty($row['account_name'])): ?>
+                                                <div class="text-muted fw-normal" style="font-size: 0.7rem;"><?= htmlspecialchars($row['account_name']) ?></div>
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
@@ -345,12 +488,56 @@ $formatCashDenomination = static function ($value): string {
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
+                                <tr id="ledgerEmptyFilterRow" class="d-none"><td colspan="10" class="text-center py-4 text-muted">No matching cash flow entries for the selected filter.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
         </div>
+        <script>
+        (function() {
+            const streamSelect = document.getElementById('ledgerStreamFilter');
+            const dirSelect = document.getElementById('ledgerDirectionFilter');
+            const resetBtn = document.getElementById('btnResetLedgerFilter');
+            const countBadge = document.getElementById('ledgerCountBadge');
+            const emptyRow = document.getElementById('ledgerEmptyFilterRow');
+            const rows = Array.from(document.querySelectorAll('.ledger-entry-row'));
+            const totalRows = rows.length;
+
+            function applyLedgerFilter() {
+                const streamVal = streamSelect ? streamSelect.value : '';
+                const dirVal = dirSelect ? dirSelect.value : '';
+                let visibleCount = 0;
+
+                rows.forEach(tr => {
+                    const matchStream = !streamVal || (tr.dataset.stream || '') === streamVal;
+                    const matchDir = !dirVal || (tr.dataset.direction || '') === dirVal;
+                    const visible = matchStream && matchDir;
+                    tr.classList.toggle('d-none', !visible);
+                    if (visible) visibleCount++;
+                });
+
+                if (emptyRow) emptyRow.classList.toggle('d-none', visibleCount > 0 || totalRows === 0);
+                if (resetBtn) resetBtn.classList.toggle('d-none', !streamVal && !dirVal);
+                if (countBadge) {
+                    countBadge.textContent = (!streamVal && !dirVal)
+                        ? (totalRows + ' Total Entries')
+                        : (visibleCount + ' of ' + totalRows + ' Entries');
+                }
+            }
+
+            if (streamSelect) streamSelect.addEventListener('change', applyLedgerFilter);
+            if (dirSelect) dirSelect.addEventListener('change', applyLedgerFilter);
+            if (resetBtn) {
+                resetBtn.addEventListener('click', function() {
+                    if (streamSelect) streamSelect.value = '';
+                    if (dirSelect) dirSelect.value = '';
+                    applyLedgerFilter();
+                });
+            }
+        })();
+        </script>
 
         <!-- 2. CASH & BANK ACCOUNTS TAB -->
         <div class="tab-pane fade d-none" id="tab-accounts" role="tabpanel">
@@ -735,11 +922,11 @@ $expenseModalData['expenseRecordOnly'] = true;
                     </div>
                     <div>
                         <div class="fw-bold text-dark" style="font-size: 0.88rem;">Initial Register Shift Setup</div>
-                        <div class="text-muted" style="font-size: 0.81rem;">
+                        <div class="text-muted" id="openShiftPrevInfo" style="font-size: 0.81rem;">
                             <?php if ($prevClosedShift): ?>
-                                Previous closed shift balance: <strong>₹<?= number_format($prevClosedShift['closing_float'], 2) ?></strong>. Specify initial starting cash float.
+                                Previous closed shift balance: <strong>₹<?= number_format($prevClosedShift['closing_float'], 2) ?></strong>. Starting cash float is locked to this amount.
                             <?php else: ?>
-                                No previous closed shift found. Specify initial starting cash float.
+                                No previous closed shift found. Starting cash float is locked to ₹0.00.
                             <?php endif; ?>
                         </div>
                     </div>
@@ -771,17 +958,17 @@ $expenseModalData['expenseRecordOnly'] = true;
                             </label>
                             <div class="text-muted mb-2" style="font-size: 0.77rem;">Unmodified closing balance from previous shift.</div>
                             
-                            <div class="d-flex align-items-stretch" style="border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
-                                <div style="padding: 0.55rem 0.95rem; font-weight: 700; font-size: 1.25rem; color: #1e293b; background: #ffffff; border-right: 1px solid #e2e8f0; display: flex; align-items: center;">
+                            <div class="d-flex align-items-stretch" style="border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #f8fafc;">
+                                <div style="padding: 0.55rem 0.95rem; font-weight: 700; font-size: 1.25rem; color: #1e293b; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; align-items: center;">
                                     ₹
                                 </div>
                                 <input type="number" step="0.01" min="0" name="starting_float" id="starting_float" 
-                                       class="form-control form-control-lg border-0 shadow-none px-2 fw-bold" 
+                                       class="form-control form-control-lg border-0 shadow-none px-2 fw-bold bg-light" 
                                        value="<?= number_format($defaultStartingFloat, 2, '.', '') ?>" 
-                                       style="font-size: 1.45rem; color: #4338ca; border-radius: 0;" required>
-                                <button type="button" class="btn btn-light d-flex align-items-center gap-1 border-start px-3" id="btnToggleLock" style="border-radius: 0; background: #f8fafc; font-size: 0.82rem; font-weight: 600; color: #475569; white-space: nowrap;">
-                                    <i class="bi bi-lock-fill"></i> <span id="lockText">Unmodified</span>
-                                </button>
+                                       style="font-size: 1.45rem; color: #4338ca; border-radius: 0; cursor: not-allowed;" readonly required>
+                                <span class="d-flex align-items-center gap-1 border-start px-3" style="background: #f8fafc; font-size: 0.82rem; font-weight: 600; color: #475569; white-space: nowrap;">
+                                    <i class="bi bi-lock-fill"></i> <span>Locked</span>
+                                </span>
                             </div>
                         </div>
 
@@ -1030,7 +1217,8 @@ $expenseModalData['expenseRecordOnly'] = true;
                             <label class="form-label fw-bold text-dark mb-1 small">Physical Counted Cash in Drawer (₹) *</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark" value="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" data-expected-float="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" required>
+                                <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark bg-light" value="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" data-expected-float="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" style="cursor: not-allowed;" readonly required>
+                                <span class="input-group-text bg-light text-secondary fw-semibold small"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -1502,23 +1690,24 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    if (startingFloatInput) {
-        startingFloatInput.addEventListener('input', function() {
-            if (isFloatModified) isFloatModified.value = "1";
-            if (lockText) lockText.textContent = "Modified";
-            updateFloatStatus();
-        });
-    }
+    const concernLastClosedFloats = <?= json_encode($concernLastClosedFloats ?? [], JSON_FORCE_OBJECT) ?>;
+    const modalConcernSelect = document.getElementById('modal_concern_id');
+    const openShiftPrevInfo = document.getElementById('openShiftPrevInfo');
 
-    if (btnToggleLock) {
-        btnToggleLock.addEventListener('click', function() {
-            const denomTotal = calculateDenomTotal();
-            if (denomTotal > 0) {
-                startingFloatInput.value = denomTotal.toFixed(2);
-                if (isFloatModified) isFloatModified.value = "1";
-                if (lockText) lockText.textContent = "Synced";
-                updateFloatStatus();
+    if (modalConcernSelect && startingFloatInput) {
+        modalConcernSelect.addEventListener('change', function() {
+            const cid = String(this.value || '');
+            const hasPrev = Object.prototype.hasOwnProperty.call(concernLastClosedFloats, cid);
+            const closingVal = hasPrev ? Number(concernLastClosedFloats[cid] || 0) : 0;
+            startingFloatInput.value = closingVal.toFixed(2);
+            if (openShiftPrevInfo) {
+                if (hasPrev) {
+                    openShiftPrevInfo.innerHTML = 'Previous closed shift balance: <strong>₹' + closingVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</strong>. Starting cash float is locked to this amount.';
+                } else {
+                    openShiftPrevInfo.textContent = 'No previous closed shift found. Starting cash float is locked to ₹0.00.';
+                }
             }
+            updateFloatStatus();
         });
     }
 
@@ -1631,8 +1820,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (closingFloatInput) {
-            closingFloatInput.readOnly = hasCounts;
-            if (hasCounts) closingFloatInput.value = total.toFixed(2);
+            closingFloatInput.readOnly = true;
+            closingFloatInput.value = closeExpectedFloat.toFixed(2);
         }
         updateClosingFloatStatus();
     }

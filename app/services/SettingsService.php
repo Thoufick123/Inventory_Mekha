@@ -128,9 +128,10 @@ class SettingsService
             foreach ($rows as $row) {
                 $g = (string)$row['setting_group'];
                 $k = (string)$row['setting_key'];
-                if (isset($data[$g]) && array_key_exists($k, $data[$g])) {
-                    $data[$g][$k] = (string)($row['setting_value'] ?? '');
+                if (!isset($data[$g])) {
+                    $data[$g] = [];
                 }
+                $data[$g][$k] = (string)($row['setting_value'] ?? '');
             }
         } catch (\Throwable $e) {
             // Return defaults if table not readable
@@ -143,6 +144,34 @@ class SettingsService
     {
         $all = self::all();
         return $all[$group] ?? [];
+    }
+
+    public static function get(string $group, string $key, ?string $default = null): ?string
+    {
+        $grp = self::getGroup($group);
+        return array_key_exists($key, $grp) ? $grp[$key] : $default;
+    }
+
+    public static function setMany(string $group, array $values): void
+    {
+        if (empty($values)) {
+            return;
+        }
+        self::ensureTable();
+        foreach ($values as $key => $val) {
+            DB::query(
+                "INSERT INTO settings (setting_group, setting_key, setting_value)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+                [$group, (string)$key, $val === null ? null : (string)$val]
+            );
+        }
+        self::$cache = null;
+    }
+
+    public static function set(string $group, string $key, ?string $value): void
+    {
+        self::setMany($group, [$key => $value]);
     }
 
     public static function saveGroup(string $group, array $input): void
@@ -187,14 +216,6 @@ class SettingsService
             }
         }
 
-        foreach ($values as $key => $val) {
-            DB::query(
-                "INSERT INTO settings (setting_group, setting_key, setting_value)
-                 VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
-                [$group, $key, $val]
-            );
-        }
-        self::$cache = null;
+        self::setMany($group, $values);
     }
 }

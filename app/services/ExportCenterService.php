@@ -61,13 +61,13 @@ class ExportCenterService {
                 'group'            => 'PURCHASE',
                 'icon'             => 'bi-diagram-3-fill',
                 'module_code'      => 'catalog_mapping',
-                'description'      => 'Catalog hierarchy mappings, selected sizes, colors & variants.',
-                'table'            => 'catalog_mappings',
+                'description'      => '3-tier catalog hierarchy (Categories, Subcategories, Sub-Subcategories), HSN & GST mappings.',
+                'table'            => 'categories',
                 'date_col'         => 'created_at',
                 'is_datetime'      => true,
                 'unit_col'         => null,
                 'is_snapshot'      => true,
-                'supports_variant' => true,
+                'supports_variant' => false,
             ],
             'product_adding' => [
                 'title'            => 'Product & Variants Catalog',
@@ -992,32 +992,51 @@ class ExportCenterService {
                 break;
 
             case 'catalog_mapping':
-                [$w, $p] = self::buildWhere('cm.concern_id', null, true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('cat.concern_id', null, true, $startDate, $endDate, $concernIds);
                 if ($detailLevel === 'SUMMARY') {
-                    $grain = 'Snapshot grouped by Catalog';
-                    $headers = ['Concern', 'Catalog Code', 'Catalog Name', 'Style Code', 'Mapped Variants', 'Active Count'];
+                    $grain = 'Snapshot grouped by Main Category';
+                    $headers = ['Concern', 'Main Category', 'Code', 'HSN Code', 'GST Rate (%)', 'Subcategories', 'Sub-Subcategories', 'Status'];
                     $rows = DB::fetchAll(
-                        "SELECT c.name AS concern, cat.code, cat.name AS catalog_name, cat.style_code,
-                                COUNT(cm.id) AS mapped_variants,
-                                SUM(CASE WHEN cm.status = 'active' THEN 1 ELSE 0 END) AS active_count
-                         FROM catalog_mappings cm
-                         LEFT JOIN concerns c ON cm.concern_id = c.id
-                         LEFT JOIN catalogs cat ON cm.catalog_id = cat.id
-                         $w GROUP BY cm.concern_id, cat.id, cat.code, cat.name, cat.style_code
-                         ORDER BY cat.name ASC",
+                        "SELECT COALESCE(c.name, 'Global') AS concern,
+                                cat.name AS category_name,
+                                COALESCE(cat.code, '') AS code,
+                                COALESCE(cat.default_hsn, '') AS hsn_code,
+                                COALESCE(cat.default_gst_rate, 0) AS gst_rate,
+                                COUNT(DISTINCT sub.id) AS subcategories_count,
+                                COUNT(DISTINCT ss.id) AS sub_subcategories_count,
+                                cat.status
+                         FROM categories cat
+                         LEFT JOIN concerns c ON cat.concern_id = c.id
+                         LEFT JOIN subcategories sub ON sub.category_id = cat.id
+                         LEFT JOIN sub_subcategories ss ON ss.subcategory_id = sub.id
+                         $w
+                         GROUP BY cat.id, c.name, cat.name, cat.code, cat.default_hsn, cat.default_gst_rate, cat.status
+                         ORDER BY cat.name ASC, concern ASC",
                         $p
                     );
                 } else {
-                    $grain = 'Snapshot per Catalog Mapping & Variant';
-                    $headers = ['ID', 'Concern', 'Catalog', 'Product Code', 'Variant Name', 'Size', 'Selected Sizes', 'Color', 'Status', 'Created At'];
+                    $grain = 'Snapshot per 3-Tier Category Hierarchy Path';
+                    $headers = ['Category ID', 'Concern', 'Main Category', 'Category Code', 'Subcategory', 'Subcategory Code', 'Sub-Subcategory', 'Sub-Subcategory Code', 'HSN Code', 'GST Rate (%)', 'Complementary', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
-                        "SELECT cm.id, c.name AS concern, cat.name AS catalog_name, v.product_code, v.name AS variant_name,
-                                v.size, cm.selected_sizes, cm.selected_color, cm.status, cm.created_at
-                         FROM catalog_mappings cm
-                         LEFT JOIN concerns c ON cm.concern_id = c.id
-                         LEFT JOIN catalogs cat ON cm.catalog_id = cat.id
-                         LEFT JOIN variants v ON cm.variant_id = v.id
-                         $w ORDER BY cm.id DESC",
+                        "SELECT cat.id,
+                                COALESCE(c.name, 'Global') AS concern,
+                                cat.name AS category_name,
+                                COALESCE(cat.code, '') AS category_code,
+                                COALESCE(sub.name, '-') AS subcategory_name,
+                                COALESCE(sub.code, '') AS subcategory_code,
+                                COALESCE(ss.name, '-') AS sub_subcategory_name,
+                                COALESCE(ss.code, '') AS sub_subcategory_code,
+                                COALESCE(cat.default_hsn, '') AS hsn_code,
+                                COALESCE(cat.default_gst_rate, 0) AS gst_rate,
+                                CASE WHEN COALESCE(ss.is_complementary, sub.is_complementary, cat.is_complementary, 0) = 1 THEN 'Yes' ELSE 'No' END AS is_complementary,
+                                cat.status,
+                                cat.created_at
+                         FROM categories cat
+                         LEFT JOIN concerns c ON cat.concern_id = c.id
+                         LEFT JOIN subcategories sub ON sub.category_id = cat.id
+                         LEFT JOIN sub_subcategories ss ON ss.subcategory_id = sub.id
+                         $w
+                         ORDER BY cat.name ASC, sub.name ASC, ss.name ASC",
                         $p
                     );
                 }
