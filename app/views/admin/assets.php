@@ -1,3 +1,33 @@
+<?php
+$assetPrinterCfg = \App\Services\StickerPrinterConfigService::getConfig();
+$assetPrinterDims = \App\Services\StickerPrinterConfigService::getComputedPageDimensions($assetPrinterCfg);
+$assetCfgCols = max(1, (int)$assetPrinterCfg['columns_per_row']);
+$assetCfgW = (float)$assetPrinterCfg['sticker_width_mm'];
+$assetCfgH = (float)$assetPrinterCfg['sticker_height_mm'];
+$assetCfgHGap = (float)$assetPrinterCfg['horizontal_gap_mm'];
+$assetCfgVGap = (float)$assetPrinterCfg['vertical_gap_mm'];
+$assetCfgPadMm = (float)($assetPrinterCfg['content_padding_mm'] ?? 0.8);
+$assetCfgQrPx = (int)($assetPrinterCfg['qr_size_px'] ?? 56);
+$assetCfgQrW = (int)($assetPrinterCfg['qr_width_px'] ?? $assetCfgQrPx);
+$assetCfgQrH = (int)($assetPrinterCfg['qr_height_px'] ?? $assetCfgQrPx);
+$assetCfgQrGap = (int)($assetPrinterCfg['qr_text_gap_px'] ?? 4);
+$assetCfgFontScale = (int)($assetPrinterCfg['font_scale'] ?? 100);
+$assetCfgHeadFontPx = round(((float)($assetPrinterCfg['heading_font_px'] ?? 8)) * $assetCfgFontScale / 100, 1);
+$assetCfgBodyFontPx = round(((float)($assetPrinterCfg['body_font_px'] ?? 8)) * $assetCfgFontScale / 100, 1);
+$assetCfgCodeFontPx = round(((float)($assetPrinterCfg['code_font_px'] ?? 7.5)) * $assetCfgFontScale / 100, 1);
+$assetCfgLineH = (float)($assetPrinterCfg['line_height'] ?? 1.15);
+$assetCfgOffX = (float)($assetPrinterCfg['offset_x_mm'] ?? 0);
+$assetCfgOffY = (float)($assetPrinterCfg['offset_y_mm'] ?? 0);
+$assetCfgRowBreak = !empty($assetPrinterCfg['row_break_per_row']) && (($assetPrinterCfg['paper_mode'] ?? 'roll') === 'roll');
+$assetPageSizeCss = !empty($assetPrinterDims['css_page_size']) ? ('size: ' . $assetPrinterDims['css_page_size'] . ';') : '';
+$assetPageMarginCss = sprintf(
+    'margin: %smm %smm %smm %smm;',
+    (float)$assetPrinterCfg['page_margin_top_mm'],
+    (float)$assetPrinterCfg['page_margin_right_mm'],
+    (float)$assetPrinterCfg['page_margin_bottom_mm'],
+    (float)$assetPrinterCfg['page_margin_left_mm']
+);
+?>
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -898,8 +928,12 @@ function printAssetLabels(assets) {
     }
 
     printWindow.document.open();
-    printWindow.document.write('<!doctype html><html><head><title>Asset Labels</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{width:60mm;font-family:Arial,sans-serif;margin:0;color:#111}.asset-label{width:60mm;height:40mm;border:none;padding:3mm;display:grid;grid-template-columns:22mm minmax(0,1fr);align-items:center;gap:3mm;page-break-after:always;break-after:page}.asset-label:last-child{page-break-after:auto;break-after:auto}.asset-qr{width:22mm;height:22mm;display:flex;align-items:center;justify-content:center}.asset-qr canvas,.asset-qr img{width:22mm!important;height:22mm!important}.asset-label-details{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1.5mm}.asset-code{font-family:monospace;font-size:12pt;font-weight:700;letter-spacing:.2px;border-bottom:1px solid #888;padding-bottom:1mm;overflow-wrap:anywhere}.asset-name{font-size:9pt;font-weight:700;line-height:1.15;overflow-wrap:anywhere}.asset-detail{font-size:7pt;line-height:1.15;overflow-wrap:anywhere}@media screen{body{padding:10px;background:#eee;display:flex;flex-direction:column;gap:8px}.asset-label{background:#fff}}</style></head><body></body></html>');
+    printWindow.document.write('<!doctype html><html><head><title>Asset Labels</title><style>@page{<?= $assetPageSizeCss ?><?= $assetPageMarginCss ?>}*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:0;color:#111}.asset-labels-grid{display:grid;grid-template-columns:repeat(<?= $assetCfgCols ?>,<?= $assetCfgW ?>mm);column-gap:<?= $assetCfgHGap ?>mm;row-gap:<?= $assetCfgVGap ?>mm;max-width:max-content}.asset-label{width:<?= $assetCfgW ?>mm;height:<?= max(10, $assetCfgH - 2.5) ?>mm;border:none;padding:<?= $assetCfgPadMm ?>mm;display:grid;grid-template-columns:<?= $assetCfgQrW ?>px minmax(0,1fr);align-items:center;gap:<?= $assetCfgQrGap ?>px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}.asset-label>*{position:relative;left:<?= $assetCfgOffX ?>mm;top:<?= $assetCfgOffY ?>mm}.asset-qr{width:<?= $assetCfgQrW ?>px;height:<?= $assetCfgQrH ?>px;display:flex;align-items:center;justify-content:center;flex-shrink:0}.asset-qr canvas,.asset-qr img{width:<?= $assetCfgQrW ?>px!important;height:<?= $assetCfgQrH ?>px!important}.asset-label-details{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:<?= $assetCfgLineH ?>}.asset-code{font-family:monospace;font-size:<?= $assetCfgHeadFontPx ?>px;font-weight:700;border-bottom:1px solid #888;padding-bottom:1px;overflow-wrap:anywhere}.asset-name{font-size:<?= $assetCfgBodyFontPx ?>px;font-weight:700;overflow-wrap:anywhere}.asset-detail{font-size:<?= $assetCfgCodeFontPx ?>px;overflow-wrap:anywhere}@media print{<?php if ($assetCfgRowBreak): ?>.asset-labels-grid{display:flex;flex-wrap:wrap;width:<?= ($assetCfgCols * $assetCfgW) + (($assetCfgCols - 1) * $assetCfgHGap) ?>mm;row-gap:0}.asset-label{flex:0 0 <?= $assetCfgW ?>mm}.asset-label:nth-child(<?= $assetCfgCols ?>n){page-break-after:always;break-after:page}.asset-label:last-child{page-break-after:auto;break-after:auto}<?php endif; ?>}@media screen{body{padding:10px;background:#eee}.asset-label{background:#fff}}</style></head><body></body></html>');
     printWindow.document.close();
+
+    const grid = printWindow.document.createElement('div');
+    grid.className = 'asset-labels-grid';
+    printWindow.document.body.appendChild(grid);
 
     const qrTargets = [];
     assets.forEach((asset, index) => {
@@ -921,7 +955,7 @@ function printAssetLabels(assets) {
         qr.className = 'asset-qr';
         qr.id = 'asset-label-qr-' + index;
         label.append(qr, details);
-        printWindow.document.body.appendChild(label);
+        grid.appendChild(label);
         qrTargets.push({ qr, asset });
     });
 
@@ -936,8 +970,8 @@ function printAssetLabels(assets) {
         qrTargets.forEach(({ qr, asset }) => {
             new printWindow.QRCode(qr, {
                 text: String(asset.id || ''),
-                width: 96,
-                height: 96,
+                width: <?= $assetCfgQrW ?>,
+                height: <?= $assetCfgQrH ?>,
                 colorDark: '#000000',
                 colorLight: '#ffffff',
                 correctLevel: printWindow.QRCode.CorrectLevel.M
