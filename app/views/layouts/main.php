@@ -295,9 +295,18 @@
                 <?php else: ?>
                     <i class="bi bi-box-seam-fill text-primary fs-4"></i>
                 <?php endif; ?>
+                <?php
+                $generalBrand = ['app_name' => 'GRM Inventory', 'app_subtitle' => 'MULTI-CONCERN ERP'];
+                try {
+                    if (class_exists(\App\Services\SettingsService::class)) {
+                        $generalBrand = array_merge($generalBrand, \App\Services\SettingsService::getGroup('general'));
+                    }
+                } catch (\Throwable $e) {
+                }
+                ?>
                 <div>
-                    <div class="fw-bold tracking-tight lh-1 text-white"><?= htmlspecialchars(!empty($brandConcern['name']) ? $brandConcern['name'] : 'GRM Inventory') ?></div>
-                    <small class="text-secondary" style="font-size: 0.68rem; letter-spacing: 0.05em;">MULTI-CONCERN ERP</small>
+                    <div class="fw-bold tracking-tight lh-1 text-white"><?= htmlspecialchars(!empty($brandConcern['name']) ? $brandConcern['name'] : ($generalBrand['app_name'] ?: 'GRM Inventory')) ?></div>
+                    <small class="text-secondary" style="font-size: 0.68rem; letter-spacing: 0.05em;"><?= htmlspecialchars($generalBrand['app_subtitle'] ?: 'MULTI-CONCERN ERP') ?></small>
                 </div>
             </a>
         </div>

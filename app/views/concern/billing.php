@@ -12,6 +12,26 @@ $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels)
     return $posPaymentMethodLabels[$key] ?? strtoupper(str_replace('_', ' ', $key));
 };
 $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edit_price');
+$posCfg = $posSettings ?? \App\Services\SettingsService::getGroup('pos');
+$genCfg = $generalSettings ?? \App\Services\SettingsService::getGroup('general');
+$currencySym = (string)($genCfg['currency_symbol'] ?? '₹');
+$dateFmt = (string)($genCfg['date_format'] ?? 'd/m/y');
+$receiptFooter = trim((string)($genCfg['receipt_footer'] ?? 'Thank you for shopping with us!'));
+$defaultGstType = (string)($posCfg['default_gst_type'] ?? 'both');
+$defaultGstMode = (string)($posCfg['default_gst_mode'] ?? 'exclude');
+$netRoundMode = (string)($posCfg['net_round_mode'] ?? 'ceil');
+$thermalWidthMm = ($posCfg['thermal_width_mm'] ?? '80') === '58' ? '58' : '80';
+$thermalBold = ($posCfg['thermal_bold'] ?? '1') === '1';
+$thermalWeight = $thermalBold ? '700' : '400';
+$formatNetAmount = static function (float $amount) use ($netRoundMode): string {
+    if ($netRoundMode === 'round') {
+        return number_format(round($amount), 0);
+    }
+    if ($netRoundMode === 'exact') {
+        return number_format($amount, 2);
+    }
+    return number_format(ceil($amount), 0);
+};
 ?>
 <div class="container-fluid px-0">
     <!-- Export Intelligence Toolbar -->
@@ -200,9 +220,9 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                 <i class="bi bi-receipt text-muted me-1"></i> GST TYPE
                             </label>
                             <select name="gst_type" id="gst_type" class="form-select" style="border-radius: 8px; font-size: 0.88rem;">
-                                <option value="both" <?= empty($editData) || $editData['gst_type'] === 'both' ? 'selected' : '' ?>>Both CGST & SGST</option>
-                                <option value="igst" <?= !empty($editData) && $editData['gst_type'] === 'igst' ? 'selected' : '' ?>>IGST (Inter-state)</option>
-                                <option value="exempt" <?= !empty($editData) && $editData['gst_type'] === 'exempt' ? 'selected' : '' ?>>None / Exempt (0%)</option>
+                                <option value="both" <?= (!empty($editData) ? $editData['gst_type'] === 'both' : $defaultGstType === 'both') ? 'selected' : '' ?>>Both CGST & SGST</option>
+                                <option value="igst" <?= (!empty($editData) ? $editData['gst_type'] === 'igst' : $defaultGstType === 'igst') ? 'selected' : '' ?>>IGST (Inter-state)</option>
+                                <option value="exempt" <?= (!empty($editData) ? $editData['gst_type'] === 'exempt' : $defaultGstType === 'exempt') ? 'selected' : '' ?>>None / Exempt (0%)</option>
                             </select>
                         </div>
                         <div class="col-12 col-sm-6">
@@ -210,8 +230,8 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                                 <i class="bi bi-percent text-muted me-1"></i> GST MODE
                             </label>
                             <select name="gst_price_mode" id="gst_price_mode" class="form-select" style="border-radius: 8px; font-size: 0.88rem;">
-                                <option value="exclude" <?= empty($editData) || $editData['gst_price_mode'] === 'exclude' ? 'selected' : '' ?>>Exclude GST (Add GST)</option>
-                                <option value="include" <?= !empty($editData) && $editData['gst_price_mode'] === 'include' ? 'selected' : '' ?>>Include GST (Extract GST)</option>
+                                <option value="exclude" <?= (!empty($editData) ? $editData['gst_price_mode'] === 'exclude' : $defaultGstMode === 'exclude') ? 'selected' : '' ?>>Exclude GST (Add GST)</option>
+                                <option value="include" <?= (!empty($editData) ? $editData['gst_price_mode'] === 'include' : $defaultGstMode === 'include') ? 'selected' : '' ?>>Include GST (Extract GST)</option>
                             </select>
                         </div>
                     </div>
@@ -691,7 +711,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
             </div>
 
             <!-- Printable Receipt Area -->
-            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto; color: #000; font-weight: 700;">
+            <div class="p-3 border rounded-3 bg-light font-monospace small" id="thermal_receipt_print_area" style="overflow-x: auto; color: #000; font-weight: <?= $thermalWeight ?>;">
                 <div class="text-center pb-2 border-bottom">
                     <?php if (!empty($printInvoice['concern_logo'])): ?>
                         <img src="<?= htmlspecialchars(\App\Services\CloudinaryService::url($printInvoice['concern_logo'])) ?>" alt="<?= htmlspecialchars($printInvoice['concern_name']) ?>" style="max-height: 72px; max-width: 220px; object-fit: contain; display: block; margin: 0 auto 1px;">
@@ -715,7 +735,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         <div class="text-end" style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
                             <div><strong>Inv No:</strong></div>
                             <div><?= htmlspecialchars($printInvoice['invoice_no']) ?></div>
-                            <div><strong>Date:</strong> <?= date('d/m/y', strtotime($printInvoice['invoice_date'])) ?></div>
+                            <div><strong>Date:</strong> <?= htmlspecialchars(date($dateFmt, strtotime($printInvoice['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></div>
                         </div>
                     </div>
                     <?php
@@ -832,9 +852,9 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                         </div>
                     <?php endif; ?>
                     <hr class="my-1">
-                    <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: 900;">
+                    <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: <?= $thermalBold ? '900' : '700' ?>;">
                         <span>NET AMOUNT:</span>
-                        <span>₹<?= number_format(ceil((float)$printInvoice['net_amount']), 0) ?></span>
+                        <span><?= htmlspecialchars($currencySym, ENT_QUOTES, 'UTF-8') ?><?= $formatNetAmount((float)$printInvoice['net_amount']) ?></span>
                     </div>
                     <?php if ($paymentStatusLabel !== 'PAID'): ?>
                         <div class="d-flex justify-content-between">
@@ -849,7 +869,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 </div>
 
                 <div class="text-center pt-2 text-dark" style="font-size: 0.7rem;">
-                    Thank you for shopping with us!<br>
+                    <?= htmlspecialchars($receiptFooter !== '' ? $receiptFooter : 'Thank you for shopping with us!', ENT_QUOTES, 'UTF-8') ?><br>
                 </div>
             </div>
 
@@ -890,7 +910,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                     <section class="a4-invoice-meta">
                         <h3>Invoice Details</h3>
                         <div><strong>Invoice No.</strong><span><?= htmlspecialchars($printInvoice['invoice_no']) ?></span></div>
-                        <div><strong>Invoice Date</strong><span><?= date('d/m/y', strtotime($printInvoice['invoice_date'])) ?></span></div>
+                        <div><strong>Invoice Date</strong><span><?= htmlspecialchars(date($dateFmt, strtotime($printInvoice['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>Payment Method</strong><span><?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>Payment Status</strong><span><?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>GST Pricing</strong><span><?= stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false ? 'GST Included' : 'GST Excluded' ?></span></div>
@@ -968,7 +988,7 @@ $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edi
                 </div>
 
                 <footer class="a4-invoice-footer">
-                    <div>Thank you for your business.</div>
+                    <div><?= htmlspecialchars($receiptFooter !== '' ? $receiptFooter : 'Thank you for your business.', ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="a4-invoice-signature">Authorized Signatory</div>
                 </footer>
             </div>
@@ -3078,20 +3098,20 @@ function printReceiptArea(format) {
             .a4-invoice-discount{font-size:9pt;color:#444}
             .a4-invoice-footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #888;margin-top:45px;padding-top:10px}
             .a4-invoice-signature{border-top:1px solid #555;min-width:55mm;text-align:center;padding-top:6px}`
-        : `@page{size:80mm auto;margin:0mm 2mm 0mm 1mm}
-            html,body{width:100%;margin:0;padding:0;font-family:'Courier New',Consolas,monospace;color:#000;font-weight:700}
-            #thermal_receipt_print_area{width:100%;max-width:66mm;margin:0;padding:0 2mm 0 0!important;border:0!important;background:#fff!important;font-family:'Courier New',Consolas,monospace!important;font-size:9.5px!important;color:#000!important;font-weight:700!important;line-height:1.25!important;overflow-wrap:anywhere}
-            #thermal_receipt_print_area *{font-weight:700!important;color:#000!important}
+        : `@page{size:<?= $thermalWidthMm ?>mm auto;margin:0mm <?= $thermalWidthMm === '58' ? '1mm' : '2mm' ?> 0mm 1mm}
+            html,body{width:100%;margin:0;padding:0;font-family:'Courier New',Consolas,monospace;color:#000;font-weight:<?= $thermalWeight ?>}
+            #thermal_receipt_print_area{width:100%;max-width:<?= $thermalWidthMm === '58' ? '48mm' : '66mm' ?>;margin:0;padding:0 2mm 0 0!important;border:0!important;background:#fff!important;font-family:'Courier New',Consolas,monospace!important;font-size:<?= $thermalWidthMm === '58' ? '8.5px' : '9.5px' ?>!important;color:#000!important;font-weight:<?= $thermalWeight ?>!important;line-height:1.25!important;overflow-wrap:anywhere}
+            #thermal_receipt_print_area *{font-weight:<?= $thermalWeight ?>!important;color:#000!important}
             #thermal_receipt_print_area img{display:block;margin:0 auto 1px!important;max-height:38px!important}
-            #thermal_receipt_print_area h5{font-size:13px!important;font-weight:900!important;margin:0 0 2px!important;color:#000!important}
-            #thermal_receipt_print_area .pos-net-amount,#thermal_receipt_print_area .pos-net-amount span{font-size:13px!important;font-weight:900!important}
+            #thermal_receipt_print_area h5{font-size:13px!important;font-weight:<?= $thermalBold ? '900' : '700' ?>!important;margin:0 0 2px!important;color:#000!important}
+            #thermal_receipt_print_area .pos-net-amount,#thermal_receipt_print_area .pos-net-amount span{font-size:13px!important;font-weight:<?= $thermalBold ? '900' : '700' ?>!important}
             #thermal_receipt_print_area .py-2{padding-top:3px!important;padding-bottom:3px!important}
             #thermal_receipt_print_area .pb-2{padding-bottom:3px!important}
             #thermal_receipt_print_area .pt-2{padding-top:3px!important}
-            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:700!important;color:#000!important}
-            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:700!important}
+            #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:<?= $thermalWeight ?>!important;color:#000!important}
+            #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:<?= $thermalWeight ?>!important}
             #thermal_receipt_print_area .thermal-receipt-items td.thermal-receipt-selling-price{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
-            #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:800!important}
+            #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:<?= $thermalBold ? '800' : '600' ?>!important}
             #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}`;
 
     printWindow.document.open();
