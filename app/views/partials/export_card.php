@@ -128,7 +128,8 @@ if (typeof window.collectExportPageFilters === 'undefined') {
         // 2. Collect active filter form controls on the current page (outside modals & topNavExportHost)
         const host = document.getElementById('topNavExportHost');
         const filterNames = new Set([
-            'search', 'q', 'status', 'type', 'category', 'category_id', 'subcategory_id',
+            'search', 'q', 'status', 'type', 'concern', 'category', 'category_id',
+            'subcategory', 'subcategory_id', 'sub_subcategory', 'attribute', 'stock_status',
             'supplier_id', 'customer_id', 'location', 'batch_id', 'program_id',
             'concern_id', 'payment_status', 'payment_mode', 'payment', 'gst', 'inward_status',
             'channel', 'tab', 'from', 'to', 'date_from', 'date_to',
