@@ -2087,7 +2087,7 @@ class StockController extends Controller {
         }
 
         $headers = [
-            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Quantity', 'Unit', 
+            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Quantity',
             'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern'
         ];
 
@@ -2107,7 +2107,6 @@ class StockController extends Controller {
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
                 (float)$s['qty'],
-                $s['weight_unit'] ?: 'Pcs',
                 '₹' . number_format($costPrice, 2),
                 '₹' . number_format($sellingPrice, 2),
                 '₹' . number_format($mrpPrice, 2),
@@ -2116,7 +2115,7 @@ class StockController extends Controller {
             ];
         }
 
-        $totals = ['Total', '', '', '', $totalQty, '', '', '', '', '₹' . number_format($totalVal, 2), ''];
+        $totals = ['Total', '', '', '', $totalQty, '', '', '', '₹' . number_format($totalVal, 2), ''];
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
             'Scope / Period' => $dateScope['label'],
