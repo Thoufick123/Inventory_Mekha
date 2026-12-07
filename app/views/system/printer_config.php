@@ -1,5 +1,10 @@
 <?php
 $cfg = $config;
+$activeVersion = $activeVersion ?? 'v1';
+$editingVersion = $editingVersion ?? $activeVersion;
+$versionsMeta = $versionsMeta ?? \App\Services\StickerPrinterConfigService::getVersionsMeta();
+$versionsList = $versionsMeta['versions'] ?? [];
+$editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editingVersion)];
 ?>
 <div class="container-fluid py-3">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -11,13 +16,82 @@ $cfg = $config;
             <a href="<?= \App\Core\Controller::url($basePath . '/test-print') ?>" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
                 <i class="bi bi-upc-scan me-1"></i> Print Calibration Test Sheet
             </a>
-            <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/reset') ?>" class="d-inline" onsubmit="return confirm('Reset sticker printer settings to 40 × 40 mm (2 stickers per row)?');">
+            <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/reset') ?>" class="d-inline" onsubmit="return confirm('Reset <?= htmlspecialchars(strtoupper($editingVersion)) ?> sticker settings to 40 × 40 mm (2 stickers per row)?');">
                 <?= \App\Core\Csrf::field() ?>
+                <input type="hidden" name="version" value="<?= htmlspecialchars($editingVersion) ?>">
                 <button type="submit" class="btn btn-outline-secondary btn-sm fw-semibold">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset 40×40mm (2-Up)
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset <?= htmlspecialchars(strtoupper($editingVersion)) ?>
                 </button>
             </form>
         </div>
+    </div>
+
+    <!-- Version Profiles Switcher + Add Extra Version -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <span class="small fw-bold text-secondary text-uppercase" style="letter-spacing: 0.04em;">
+            <i class="bi bi-layers me-1 text-primary"></i> Sticker Configuration Versions
+        </span>
+        <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/add-version') ?>" class="d-flex align-items-center gap-2">
+            <?= \App\Core\Csrf::field() ?>
+            <input type="text" name="version_label" class="form-control form-control-sm" style="width: 200px;" maxlength="80" placeholder="New version name (optional)">
+            <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                <i class="bi bi-plus-circle me-1"></i> Add Version
+            </button>
+        </form>
+    </div>
+    <div class="row g-3 mb-3">
+        <?php foreach ($versionsList as $vKey => $vData):
+            $vCfg = $vData['config'];
+            $isActiveV = ($activeVersion === $vKey);
+            $isEditingV = ($editingVersion === $vKey);
+            $canDeleteV = count($versionsList) > 1;
+        ?>
+        <div class="col-md-6">
+            <div class="card h-100 rounded-4 shadow-sm <?= $isEditingV ? 'border-2 border-primary' : 'border-0' ?>">
+                <div class="card-body py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge <?= $isActiveV ? 'bg-success' : 'bg-secondary bg-opacity-25 text-dark' ?>">
+                                <?= $isActiveV ? 'ACTIVE' : strtoupper($vKey) ?>
+                            </span>
+                            <span class="fw-bold text-dark"><?= htmlspecialchars($vData['label']) ?></span>
+                            <?php if ($isEditingV): ?>
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">Editing</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            <?= htmlspecialchars((string)$vCfg['sticker_width_mm']) ?> × <?= htmlspecialchars((string)$vCfg['sticker_height_mm']) ?> mm
+                            · <?= (int)$vCfg['columns_per_row'] ?>-Up
+                            · <?= ($vCfg['paper_mode'] ?? 'roll') === 'a4' ? 'A4 Sheet' : 'Thermal Roll' ?>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="<?= \App\Core\Controller::url($basePath . '?version=' . $vKey) ?>" class="btn btn-sm <?= $isEditingV ? 'btn-primary' : 'btn-outline-primary' ?> fw-semibold">
+                            <i class="bi bi-sliders me-1"></i> <?= $isEditingV ? 'Editing' : 'Edit' ?>
+                        </a>
+                        <?php if (!$isActiveV): ?>
+                        <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/activate') ?>" class="d-inline">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="version" value="<?= htmlspecialchars($vKey) ?>">
+                            <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                <i class="bi bi-check2-circle me-1"></i> Activate
+                            </button>
+                        </form>
+                        <?php endif; ?>
+                        <?php if ($canDeleteV): ?>
+                        <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/delete-version') ?>" class="d-inline" onsubmit="return confirm('Delete <?= htmlspecialchars($vData['label']) ?> permanently?');">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="version" value="<?= htmlspecialchars($vKey) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete version">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
     </div>
 
     <div class="row g-3">
@@ -25,8 +99,18 @@ $cfg = $config;
         <div class="col-lg-7">
             <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/save') ?>" id="printerConfigForm" class="card border-0 shadow-sm rounded-4">
                 <?= \App\Core\Csrf::field() ?>
+                <input type="hidden" name="version" value="<?= htmlspecialchars($editingVersion) ?>">
                 <div class="card-body p-4">
                     <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-secondary">
+                                Editing <?= htmlspecialchars(strtoupper($editingVersion)) ?> Profile Name
+                                <?php if ($editingVersion === $activeVersion): ?>
+                                    <span class="badge bg-success ms-1">Currently Active</span>
+                                <?php endif; ?>
+                            </label>
+                            <input type="text" name="version_label" class="form-control form-control-sm" maxlength="80" value="<?= htmlspecialchars((string)($editingMeta['label'] ?? strtoupper($editingVersion))) ?>" placeholder="e.g. Version 1 (Roll Sticker) or Version 2 (Finished Goods)">
+                        </div>
                         <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2 bg-light border rounded-3 px-3 py-2">
                             <span class="small fw-bold text-secondary"><i class="bi bi-magic text-danger me-1"></i> Quick Layout Presets:</span>
                             <div class="btn-group btn-group-sm">

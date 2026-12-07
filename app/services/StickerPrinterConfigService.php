@@ -7,6 +7,8 @@ use App\Core\DB;
 
 class StickerPrinterConfigService {
     public const SETTING_GROUP = 'sticker_printer';
+    public const VERSIONS_GROUP = 'sticker_printer_versions';
+    public const VALID_VERSIONS = ['v1', 'v2'];
 
     /**
      * Global defaults: 40mm x 40mm sticker, 2 stickers per horizontal row.
@@ -183,26 +185,222 @@ class StickerPrinterConfigService {
     }
 
     /**
-     * Save global sticker printer configuration to `settings` table.
+     * Save global sticker printer configuration to `settings` table (active version).
      */
     public static function saveConfig(array $input): array {
+        return self::saveVersion(self::getActiveVersion(), $input);
+    }
+
+    /**
+     * Reset active sticker printer configuration to 40x40mm (2-Up) defaults.
+     */
+    public static function resetConfig(): array {
+        return self::resetVersion(self::getActiveVersion());
+    }
+
+    public static function normalizeVersionKey(?string $version): string {
+        $v = strtolower(trim((string)$version));
+        return preg_match('/^v[1-9]\d*$/', $v) === 1 ? $v : 'v1';
+    }
+
+    public static function getActiveVersion(): string {
+        try {
+            $val = DB::fetchValue(
+                "SELECT setting_value FROM settings WHERE setting_group = ? AND setting_key = 'active_version'",
+                [self::VERSIONS_GROUP]
+            );
+            return self::normalizeVersionKey(is_string($val) ? $val : 'v1');
+        } catch (\Throwable $e) {
+            return 'v1';
+        }
+    }
+
+    public static function getVersionsMeta(): array {
+        $defaultLabels = [
+            'v1' => 'Version 1 (Roll Sticker)',
+            'v2' => 'Version 2 (Finished Goods Sticker)',
+        ];
+        $activeVersion = 'v1';
+        $stored = [];
+        try {
+            $rows = DB::fetchAll(
+                "SELECT setting_key, setting_value FROM settings WHERE setting_group = ?",
+                [self::VERSIONS_GROUP]
+            );
+            foreach ($rows as $row) {
+                $stored[(string)$row['setting_key']] = (string)($row['setting_value'] ?? '');
+            }
+            if (!empty($stored['active_version'])) {
+                $activeVersion = self::normalizeVersionKey($stored['active_version']);
+            }
+        } catch (\Throwable $e) {
+        }
+
+        $discoveredKeys = [];
+        foreach ($stored as $sKey => $_) {
+            if (preg_match('/^(v[1-9]\d*)_(?:json|label)$/', (string)$sKey, $m)) {
+                if (!in_array($m[1], $discoveredKeys, true)) {
+                    $discoveredKeys[] = $m[1];
+                }
+            }
+        }
+        $versionKeys = !empty($discoveredKeys) ? $discoveredKeys : ['v1', 'v2'];
+        usort($versionKeys, static fn(string $a, string $b): int => ((int)substr($a, 1)) <=> ((int)substr($b, 1)));
+        if (!in_array($activeVersion, $versionKeys, true)) {
+            $activeVersion = $versionKeys[0];
+        }
+
+        // Seed v1 from current flat sticker_printer config if v1_json doesn't exist yet
+        $legacyFlatConfig = self::getConfig();
+        $versions = [];
+        foreach ($versionKeys as $vKey) {
+            $labelKey = $vKey . '_label';
+            $jsonKey = $vKey . '_json';
+            $label = trim((string)($stored[$labelKey] ?? ''));
+            if ($label === '') {
+                $label = $defaultLabels[$vKey] ?? ('Version ' . substr($vKey, 1));
+            }
+            $decoded = !empty($stored[$jsonKey]) ? json_decode($stored[$jsonKey], true) : null;
+            if (is_array($decoded)) {
+                $cfg = self::normalize($decoded);
+            } elseif ($vKey === 'v1') {
+                $cfg = $legacyFlatConfig;
+            } else {
+                $cfg = self::defaults();
+            }
+            $versions[$vKey] = [
+                'key'    => $vKey,
+                'label'  => $label,
+                'config' => $cfg,
+                'saved'  => is_array($decoded),
+            ];
+        }
+
+        return [
+            'active_version' => $activeVersion,
+            'versions'       => $versions,
+        ];
+    }
+
+    public static function getVersionConfig(string $version): array {
+        $vKey = self::normalizeVersionKey($version);
+        $meta = self::getVersionsMeta();
+        return $meta['versions'][$vKey]['config'] ?? self::defaults();
+    }
+
+    public static function saveVersion(string $version, array $input, ?string $label = null): array {
+        $vKey = self::normalizeVersionKey($version);
         $cfg = self::normalize($input);
-        foreach ($cfg as $key => $val) {
+        $upsert = static function (string $group, string $key, string $val): void {
             DB::query(
                 "INSERT INTO settings (setting_group, setting_key, setting_value)
                  VALUES (?, ?, ?)
                  ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
-                [self::SETTING_GROUP, $key, (string)$val]
+                [$group, $key, $val]
             );
+        };
+
+        $upsert(self::VERSIONS_GROUP, $vKey . '_json', (string)json_encode($cfg));
+        if ($label !== null && trim($label) !== '') {
+            $upsert(self::VERSIONS_GROUP, $vKey . '_label', substr(trim($label), 0, 80));
+        }
+
+        if ($vKey === self::getActiveVersion()) {
+            foreach ($cfg as $key => $val) {
+                $upsert(self::SETTING_GROUP, $key, (string)$val);
+            }
         }
         return $cfg;
     }
 
-    /**
-     * Reset global sticker printer configuration to 40x40mm (2-Up) defaults.
-     */
-    public static function resetConfig(): array {
-        return self::saveConfig(self::defaults());
+    public static function activateVersion(string $version): array {
+        $vKey = self::normalizeVersionKey($version);
+        $meta = self::getVersionsMeta();
+        $cfg = $meta['versions'][$vKey]['config'] ?? self::defaults();
+        $upsert = static function (string $group, string $key, string $val): void {
+            DB::query(
+                "INSERT INTO settings (setting_group, setting_key, setting_value)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+                [$group, $key, $val]
+            );
+        };
+
+        $upsert(self::VERSIONS_GROUP, 'active_version', $vKey);
+        if (empty($meta['versions'][$vKey]['saved'])) {
+            $upsert(self::VERSIONS_GROUP, $vKey . '_json', (string)json_encode($cfg));
+        }
+        foreach ($cfg as $key => $val) {
+            $upsert(self::SETTING_GROUP, $key, (string)$val);
+        }
+
+        return [
+            'version' => $vKey,
+            'label'   => $meta['versions'][$vKey]['label'] ?? strtoupper($vKey),
+            'config'  => $cfg,
+        ];
+    }
+
+    public static function resetVersion(string $version): array {
+        return self::saveVersion($version, self::defaults());
+    }
+
+    public static function addVersion(?string $label = null): array {
+        $meta = self::getVersionsMeta();
+        foreach ($meta['versions'] as $existingKey => $existingData) {
+            if (empty($existingData['saved'])) {
+                self::saveVersion($existingKey, $existingData['config'], $existingData['label']);
+            }
+        }
+        $maxNum = 2;
+        foreach (array_keys($meta['versions']) as $existingKey) {
+            $num = (int)substr($existingKey, 1);
+            if ($num > $maxNum) {
+                $maxNum = $num;
+            }
+        }
+        $newKey = 'v' . ($maxNum + 1);
+        $cleanLabel = trim((string)$label);
+        if ($cleanLabel === '') {
+            $cleanLabel = 'Version ' . ($maxNum + 1);
+        }
+        $cfg = self::saveVersion($newKey, self::defaults(), $cleanLabel);
+        return [
+            'version' => $newKey,
+            'label'   => $cleanLabel,
+            'config'  => $cfg,
+        ];
+    }
+
+    public static function deleteVersion(string $version): void {
+        $vKey = self::normalizeVersionKey($version);
+        $meta = self::getVersionsMeta();
+        $keys = array_keys($meta['versions']);
+        if (count($keys) <= 1) {
+            throw new \InvalidArgumentException('At least one sticker configuration version must remain.');
+        }
+        // Ensure remaining versions are persisted before deleting so defaults aren't re-seeded
+        foreach ($meta['versions'] as $existingKey => $existingData) {
+            if ($existingKey !== $vKey && empty($existingData['saved'])) {
+                self::saveVersion($existingKey, $existingData['config'], $existingData['label']);
+            }
+        }
+        if ($meta['active_version'] === $vKey) {
+            $fallbackKey = null;
+            foreach ($keys as $k) {
+                if ($k !== $vKey) {
+                    $fallbackKey = $k;
+                    break;
+                }
+            }
+            if ($fallbackKey !== null) {
+                self::activateVersion($fallbackKey);
+            }
+        }
+        DB::query(
+            "DELETE FROM settings WHERE setting_group = ? AND setting_key IN (?, ?)",
+            [self::VERSIONS_GROUP, $vKey . '_json', $vKey . '_label']
+        );
     }
 
     /**
