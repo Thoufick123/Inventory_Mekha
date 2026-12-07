@@ -2,7 +2,26 @@
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $activeTab = $activeTab ?? 'general';
 $generalCfg = $settingsData['general'] ?? \App\Services\SettingsService::defaults()['general'];
+$receiptPreviewCurrency = $escape($generalCfg['currency_symbol'] ?? '₹');
+$receiptPreviewFooter = trim((string)($generalCfg['receipt_footer'] ?? ''));
+if ($receiptPreviewFooter === '') {
+    $receiptPreviewFooter = 'Thank you for shopping with us!';
+}
 $posCfg = $settingsData['pos'] ?? \App\Services\SettingsService::defaults()['pos'];
+$receiptOptionLabels = [
+    'receipt_show_customer' => 'Customer name & phone',
+    'receipt_show_invoice_meta' => 'Invoice number & date',
+    'receipt_show_payment' => 'Payment method & status',
+    'receipt_show_mrp' => 'MRP column',
+    'receipt_show_selling' => 'Selling price column',
+    'receipt_show_gst' => 'GST column',
+    'receipt_show_quantity' => 'Quantity column & total',
+    'receipt_show_discounts' => 'Discount details',
+    'receipt_show_tax_breakdown' => 'GST/tax breakdown',
+    'receipt_show_shipping' => 'Shipping charge',
+    'receipt_show_balance' => 'Advance & pending balance',
+    'receipt_show_footer' => 'Receipt footer note',
+];
 $themeCfg = $settingsData['theme'] ?? \App\Services\SettingsService::defaults()['theme'];
 $themePresets = $themePresets ?? \App\Services\SettingsService::presets();
 
@@ -101,7 +120,7 @@ $formatLabels = [
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white py-3">
             <h6 class="mb-0 fw-bold"><i class="bi bi-receipt text-primary me-1"></i> POS Billing &amp; Thermal Receipt Preferences</h6>
-            <small class="text-muted">Shift enforcement, GST defaults, net amount rounding, and 80mm thermal print preferences.</small>
+            <small class="text-muted">Shift enforcement, GST defaults, net amount rounding, thermal print preferences, and a live receipt preview.</small>
         </div>
         <form method="post" action="<?= \App\Core\Controller::url('/system/settings/save') ?>" class="card-body">
             <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
@@ -152,11 +171,92 @@ $formatLabels = [
                     </select>
                 </div>
             </div>
+            <div class="row g-3 mt-2">
+                <div class="col-lg-5">
+                    <div class="border rounded p-3 h-100">
+                        <div class="fw-semibold mb-2"><i class="bi bi-toggles text-primary me-1"></i> Receipt fields</div>
+                        <div class="row g-2">
+                            <?php foreach ($receiptOptionLabels as $key => $label): ?>
+                                <div class="col-sm-6">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input receipt-option" type="checkbox" role="switch" id="cfg_<?= $escape($key) ?>" name="<?= $escape($key) ?>" value="1" <?= ($posCfg[$key] ?? '1') === '1' ? 'checked' : '' ?>>
+                                        <label class="form-check-label small" for="cfg_<?= $escape($key) ?>"><?= $escape($label) ?></label>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="small text-muted mt-2">Changes preview immediately and apply to POS thermal receipts after saving.</div>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="border rounded p-3 h-100 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="fw-semibold"><i class="bi bi-eye text-primary me-1"></i> Live thermal receipt preview</div>
+                            <span class="badge text-bg-secondary" id="posReceiptPreviewWidth"><?= $escape($posCfg['thermal_width_mm'] ?? '80') ?>mm</span>
+                        </div>
+                        <div class="d-flex justify-content-center overflow-auto">
+                            <div id="posReceiptPreview" class="bg-white border shadow-sm p-3 font-monospace small text-dark" style="width: 100%; max-width: <?= ($posCfg['thermal_width_mm'] ?? '80') === '58' ? '260px' : '360px' ?>; font-weight: <?= ($posCfg['thermal_bold'] ?? '1') === '1' ? '700' : '400' ?>;">
+                                <div class="text-center border-bottom pb-2">
+                                    <div class="fw-bold">GRM INVENTORY</div>
+                                    <div>Retail Store Outlet</div><div>GSTIN: 33AAACG1234F1Z8</div><div>TAX INVOICE / RETAIL RECEIPT</div>
+                                </div>
+                                <div class="py-2 border-bottom receipt-preview-section" data-receipt-option="receipt_show_customer">
+                                    <div>Customer: Sample Customer</div><div>Phone: 98765 43210</div>
+                                </div>
+                                <div class="py-2 border-bottom receipt-preview-section" data-receipt-option="receipt_show_invoice_meta">
+                                    <div>Inv No: POS-000123</div><div>Date: 07/12/26</div>
+                                </div>
+                                <div class="py-2 border-bottom receipt-preview-section" data-receipt-option="receipt_show_payment">Payment: CASH (PAID)</div>
+                                <div class="py-2 border-bottom">
+                                    <table class="w-100" style="table-layout: fixed;">
+                                        <thead><tr class="border-bottom"><th>Item</th><th class="text-center receipt-preview-section" data-receipt-option="receipt_show_quantity">Qty</th><th class="text-end receipt-preview-section" data-receipt-option="receipt_show_mrp">MRP</th><th class="text-end receipt-preview-section" data-receipt-option="receipt_show_selling">Selling</th><th class="text-end receipt-preview-section" data-receipt-option="receipt_show_gst">GST</th><th class="text-end">Bill Amt</th></tr></thead>
+                                        <tbody><tr><td>Sample Item</td><td class="text-center receipt-preview-section" data-receipt-option="receipt_show_quantity">1</td><td class="text-end receipt-preview-section" data-receipt-option="receipt_show_mrp"><?= $receiptPreviewCurrency ?>500</td><td class="text-end receipt-preview-section" data-receipt-option="receipt_show_selling"><?= $receiptPreviewCurrency ?>450</td><td class="text-end receipt-preview-section" data-receipt-option="receipt_show_gst">5%</td><td class="text-end"><?= $receiptPreviewCurrency ?>472.50</td></tr></tbody>
+                                    </table>
+                                </div>
+                                <div class="py-2 border-bottom">
+                                    <div class="d-flex justify-content-between receipt-preview-section" data-receipt-option="receipt_show_quantity"><span>Total Qty:</span><span>1</span></div>
+                                    <div class="d-flex justify-content-between receipt-preview-section" data-receipt-option="receipt_show_discounts"><span>Discount:</span><span><?= $receiptPreviewCurrency ?>50.00</span></div>
+                                    <div class="d-flex justify-content-between"><span>Taxable Subtotal:</span><span><?= $receiptPreviewCurrency ?>450.00</span></div>
+                                    <div class="d-flex justify-content-between receipt-preview-section" data-receipt-option="receipt_show_tax_breakdown"><span>CGST + SGST:</span><span><?= $receiptPreviewCurrency ?>22.50</span></div>
+                                    <div class="d-flex justify-content-between receipt-preview-section" data-receipt-option="receipt_show_shipping"><span>Shipping:</span><span><?= $receiptPreviewCurrency ?>0.00</span></div>
+                                    <hr class="my-1"><div class="d-flex justify-content-between fw-bold"><span>NET AMOUNT:</span><span><?= $receiptPreviewCurrency ?>473</span></div>
+                                    <div class="d-flex justify-content-between receipt-preview-section" data-receipt-option="receipt_show_balance"><span>Advance / Pending:</span><span><?= $receiptPreviewCurrency ?>473 / <?= $receiptPreviewCurrency ?>0</span></div>
+                                </div>
+                                <div class="text-center pt-2 receipt-preview-section" data-receipt-option="receipt_show_footer"><?= $escape($receiptPreviewFooter) ?></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="mt-4 d-flex justify-content-end">
                 <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i> Save POS Settings</button>
             </div>
         </form>
     </div>
+    <script>
+    (() => {
+        const preview = document.getElementById('posReceiptPreview');
+        const widthSelect = document.getElementById('cfgThermalWidth');
+        const boldToggle = document.getElementById('cfgThermalBold');
+        const widthBadge = document.getElementById('posReceiptPreviewWidth');
+        if (!preview || !widthSelect || !boldToggle || !widthBadge) return;
+
+        const updateReceiptPreview = () => {
+            document.querySelectorAll('.receipt-preview-section[data-receipt-option]').forEach((section) => {
+                const option = document.getElementById('cfg_' + section.dataset.receiptOption);
+                section.classList.toggle('d-none', Boolean(option && !option.checked));
+            });
+            const width = widthSelect.value === '58' ? '58' : '80';
+            preview.style.maxWidth = width === '58' ? '260px' : '360px';
+            preview.style.fontWeight = boldToggle.checked ? '700' : '400';
+            widthBadge.textContent = width + 'mm';
+        };
+        document.querySelectorAll('.receipt-option').forEach((option) => option.addEventListener('change', updateReceiptPreview));
+        widthSelect.addEventListener('change', updateReceiptPreview);
+        boldToggle.addEventListener('change', updateReceiptPreview);
+        updateReceiptPreview();
+    })();
+    </script>
 
     <?php elseif ($activeTab === 'theme'): ?>
     <div class="row g-3">

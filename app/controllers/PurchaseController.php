@@ -3309,7 +3309,8 @@ class PurchaseController extends Controller
     {
         PurchaseDamageService::initTable();
         $sql = "SELECT history_source, record_id, damage_no, concern_id, concern_name, supplier_name,
-                       item_name, item_code, item_type, tag_code, qty, location, reason, notes,
+               item_name, item_code, item_type, tag_code, qty, location, reason, notes,
+               exchange_item_name, exchange_item_code, exchange_qty, exchange_weight,
                        damaged_weight, estimated_loss, action_taken, created_at
                 FROM (
                     SELECT 'legacy' AS history_source, pd.id AS record_id,
@@ -3325,6 +3326,9 @@ class PurchaseController extends Controller
                            pd.location COLLATE utf8mb4_unicode_ci AS location,
                            pd.reason COLLATE utf8mb4_unicode_ci AS reason,
                            CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS notes,
+                           CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS exchange_item_name,
+                           CAST(NULL AS CHAR(100)) COLLATE utf8mb4_unicode_ci AS exchange_item_code,
+                           0 AS exchange_qty, 0 AS exchange_weight,
                            0 AS damaged_weight, 0 AS estimated_loss,
                            pd.action_taken COLLATE utf8mb4_unicode_ci AS action_taken,
                            pd.created_at
@@ -3346,11 +3350,17 @@ class PurchaseController extends Controller
                            q.location COLLATE utf8mb4_unicode_ci AS location,
                            q.reason COLLATE utf8mb4_unicode_ci AS reason,
                            q.notes COLLATE utf8mb4_unicode_ci AS notes,
+                           ex.replacement_item_name COLLATE utf8mb4_unicode_ci AS exchange_item_name,
+                           ex.replacement_item_code COLLATE utf8mb4_unicode_ci AS exchange_item_code,
+                           COALESCE(ex.replacement_qty, 0) AS exchange_qty,
+                           COALESCE(ex.replacement_weight, 0) AS exchange_weight,
                            q.damaged_weight, q.estimated_loss,
                            q.status COLLATE utf8mb4_unicode_ci AS action_taken,
                            q.created_at
                     FROM purchase_damage_quarantine q
                     LEFT JOIN concerns con ON con.id = q.concern_id
+                    LEFT JOIN purchase_damage_exchanges ex
+                      ON ex.damage_id = q.id AND ex.concern_id = q.concern_id
                 ) damage_history";
         $params = [];
         if ($cid) {

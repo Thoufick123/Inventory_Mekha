@@ -1118,7 +1118,7 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                                 <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                             <?php endif; ?>
                                             <?php if (!empty($it['is_coupon_applied'])): ?>
-                                                <small style="color:#1d4ed8;font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
+                                                <small style="color:var(--primary);font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
                                             <?php endif; ?>
                                             <?php if (!empty($it['batch_no'])): ?>
                                                 <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
@@ -1271,7 +1271,7 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                 <button type="button" class="btn btn-outline-primary fw-bold shadow-sm" onclick="printReturnReceiptArea('a4')" style="border-radius: 9999px;">
                     <i class="bi bi-file-earmark-pdf me-1"></i> A4 Format
                 </button>
-                <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReturnReceiptArea('pos')" style="border-radius: 9999px; background: #4f46e5;">
+                <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReturnReceiptArea('pos')" style="border-radius: 9999px; background: var(--primary);">
                     <i class="bi bi-printer me-1"></i> POS Format
                 </button>
             </div>
@@ -1297,10 +1297,10 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
     color: #166534;
 }
 .shop-return-payment.active {
-    border-color: #3b82f6;
-    background: #eff6ff;
-    color: #1d4ed8;
-    box-shadow: 0 0 0 1px #3b82f6 inset;
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary) inset;
 }
 .shop-return-scanned-row > td {
     background-color: #fff3cd !important;

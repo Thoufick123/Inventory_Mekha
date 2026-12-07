@@ -54,7 +54,7 @@ $activeTab = $activeTab ?? 'staff';
                         <small class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Total Staff</small>
                         <h3 class="fw-bold text-dark mb-0 mt-1"><?= $totalStaff ?></h3>
                     </div>
-                    <div style="width: 44px; height: 44px; background: #eff6ff; color: #2563eb; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                    <div style="width: 44px; height: 44px; background: var(--primary-light); color: var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-people"></i>
                     </div>
                 </div>
@@ -80,7 +80,7 @@ $activeTab = $activeTab ?? 'staff';
                         <small class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Multi-Concern Authorized</small>
                         <h3 class="fw-bold text-primary mb-0 mt-1"><?= $multiConcernUsers ?></h3>
                     </div>
-                    <div style="width: 44px; height: 44px; background: #f5f3ff; color: #7c3aed; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                    <div style="width: 44px; height: 44px; background: var(--primary-light); color: var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-buildings-fill"></i>
                     </div>
                 </div>
@@ -1309,7 +1309,7 @@ function filterViewRoleModules(val) {
             <div class="modal-header border-bottom px-4 py-3 bg-light">
                 <div class="d-flex align-items-center gap-2">
                     <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-xs" 
-                         style="width: 36px; height: 36px; background: #eff6ff; color: #2563eb; font-size: 1.1rem;">
+                         style="width: 36px; height: 36px; background: var(--primary-light); color: var(--primary); font-size: 1.1rem;">
                         <i class="bi bi-shield-check"></i>
                     </div>
                     <div>
@@ -1549,7 +1549,7 @@ function filterViewRoleModules(val) {
 
             <div class="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm" style="background: #4f46e5; border-color: #4f46e5;">
+                <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm" style="background: var(--primary); border-color: var(--primary);">
                     <i class="bi bi-check-circle-fill me-1"></i> Save Role Changes
                 </button>
             </div>

@@ -271,8 +271,8 @@ unset($grpMods);
     margin: 0 !important;
 }
 .matrix-perm-view:checked {
-    background-color: #2563eb !important;
-    border-color: #2563eb !important;
+    background-color: var(--primary) !important;
+    border-color: var(--primary) !important;
 }
 .matrix-perm-add:checked {
     background-color: #059669 !important;
@@ -294,13 +294,13 @@ unset($grpMods);
 
 /* Concern Selection Card Hover & Active */
 .concern-check-card:hover {
-    border-color: #93c5fd !important;
+    border-color: rgba(var(--primary-rgb), 0.45) !important;
     background-color: #f8fafc !important;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
 }
 .concern-check-card:has(input:checked) {
-    border-color: #3b82f6 !important;
-    background-color: #eff6ff !important;
+    border-color: var(--primary) !important;
+    background-color: var(--primary-light) !important;
 }
 </style>
 
@@ -454,7 +454,7 @@ unset($grpMods);
                         <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-light rounded-pill px-4 text-secondary">
                             Cancel
                         </a>
-                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" style="background: #4f46e5; border-color: #4f46e5;">
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" style="background: var(--primary); border-color: var(--primary);">
                             <i class="bi bi-check-circle-fill me-1"></i> Register Staff Member
                         </button>
                     </div>

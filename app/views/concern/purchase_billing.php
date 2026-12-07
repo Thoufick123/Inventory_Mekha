@@ -147,7 +147,7 @@
                 include __DIR__ . '/../partials/export_card.php';
                 ?>
                 <?php if (\App\Core\Auth::can('purchase_billing', 'create')): ?>
-                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/create') ?>" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2 rounded-2" style="background: #4f46e5; border-color: #4f46e5;">
+                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/create') ?>" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2 rounded-2" style="background: var(--primary); border-color: var(--primary);">
                     <i class="bi bi-plus-lg"></i> Record Production Purchase
                 </a>
                 <?php endif; ?>

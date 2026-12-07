@@ -52,6 +52,18 @@ class SettingsService
                 'default_gst_mode'   => 'exclude',
                 'thermal_width_mm'   => '80',
                 'thermal_bold'       => '1',
+                'receipt_show_customer'      => '1',
+                'receipt_show_invoice_meta'  => '1',
+                'receipt_show_payment'        => '1',
+                'receipt_show_mrp'            => '1',
+                'receipt_show_selling'        => '1',
+                'receipt_show_gst'            => '1',
+                'receipt_show_quantity'       => '1',
+                'receipt_show_discounts'      => '1',
+                'receipt_show_tax_breakdown'  => '1',
+                'receipt_show_shipping'       => '1',
+                'receipt_show_balance'        => '1',
+                'receipt_show_footer'         => '1',
             ],
             'theme' => [
                 'preset'         => 'default',
@@ -203,6 +215,22 @@ class SettingsService
             $width = (string)($input['thermal_width_mm'] ?? '80');
             $values['thermal_width_mm'] = in_array($width, ['80', '58'], true) ? $width : '80';
             $values['thermal_bold'] = !empty($input['thermal_bold']) ? '1' : '0';
+            foreach ([
+                'receipt_show_customer',
+                'receipt_show_invoice_meta',
+                'receipt_show_payment',
+                'receipt_show_mrp',
+                'receipt_show_selling',
+                'receipt_show_gst',
+                'receipt_show_quantity',
+                'receipt_show_discounts',
+                'receipt_show_tax_breakdown',
+                'receipt_show_shipping',
+                'receipt_show_balance',
+                'receipt_show_footer',
+            ] as $receiptOption) {
+                $values[$receiptOption] = !empty($input[$receiptOption]) ? '1' : '0';
+            }
         } elseif ($group === 'theme') {
             $presets = self::presets();
             $preset = trim((string)($input['preset'] ?? 'custom'));

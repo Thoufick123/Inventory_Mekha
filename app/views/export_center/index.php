@@ -38,17 +38,17 @@ $years = range($currentYear - 3, $currentYear + 1);
     box-shadow:0 1px 2px rgba(15,23,42,.04);
 }
 .ec-info-label { font-size:.7rem; font-weight:700; letter-spacing:.04em; color:#64748b; text-transform:uppercase; margin-bottom:4px; }
-.ec-info-title { font-size:1rem; font-weight:700; color:#881337; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.ec-info-title { font-size:1rem; font-weight:700; color:var(--primary); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .ec-info-title.teal { color:#0f766e; }
-.ec-info-title.blue { color:#1d4ed8; }
+.ec-info-title.blue { color:var(--primary); }
 .ec-info-sub { font-size:.75rem; color:#64748b; margin-top:3px; }
 .ec-info-icon {
     width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center;
     font-size:1.05rem; flex-shrink:0;
 }
-.ec-icon-rose { background:#fdf2f8; color:#9d174d; }
+.ec-icon-rose { background:var(--primary-light); color:var(--primary); }
 .ec-icon-teal { background:#ecfdf5; color:#047857; }
-.ec-icon-blue { background:#eff6ff; color:#0284c7; }
+.ec-icon-blue { background:var(--primary-light); color:var(--primary); }
 
 .ec-main-card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; box-shadow:0 1px 3px rgba(15,23,42,.04); overflow:hidden; }
 .ec-main-header {
@@ -56,20 +56,20 @@ $years = range($currentYear - 3, $currentYear + 1);
     display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
 }
 .ec-main-title { font-size:1rem; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; margin:0; }
-.ec-badge-maroon { background:#fdf2f8; color:#9d174d; border:1px solid #fbcfe8; font-size:.74rem; font-weight:600; padding:4px 10px; border-radius:999px; }
+.ec-badge-primary { background:var(--primary-light); color:var(--primary); border:1px solid rgba(var(--primary-rgb), .25); font-size:.74rem; font-weight:600; padding:4px 10px; border-radius:999px; }
 
 .ec-section { padding:18px 20px; border-bottom:1px solid #f1f5f9; }
 .ec-step-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
 .ec-step-title { font-size:.9rem; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; }
 .ec-step-num {
-    width:20px; height:20px; border-radius:50%; background:#881337; color:#fff;
+    width:20px; height:20px; border-radius:50%; background:var(--primary); color:#fff;
     font-size:.72rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center;
 }
 .ec-seg-group { display:inline-flex; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#fff; }
 .ec-seg-btn {
     border:0; background:transparent; padding:6px 14px; font-size:.78rem; font-weight:600; color:#475569; cursor:pointer;
 }
-.ec-seg-btn.active { background:#881337; color:#fff; }
+.ec-seg-btn.active { background:var(--primary); color:#fff; }
 
 .ec-box {
     background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px;
@@ -81,9 +81,9 @@ $years = range($currentYear - 3, $currentYear + 1);
     display:flex; align-items:flex-start; justify-content:space-between; gap:10px; cursor:pointer;
     transition:border-color .15s, box-shadow .15s;
 }
-.ec-concern-card.selected { border-color:#881337; box-shadow:0 0 0 2px rgba(136,19,55,.1); }
+.ec-concern-card.selected { border-color:var(--primary); box-shadow:0 0 0 2px rgba(var(--primary-rgb), .1); }
 .ec-concern-code {
-    background:#fdf2f8; color:#9d174d; border:1px solid #fbcfe8; font-size:.68rem; font-weight:700;
+    background:var(--primary-light); color:var(--primary); border:1px solid rgba(var(--primary-rgb), .25); font-size:.68rem; font-weight:700;
     padding:2px 7px; border-radius:6px; white-space:nowrap;
 }
 
@@ -92,7 +92,7 @@ $years = range($currentYear - 3, $currentYear + 1);
     margin:18px 0 10px; display:flex; align-items:center; gap:6px;
 }
 .ec-mod-row { cursor: pointer; }
-.ec-mod-row.selected > td { background: #fffafb; }
+.ec-mod-row.selected > td { background: var(--primary-light); }
 .ec-mod-row.dimmed { opacity: .45; }
 .ec-rec-pill {
     font-size:.7rem; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap;
@@ -103,10 +103,10 @@ $years = range($currentYear - 3, $currentYear + 1);
 .ec-footer-bar {
     padding:16px 20px; background:#f8fafc; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;
 }
-.ec-btn-maroon {
-    background:#881337; color:#fff; border:0; border-radius:8px; padding:9px 18px; font-size:.85rem; font-weight:600;
+.ec-btn-primary {
+    background:var(--primary); color:#fff; border:0; border-radius:8px; padding:9px 18px; font-size:.85rem; font-weight:600;
 }
-.ec-btn-maroon:hover { background:#70102d; color:#fff; }
+.ec-btn-primary:hover { background:var(--primary-hover); color:#fff; }
 
 .ec-preview-modal { --bs-modal-width: 1320px; max-width: 1320px; }
 .ec-preview-modal .modal-content { height: calc(100vh - 2rem); border: 0; border-radius: 14px; box-shadow: 0 20px 60px rgba(15,23,42,.22); }
@@ -114,18 +114,18 @@ $years = range($currentYear - 3, $currentYear + 1);
 .ec-preview-modal .modal-body { padding: 16px 20px; background: #f8fafc; }
 .ec-preview-modal .modal-footer { padding: 12px 20px; border-top-color: #e2e8f0; background: #fff; }
 .ec-preview-title { display:flex; align-items:center; gap:10px; font-size:1.05rem; font-weight:750; color:#0f172a; }
-.ec-preview-title-icon { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:10px; background:#fff1f2; color:#9f1239; }
+.ec-preview-title-icon { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:10px; background:var(--primary-light); color:var(--primary); }
 .ec-preview-meta { margin-top:5px; font-size:.78rem; color:#64748b; }
 .ec-preview-tabs { border-bottom:1px solid #e2e8f0; gap:6px; margin-bottom:16px; }
 .ec-preview-tabs .nav-link { color:#64748b; font-size:.85rem; font-weight:650; border:0; border-bottom:2px solid transparent; border-radius:0; padding:10px 12px; }
-.ec-preview-tabs .nav-link.active { color:#881337; background:transparent; border-bottom-color:#881337; }
+.ec-preview-tabs .nav-link.active { color:var(--primary); background:transparent; border-bottom-color:var(--primary); }
 .ec-preview-tabs .badge { margin-left:6px; background:#f1f5f9; color:#475569; }
 .ec-preview-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .ec-preview-search { max-width:360px; }
 .ec-preview-search .form-control { min-height:38px; border-color:#cbd5e1; }
 .ec-preview-accordion .accordion-item { overflow:hidden; border:1px solid #e2e8f0; border-radius:10px !important; background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.03); }
 .ec-preview-accordion .accordion-button { gap:10px; padding:13px 15px; background:#fff; box-shadow:none; color:#0f172a; }
-.ec-preview-accordion .accordion-button:not(.collapsed) { color:#881337; background:#fffafb; }
+.ec-preview-accordion .accordion-button:not(.collapsed) { color:var(--primary); background:var(--primary-light); }
 .ec-preview-accordion .accordion-button::after { margin-left:8px; }
 .ec-preview-module-name { font-size:.87rem; font-weight:700; }
 .ec-preview-module-count { flex-shrink:0; border-radius:999px; padding:3px 9px; background:#f1f5f9; color:#475569; font-size:.72rem; font-weight:700; }
@@ -138,13 +138,13 @@ $years = range($currentYear - 3, $currentYear + 1);
 .ec-preview-pnl-table td { white-space:pre-line; }
 .ec-preview-pnl-table .pnl-gross-row td { background:#e9f8ee !important; color:#166534; font-weight:700; }
 .ec-preview-pnl-table .pnl-expense-row td { background:#fff7ed !important; color:#9a3412; font-weight:650; }
-.ec-preview-pnl-table .pnl-net-row td { background:#eaf2ff !important; color:#1e3a8a; font-weight:750; border-top:2px solid #93c5fd; }
+.ec-preview-pnl-table .pnl-net-row td { background:var(--primary-light) !important; color:var(--primary-hover); font-weight:750; border-top:2px solid rgba(var(--primary-rgb), 0.45); }
 .ec-pnl-status { display:inline-block; padding:3px 8px; border-radius:999px; font-size:.7rem; font-weight:750; white-space:nowrap; }
 .ec-pnl-status.profit { background:#dcfce7; color:#166534; }
 .ec-pnl-status.loss { background:#fee2e2; color:#991b1b; }
 .ec-pnl-status.neutral { background:#e2e8f0; color:#475569; }
 .ec-pnl-status.warning { background:#fef3c7; color:#92400e; }
-.ec-preview-dataset-note { padding:8px 14px; background:#eff6ff; color:#1e40af; font-size:.78rem; border-bottom:1px solid #dbeafe; }
+.ec-preview-dataset-note { padding:8px 14px; background:var(--primary-light); color:var(--primary-hover); font-size:.78rem; border-bottom:1px solid rgba(var(--primary-rgb), 0.2); }
 .ec-preview-empty { padding:22px; color:#64748b; text-align:center; font-size:.85rem; }
 @media (max-width: 575.98px) {
     .ec-preview-modal { margin:.5rem; }
@@ -169,10 +169,10 @@ $years = range($currentYear - 3, $currentYear + 1);
         <div class="ec-main-card">
             <div class="ec-main-header">
                 <h5 class="ec-main-title">
-                    <i class="bi bi-sliders2 text-danger"></i>
+                    <i class="bi bi-sliders2 text-primary"></i>
                     Configure Export Dataset
                 </h5>
-                <span class="ec-badge-maroon"><?= $totalModules ?> Data Modules Available</span>
+                <span class="ec-badge-primary"><?= $totalModules ?> Data Modules Available</span>
             </div>
 
             <!-- Step 1: Select Export Date Period -->
@@ -271,7 +271,7 @@ else:
                 <div class="ec-box mt-3">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div>
-                            <div class="fw-bold small text-dark"><i class="bi bi-layers me-1 text-danger"></i> Data Detail Level</div>
+                            <div class="fw-bold small text-dark"><i class="bi bi-layers me-1 text-primary"></i> Data Detail Level</div>
                             <div class="text-muted" style="font-size:.75rem;">
                                 Choose row grain: <strong>Summary</strong> (header/pre-aggregated totals), <strong>Detailed Records</strong> (line items), or <strong>Variant-wise Quantities</strong> (SKU/size breakdown).
                             </div>
@@ -299,7 +299,7 @@ else:
                             <label class="form-check-label small fw-semibold text-muted" for="toggleOnlyWithData">Only With Data</label>
                         </div>
                         <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-danger" id="btnSelectConcernModules"><i class="bi bi-check2-square me-1"></i>Select Concern Modules</button>
+                            <button type="button" class="btn btn-outline-primary" id="btnSelectConcernModules"><i class="bi bi-check2-square me-1"></i>Select Concern Modules</button>
                             <button type="button" class="btn btn-outline-secondary" id="btnSelectAllModules">Select All</button>
                             <button type="button" class="btn btn-outline-secondary" id="btnClearModules">Clear</button>
                         </div>
@@ -318,7 +318,7 @@ else:
                         <tbody>
                             <?php foreach ($categories as $catName => $modules): ?>
                                 <tr class="table-light ec-cat-header" data-category="<?= htmlspecialchars($catName) ?>">
-                                    <td colspan="3" class="ps-3 py-1.5 fw-bold text-uppercase text-danger" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                                    <td colspan="3" class="ps-3 py-1.5 fw-bold text-uppercase text-primary" style="font-size: 0.72rem; letter-spacing: 0.04em;">
                                         <i class="bi bi-caret-right-fill me-1"></i><?= htmlspecialchars($catName) ?>
                                     </td>
                                 </tr>
@@ -340,7 +340,7 @@ else:
                                                checked>
                                     </td>
                                     <td class="fw-semibold text-dark">
-                                        <i class="bi <?= htmlspecialchars($mod['icon']) ?> text-danger me-1"></i>
+                                        <i class="bi <?= htmlspecialchars($mod['icon']) ?> text-primary me-1"></i>
                                         <span><?= htmlspecialchars($mod['title']) ?></span>
                                         <?php if (!empty($mod['is_snapshot'])): ?>
                                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size:.63rem;" title="Live snapshot as of export time (not filtered by date period)">Snapshot</span>
@@ -374,7 +374,7 @@ else:
                     <button type="submit" class="btn btn-outline-success btn-sm fw-semibold px-3 py-2" onclick="document.getElementById('exportFormatInput').value='xls';">
                         <i class="bi bi-file-earmark-excel me-1"></i> Download Excel (.xls)
                     </button>
-                    <button type="submit" class="ec-btn-maroon" onclick="document.getElementById('exportFormatInput').value='csv';">
+                    <button type="submit" class="ec-btn-primary" onclick="document.getElementById('exportFormatInput').value='csv';">
                         <i class="bi bi-download me-1"></i> Export Consolidated CSV
                     </button>
                 </div>
@@ -412,7 +412,7 @@ else:
                     <button type="button" class="btn btn-outline-success btn-sm" id="btnPreviewCsv">
                         <i class="bi bi-filetype-csv me-1"></i> Download CSV
                     </button>
-                    <button type="button" class="ec-btn-maroon btn-sm" id="btnPreviewPrint">
+                    <button type="button" class="ec-btn-primary btn-sm" id="btnPreviewPrint">
                         <i class="bi bi-printer me-1"></i> Print / Save PDF
                     </button>
                 </div>

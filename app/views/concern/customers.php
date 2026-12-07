@@ -15,7 +15,7 @@
                 <i class="bi bi-arrow-left me-1"></i> Back to POS Billing
             </a>
             <?php if (\App\Core\Auth::can('customers', 'add')): ?>
-            <button type="button" id="btnAddCustomer" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAddCustomer" style="background: #4f46e5; border-color: #4f46e5;">
+            <button type="button" id="btnAddCustomer" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAddCustomer" style="background: var(--primary); border-color: var(--primary);">
                 <i class="bi bi-person-plus-fill"></i> + Add Customer
             </button>
             <?php endif; ?>
@@ -44,7 +44,7 @@
                             <span style="color: #10b981;">●</span> <?= $activeCustomers ?> Active &bull; <span class="text-muted"><?= $inactiveCustomers ?> Inactive</span>
                         </div>
                     </div>
-                    <div style="width: 48px; height: 48px; background: #eff6ff; color: #2563eb; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">
+                    <div style="width: 48px; height: 48px; background: var(--primary-light); color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">
                         <i class="bi bi-people"></i>
                     </div>
                 </div>
@@ -300,7 +300,7 @@
             </div>
             <div class="modal-footer border-0 pt-0 pb-4 px-4">
                 <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" style="background: #4f46e5;">Save Customer</button>
+                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" style="background: var(--primary);">Save Customer</button>
             </div>
         </form>
     </div>
@@ -348,7 +348,7 @@
             </div>
             <div class="modal-footer border-0 pt-0 pb-4 px-4">
                 <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" style="background: #4f46e5;">Update Customer</button>
+                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" style="background: var(--primary);">Update Customer</button>
             </div>
         </form>
     </div>
@@ -556,13 +556,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 if (exportHeaderIcon) exportHeaderIcon.className = 'bi bi-file-earmark-pdf';
             } else {
-                btnExport.style.background = '#4f46e5';
+                btnExport.style.background = 'var(--primary)';
                 btnExportIcon.className = 'bi bi-file-earmark-spreadsheet';
                 btnExportLabel.textContent = 'Export CSV';
                 if (exportIconBox) {
-                    exportIconBox.style.background = '#eff6ff';
-                    exportIconBox.style.color = '#3b82f6';
-                    exportIconBox.style.borderColor = '#dbeafe';
+                    exportIconBox.style.background = 'var(--primary-light)';
+                    exportIconBox.style.color = 'var(--primary)';
+                    exportIconBox.style.borderColor = 'rgba(var(--primary-rgb), 0.25)';
                 }
                 if (exportHeaderIcon) exportHeaderIcon.className = 'bi bi-file-earmark-arrow-down';
             }

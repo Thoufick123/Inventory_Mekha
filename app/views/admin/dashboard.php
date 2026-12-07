@@ -194,7 +194,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         {
                             label: 'Purchases (₹)',
                             data: purchaseData,
-                            backgroundColor: '#4f46e5',
+                            backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#4f46e5',
                             borderRadius: 6,
                             maxBarThickness: 36
                         },
@@ -241,7 +241,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const stockWrap = document.getElementById('concernStockChartWrap');
         const stockCanvas = document.getElementById('concernStockChart');
         if (stockCanvas && totalUnits > 0) {
-            const palette = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
+            const palette = [getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
             new Chart(stockCanvas, {
                 type: 'doughnut',
                 data: {

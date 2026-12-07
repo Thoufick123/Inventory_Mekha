@@ -56,6 +56,29 @@ class PurchaseDamageService
         if (!in_array('photo_url', $existingColumns, true)) {
             DB::query('ALTER TABLE purchase_damage_quarantine ADD COLUMN photo_url VARCHAR(1000) NULL AFTER notes');
         }
+        DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `damage_id` INT NOT NULL,
+            `concern_id` INT NOT NULL,
+            `replacement_purchase_bill_item_id` INT NOT NULL,
+            `item_type` VARCHAR(30) NOT NULL,
+            `replacement_item_name` VARCHAR(255) NOT NULL,
+            `replacement_item_code` VARCHAR(100) NULL,
+            `replacement_qty` DECIMAL(12,2) NOT NULL,
+            `replacement_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `replacement_unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `roll_source_color` VARCHAR(100) NULL,
+            `roll_source_design_name` VARCHAR(150) NULL,
+            `roll_source_purchase_date` DATE NULL,
+            `roll_source_spec_qty` DECIMAL(12,2) NULL,
+            `roll_source_spec_weight` DECIMAL(12,2) NULL,
+            `created_by` INT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY `uq_pde_damage` (`damage_id`),
+            INDEX `idx_pde_replacement_item` (`concern_id`, `replacement_purchase_bill_item_id`),
+            CONSTRAINT `fk_pde_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine`(`id`) ON DELETE CASCADE,
+            CONSTRAINT `fk_pde_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 
         DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -165,6 +188,66 @@ class PurchaseDamageService
             'SELECT reason FROM purchase_damage_reasons WHERE concern_id = ? ORDER BY reason ASC',
             [$concernId]
         );
+    }
+
+    public static function getExchangeProductOptions(int $concernId): array
+    {
+        self::initTable();
+        if ($concernId <= 0) {
+            return ['rolls' => [], 'garment_other' => []];
+        }
+
+        PurchaseStockItemOverrideService::initTable();
+        RollRegistryService::syncSpecs($concernId);
+
+        $rollOptions = [];
+        foreach (RollRegistryService::getConsolidatedStock($concernId) as $row) {
+            $itemId = (int) ($row['last_item_id'] ?? 0);
+            if ($itemId <= 0) {
+                continue;
+            }
+            $details = array_filter([
+                trim((string) ($row['color'] ?? '')),
+                trim((string) ($row['design_name'] ?? '')),
+                trim((string) ($row['last_bill_no'] ?? '')),
+            ], static fn(string $value): bool => $value !== '');
+            $rollOptions[] = [
+                'id' => $itemId,
+                'name' => trim((string) ($row['last_item_name'] ?? '')) ?: 'Fabric Roll',
+                'code' => trim((string) ($row['last_item_code'] ?? '')),
+                'details' => implode(' | ', $details),
+            ];
+        }
+
+        $garmentItems = PurchaseStockItemOverrideService::applyToItems(DB::fetchAll(
+            "SELECT pbi.*, pb.bill_no
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+             WHERE pbi.concern_id = ?
+               AND pbi.section_type = 'garment_other'
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+             ORDER BY pbi.id DESC",
+            [$concernId]
+        ));
+        $garmentOptions = [];
+        foreach ($garmentItems as $item) {
+            $details = array_filter([
+                trim((string) ($item['color'] ?? '')),
+                trim((string) ($item['specification'] ?? '')),
+                trim((string) ($item['bill_no'] ?? '')),
+            ], static fn(string $value): bool => $value !== '');
+            $garmentOptions[] = [
+                'id' => (int) $item['id'],
+                'name' => trim((string) ($item['item_name'] ?? '')) ?: 'Other Garment',
+                'code' => trim((string) ($item['item_code'] ?? '')),
+                'details' => implode(' | ', $details),
+            ];
+        }
+
+        return [
+            'rolls' => $rollOptions,
+            'garment_other' => $garmentOptions,
+        ];
     }
 
     public static function addDamageReason(int $concernId, string $reason, ?int $userId): string
@@ -498,6 +581,31 @@ class PurchaseDamageService
             if (!is_finite($qty) || $qty <= 0 || abs($qty - round($qty)) > 0.000001) {
                 throw new RuntimeException('Enter a whole-number quantity greater than zero.');
             }
+            $rawExchangeProductId = $scannedItem['exchange_product_id'] ?? null;
+            $exchangeProductId = 0;
+            if ($rawExchangeProductId !== null && $rawExchangeProductId !== '') {
+                $exchangeProductId = filter_var(
+                    is_scalar($rawExchangeProductId) ? (string) $rawExchangeProductId : '',
+                    FILTER_VALIDATE_INT
+                );
+                if ($exchangeProductId === false || $exchangeProductId <= 0) {
+                    throw new RuntimeException('Select a valid replacement product.');
+                }
+            }
+            $exchangeWeight = null;
+            $rawExchangeWeight = $scannedItem['exchange_weight'] ?? null;
+            if ($rawExchangeWeight !== null && $rawExchangeWeight !== '') {
+                if (!is_scalar($rawExchangeWeight) || !is_numeric($rawExchangeWeight)) {
+                    throw new RuntimeException('Enter a valid replacement roll weight.');
+                }
+                $exchangeWeight = (float) $rawExchangeWeight;
+                if (!is_finite($exchangeWeight) || $exchangeWeight <= 0 || $exchangeWeight >= 10000000000) {
+                    throw new RuntimeException('Replacement roll weight must be greater than zero.');
+                }
+            }
+            if ($exchangeProductId <= 0 && $exchangeWeight !== null) {
+                throw new RuntimeException('Select an exchange product before entering replacement weight.');
+            }
             $rawPhotoKey = $scannedItem['photo_key'] ?? null;
             $photoKey = is_scalar($rawPhotoKey) ? filter_var((string) $rawPhotoKey, FILTER_VALIDATE_INT) : false;
             if ($photoKey === false || $photoKey < 0 || isset($usedPhotoKeys[$photoKey])) {
@@ -510,7 +618,23 @@ class PurchaseDamageService
             }
             $usedPhotoKeys[$photoKey] = true;
             if (!isset($tagQuantities[$tagCode])) {
-                $tagQuantities[$tagCode] = ['qty' => 0, 'photo_files' => []];
+                $tagQuantities[$tagCode] = [
+                    'qty' => 0,
+                    'photo_files' => [],
+                    'exchange_product_id' => $exchangeProductId,
+                    'exchange_weight' => $exchangeWeight,
+                    'exchange_weight_missing' => $exchangeProductId > 0 && $exchangeWeight === null,
+                ];
+            } elseif (
+                (int) $tagQuantities[$tagCode]['exchange_product_id'] !== $exchangeProductId
+            ) {
+                throw new RuntimeException('A scanned label cannot have conflicting exchange selections.');
+            } elseif ($exchangeProductId > 0 && $exchangeWeight !== null) {
+                $tagQuantities[$tagCode]['exchange_weight'] =
+                    (float) ($tagQuantities[$tagCode]['exchange_weight'] ?? 0) + $exchangeWeight;
+            }
+            if ($exchangeProductId > 0 && $exchangeWeight === null) {
+                $tagQuantities[$tagCode]['exchange_weight_missing'] = true;
             }
             $tagQuantities[$tagCode]['qty'] += $unitQty;
             $tagQuantities[$tagCode]['photo_files'] = array_merge(
@@ -527,16 +651,53 @@ class PurchaseDamageService
         $grouped = [];
         foreach ($tagQuantities as $tagCode => $tagData) {
             $item = self::resolveTag($concernId, $tagCode, false, true);
+            $exchange = null;
+            if ((int) $tagData['exchange_product_id'] > 0) {
+                if (!in_array($item['item_type'], ['rolls', 'garment_other'], true)) {
+                    throw new RuntimeException('Supplier exchange is available only for raw rolls and other garments.');
+                }
+                if ($item['item_type'] === 'rolls' && (
+                    !empty($tagData['exchange_weight_missing'])
+                    || (float) ($tagData['exchange_weight'] ?? 0) <= 0
+                )) {
+                    throw new RuntimeException("Enter the total received weight for replacement rolls for {$item['item_name']}.");
+                }
+                if ($item['item_type'] === 'garment_other' && $tagData['exchange_weight'] !== null) {
+                    throw new RuntimeException('Replacement weight should be entered only for raw rolls.');
+                }
+                $exchange = [
+                    'product_id' => (int) $tagData['exchange_product_id'],
+                    'qty' => (float) $tagData['qty'],
+                    'weight' => $item['item_type'] === 'rolls'
+                        ? (float) $tagData['exchange_weight']
+                        : null,
+                ];
+            } elseif ($tagData['exchange_weight'] !== null) {
+                throw new RuntimeException('Replacement weight was supplied without an exchange product.');
+            }
             $key = $item['key'];
             if (!isset($grouped[$key])) {
                 $grouped[$key] = [
                     'item' => $item,
                     'qty' => $tagData['qty'],
                     'photo_files' => $tagData['photo_files'],
+                    'exchange' => $exchange,
                 ];
             } else {
+                $existingExchange = $grouped[$key]['exchange'];
+                if (($existingExchange === null) !== ($exchange === null)
+                    || ($existingExchange !== null && $exchange !== null
+                        && $existingExchange['product_id'] !== $exchange['product_id'])) {
+                    throw new RuntimeException('Scans for the same product must use the same exchange selection.');
+                }
                 $grouped[$key]['qty'] += $tagData['qty'];
                 $grouped[$key]['photo_files'] = array_merge($grouped[$key]['photo_files'], $tagData['photo_files']);
+                if ($existingExchange !== null && $exchange !== null) {
+                    $grouped[$key]['exchange']['qty'] += $exchange['qty'];
+                    if ($exchange['weight'] !== null) {
+                        $grouped[$key]['exchange']['weight'] += $exchange['weight'];
+                    }
+                }
             }
         }
 
@@ -644,6 +805,22 @@ class PurchaseDamageService
                         $group['photo_urls'][0] ?? null
                     );
                     self::insertDamagePhotoRows($damageId, $group['photo_urls']);
+                    if ($group['exchange'] !== null) {
+                        $replacement = self::adjustExchangeStock(
+                            $concernId,
+                            (int) $group['exchange']['product_id'],
+                            'rolls',
+                            (float) $group['exchange']['qty'],
+                            (float) $group['exchange']['weight'],
+                            null,
+                            null,
+                            $damageId,
+                            $qty,
+                            $userId,
+                            "Supplier exchange received for Purchase Damage {$damageNo}"
+                        );
+                        self::insertExchangeRecord($damageId, $concernId, $replacement, $userId);
+                    }
                     $damagedWeight += $weight;
                     $estimatedLoss += $loss;
                     $savedCount += $qty;
@@ -690,6 +867,22 @@ class PurchaseDamageService
                         $group['photo_urls'][0] ?? null
                     );
                     self::insertDamagePhotoRows($damageId, $group['photo_urls']);
+                    if ($group['exchange'] !== null) {
+                        $replacement = self::adjustExchangeStock(
+                            $concernId,
+                            (int) $group['exchange']['product_id'],
+                            'garment_other',
+                            (float) $group['exchange']['qty'],
+                            null,
+                            null,
+                            null,
+                            $damageId,
+                            $qty,
+                            $userId,
+                            "Supplier exchange received for Purchase Damage {$damageNo}"
+                        );
+                        self::insertExchangeRecord($damageId, $concernId, $replacement, $userId);
+                    }
                     $damagedWeight += $unitWeight * $qty;
                     $estimatedLoss += $unitLoss * $qty;
                     $savedCount += $qty;
@@ -745,6 +938,289 @@ class PurchaseDamageService
         }
     }
 
+    private static function loadExchangePurchaseItem(
+        int $concernId,
+        int $purchaseBillItemId,
+        string $itemType
+    ): array {
+        if (!in_array($itemType, ['rolls', 'garment_other'], true)) {
+            throw new RuntimeException('Supplier exchange is available only for raw rolls and other garments.');
+        }
+
+        $item = DB::fetch(
+            "SELECT pbi.*, pb.bill_no
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+             WHERE pbi.id = ? AND pbi.concern_id = ? AND pbi.section_type = ?
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+             FOR UPDATE",
+            [$purchaseBillItemId, $concernId, $itemType]
+        );
+        if (!$item) {
+            throw new RuntimeException('The selected replacement product is no longer available in this concern.');
+        }
+
+        return PurchaseStockItemOverrideService::applyToItems([$item])[0];
+    }
+
+    private static function rollExchangeCoordinates(array $item): array
+    {
+        $sourceColor = strtoupper(trim((string) ($item['color'] ?? ''))) ?: 'STANDARD';
+        $sourceDesign = strtoupper(trim((string) ($item['pattern'] ?? '')))
+            ?: strtoupper(trim((string) ($item['item_name'] ?? '')));
+        $sourceSpecQty = (float) ($item['rq_qty'] ?? 0);
+        if ($sourceSpecQty <= 0) {
+            $sourceSpecQty = (float) ($item['qty'] ?? 0);
+        }
+        $sourceSpecWeight = (float) ($item['net_weight'] ?? $item['gross_weight'] ?? 0);
+        $sourcePurchaseDate = trim((string) ($item['purchase_date'] ?? ''))
+            ?: RollRegistryService::NO_PURCHASE_DATE;
+
+        if ($sourceDesign === '' || $sourceSpecQty < 0 || $sourceSpecWeight < 0) {
+            throw new RuntimeException('The selected replacement roll cannot be mapped to its stock group.');
+        }
+
+        return [
+            'source_color' => $sourceColor,
+            'source_design_name' => $sourceDesign,
+            'source_purchase_date' => $sourcePurchaseDate,
+            'source_spec_qty' => round($sourceSpecQty, 2),
+            'source_spec_weight' => round($sourceSpecWeight, 2),
+        ];
+    }
+
+    private static function adjustExchangeStock(
+        int $concernId,
+        int $purchaseBillItemId,
+        string $itemType,
+        float $qtyDelta,
+        ?float $weightDelta,
+        ?float $unitPriceSnapshot,
+        ?array $storedExchange,
+        int $damageId,
+        float $newDamagedQty,
+        ?int $userId,
+        string $reason
+    ): array {
+        if ($purchaseBillItemId <= 0 || !is_finite($qtyDelta) || !is_finite($newDamagedQty)) {
+            throw new RuntimeException('The supplier exchange details are invalid.');
+        }
+        $item = self::loadExchangePurchaseItem($concernId, $purchaseBillItemId, $itemType);
+        $itemName = trim((string) ($item['item_name'] ?? '')) ?: 'Replacement product';
+        $itemCode = trim((string) ($item['item_code'] ?? ''));
+
+        if ($itemType === 'rolls') {
+            $coordinates = $storedExchange !== null
+                ? [
+                    'source_color' => (string) ($storedExchange['roll_source_color'] ?? ''),
+                    'source_design_name' => (string) ($storedExchange['roll_source_design_name'] ?? ''),
+                    'source_purchase_date' => (string) ($storedExchange['roll_source_purchase_date'] ?? ''),
+                    'source_spec_qty' => (float) ($storedExchange['roll_source_spec_qty'] ?? 0),
+                    'source_spec_weight' => (float) ($storedExchange['roll_source_spec_weight'] ?? 0),
+                ]
+                : self::rollExchangeCoordinates($item);
+            if ($weightDelta === null || !is_finite($weightDelta)) {
+                throw new RuntimeException('Enter the total received weight for replacement rolls.');
+            }
+
+            $base = DB::fetch(
+                'SELECT * FROM fabric_roll_specs
+                 WHERE concern_id = ? AND color = ? AND design_name = ?
+                   AND purchase_date = ? AND spec_qty = ? AND spec_weight = ? FOR UPDATE',
+                [
+                    $concernId,
+                    $coordinates['source_color'],
+                    $coordinates['source_design_name'],
+                    $coordinates['source_purchase_date'],
+                    $coordinates['source_spec_qty'],
+                    $coordinates['source_spec_weight'],
+                ]
+            );
+            if (!$base) {
+                throw new RuntimeException('The selected replacement roll stock group no longer exists.');
+            }
+            $override = DB::fetch(
+                'SELECT * FROM fabric_roll_spec_overrides
+                 WHERE concern_id = ? AND source_color = ? AND source_design_name = ?
+                   AND source_purchase_date = ? AND source_spec_qty = ? AND source_spec_weight = ? FOR UPDATE',
+                [
+                    $concernId,
+                    $coordinates['source_color'],
+                    $coordinates['source_design_name'],
+                    $coordinates['source_purchase_date'],
+                    $coordinates['source_spec_qty'],
+                    $coordinates['source_spec_weight'],
+                ]
+            );
+            $currentQty = $override
+                ? ($override['qty_adjustment'] !== null
+                    ? (float) $base['qty'] + (float) $override['qty_adjustment']
+                    : (float) $override['qty'])
+                : (float) $base['qty'];
+            $currentWeight = (float) ($override['net_weight'] ?? $base['net_weight']);
+            $currentValue = (float) ($override['total_value'] ?? $base['total_value']);
+            $currentPrice = (float) ($override['last_unit_price'] ?? $base['last_unit_price']);
+            $fallbackPrice = (float) ($item['unit_price'] ?? 0);
+            if ($fallbackPrice <= 0 && (float) ($item['qty'] ?? 0) > 0) {
+                $fallbackPrice = (float) ($item['total_price'] ?? 0) / (float) $item['qty'];
+            }
+            $unitPrice = $unitPriceSnapshot ?? ($currentPrice > 0 ? $currentPrice : $fallbackPrice);
+            $nextQty = round($currentQty + $qtyDelta, 2);
+            $nextWeight = round($currentWeight + $weightDelta, 2);
+            $nextValue = round($currentValue + ($qtyDelta * $unitPrice), 2);
+            if ($nextQty < -0.00001 || $nextWeight < -0.00001 || $nextValue < -0.00001) {
+                throw new RuntimeException('Cannot reverse this exchange because the replacement roll stock has already been used.');
+            }
+
+            $saved = RollRegistryService::saveConsolidatedOverride(
+                $concernId,
+                $coordinates['source_color'],
+                $coordinates['source_design_name'],
+                [
+                    'color' => $override['color'] ?? $base['color'],
+                    'design_name' => $override['design_name'] ?? $base['design_name'],
+                    'hsn_code' => $override['hsn_code'] ?? ($base['hsn_code'] ?? ''),
+                    'qty' => max(0.0, $nextQty),
+                    'net_weight' => max(0.0, $nextWeight),
+                    'unit' => $override['unit'] ?? $base['unit'],
+                    'last_unit_price' => $currentPrice > 0 ? $currentPrice : $fallbackPrice,
+                    'total_value' => max(0.0, $nextValue),
+                    'edit_reason' => $reason,
+                ],
+                (float) $coordinates['source_spec_qty'],
+                (float) $coordinates['source_spec_weight'],
+                (string) $coordinates['source_purchase_date']
+            );
+            if (!$saved) {
+                throw new RuntimeException('Could not update replacement roll stock. Please retry.');
+            }
+
+            return [
+                'replacement_purchase_bill_item_id' => $purchaseBillItemId,
+                'item_type' => $itemType,
+                'replacement_item_name' => $itemName,
+                'replacement_item_code' => $itemCode,
+                'replacement_qty' => abs($qtyDelta),
+                'replacement_weight' => abs($weightDelta),
+                'replacement_unit_price' => $unitPrice,
+                'roll_coordinates' => $coordinates,
+            ];
+        }
+
+        $currentQty = (float) ($item['qty'] ?? 0);
+        $currentWeight = (float) ($item['net_weight'] ?? 0);
+        $currentValue = (float) ($item['total_price'] ?? 0);
+        $unitWeight = $currentQty > 0 ? $currentWeight / $currentQty : 0.0;
+        if ($weightDelta === null) {
+            $weightDelta = $qtyDelta * $unitWeight;
+        }
+        if (!is_finite($weightDelta)) {
+            throw new RuntimeException('The replacement garment weight is invalid.');
+        }
+        $unitPrice = $unitPriceSnapshot ?? (float) ($item['unit_price'] ?? 0);
+        if ($unitPrice <= 0 && $currentQty > 0) {
+            $unitPrice = $currentValue / $currentQty;
+        }
+        $nextQty = round($currentQty + $qtyDelta, 2);
+        $nextWeight = round($currentWeight + $weightDelta, 2);
+        $nextValue = round($currentValue + ($qtyDelta * $unitPrice), 2);
+
+        $damageSql = "SELECT COALESCE(SUM(qty), 0)
+                      FROM purchase_damage_quarantine
+                      WHERE concern_id = ? AND purchase_bill_item_id = ? AND item_type = 'garment_other'";
+        $damageParams = [$concernId, $purchaseBillItemId];
+        if ($damageId > 0) {
+            $damageSql .= ' AND id <> ?';
+            $damageParams[] = $damageId;
+        }
+        $requiredQty = (float) DB::fetchValue($damageSql, $damageParams) + max(0.0, $newDamagedQty);
+        if ($nextQty < $requiredQty - 0.00001 || $nextQty < -0.00001 || $nextWeight < -0.00001 || $nextValue < -0.00001) {
+            throw new RuntimeException('Cannot reverse this exchange because the replacement garment stock has already been used or quarantined.');
+        }
+
+        $values = [
+            'item_name' => (string) ($item['item_name'] ?? ''),
+            'pattern' => (string) ($item['pattern'] ?? ''),
+            'item_code' => $itemCode,
+            'specification' => (string) ($item['specification'] ?? ''),
+            'color' => (string) ($item['color'] ?? ''),
+            'hsn_code' => $item['hsn_code'] ?? null,
+            'gst_rate' => isset($item['gst_rate']) ? (float) $item['gst_rate'] : null,
+            'selling_price' => isset($item['selling_price']) ? (float) $item['selling_price'] : null,
+            'unit' => (string) ($item['unit'] ?? ''),
+            'qty' => max(0.0, $nextQty),
+            'net_weight' => max(0.0, $nextWeight),
+            'unit_price' => (float) ($item['unit_price'] ?? 0),
+            'mrp' => (float) ($item['mrp'] ?? 0),
+            'total_value' => max(0.0, $nextValue),
+        ];
+        $saved = PurchaseStockItemOverrideService::saveItemOverride(
+            $concernId,
+            $purchaseBillItemId,
+            'garment_other',
+            $values,
+            $userId,
+            $reason
+        );
+        if (!$saved) {
+            throw new RuntimeException('Could not update replacement garment stock. Please retry.');
+        }
+        PurchaseStockItemOverrideService::recordEditHistory(
+            $concernId,
+            $purchaseBillItemId,
+            'garment_other',
+            $reason,
+            $saved['before'],
+            $saved['after'],
+            $userId
+        );
+
+        return [
+            'replacement_purchase_bill_item_id' => $purchaseBillItemId,
+            'item_type' => $itemType,
+            'replacement_item_name' => $itemName,
+            'replacement_item_code' => $itemCode,
+            'replacement_qty' => abs($qtyDelta),
+            'replacement_weight' => abs($weightDelta),
+            'replacement_unit_price' => $unitPrice,
+            'roll_coordinates' => null,
+        ];
+    }
+
+    private static function insertExchangeRecord(
+        int $damageId,
+        int $concernId,
+        array $exchange,
+        ?int $userId
+    ): void {
+        $coordinates = $exchange['roll_coordinates'] ?? null;
+        DB::query(
+            'INSERT INTO purchase_damage_exchanges
+             (damage_id, concern_id, replacement_purchase_bill_item_id, item_type, replacement_item_name,
+              replacement_item_code, replacement_qty, replacement_weight, replacement_unit_price,
+              roll_source_color, roll_source_design_name, roll_source_purchase_date,
+              roll_source_spec_qty, roll_source_spec_weight, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $damageId,
+                $concernId,
+                $exchange['replacement_purchase_bill_item_id'],
+                $exchange['item_type'],
+                $exchange['replacement_item_name'],
+                $exchange['replacement_item_code'] !== '' ? $exchange['replacement_item_code'] : null,
+                $exchange['replacement_qty'],
+                $exchange['replacement_weight'],
+                $exchange['replacement_unit_price'],
+                $coordinates['source_color'] ?? null,
+                $coordinates['source_design_name'] ?? null,
+                $coordinates['source_purchase_date'] ?? null,
+                $coordinates['source_spec_qty'] ?? null,
+                $coordinates['source_spec_weight'] ?? null,
+                $userId,
+            ]
+        );
+    }
+
     public static function updateQuarantineRecord(
         int $concernId,
         int $damageId,
@@ -774,6 +1250,11 @@ class PurchaseDamageService
             if (!$record || ($record['status'] ?? '') !== 'Quarantined') {
                 throw new RuntimeException('This quarantine record is no longer available to edit.');
             }
+            $exchange = DB::fetch(
+                'SELECT * FROM purchase_damage_exchanges
+                 WHERE damage_id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            );
 
             $photoCount = (int) DB::fetchValue(
                 'SELECT COUNT(*) FROM purchase_damage_quarantine_photos WHERE damage_id = ?',
@@ -801,6 +1282,37 @@ class PurchaseDamageService
             $newLoss = round($unitLoss * $newQty, 2);
 
             self::reconcileQuarantineStock($concernId, $record, $newQty, $newWeight, $newLoss, $userId);
+            if ($exchange) {
+                $oldExchangeQty = (float) $exchange['replacement_qty'];
+                $oldExchangeWeight = (float) $exchange['replacement_weight'];
+                $newExchangeQty = $newQty;
+                $newExchangeWeight = $oldExchangeQty > 0
+                    ? round($oldExchangeWeight * $newExchangeQty / $oldExchangeQty, 2)
+                    : 0.0;
+                $qtyDelta = $newExchangeQty - $oldExchangeQty;
+                $weightDelta = $newExchangeWeight - $oldExchangeWeight;
+                if (abs($qtyDelta) > 0.00001 || abs($weightDelta) > 0.00001) {
+                    self::adjustExchangeStock(
+                        $concernId,
+                        (int) $exchange['replacement_purchase_bill_item_id'],
+                        (string) $exchange['item_type'],
+                        $qtyDelta,
+                        $weightDelta,
+                        (float) $exchange['replacement_unit_price'],
+                        $exchange,
+                        $damageId,
+                        $newQty,
+                        $userId,
+                        "Purchase Damage {$record['damage_no']} exchange quantity adjustment"
+                    );
+                }
+                DB::query(
+                    'UPDATE purchase_damage_exchanges
+                     SET replacement_qty = ?, replacement_weight = ?
+                     WHERE damage_id = ? AND concern_id = ?',
+                    [$newExchangeQty, $newExchangeWeight, $damageId, $concernId]
+                );
+            }
 
             DB::query(
                 'UPDATE purchase_damage_quarantine
@@ -854,6 +1366,26 @@ class PurchaseDamageService
             }
 
             self::reconcileQuarantineStock($concernId, $record, 0.0, 0.0, 0.0, $userId);
+            $exchange = DB::fetch(
+                'SELECT * FROM purchase_damage_exchanges
+                 WHERE damage_id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            );
+            if ($exchange) {
+                self::adjustExchangeStock(
+                    $concernId,
+                    (int) $exchange['replacement_purchase_bill_item_id'],
+                    (string) $exchange['item_type'],
+                    -(float) $exchange['replacement_qty'],
+                    -(float) $exchange['replacement_weight'],
+                    (float) $exchange['replacement_unit_price'],
+                    $exchange,
+                    $damageId,
+                    0.0,
+                    $userId,
+                    "Purchase Damage {$record['damage_no']} deleted; reverse supplier exchange"
+                );
+            }
             DB::query(
                 'DELETE FROM purchase_damage_quarantine WHERE id = ? AND concern_id = ?',
                 [$damageId, $concernId]

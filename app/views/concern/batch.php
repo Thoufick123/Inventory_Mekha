@@ -25,7 +25,7 @@
             <a href="<?= \App\Core\Controller::url('/production/batches/create') ?>" class="btn btn-outline-success fw-semibold shadow-sm px-3 py-2">
                 <i class="bi bi-file-earmark-plus me-1"></i> New Production Bill
             </a>
-            <a href="<?= \App\Core\Controller::url('/production/batches/create') ?>" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" style="background:#4f46e5; border-color:#4f46e5;">
+            <a href="<?= \App\Core\Controller::url('/production/batches/create') ?>" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" style="background:var(--primary); border-color:var(--primary);">
                 <i class="bi bi-box-seam me-1"></i> Pack New Batch
             </a>
         </div>
@@ -65,7 +65,7 @@
                     </div>
                 </div>
                 <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold" style="background:#4f46e5; border-color:#4f46e5;">
+                    <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold" style="background:var(--primary); border-color:var(--primary);">
                         <i class="bi bi-funnel me-1"></i> Filter
                     </button>
                     <a href="<?= \App\Core\Controller::url('/production/batches') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filters">

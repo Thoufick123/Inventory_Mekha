@@ -22,7 +22,7 @@
         </div>
         <?php if (\App\Core\Auth::can('outward', 'create')): ?>
         <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" onclick="openNewDispatchModal()" style="background:#4f46e5; border-color:#4f46e5;">
+            <button type="button" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" onclick="openNewDispatchModal()" style="background:var(--primary); border-color:var(--primary);">
                 <i class="bi bi-upc-scan me-1"></i> New Outward Dispatch
             </button>
         </div>
@@ -481,7 +481,7 @@
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" id="btnSubmitOutward" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm" style="background:#4f46e5; border-color:#4f46e5;">
+                <button type="submit" id="btnSubmitOutward" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm" style="background:var(--primary); border-color:var(--primary);">
                     <i class="bi bi-box-arrow-up-right me-1"></i> Confirm &amp; Dispatch Consignment
                 </button>
             </div>

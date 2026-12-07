@@ -13,7 +13,7 @@
             include dirname(__DIR__) . '/partials/export_card.php';
             ?>
             <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
-                <a href="<?= $createUrl ?>" class="btn text-white shadow-sm px-3 py-2 fw-semibold rounded-2 d-flex align-items-center gap-2" style="background:#4f46e5;">
+                <a href="<?= $createUrl ?>" class="btn text-white shadow-sm px-3 py-2 fw-semibold rounded-2 d-flex align-items-center gap-2" style="background:var(--primary);">
                     <i class="bi bi-bag-plus"></i> Create Product Purchase
                 </a>
             <?php endif; ?>

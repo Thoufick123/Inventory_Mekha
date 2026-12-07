@@ -72,7 +72,7 @@ $renderInTopNav = true;
 
         <!-- Export Dropdown Button -->
         <div class="dropdown">
-            <button type="button" class="btn btn-success btn-sm px-2.5 fw-bold d-flex align-items-center gap-1 shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px; height: 32px; background: #16a34a; border: none; font-size: 0.8rem;">
+            <button type="button" class="btn btn-primary btn-sm px-2.5 fw-bold d-flex align-items-center gap-1 shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px; height: 32px; border: none; font-size: 0.8rem;">
                 <i class="bi bi-download"></i> Export
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm py-1" style="border-radius: 10px; border: 1px solid #e2e8f0; font-size: 0.88rem; min-width: 170px;">
@@ -200,7 +200,7 @@ if (typeof window.triggerCardExport === 'undefined') {
                                 <span class="small text-muted" id="exportPreviewCount"></span>
                                 <div class="d-flex gap-2">
                                     <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Close</button>
-                                    <button type="button" class="btn btn-success btn-sm px-3 fw-semibold" id="exportPreviewDownloadBtn" disabled>
+                                    <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" id="exportPreviewDownloadBtn" disabled>
                                         <i class="bi bi-download me-1"></i> Download
                                     </button>
                                 </div>
@@ -227,7 +227,7 @@ if (typeof window.triggerCardExport === 'undefined') {
         metaEl.textContent = 'Loading data...';
         countEl.textContent = '';
         dlBtn.disabled = true;
-        dlBtn.className = 'btn btn-sm px-3 fw-semibold ' + (format === 'pdf' ? 'btn-danger' : (format === 'csv' ? 'btn-secondary' : 'btn-success'));
+        dlBtn.className = 'btn btn-sm px-3 fw-semibold ' + (format === 'pdf' ? 'btn-danger' : (format === 'csv' ? 'btn-secondary' : 'btn-primary'));
         dlBtn.innerHTML = '<i class="bi bi-download me-1"></i> Download ' + fmtUpper;
         bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border text-primary mb-2" role="status"></div><div>Preparing ' + fmtUpper + ' preview...</div></div>';
 
@@ -265,7 +265,9 @@ if (typeof window.triggerCardExport === 'undefined') {
 
                 const headerStyle = format === 'pdf'
                     ? 'background:#1e293b;color:#fff;'
-                    : (format === 'excel' ? 'background:#2563eb;color:#fff;' : 'background:#f1f5f9;color:#0f172a;');
+                    : (format === 'excel'
+                        ? 'background:' + (getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2563eb') + ';color:#fff;'
+                        : 'background:#f1f5f9;color:#0f172a;');
                 const tableClass = format === 'csv'
                     ? 'table table-sm table-bordered font-monospace small mb-0'
                     : 'table table-sm table-bordered table-striped small mb-0';

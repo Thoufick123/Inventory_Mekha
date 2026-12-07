@@ -31,7 +31,7 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
     <!-- KPI Summary Cards -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm rounded-3 p-3 bg-white" style="border-left: 4px solid #3b82f6 !important;">
+            <div class="card border-0 shadow-sm rounded-3 p-3 bg-white" style="border-left: 4px solid var(--primary) !important;">
                 <div class="small text-uppercase text-muted fw-semibold">Total Coupons</div>
                 <div class="fs-3 fw-bold text-dark mt-1"><?= (int) ($summary['total_count'] ?? 0) ?></div>
             </div>

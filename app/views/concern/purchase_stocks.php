@@ -287,7 +287,7 @@
                                         </td>
                                         <td class="py-1 px-2">
                                             <span class="badge bg-light text-dark border px-1 py-1 text-uppercase fw-semibold">
-                                                <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem; color: #4f46e5;"></i><?= htmlspecialchars($cr['color']) ?>
+                                                <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem; color: var(--primary);"></i><?= htmlspecialchars($cr['color']) ?>
                                             </span>
                                         </td>
                                         <td class="py-1 px-2"><?= htmlspecialchars($cr['purchase_date'] ?: 'No date', ENT_QUOTES, 'UTF-8') ?></td>
@@ -409,7 +409,7 @@
                     height: 17px;
                     margin-right: 6px;
                     border-radius: 4px;
-                    background: #0d6efd;
+                    background: var(--primary);
                     color: #fff;
                     display: inline-flex;
                     align-items: center;
@@ -652,7 +652,7 @@
                                         <td>
                                             <?php if (!empty($r['color'])): ?>
                                                 <span class="badge bg-light text-dark border fw-normal text-capitalize">
-                                                    <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem; color: #4f46e5;"></i><?= htmlspecialchars($r['color']) ?>
+                                                    <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem; color: var(--primary);"></i><?= htmlspecialchars($r['color']) ?>
                                                 </span>
                                             <?php else: ?>
                                                 <span class="text-muted">-</span>
@@ -997,7 +997,7 @@
     <style>
         #rollQrModal .label-sticker { width: 100%; max-width: 420px; min-height: 140px; padding: 8px 12px; border: 1.5px solid #0f172a; border-radius: 10px; background: #fff; color: #0f172a; display: flex; flex-direction: column; box-sizing: border-box; font-family: Arial, sans-serif; }
         #rollQrModal .label-header-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 4px; }
-        #rollQrModal .concern-check-icon { width: 17px; height: 17px; margin-right: 6px; border-radius: 4px; background: #0d6efd; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; }
+        #rollQrModal .concern-check-icon { width: 17px; height: 17px; margin-right: 6px; border-radius: 4px; background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; }
         #rollQrModal .concern-name-text { max-width: 170px; overflow: hidden; color: #0f172a; font-size: .82rem; font-weight: 800; letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
         #rollQrModal .ref-pill-badge { padding: 1px 7px; border: 1px solid #bae6fd; border-radius: 12px; background: #e0f2fe; color: #0284c7; font: 600 .7rem monospace; white-space: nowrap; }
         #rollQrModal .label-divider { margin: 4px 0 6px; border-top: 1px dashed #cbd5e1; }

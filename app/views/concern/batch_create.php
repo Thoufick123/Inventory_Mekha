@@ -306,7 +306,7 @@ foreach ($variantItems as $vi) {
                                     <div class="small text-muted text-uppercase mb-0.5 fw-semibold" style="font-size: 0.72rem;">
                                         <i class="bi bi-percent me-0.5"></i> GST (5% INCL.)
                                     </div>
-                                    <div class="fw-bold fs-5" style="color: #2563eb;">₹<span id="footerGst"><?= number_format($totalInitialGst, 2) ?></span></div>
+                                    <div class="fw-bold fs-5" style="color: var(--primary);">₹<span id="footerGst"><?= number_format($totalInitialGst, 2) ?></span></div>
                                 </div>
                                 <div class="col-6 col-md-3">
                                     <div class="small text-muted text-uppercase mb-0.5 fw-semibold" style="font-size: 0.72rem;">

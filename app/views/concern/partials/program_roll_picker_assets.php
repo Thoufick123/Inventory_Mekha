@@ -23,7 +23,7 @@
 .roll-picker-btn:focus,
 .roll-picker-btn.is-open {
     outline: none;
-    border-color: var(--primary, #4f46e5);
+    border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
 }
 .roll-picker-btn.is-invalid {
@@ -60,7 +60,7 @@
     color: #1e293b;
 }
 .roll-supplier-filter-select:focus {
-    border-color: var(--primary, #4f46e5);
+    border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
 }
 .roll-picker-option.is-used-out {
@@ -115,8 +115,8 @@
     border-color: #cbd5e1;
 }
 .roll-picker-option.is-selected {
-    background: #eff6ff;
-    border-color: #93c5fd;
+    background: var(--primary-light);
+    border-color: rgba(var(--primary-rgb), 0.45);
 }
 .roll-picker-option.is-empty {
     opacity: 0.68;

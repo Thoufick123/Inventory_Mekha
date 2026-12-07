@@ -200,7 +200,7 @@
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header border-bottom px-4 py-3 bg-light">
                 <div class="d-flex align-items-center gap-2">
-                    <span style="width: 38px; height: 38px; background: #eff6ff; color: #2563eb; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                    <span style="width: 38px; height: 38px; background: var(--primary-light); color: var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-building"></i>
                     </span>
                     <div>
@@ -222,7 +222,7 @@
                              onclick="window.location.href = '<?= \App\Core\Controller::url('/m/staff?concern_id=all') ?>'">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div class="d-flex align-items-center gap-2.5">
-                                    <span style="width: 38px; height: 38px; background: #eff6ff; color: #2563eb; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                                    <span style="width: 38px; height: 38px; background: var(--primary-light); color: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                                         <i class="bi bi-buildings"></i>
                                     </span>
                                     <div>

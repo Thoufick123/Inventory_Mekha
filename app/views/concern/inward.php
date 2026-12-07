@@ -68,7 +68,7 @@
 
         <!-- Total Inward Dispatches -->
         <div class="col-12 col-md-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3" style="border-left: 4px solid #3b82f6 !important; background: #fff;">
+            <div class="card border-0 shadow-sm rounded-3 h-100 p-3" style="border-left: 4px solid var(--primary) !important; background: #fff;">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="small fw-semibold text-uppercase text-muted" style="letter-spacing: 0.05em; font-size: 0.72rem;">TOTAL INWARD DISPATCHES</div>
@@ -77,7 +77,7 @@
                             <i class="bi bi-box-seam me-1"></i> <?= number_format($totalDispatchedPcsSum) ?> total dispatched pcs
                         </div>
                     </div>
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #eff6ff; color: #3b82f6;">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: var(--primary-light); color: var(--primary);">
                         <i class="bi bi-box-seam fs-5"></i>
                     </div>
                 </div>

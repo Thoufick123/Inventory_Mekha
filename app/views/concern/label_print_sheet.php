@@ -207,7 +207,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             padding-bottom: 4px;
         }
         .concern-check-icon {
-            background-color: #0d6efd;
+            background-color: var(--primary);
             color: #ffffff;
             width: 17px;
             height: 17px;

@@ -23,6 +23,24 @@ $netRoundMode = (string)($posCfg['net_round_mode'] ?? 'ceil');
 $thermalWidthMm = ($posCfg['thermal_width_mm'] ?? '80') === '58' ? '58' : '80';
 $thermalBold = ($posCfg['thermal_bold'] ?? '1') === '1';
 $thermalWeight = $thermalBold ? '700' : '400';
+$receiptOptionKeys = [
+    'receipt_show_customer',
+    'receipt_show_invoice_meta',
+    'receipt_show_payment',
+    'receipt_show_mrp',
+    'receipt_show_selling',
+    'receipt_show_gst',
+    'receipt_show_quantity',
+    'receipt_show_discounts',
+    'receipt_show_tax_breakdown',
+    'receipt_show_shipping',
+    'receipt_show_balance',
+    'receipt_show_footer',
+];
+$receiptOptions = [];
+foreach ($receiptOptionKeys as $receiptOptionKey) {
+    $receiptOptions[$receiptOptionKey] = ($posCfg[$receiptOptionKey] ?? '1') === '1';
+}
 $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
     if ($netRoundMode === 'round') {
         return number_format(round($amount), 0);
@@ -384,8 +402,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     </div>
 
                     <!-- Large Input Box with Blue Add Button -->
-                    <div class="d-flex align-items-stretch mb-2" style="border: 1.5px solid #3b82f6; border-radius: 12px; overflow: hidden; background: #ffffff;">
-                        <div style="background: #2563eb; color: #ffffff; width: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0;" id="qr_icon_box" title="Barcode / QR input">
+                    <div class="d-flex align-items-stretch mb-2" style="border: 1.5px solid var(--primary); border-radius: 12px; overflow: hidden; background: #ffffff;">
+                        <div style="background: var(--primary); color: #ffffff; width: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0;" id="qr_icon_box" title="Barcode / QR input">
                             <i class="bi bi-qr-code" id="active_input_icon"></i>
                         </div>
                         <?php $canMutateTerminal = \App\Core\Auth::can('billing', !empty($editData) ? 'edit' : 'create'); ?>
@@ -395,7 +413,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <option value="<?= htmlspecialchars($v['product_code']) ?>"><?= htmlspecialchars($v['name']) ?> (₹<?= number_format((float)$v['price'], 0) ?><?= !empty($v['is_complementary']) ? ' · Complimentary' : '' ?>)</option>
                             <?php endforeach; ?>
                         </datalist>
-                        <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: #4f46e5; border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
+                        <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: var(--primary); border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
                             <i class="bi bi-arrow-right-circle"></i> Add
                         </button>
                     </div>
@@ -489,7 +507,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
 
                     <!-- Cart Empty State (Exact Image 1 Replica) -->
                     <div id="cart_empty_state" class="py-3 text-center">
-                        <div style="width: 44px; height: 44px; background: #eff6ff; color: #4f46e5; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 0.4rem;">
+                        <div style="width: 44px; height: 44px; background: var(--primary-light); color: var(--primary); border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 0.4rem;">
                             <i class="bi bi-bag-plus"></i>
                         </div>
                         <h6 class="fw-bold text-dark mb-1">Billing Cart is Empty</h6>
@@ -725,68 +743,78 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     <?php endif; ?>
                 </div>
 
+                <?php
+                $paymentStatusLabels = [
+                    'paid' => 'PAID',
+                    'partial' => 'PARTIALLY PAID / COD',
+                    'unpaid' => 'UNPAID / COD',
+                ];
+                $paymentStatusLabel = $paymentStatusLabels[$printInvoice['payment_status']] ?? 'UNPAID / COD';
+                $printCouponDiscountAmount = max(0, (float)($printInvoice['coupon_discount_amount'] ?? 0));
+                $printItemDiscountAmount = max(0, (float)$printInvoice['discount_amount'] - $printCouponDiscountAmount);
+                $printGstType = 'both';
+                if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string)($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
+                    $printGstType = strtolower($gstTypeMatch[1]);
+                }
+                $printGstAmount = max(0, (float)$printInvoice['tax_amount']);
+                $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
+                $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
+                $formatPosGstRate = static function (array $item): string {
+                    $rate = max(0, (float)($item['gst_rate'] ?? 0));
+                    $taxableAmount = (float)($item['total_price'] ?? 0);
+                    $taxAmount = (float)($item['line_gst_amount'] ?? 0);
+                    if ($taxableAmount <= 0 || $taxAmount <= 0) {
+                        $rate = 0;
+                    } elseif ($rate <= 0) {
+                        $rate = round(($taxAmount / $taxableAmount) * 100, 2);
+                    }
+
+                    return rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%';
+                };
+                ?>
+                <?php if ($receiptOptions['receipt_show_customer'] || $receiptOptions['receipt_show_invoice_meta'] || $receiptOptions['receipt_show_payment']): ?>
                 <div class="py-2 border-bottom" style="font-size: 0.76rem;">
+                    <?php if ($receiptOptions['receipt_show_customer'] || $receiptOptions['receipt_show_invoice_meta']): ?>
                     <div class="d-flex justify-content-between thermal-receipt-customer-invoice" style="gap: 8px; align-items: flex-start;">
-                        <div style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
+                        <?php if ($receiptOptions['receipt_show_customer']): ?>
+                        <div style="flex: <?= $receiptOptions['receipt_show_invoice_meta'] ? '1' : '2' ?>; min-width: 0; overflow-wrap: anywhere;">
                             <strong>Customer:</strong>
                             <div><?= htmlspecialchars($printInvoice['customer_name']) ?></div>
                             <div><?= htmlspecialchars($printInvoice['customer_phone'] ?: '-') ?></div>
                         </div>
-                        <div class="text-end" style="flex: 1; min-width: 0; overflow-wrap: anywhere;">
+                        <?php endif; ?>
+                        <?php if ($receiptOptions['receipt_show_invoice_meta']): ?>
+                        <div class="text-end" style="flex: <?= $receiptOptions['receipt_show_customer'] ? '1' : '2' ?>; min-width: 0; overflow-wrap: anywhere;">
                             <div><strong>Inv No:</strong></div>
                             <div><?= htmlspecialchars($printInvoice['invoice_no']) ?></div>
                             <div><strong>Date:</strong> <?= htmlspecialchars(date($dateFmt, strtotime($printInvoice['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></div>
                         </div>
+                        <?php endif; ?>
                     </div>
-                    <?php
-                    $paymentStatusLabels = [
-                        'paid' => 'PAID',
-                        'partial' => 'PARTIALLY PAID / COD',
-                        'unpaid' => 'UNPAID / COD',
-                    ];
-                    $paymentStatusLabel = $paymentStatusLabels[$printInvoice['payment_status']] ?? 'UNPAID / COD';
-                    $printCouponDiscountAmount = max(0, (float)($printInvoice['coupon_discount_amount'] ?? 0));
-                    $printItemDiscountAmount = max(0, (float)$printInvoice['discount_amount'] - $printCouponDiscountAmount);
-                    $printGstType = 'both';
-                    if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string)($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
-                        $printGstType = strtolower($gstTypeMatch[1]);
-                    }
-                    $printGstAmount = max(0, (float)$printInvoice['tax_amount']);
-                    $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
-                    $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
-                    $formatPosGstRate = static function (array $item): string {
-                        $rate = max(0, (float)($item['gst_rate'] ?? 0));
-                        $taxableAmount = (float)($item['total_price'] ?? 0);
-                        $taxAmount = (float)($item['line_gst_amount'] ?? 0);
-                        if ($taxableAmount <= 0 || $taxAmount <= 0) {
-                            $rate = 0;
-                        } elseif ($rate <= 0) {
-                            $rate = round(($taxAmount / $taxableAmount) * 100, 2);
-                        }
-
-                        return rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%';
-                    };
-                    ?>
-                    <div><strong>Payment:</strong> <?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
+                    <?php endif; ?>
+                    <?php if ($receiptOptions['receipt_show_payment']): ?>
+                        <div><strong>Payment:</strong> <?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
+                    <?php endif; ?>
                 </div>
+                <?php endif; ?>
 
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
                         <colgroup>
                             <col style="width: 20%;">
-                            <col style="width: 7%;">
-                            <col style="width: 17%;">
-                            <col style="width: 27%;">
-                            <col style="width: 10%;">
+                            <?php if ($receiptOptions['receipt_show_quantity']): ?><col style="width: 7%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_mrp']): ?><col style="width: 17%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_selling']): ?><col style="width: 27%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_gst']): ?><col style="width: 10%;"><?php endif; ?>
                             <col style="width: 19%;">
                         </colgroup>
                         <thead>
                             <tr class="text-dark fw-bold border-bottom">
                                 <th>Item</th>
-                                <th class="text-center">Qty</th>
-                                <th class="text-end">MRP</th>
-                                <th class="text-end">Selling</th>
-                                <th class="text-end">GST<br>%</th>
+                                <?php if ($receiptOptions['receipt_show_quantity']): ?><th class="text-center">Qty</th><?php endif; ?>
+                                <?php if ($receiptOptions['receipt_show_mrp']): ?><th class="text-end">MRP</th><?php endif; ?>
+                                <?php if ($receiptOptions['receipt_show_selling']): ?><th class="text-end">Selling</th><?php endif; ?>
+                                <?php if ($receiptOptions['receipt_show_gst']): ?><th class="text-end">GST<br>%</th><?php endif; ?>
                                 <th class="text-end">Bill<br>Amt</th>
                             </tr>
                         </thead>
@@ -803,8 +831,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         <?php endif; ?>
                                         <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                     </td>
-                                    <td class="text-center"><?= (int)$it['qty'] ?></td>
-                                    <td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
+                                    <?php if ($receiptOptions['receipt_show_quantity']): ?><td class="text-center"><?= (int)$it['qty'] ?></td><?php endif; ?>
+                                    <?php if ($receiptOptions['receipt_show_mrp']): ?><td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td><?php endif; ?>
                                     <?php
                                     $isGstIncludedMode = stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false;
                                     $lineQty = max(1, (int)($it['qty'] ?? 1));
@@ -813,8 +841,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         : (float)($it['total_price'] ?? 0);
                                     $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                                     ?>
-                                    <td class="text-end thermal-receipt-selling-price">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td>
-                                    <td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
+                                    <?php if ($receiptOptions['receipt_show_selling']): ?><td class="text-end thermal-receipt-selling-price">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($receiptOptions['receipt_show_discounts'] && $itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td><?php endif; ?>
+                                    <?php if ($receiptOptions['receipt_show_gst']): ?><td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
                                     <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -824,17 +852,19 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
 
                 <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
                 <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
+                    <?php if ($receiptOptions['receipt_show_quantity'] || $receiptOptions['receipt_show_discounts']): ?>
                     <div class="d-flex justify-content-between">
-                        <span>Total Qty: <?= (int)$totalReceiptQty ?></span>
-                        <?php if ($printItemDiscountAmount > 0): ?>
+                        <?php if ($receiptOptions['receipt_show_quantity']): ?><span>Total Qty: <?= (int)$totalReceiptQty ?></span><?php endif; ?>
+                        <?php if ($receiptOptions['receipt_show_discounts'] && $printItemDiscountAmount > 0): ?>
                             <span class="text-danger">Discount: ₹<?= number_format($printItemDiscountAmount, 2) ?></span>
                         <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                     <div class="d-flex justify-content-between">
                         <span>Taxable Subtotal:</span>
                         <span>₹<?= number_format($printInvoice['total_amount'], 2) ?></span>
                     </div>
-                    <?php if ($printGstType === 'both'): ?>
+                    <?php if ($receiptOptions['receipt_show_tax_breakdown'] && $printGstType === 'both'): ?>
                         <div class="d-flex justify-content-between">
                             <span>CGST:</span>
                             <span>₹<?= number_format($printCgstAmount, 2) ?></span>
@@ -843,24 +873,24 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <span>SGST:</span>
                             <span>₹<?= number_format($printSgstAmount, 2) ?></span>
                         </div>
-                    <?php elseif ($printGstType === 'igst'): ?>
+                    <?php elseif ($receiptOptions['receipt_show_tax_breakdown'] && $printGstType === 'igst'): ?>
                         <div class="d-flex justify-content-between">
                             <span>IGST:</span>
                             <span>₹<?= number_format($printGstAmount, 2) ?></span>
                         </div>
-                    <?php else: ?>
+                    <?php elseif ($receiptOptions['receipt_show_tax_breakdown']): ?>
                         <div class="d-flex justify-content-between">
                             <span>GST Exempt (0%):</span>
                             <span>₹<?= number_format($printGstAmount, 2) ?></span>
                         </div>
                     <?php endif; ?>
-                    <?php if ($printCouponDiscountAmount > 0): ?>
+                    <?php if ($receiptOptions['receipt_show_discounts'] && $printCouponDiscountAmount > 0): ?>
                         <div class="d-flex justify-content-between text-primary fw-semibold">
                             <span>Coupon (<?= htmlspecialchars($printInvoice['applied_coupon_code'] ?? '') ?>):</span>
                             <span>-₹<?= number_format($printCouponDiscountAmount, 2) ?></span>
                         </div>
                     <?php endif; ?>
-                    <?php if ((float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
+                    <?php if ($receiptOptions['receipt_show_shipping'] && (float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
                         <div class="d-flex justify-content-between">
                             <span>Shipping:</span>
                             <span>₹<?= number_format((float)$printInvoice['shipping_amount'], 2) ?></span>
@@ -871,7 +901,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <span>NET AMOUNT:</span>
                         <span><?= htmlspecialchars($currencySym, ENT_QUOTES, 'UTF-8') ?><?= $formatNetAmount((float)$printInvoice['net_amount']) ?></span>
                     </div>
-                    <?php if ($paymentStatusLabel !== 'PAID'): ?>
+                    <?php if ($receiptOptions['receipt_show_balance'] && $paymentStatusLabel !== 'PAID'): ?>
                         <div class="d-flex justify-content-between">
                             <span>Advance Paid:</span>
                             <span>₹<?= number_format((float)($printInvoice['paid_amount'] ?? 0), 2) ?></span>
@@ -883,9 +913,11 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     <?php endif; ?>
                 </div>
 
+                <?php if ($receiptOptions['receipt_show_footer']): ?>
                 <div class="text-center pt-2 text-dark" style="font-size: 0.7rem;">
                     <?= htmlspecialchars($receiptFooter !== '' ? $receiptFooter : 'Thank you for shopping with us!', ENT_QUOTES, 'UTF-8') ?><br>
                 </div>
+                <?php endif; ?>
             </div>
 
             <div class="d-none" id="a4_invoice_print_area">
@@ -957,7 +989,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                     <?php endif; ?>
                                     <?php if (!empty($it['is_coupon_applied'])): ?>
-                                        <small style="color:#1d4ed8;font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
+                                        <small style="color:var(--primary);font-weight:700;">Coupon Applied<?= !empty($printInvoice['applied_coupon_code']) ? ' (' . htmlspecialchars($printInvoice['applied_coupon_code']) . ')' : '' ?></small>
                                     <?php endif; ?>
                                     <?php if (!empty($it['batch_no'])): ?>
                                         <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
@@ -1015,7 +1047,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 <button type="button" class="btn btn-outline-primary fw-bold shadow-sm" onclick="printReceiptArea('a4')" style="border-radius: 9999px;">
                     <i class="bi bi-file-earmark-pdf me-1"></i> A4 Format
                 </button>
-                <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReceiptArea('pos')" style="border-radius: 9999px; background: #4f46e5;">
+                <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReceiptArea('pos')" style="border-radius: 9999px; background: var(--primary);">
                     <i class="bi bi-printer me-1"></i> POS Format
                 </button>
                 <?php if (stripos((string)($printInvoice['notes'] ?? ''), 'Billing For: company') !== false || !empty($printInvoice['billing_company_name'])): ?>
@@ -1074,7 +1106,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
         <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
             <div class="modal-header border-0 pb-0 pt-4 px-4">
                 <div class="d-flex align-items-center gap-2.5">
-                    <div style="width: 42px; height: 42px; background: #eff6ff; color: #2563eb; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem;">
+                    <div style="width: 42px; height: 42px; background: var(--primary-light); color: var(--primary); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem;">
                         <i class="bi bi-sliders2"></i>
                     </div>
                     <div>
@@ -1159,7 +1191,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
             </div>
             <div class="modal-footer border-0 pt-0 pb-4 px-4">
                 <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" id="btnSaveScannerOptions" style="background: #4f46e5;">Save Options</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" id="btnSaveScannerOptions" style="background: var(--primary);">Save Options</button>
             </div>
         </div>
     </div>
@@ -1224,13 +1256,13 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
     cursor: pointer;
 }
 .scanner-opt-card:hover {
-    border-color: #3b82f6 !important;
+    border-color: var(--primary) !important;
     background: #f8fafc;
 }
 .scanner-opt-card.active {
-    border-color: #3b82f6 !important;
-    background: #eff6ff !important;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    border-color: var(--primary) !important;
+    background: var(--primary-light) !important;
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.25);
 }
 @keyframes laserScan {
     0% { top: 5%; opacity: 0.9; }
@@ -2058,7 +2090,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         } else {
             cartEmptyState.classList.add('d-none');
-            btnCompleteSale.style.background = '#4f46e5';
+            btnCompleteSale.style.background = 'var(--primary)';
             btnCompleteSale.style.color = '#ffffff';
             btnCompleteSale.style.cursor = 'pointer';
             btnCompleteSale.style.boxShadow = '0 4px 6px -1px rgba(79, 70, 229, 0.2), 0 2px 4px -2px rgba(79, 70, 229, 0.2)';
@@ -2823,8 +2855,8 @@ document.addEventListener('DOMContentLoaded', function() {
             row.style.marginBottom = '3px';
             row.style.minHeight = '36px';
             if (isSelected) {
-                row.style.backgroundColor = '#eff6ff';
-                row.style.color = '#1d4ed8';
+                row.style.backgroundColor = 'var(--primary-light)';
+                row.style.color = 'var(--primary)';
             }
 
             const labelWrap = document.createElement('div');

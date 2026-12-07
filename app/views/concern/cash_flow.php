@@ -26,7 +26,7 @@ $formatCashDenomination = static function ($value): string {
                 <?php endif; ?>
             <?php else: ?>
                 <?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
-                <button class="btn text-white shadow-sm fw-semibold d-flex align-items-center gap-2" style="background: #4f46e5; border-radius: 8px;" data-bs-toggle="modal" data-bs-target="#modalOpenShift">
+                <button class="btn text-white shadow-sm fw-semibold d-flex align-items-center gap-2" style="background: var(--primary); border-radius: 8px;" data-bs-toggle="modal" data-bs-target="#modalOpenShift">
                     <i class="bi bi-door-open"></i> Open Shift Register
                 </button>
                 <?php endif; ?>
@@ -917,7 +917,7 @@ $expenseModalData['expenseRecordOnly'] = true;
 
                 <!-- Info Alert Banner -->
                 <div class="border rounded-4 p-3 mb-3 d-flex align-items-center gap-3" style="background: #ffffff; border-color: #e2e8f0 !important;">
-                    <div style="width: 36px; height: 36px; border: 1.5px solid #6366f1; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #6366f1; font-weight: bold; font-size: 1.15rem; flex-shrink: 0;">
+                    <div style="width: 36px; height: 36px; border: 1.5px solid var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary); font-weight: bold; font-size: 1.15rem; flex-shrink: 0;">
                         <i class="bi bi-info-lg"></i>
                     </div>
                     <div>
@@ -1119,7 +1119,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                 <button type="button" class="btn px-4 py-2" data-bs-dismiss="modal" style="background: #475569; color: #ffffff; border-radius: 9999px; font-weight: 600; font-size: 0.88rem; border: none;">
                     Cancel
                 </button>
-                <button type="submit" class="btn text-white px-4 py-2 d-inline-flex align-items-center gap-2" style="background: #4f46e5; border-radius: 9999px; font-weight: 600; font-size: 0.88rem; border: none; box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.3);">
+                <button type="submit" class="btn text-white px-4 py-2 d-inline-flex align-items-center gap-2" style="background: var(--primary); border-radius: 9999px; font-weight: 600; font-size: 0.88rem; border: none; box-shadow: 0 4px 6px -1px rgba(var(--primary-rgb), 0.3);">
                     <i class="bi bi-check2-circle"></i> Start Shift Register
                 </button>
             </div>

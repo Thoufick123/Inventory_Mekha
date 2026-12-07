@@ -820,7 +820,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
 </div>
 
 <!-- Bulk Action Bar -->
-<div id="bulkActionBar" class="d-none" style="position:sticky; bottom:0; z-index:1030; background:#fff; border-top:2px solid #0d6efd; padding:12px 20px; box-shadow:0 -4px 12px rgba(0,0,0,0.1);">
+<div id="bulkActionBar" class="d-none" style="position:sticky; bottom:0; z-index:1030; background:#fff; border-top:2px solid var(--primary); padding:12px 20px; box-shadow:0 -4px 12px rgba(0,0,0,0.1);">
     <div class="d-flex align-items-center gap-3 flex-wrap">
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-primary fs-6" id="bulkSelectedCount">0</span>

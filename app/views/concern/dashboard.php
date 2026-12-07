@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         {
                             label: 'Purchases (₹)',
                             data: concernDailyChart.purchases || [],
-                            backgroundColor: '#4f46e5',
+                            backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#4f46e5',
                             borderRadius: 6,
                             maxBarThickness: 32
                         }
@@ -252,7 +252,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const chSum = chTotals.reduce((a, b) => a + b, 0);
 
         if (chCanvas && concernChannelRows.length > 0 && chSum > 0) {
-            const palette = ['#2563eb', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444'];
+            const palette = [getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2563eb', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444'];
             new Chart(chCanvas, {
                 type: 'doughnut',
                 data: {

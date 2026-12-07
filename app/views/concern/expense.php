@@ -27,12 +27,12 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
     <div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-3">
         <div>
             <div class="mb-2">
-                <span class="badge rounded-pill px-3 py-1 text-uppercase fw-bold" style="background: #eff6ff; color: #3b82f6; border: 1px solid #bfdbfe; font-size: 0.72rem; letter-spacing: 0.04em;">
+                <span class="badge rounded-pill px-3 py-1 text-uppercase fw-bold" style="background: var(--primary-light); color: var(--primary); border: 1px solid rgba(var(--primary-rgb), 0.3); font-size: 0.72rem; letter-spacing: 0.04em;">
                     <i class="bi bi-lightning-charge-fill me-1"></i> Warehouse Operations
                 </span>
             </div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; background: #e0e7ff; color: #4338ca; border-radius: 8px; font-size: 1.15rem;">
+                <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; background: var(--primary-light); color: var(--primary); border-radius: 8px; font-size: 1.15rem;">
                     <i class="bi bi-wallet2"></i>
                 </span>
                 Warehouse Operational Expenses & Petty Cash
@@ -43,7 +43,7 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
         <div class="d-flex align-items-center gap-2">
             <!-- Record Expense Button -->
             <?php if (!$expenseEmbedded && $canAddExpense): ?>
-            <button class="btn text-white fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-2" style="background: #4f46e5; border-radius: 8px; font-size: 0.88rem;" data-bs-toggle="modal" data-bs-target="#modalAddExpense">
+            <button class="btn text-white fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-2" style="background: var(--primary); border-radius: 8px; font-size: 0.88rem;" data-bs-toggle="modal" data-bs-target="#modalAddExpense">
                 <i class="bi bi-plus-circle"></i> Record Warehouse Expense
             </button>
             <?php endif; ?>
@@ -146,10 +146,10 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
 
         <!-- Card 2: Cash & Petty Disbursed -->
         <div class="col-md-3 col-sm-6">
-            <div class="card border-0 shadow-sm p-3 h-100" style="background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); border: 1px solid #bfdbfe !important; border-left: 4px solid #3b82f6 !important; border-radius: 12px;">
+            <div class="card border-0 shadow-sm p-3 h-100" style="background: linear-gradient(135deg, var(--primary-light) 0%, #ffffff 100%); border: 1px solid rgba(var(--primary-rgb), 0.3) !important; border-left: 4px solid var(--primary) !important; border-radius: 12px;">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <div class="text-uppercase fw-bold small mb-1" style="color: #2563eb; font-size: 0.74rem; letter-spacing: 0.04em;">
+                        <div class="text-uppercase fw-bold small mb-1" style="color: var(--primary); font-size: 0.74rem; letter-spacing: 0.04em;">
                             Cash & Petty Disbursed
                         </div>
                         <h3 class="fw-bold text-dark mb-1 font-monospace" style="letter-spacing: -0.02em;">
@@ -159,7 +159,7 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
                             <i class="bi bi-wallet2 text-secondary"></i> Physical Cash Drawer
                         </small>
                     </div>
-                    <div style="width: 42px; height: 42px; background: #dbeafe; color: #2563eb; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;">
+                    <div style="width: 42px; height: 42px; background: var(--primary-light); color: var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;">
                         <i class="bi bi-cash-stack"></i>
                     </div>
                 </div>
@@ -284,7 +284,7 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
                     <div class="flex-grow-1">
                         <input type="text" name="search" class="form-control form-control-sm" placeholder="Search payee/bill..." value="<?= htmlspecialchars($search) ?>" style="border-radius: 8px; font-size: 0.84rem;">
                     </div>
-                    <button type="submit" class="btn btn-sm text-white px-3 fw-bold" style="background: #4f46e5; border-radius: 8px;" title="Filter Expenses">
+                    <button type="submit" class="btn btn-sm text-white px-3 fw-bold" style="background: var(--primary); border-radius: 8px;" title="Filter Expenses">
                         <i class="bi bi-search"></i>
                     </button>
                     <?php if (!empty($search) || !empty($category) || !empty($payMode) || !empty($filterConcernId)): ?>
@@ -436,9 +436,9 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
             
-            <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);">
+            <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, var(--primary-light) 0%, #ffffff 100%);">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width: 38px; height: 38px; background: #4f46e5; color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                    <div style="width: 38px; height: 38px; background: var(--primary); color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-wallet2"></i>
                     </div>
                     <div>
@@ -568,7 +568,7 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
 
             <div class="modal-footer border-top px-4 py-3 bg-light">
                 <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal" style="border-radius: 8px;">Cancel</button>
-                <button type="submit" class="btn btn-sm text-white px-4 fw-bold shadow-sm" style="background: #4f46e5; border-radius: 8px;">
+                <button type="submit" class="btn btn-sm text-white px-4 fw-bold shadow-sm" style="background: var(--primary); border-radius: 8px;">
                     <i class="bi bi-check2-circle me-1"></i> Save Expense Voucher
                 </button>
             </div>
@@ -657,9 +657,9 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
             <input type="hidden" name="id" id="edit_expense_id" value="">
             <?php if ($expenseEmbedded): ?><input type="hidden" name="return_to_cash_flow" value="1"><?php endif; ?>
 
-            <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);">
+            <div class="modal-header border-bottom px-4 py-3" style="background: linear-gradient(135deg, var(--primary-light) 0%, #ffffff 100%);">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width: 38px; height: 38px; background: #4f46e5; color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
+                    <div style="width: 38px; height: 38px; background: var(--primary); color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
                         <i class="bi bi-pencil-square"></i>
                     </div>
                     <div>
@@ -728,7 +728,7 @@ $canDeleteExpense = \App\Core\Auth::can('expense', 'delete')
 
             <div class="modal-footer border-top px-4 py-3 bg-light">
                 <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal" style="border-radius: 8px;">Cancel</button>
-                <button type="submit" class="btn btn-sm text-white px-4 fw-bold shadow-sm" style="background: #4f46e5; border-radius: 8px;">
+                <button type="submit" class="btn btn-sm text-white px-4 fw-bold shadow-sm" style="background: var(--primary); border-radius: 8px;">
                     <i class="bi bi-check2-circle me-1"></i> Update Expense Voucher
                 </button>
             </div>

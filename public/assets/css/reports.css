@@ -85,8 +85,8 @@
 }
 
 .reports-content .page-content .nav-pills .nav-link.active {
-    background-color: #eff6ff;
-    color: #1d4ed8;
+    background-color: var(--primary-light);
+    color: var(--primary);
 }
 
 .reports-content .page-content #reportFilterForm .form-label {

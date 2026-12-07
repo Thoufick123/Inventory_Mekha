@@ -313,7 +313,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                         <div class="border rounded-3 p-3 bg-white shadow-sm" style="border: 1.5px solid #0f172a !important;">
                                             <div class="d-flex align-items-center justify-content-between pb-2 border-bottom border-secondary-subtle" style="border-style: dashed !important;">
                                                 <div class="d-flex align-items-center">
-                                                    <span style="background-color: #0d6efd; color: #ffffff; width: 17px; height: 17px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; margin-right: 6px;">
+                                                    <span style="background-color: var(--primary); color: #ffffff; width: 17px; height: 17px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; margin-right: 6px;">
                                                         <i class="bi bi-check-lg"></i>
                                                     </span>
                                                     <span class="fw-bold text-dark text-uppercase small" style="letter-spacing: 0.04em;"><?= htmlspecialchars($concernName) ?></span>
@@ -879,7 +879,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                     <!-- Top Header: Concern Name Dynamically & Reference Badge -->
                                     <div class="d-flex align-items-center justify-content-between pb-2 border-bottom border-secondary-subtle" style="border-style: dashed !important;">
                                         <div class="d-flex align-items-center">
-                                            <span style="background-color: #0d6efd; color: #ffffff; width: 17px; height: 17px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; margin-right: 6px;">
+                                            <span style="background-color: var(--primary); color: #ffffff; width: 17px; height: 17px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; margin-right: 6px;">
                                                 <i class="bi bi-check-lg"></i>
                                             </span>
                                             <span class="fw-bold text-dark text-uppercase small" style="letter-spacing: 0.04em;" id="fg_preview_concern" data-default-concern="<?= htmlspecialchars($concernName, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($concernName) ?></span>
@@ -1231,7 +1231,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                         <div class="border rounded-3 p-3 bg-white shadow-sm" style="border: 1.5px solid #0f172a !important;">
                                             <div class="d-flex align-items-center justify-content-between pb-2 border-bottom border-secondary-subtle" style="border-style: dashed !important;">
                                                 <div class="d-flex align-items-center">
-                                                    <span style="background-color:#0d6efd;color:#fff;width:17px;height:17px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-right:6px;">
+                                                    <span style="background-color:var(--primary);color:#fff;width:17px;height:17px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-right:6px;">
                                                         <i class="bi bi-check-lg"></i>
                                                     </span>
                                                     <span class="fw-bold text-dark text-uppercase small" style="letter-spacing:0.04em;" id="prod_preview_concern"><?= htmlspecialchars($concernName) ?></span>

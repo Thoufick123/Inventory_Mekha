@@ -92,7 +92,7 @@ if ($isEdit && !empty($existingItems)) {
     flex-shrink: 0;
 }
 .product-adding-bulk-checkbox:checked {
-    border-color: #0d6efd;
+    border-color: var(--primary);
 }
 .fg-variant-matrix-scroll {
     width: 100%;
@@ -311,9 +311,9 @@ if ($isEdit && !empty($existingItems)) {
     margin: 0;
 }
 .roll-photo-upload-btn:hover {
-    border-color: #4f46e5;
+    border-color: var(--primary);
     background: #eef2ff;
-    color: #4f46e5;
+    color: var(--primary);
 }
 .roll-photo-preview-inline {
     width: 100%;
@@ -377,8 +377,8 @@ if ($isEdit && !empty($existingItems)) {
     border: 1px solid #cbd5e1;
 }
 .roll-photo-change-btn:hover {
-    border-color: #4f46e5;
-    color: #4f46e5;
+    border-color: var(--primary);
+    color: var(--primary);
     background: #eef2ff;
 }
 .roll-photo-clear-btn {
@@ -1356,7 +1356,7 @@ if ($isEdit && !empty($existingItems)) {
                         <a href="<?= $backUrl ?>" class="btn btn-light border px-4 py-2 fw-semibold text-secondary">
                             Cancel
                         </a>
-                        <button type="submit" class="btn text-white px-4 py-2 fw-semibold shadow-sm rounded-2 d-flex align-items-center gap-2" style="background: #4f46e5;" id="btnSavePurchase">
+                        <button type="submit" class="btn text-white px-4 py-2 fw-semibold shadow-sm rounded-2 d-flex align-items-center gap-2" style="background: var(--primary);" id="btnSavePurchase">
                             <i class="bi bi-check-circle fs-6"></i> <?= htmlspecialchars($submitLabel) ?>
                         </button>
                     </div>
@@ -2142,7 +2142,7 @@ sort($fgHsnCats);
 <div class="modal fade" id="modalQuickUnit" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
         <div class="modal-content border-0 shadow-lg rounded-3">
-            <div class="modal-header text-white px-4 py-3" style="background: #2563eb;">
+            <div class="modal-header text-white px-4 py-3" style="background: var(--primary);">
                 <div class="d-flex align-items-center gap-2">
                     <i class="bi bi-plus-circle fs-5"></i>
                     <h5 class="modal-title fw-bold fs-6 mb-0">Add New Unit of Measurement</h5>
@@ -2170,7 +2170,7 @@ sort($fgHsnCats);
 <div class="modal fade" id="modalCreateRollDesign" tabindex="-1" aria-labelledby="modalCreateRollDesignLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-3">
-            <div class="modal-header text-white px-4 py-3" style="background: #2563eb;">
+            <div class="modal-header text-white px-4 py-3" style="background: var(--primary);">
                 <div class="d-flex align-items-center gap-2">
                     <i class="bi bi-plus-circle-fill fs-5"></i>
                     <h5 class="modal-title fw-bold fs-6 mb-0" id="modalCreateRollDesignLabel">Register New Roll Color & Design</h5>

@@ -35,8 +35,17 @@
         :root {
             --primary: <?= htmlspecialchars($themeSettings['primary'], ENT_QUOTES, 'UTF-8') ?>;
             --primary-hover: <?= htmlspecialchars($themeSettings['primary_hover'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-rgb: <?= $primaryRgb ?>;
+            --primary-light: rgba(<?= $primaryRgb ?>, 0.1);
             --bs-primary: <?= htmlspecialchars($themeSettings['primary'], ENT_QUOTES, 'UTF-8') ?>;
             --bs-primary-rgb: <?= $primaryRgb ?>;
+            --bs-primary-text-emphasis: <?= htmlspecialchars($themeSettings['primary_hover'], ENT_QUOTES, 'UTF-8') ?>;
+            --bs-primary-bg-subtle: rgba(<?= $primaryRgb ?>, 0.1);
+            --bs-primary-border-subtle: rgba(<?= $primaryRgb ?>, 0.35);
+            --bs-link-color: var(--primary);
+            --bs-link-color-rgb: <?= $primaryRgb ?>;
+            --bs-link-hover-color: var(--primary-hover);
+            --bs-focus-ring-color: rgba(<?= $primaryRgb ?>, 0.25);
             --sidebar-bg: <?= htmlspecialchars($themeSettings['sidebar_bg'], ENT_QUOTES, 'UTF-8') ?>;
             --sidebar-hover: <?= htmlspecialchars($themeSettings['sidebar_hover'], ENT_QUOTES, 'UTF-8') ?>;
             --sidebar-active: <?= htmlspecialchars($themeSettings['sidebar_active'], ENT_QUOTES, 'UTF-8') ?>;
@@ -58,11 +67,50 @@
             background-color: var(--primary-hover) !important;
             border-color: var(--primary-hover) !important;
         }
+        .btn-outline-primary {
+            color: var(--primary) !important;
+            border-color: var(--primary) !important;
+        }
+        .btn-outline-primary:hover, .btn-outline-primary:focus, .btn-outline-primary:active,
+        .btn-outline-primary.active {
+            color: #fff !important;
+            background-color: var(--primary) !important;
+            border-color: var(--primary) !important;
+        }
         .bg-primary {
             background-color: rgba(var(--bs-primary-rgb), var(--bs-bg-opacity, 1)) !important;
         }
         .text-primary {
             color: rgba(var(--bs-primary-rgb), var(--bs-text-opacity, 1)) !important;
+        }
+        .border-primary {
+            border-color: rgba(var(--bs-primary-rgb), var(--bs-border-opacity, 1)) !important;
+        }
+        .form-control:focus, .form-select:focus, .form-check-input:focus {
+            border-color: var(--primary) !important;
+            box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color) !important;
+        }
+        .form-check-input:checked, .form-check-input[type="checkbox"]:indeterminate {
+            background-color: var(--primary) !important;
+            border-color: var(--primary) !important;
+        }
+        .nav-tabs .nav-link.active, .nav-tabs .nav-item.show .nav-link,
+        .nav-pills .nav-link.active, .pagination .page-item.active .page-link,
+        .list-group-item.active, .dropdown-item.active, .dropdown-item:active,
+        .progress-bar {
+            color: #fff;
+            background-color: var(--primary);
+            border-color: var(--primary);
+        }
+        .nav-tabs .nav-link.active, .nav-tabs .nav-item.show .nav-link {
+            color: var(--primary);
+            background-color: #fff;
+            border-color: var(--bs-border-color) var(--bs-border-color) #fff;
+        }
+        .accordion-button:not(.collapsed) {
+            color: var(--primary);
+            background-color: var(--primary-light);
+            box-shadow: inset 0 calc(-1 * var(--bs-accordion-border-width)) 0 var(--bs-accordion-border-color);
         }
         #sidebar {
             width: var(--sidebar-width);
@@ -224,9 +272,9 @@
             line-height: 1.2;
         }
         .concern-pill {
-            background: #eff6ff;
-            color: #1d4ed8;
-            border: 1px solid #bfdbfe;
+            background: var(--primary-light);
+            color: var(--primary);
+            border: 1px solid rgba(var(--primary-rgb), 0.25);
         }
         .super-pill {
             background: #fef2f2;
@@ -720,7 +768,7 @@
                         <p class="text-secondary small mb-4">
                             <?= nl2br(htmlspecialchars($flashError ?: ($flashWarning ?: $flashSuccess))) ?>
                         </p>
-                        <button type="button" class="btn <?= !empty($flashError) ? 'btn-danger' : (!empty($flashWarning) ? 'btn-warning text-dark' : 'btn-success') ?> w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
+                        <button type="button" class="btn <?= !empty($flashError) ? 'btn-danger' : (!empty($flashWarning) ? 'btn-warning text-dark' : 'btn-primary') ?> w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
                             OK
                         </button>
                     </div>

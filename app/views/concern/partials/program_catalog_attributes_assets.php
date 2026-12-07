@@ -18,14 +18,14 @@
     transition: all 0.15s ease;
 }
 .prog-attr-chip:hover {
-    border-color: #3b82f6;
-    background: #eff6ff;
+    border-color: var(--primary);
+    background: var(--primary-light);
 }
 .prog-attr-chip.active {
-    background: #2563eb;
-    border-color: #2563eb;
+    background: var(--primary);
+    border-color: var(--primary);
     color: #ffffff;
-    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+    box-shadow: 0 1px 3px rgba(var(--primary-rgb), 0.25);
 }
 .prog-attr-chip input[type="checkbox"] {
     accent-color: #ffffff;

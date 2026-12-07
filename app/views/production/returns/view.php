@@ -150,7 +150,7 @@ $settlementLabel = $refundAmount > 0 ? 'Refunded to Customer' : ($extraCharge > 
 .replacement-label { color: #047857; background: #d1fae5; border: 1px solid #a7f3d0; }
 .rma-item-name, .rma-pos-items small { display: block; overflow-wrap: anywhere; }
 .rma-pos-items small { margin-top: 2px; color: #475569; font-size: 10px; }
-.rma-pos-items .rma-scanned-code { color: #1d4ed8; font-family: monospace; }
+.rma-pos-items .rma-scanned-code { color: var(--primary); font-family: monospace; }
 .rma-pos-summary { border-top: 1px dashed #111827; padding-top: 8px; font-size: 11px; }
 .rma-pos-summary h6 { margin: 8px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; }
 .rma-pos-summary > div { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }

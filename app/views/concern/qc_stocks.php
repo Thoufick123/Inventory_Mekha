@@ -124,7 +124,7 @@
                 </div>
                 <?php if (\App\Core\Auth::can('qc_stocks', 'create')): ?>
                 <div class="col-md-2">
-                    <a href="<?= \App\Core\Controller::url('/production/qc/create') ?>" class="btn btn-primary btn-sm w-100 fw-semibold shadow-xs text-nowrap" style="background:#4f46e5; border-color:#4f46e5;">
+                    <a href="<?= \App\Core\Controller::url('/production/qc/create') ?>" class="btn btn-primary btn-sm w-100 fw-semibold shadow-xs text-nowrap" style="background:var(--primary); border-color:var(--primary);">
                         <i class="bi bi-plus-circle me-1"></i> New QC Batch
                     </a>
                 </div>
@@ -240,7 +240,7 @@
 
                                         <!-- 2. Inspect / 2D Scanner icon -->
                                         <?php if (\App\Core\Auth::can('qc_stocks', 'edit')): ?>
-                                        <a href="<?= \App\Core\Controller::url('/production/qc/inspect?id=' . $qc['id']) ?>" class="btn btn-sm btn-outline-primary rounded-2 p-1" style="width: 30px; height: 30px; border-color: #bfdbfe; color: #2563eb; display:inline-flex; align-items:center; justify-content:center;" title="Open 2D QR Piece Scanner">
+                                        <a href="<?= \App\Core\Controller::url('/production/qc/inspect?id=' . $qc['id']) ?>" class="btn btn-sm btn-outline-primary rounded-2 p-1" style="width: 30px; height: 30px; border-color: rgba(var(--primary-rgb), 0.3); color: var(--primary); display:inline-flex; align-items:center; justify-content:center;" title="Open 2D QR Piece Scanner">
                                             <i class="bi bi-qr-code-scan"></i>
                                         </a>
                                         <?php if ($st === 'PENDING' && (int)($qc['piece_total_qty'] ?? 0) > 0 && (int)($qc['piece_pending_qty'] ?? 1) === 0): ?>
@@ -310,7 +310,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <form action="<?= \App\Core\Controller::url('/production/qc/store') ?>" method="POST" class="modal-content border-0 shadow">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
-            <div class="modal-header text-white" style="background:#4f46e5;">
+            <div class="modal-header text-white" style="background:var(--primary);">
                 <h6 class="modal-title fw-bold"><i class="bi bi-shield-check me-2"></i> New QC Inspection Batch</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -361,7 +361,7 @@
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm px-3" style="background:#4f46e5; border-color:#4f46e5;">Save QC Inspection Batch</button>
+                <button type="submit" class="btn btn-primary btn-sm px-3" style="background:var(--primary); border-color:var(--primary);">Save QC Inspection Batch</button>
             </div>
         </form>
     </div>

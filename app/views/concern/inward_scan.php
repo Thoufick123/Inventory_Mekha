@@ -45,13 +45,13 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
     <div class="row g-2 mb-4">
         <!-- 1. Outward Dispatched -->
         <div class="col-12 col-sm-6 col-lg">
-            <div class="card border-0 shadow-sm rounded-3 p-3 h-100 bg-white" style="border-left: 4px solid #3b82f6 !important;">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100 bg-white" style="border-left: 4px solid var(--primary) !important;">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="small fw-semibold text-uppercase text-muted" style="font-size: 0.7rem; letter-spacing: 0.05em;">OUTWARD DISPATCHED</div>
                         <div class="fs-4 fw-bold text-dark mt-1" id="statDispatched"><?= number_format($totalDispatched) ?> pcs</div>
                     </div>
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background: #eff6ff; color: #3b82f6;">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background: var(--primary-light); color: var(--primary);">
                         <i class="bi bi-truck fs-5"></i>
                     </div>
                 </div>
@@ -383,7 +383,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                     <!-- 4 Clear Batch Count Cards -->
                     <div class="row g-2 mb-3">
                         <div class="col-6 col-md-3">
-                            <div class="card border-0 rounded-2 p-2.5 text-center text-white" style="background: #2563eb;">
+                            <div class="card border-0 rounded-2 p-2.5 text-center text-white" style="background: var(--primary);">
                                 <div class="small text-uppercase fw-semibold" style="font-size: 0.68rem; opacity: 0.85;">Dispatched Expected</div>
                                 <div class="fs-4 fw-bold mt-1"><span id="modalStatDispatched">0</span> pcs</div>
                             </div>
