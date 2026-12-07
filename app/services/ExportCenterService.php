@@ -936,38 +936,74 @@ class ExportCenterService {
                     $headers = ['Concern', 'Item Code', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Net Weight', 'Total Value'];
                     $rows = DB::fetchAll(
                         "SELECT c.name AS concern, COALESCE(pbi.item_code, '-') AS item_code, pbi.item_name,
-                                COALESCE(pbi.design_name, '-') AS design_name, COALESCE(pbi.color, '-') AS color,
+                                COALESCE(
+                                    NULLIF(TRIM(pbi.design_name), ''),
+                                    NULLIF(TRIM(pbi.pattern), ''),
+                                    NULLIF(TRIM(pbi.specification), ''),
+                                    NULLIF(TRIM(cat.style_code), ''),
+                                    '-'
+                                ) AS design_name,
+                                COALESCE(NULLIF(TRIM(pbi.color), ''), '-') AS color,
                                 SUM(pbi.qty) AS ordered_qty, SUM(pbi.net_weight) AS net_weight, SUM(pbi.total_price) AS total_value
                          FROM purchase_bill_items pbi
                          JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                          LEFT JOIN concerns c ON pb.concern_id = c.id
+                         LEFT JOIN variants v ON pbi.variant_id = v.id
+                         LEFT JOIN catalogs cat ON cat.id = COALESCE(pbi.catalog_id, v.catalog_id)
                          $w
-                         GROUP BY pb.concern_id, pbi.item_code, pbi.item_name, pbi.design_name, pbi.color
+                         GROUP BY pb.concern_id, pbi.item_code, pbi.item_name,
+                                  COALESCE(
+                                      NULLIF(TRIM(pbi.design_name), ''),
+                                      NULLIF(TRIM(pbi.pattern), ''),
+                                      NULLIF(TRIM(pbi.specification), ''),
+                                      NULLIF(TRIM(cat.style_code), ''),
+                                      '-'
+                                  ),
+                                  COALESCE(NULLIF(TRIM(pbi.color), ''), '-')
                          ORDER BY total_value DESC",
                         $p
                     );
                 } elseif ($detailLevel === 'DETAILED') {
                     $grain = 'One row per Procured Line Item';
-                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Section', 'Item Code', 'Item Name', 'Color', 'Ordered Qty', 'Net Weight', 'Unit Price', 'MRP', 'Selling Price', 'Total Price', 'Inward Status'];
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Section', 'Item Code', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Net Weight', 'Unit Price', 'MRP', 'Selling Price', 'Total Price', 'Inward Status'];
                     $rows = DB::fetchAll(
                         "SELECT pb.bill_no, pb.bill_date, c.name AS concern, pbi.section_type, pbi.item_code, pbi.item_name,
-                                pbi.color, pbi.qty, pbi.net_weight, pbi.unit_price, pbi.mrp, pbi.selling_price, pbi.total_price, pbi.inward_status
+                                COALESCE(
+                                    NULLIF(TRIM(pbi.design_name), ''),
+                                    NULLIF(TRIM(pbi.pattern), ''),
+                                    NULLIF(TRIM(pbi.specification), ''),
+                                    NULLIF(TRIM(cat.style_code), ''),
+                                    '-'
+                                ) AS design_name,
+                                COALESCE(NULLIF(TRIM(pbi.color), ''), '-') AS color,
+                                pbi.qty, pbi.net_weight, pbi.unit_price, pbi.mrp, pbi.selling_price, pbi.total_price, pbi.inward_status
                          FROM purchase_bill_items pbi
                          JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                          LEFT JOIN concerns c ON pb.concern_id = c.id
+                         LEFT JOIN variants v ON pbi.variant_id = v.id
+                         LEFT JOIN catalogs cat ON cat.id = COALESCE(pbi.catalog_id, v.catalog_id)
                          $w ORDER BY pb.bill_date DESC, pbi.id DESC",
                         $p
                     );
                 } else {
                     $grain = 'Variant-wise Procured Stock';
-                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Ordered Qty', 'Unit Price', 'Total Price'];
+                    $headers = ['Bill No', 'Bill Date', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Design', 'Color', 'Ordered Qty', 'Unit Price', 'Total Price'];
                     $rows = DB::fetchAll(
                         "SELECT pb.bill_no, pb.bill_date, c.name AS concern, COALESCE(v.product_code, pbi.item_code) AS product_code,
                                 COALESCE(v.name, pbi.item_name) AS variant_name, COALESCE(v.size, '-') AS size,
-                                pbi.color, pbi.qty, pbi.unit_price, pbi.total_price
+                                COALESCE(
+                                    NULLIF(TRIM(pbi.design_name), ''),
+                                    NULLIF(TRIM(pbi.pattern), ''),
+                                    NULLIF(TRIM(pbi.specification), ''),
+                                    NULLIF(TRIM(cat.style_code), ''),
+                                    '-'
+                                ) AS design_name,
+                                COALESCE(NULLIF(TRIM(pbi.color), ''), '-') AS color,
+                                pbi.qty, pbi.unit_price, pbi.total_price
                          FROM purchase_bill_items pbi
                          JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                          LEFT JOIN variants v ON pbi.variant_id = v.id
+                         LEFT JOIN catalogs cat ON cat.id = COALESCE(pbi.catalog_id, v.catalog_id)
                          LEFT JOIN concerns c ON pb.concern_id = c.id
                          $w ORDER BY pb.bill_date DESC, pbi.id DESC",
                         $p

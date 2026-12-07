@@ -347,5 +347,49 @@ check('applyColumnFilter returns only selected variant attributes', function () 
     }
 });
 
+check('Purchase Stocks exports design values at every detail level', function () use ($start, $end) {
+    foreach (['SUMMARY', 'DETAILED', 'VARIANT'] as $level) {
+        $dataset = ExportCenterService::fetchModuleDataset('purchase_stocks', $start, $end, [], [], $level);
+        $designIndex = array_search('Design', $dataset['headers'], true);
+        if ($designIndex === false) {
+            throw new Exception("Design column is missing at {$level} detail level.");
+        }
+        foreach ($dataset['rows'] as $row) {
+            if (count($row) !== count($dataset['headers'])) {
+                throw new Exception("Purchase Stocks row does not match headers at {$level} level.");
+            }
+        }
+    }
+
+    $patternRow = \App\Core\DB::fetch(
+        "SELECT pbi.item_code, pbi.item_name, pbi.pattern
+         FROM purchase_bill_items pbi
+         JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+         WHERE pb.bill_date >= ? AND pb.bill_date <= ?
+           AND NULLIF(TRIM(pbi.pattern), '') IS NOT NULL
+           AND NULLIF(TRIM(pbi.design_name), '') IS NULL
+         ORDER BY pb.bill_date DESC, pbi.id DESC
+         LIMIT 1",
+        [$start, $end]
+    );
+    if ($patternRow) {
+        $dataset = ExportCenterService::fetchModuleDataset('purchase_stocks', $start, $end, [], [], 'SUMMARY');
+        $designIndex = array_search('Design', $dataset['headers'], true);
+        $matched = false;
+        foreach ($dataset['rows'] as $row) {
+            $values = array_values($row);
+            if (($values[1] ?? '') === ($patternRow['item_code'] ?? '')
+                && ($values[2] ?? '') === ($patternRow['item_name'] ?? '')
+                && ($values[$designIndex] ?? '') === $patternRow['pattern']) {
+                $matched = true;
+                break;
+            }
+        }
+        if (!$matched) {
+            throw new Exception('Purchase Stocks did not use the stored pattern as the missing design value.');
+        }
+    }
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);
