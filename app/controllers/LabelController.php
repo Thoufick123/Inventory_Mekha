@@ -794,7 +794,9 @@ class LabelController extends Controller {
                 ]);
                 $productCodeBadge = trim((string)($item['product_code'] ?? '')) ?: (string)$variantId;
                 $variantAttributes = self::buildLabelVariantAttributes($attributes, $variantSize);
-                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null)
+                    ?? VariantService::normalizeOptionalDate(isset($bill['bill_date']) ? (string)$bill['bill_date'] : null)
+                    ?? VariantService::normalizeOptionalDate(isset($bill['created_at']) ? substr((string)$bill['created_at'], 0, 10) : null);
                 if ($itemPurchaseDate === null) {
                     $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['variant_creation_date']) ? (string)$item['variant_creation_date'] : null);
                     if ($itemPurchaseDate === null && !empty($item['variant_creation_month']) && !empty($item['variant_creation_year'])) {
@@ -845,7 +847,9 @@ class LabelController extends Controller {
                     $design,
                     (string)$item['id']
                 );
-                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+                $itemPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null)
+                    ?? VariantService::normalizeOptionalDate(isset($bill['bill_date']) ? (string)$bill['bill_date'] : null)
+                    ?? VariantService::normalizeOptionalDate(isset($bill['created_at']) ? substr((string)$bill['created_at'], 0, 10) : null);
                 $itemExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
                 $lineLabel = [
                     'concern_name' => $concernName,
@@ -1144,7 +1148,9 @@ class LabelController extends Controller {
             // For fabric rolls: remove "ROLL #cotton" / "ROLL #..." header title completely as requested
             $headerTitle = $isRoll ? '' : $item['item_name'];
 
-            $singleRawPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null);
+            $singleRawPurchaseDate = VariantService::normalizeOptionalDate(isset($item['purchase_date']) ? (string)$item['purchase_date'] : null)
+                ?? VariantService::normalizeOptionalDate(isset($item['bill_date']) ? (string)$item['bill_date'] : null)
+                ?? VariantService::normalizeOptionalDate(isset($item['created_at']) ? substr((string)$item['created_at'], 0, 10) : null);
             $singleRawExpiryDate = VariantService::normalizeOptionalDate(isset($item['expiry_date']) ? (string)$item['expiry_date'] : null);
             $rawExtraDetails = [
                 'Fabric'   => $fabricName,

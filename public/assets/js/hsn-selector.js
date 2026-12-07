@@ -31,10 +31,37 @@
         const rect = input.getBoundingClientRect();
         const minW = Math.max(rect.width, 340);
         const maxLeft = Math.max(8, window.innerWidth - minW - 12);
-        results.style.top = (rect.bottom + 3) + 'px';
+        const spaceBelow = window.innerHeight - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+
         results.style.left = Math.max(8, Math.min(rect.left, maxLeft)) + 'px';
         results.style.minWidth = minW + 'px';
+
+        if (spaceBelow < 180 && spaceAbove > spaceBelow) {
+            results.style.top = 'auto';
+            results.style.bottom = Math.max(8, window.innerHeight - rect.top + 3) + 'px';
+            results.style.maxHeight = Math.min(280, Math.max(120, spaceAbove)) + 'px';
+        } else {
+            results.style.bottom = 'auto';
+            results.style.top = Math.max(8, rect.bottom + 3) + 'px';
+            results.style.maxHeight = Math.min(280, Math.max(120, spaceBelow)) + 'px';
+        }
     }
+
+    function repositionOpenDropdowns() {
+        document.querySelectorAll('.hsn-autocomplete-results').forEach(results => {
+            if (results.style.display === 'block') {
+                const input = inputsByDropdown.get(results);
+                if (input && input.isConnected) {
+                    positionDropdown(input, results);
+                } else {
+                    results.style.display = 'none';
+                }
+            }
+        });
+    }
+    window.addEventListener('scroll', repositionOpenDropdowns, true);
+    window.addEventListener('resize', repositionOpenDropdowns);
 
     function closeDropdown(input, results) {
         if (results) results.style.display = 'none';

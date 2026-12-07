@@ -1010,7 +1010,7 @@ if ($isEdit && !empty($existingItems)) {
                         </datalist>
 
                         <!-- Inline Roll Entry Table -->
-                        <div class="<?= $isProductAddingForm ? 'table-responsive' : '' ?> mb-3"<?= $isProductAddingForm ? '' : ' style="overflow: visible;"' ?>>
+                        <div class="<?= $isProductAddingForm ? 'table-responsive pb-1' : '' ?> mb-3"<?= $isProductAddingForm ? '' : ' style="overflow: visible;"' ?>>
                             <table class="table table-sm table-bordered align-middle mb-0" id="rollsEntryTable" style="table-layout: fixed; width: 100%;<?= $isProductAddingForm ? ' min-width: 1180px;' : '' ?>">
                                 <thead class="table-light small text-uppercase text-muted text-nowrap">
                                     <tr>
@@ -1118,7 +1118,7 @@ if ($isEdit && !empty($existingItems)) {
                         </div>
 
                         <!-- Inline Supply Entry Table -->
-                        <div class="<?= $isProductAddingForm ? 'table-responsive' : '' ?> mb-3"<?= $isProductAddingForm ? '' : ' style="overflow: visible;"' ?>>
+                        <div class="<?= $isProductAddingForm ? 'table-responsive pb-1' : '' ?> mb-3"<?= $isProductAddingForm ? '' : ' style="overflow: visible;"' ?>>
                             <table class="table table-sm table-bordered align-middle mb-0" id="otherEntryTable" style="table-layout: fixed; width: 100%;<?= $isProductAddingForm ? ' min-width: 1100px;' : '' ?>">
                                 <thead class="table-light small text-uppercase text-muted text-nowrap">
                                     <tr>

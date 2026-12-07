@@ -1723,14 +1723,25 @@ class StockController extends Controller {
                 LEFT JOIN (
                     SELECT concern_id, variant_id, COALESCE(SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END), 0) AS current_stock
                     FROM stocks
+                    WHERE location NOT LIKE '%:DAMAGED%'
+                      AND location NOT LIKE '%:QUARANTINE%'
+                      AND location NOT LIKE '%:RESERVED%'
+                      AND location NOT LIKE '%IN_TRANSIT%'
                     GROUP BY concern_id, variant_id
                 ) stk ON stk.concern_id = sl.concern_id AND stk.variant_id = sl.variant_id";
         
         $params = [];
+        $where = [
+            "sl.location NOT LIKE '%:DAMAGED%'",
+            "sl.location NOT LIKE '%:QUARANTINE%'",
+            "sl.location NOT LIKE '%:RESERVED%'",
+            "sl.location NOT LIKE '%IN_TRANSIT%'"
+        ];
         if ($cid) {
-            $sql .= " WHERE sl.concern_id = ?";
+            $where[] = "sl.concern_id = ?";
             $params[] = $cid;
         }
+        $sql .= " WHERE " . implode(" AND ", $where);
         $sql .= " ORDER BY sl.id DESC";
         $ledger = DB::fetchAll($sql, $params);
         $unifiedCodes = [];
@@ -2156,11 +2167,20 @@ class StockController extends Controller {
                 LEFT JOIN (
                     SELECT concern_id, variant_id, COALESCE(SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END), 0) AS current_stock
                     FROM stocks
+                    WHERE location NOT LIKE '%:DAMAGED%'
+                      AND location NOT LIKE '%:QUARANTINE%'
+                      AND location NOT LIKE '%:RESERVED%'
+                      AND location NOT LIKE '%IN_TRANSIT%'
                     GROUP BY concern_id, variant_id
                 ) stk ON stk.concern_id = sl.concern_id AND stk.variant_id = sl.variant_id";
 
         $params = [];
-        $where = [];
+        $where = [
+            "sl.location NOT LIKE '%:DAMAGED%'",
+            "sl.location NOT LIKE '%:QUARANTINE%'",
+            "sl.location NOT LIKE '%:RESERVED%'",
+            "sl.location NOT LIKE '%IN_TRANSIT%'"
+        ];
         if ($cid) {
             $where[] = "sl.concern_id = ?";
             $params[] = $cid;
