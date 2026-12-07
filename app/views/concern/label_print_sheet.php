@@ -628,6 +628,13 @@ if (!empty($multiLabels)) {
         </div>
     </div>
 
+    <?php if (!$viewOnly && ($printerCfg['paper_mode'] ?? 'roll') === 'roll' && (float)$printerDims['roll_page_width_mm'] > 108): ?>
+        <div class="alert alert-warning py-2 mb-0 small">
+            This layout is <?= htmlspecialchars((string)$printerDims['roll_page_width_mm']) ?> mm wide, beyond the TSC TE244's approximately 108 mm printable width.
+            Set Stickers Per Row to 1 in <a href="<?= htmlspecialchars($printerConfigUrl) ?>" target="_blank">Printer Alignment</a> before printing.
+        </div>
+    <?php endif; ?>
+
     <!-- Bottom Row: Batch details and variant pills spanning full width -->
     <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2 pt-2 border-top text-muted small">
         <div class="d-flex align-items-center gap-1 flex-wrap">
@@ -1083,8 +1090,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (code) {
             new QRCode(el, {
                 text: code,
-                width: 56,
-                height: 56,
+                width: <?= $cfgQrW ?>,
+                height: <?= $cfgQrH ?>,
                 colorDark : "#000000",
                 colorLight : "#ffffff",
                 correctLevel : QRCode.CorrectLevel.L
