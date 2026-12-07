@@ -80,6 +80,7 @@ class CloudinaryService {
         $endpoint = "https://api.cloudinary.com/v1_1/{$cloudName}/auto/upload";
 
         $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+        $isImage = str_starts_with(strtolower($mime), 'image/');
         $postFilename = $originalName ?: basename($filePath);
         $cFile = new \CURLFile($filePath, $mime, $postFilename);
 
@@ -99,6 +100,12 @@ class CloudinaryService {
                 'folder'    => $folder,
                 'timestamp' => $timestamp,
             ];
+            if ($isImage) {
+                $postFields['format'] = 'avif';
+                $postFields['transformation'] = 'q_auto:good,c_limit,w_1920,h_1920';
+                $signParams['format'] = 'avif';
+                $signParams['transformation'] = 'q_auto:good,c_limit,w_1920,h_1920';
+            }
             ksort($signParams);
             $signQuery = '';
             foreach ($signParams as $k => $v) {
@@ -174,7 +181,7 @@ class CloudinaryService {
      * @param array $allowedExts Permitted extensions
      * @return string|null Web-accessible URL or relative path, or null on failure
      */
-    public static function saveUploadedFile(array $file, string $subfolder = 'rolls', array $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'pdf']): ?string {
+    public static function saveUploadedFile(array $file, string $subfolder = 'rolls', array $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf']): ?string {
         if (empty($file['tmp_name']) || empty($file['name']) || ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
             return null;
         }

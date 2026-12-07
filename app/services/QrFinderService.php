@@ -779,14 +779,50 @@ class QrFinderService {
             return null;
         }
 
+        $stitchRow = DB::fetch(
+            "SELECT si.stitching_qty, si.purchase_cost, si.color AS item_color,
+                    sl.batch_no AS stitch_batch, sl.stitching_date, sl.status AS stitch_status,
+                    sm.name AS tailor_name, cl.batch_no AS cut_batch, cl.created_at AS cut_date, ci.cut_pieces,
+                    pp.program_no, pp.program_name, pp.planned_qty,
+                    pcat.name AS program_catalog_name, pcat.hsn_code AS program_catalog_hsn,
+                    pr.allocated_qty, pr.unit AS roll_unit, pr.color AS roll_color,
+                    pr.category_id AS roll_category_id, pr.subcategory_id AS roll_subcategory_id, pr.sub_sub_category_id AS roll_sub_subcategory_id,
+                    pbi.item_code AS roll_code, pbi.qty AS roll_qty, pbi.net_weight AS roll_weight,
+                    pbi.hsn_code AS roll_hsn, pbi.gst_rate AS roll_gst,
+                    pb.bill_no AS roll_bill, s.name AS roll_supplier
+             FROM stitching_items si
+             JOIN stitching_logs sl ON sl.id = si.stitching_id
+             LEFT JOIN stitching_masters sm ON sm.id = sl.tailor_id
+             LEFT JOIN cutting_items ci ON ci.id = si.cutting_item_id
+             LEFT JOIN cutting_logs cl ON cl.id = ci.cutting_id
+             LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+             LEFT JOIN production_programs pp ON pp.id = COALESCE(sl.program_id, pr.program_id)
+             LEFT JOIN catalogs pcat ON pcat.id = COALESCE(NULLIF(si.catalog_id, 0), pr.catalog_id, pp.catalog_id)
+             LEFT JOIN purchase_bill_items pbi ON pbi.id = pr.purchase_bill_item_id
+             LEFT JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+             LEFT JOIN suppliers s ON s.id = pb.supplier_id
+             WHERE si.variant_id = ?
+             ORDER BY si.id DESC LIMIT 1",
+            [$vid]
+        );
+
         $attrs = json_decode((string)($variant['attributes'] ?? '{}'), true) ?: [];
         $color = trim((string)($attrs['color'] ?? ''));
+        if ($color === '' && $stitchRow) {
+            $color = trim((string)($stitchRow['item_color'] ?: $stitchRow['roll_color'] ?: ''));
+        }
         $hsn = trim((string)($attrs['hsn'] ?? ''));
+        if ($hsn === '' && $stitchRow) {
+            $hsn = trim((string)($stitchRow['program_catalog_hsn'] ?: $stitchRow['roll_hsn'] ?: ''));
+        }
         $gstRate = $hsn !== '' ? HsnLookupService::getGstRate($hsn, $vcid) : null;
+        if ($gstRate === null && $stitchRow && $stitchRow['roll_gst'] !== null) {
+            $gstRate = (float)$stitchRow['roll_gst'];
+        }
 
         // Purchase origin (Supplier & Bill) if linked
         $purchaseOrigin = DB::fetch(
-            "SELECT pbi.id, pbi.section_type, pbi.item_code, pbi.gst_rate, pbi.hsn_code, pbi.purchase_date,
+            "SELECT pbi.id, pbi.section_type, pbi.item_code, pbi.qty, pbi.net_weight, pbi.gst_rate, pbi.hsn_code, pbi.purchase_date,
                     pb.bill_no, pb.bill_date, s.name AS supplier_name, s.phone AS supplier_phone
              FROM purchase_bill_items pbi
              JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
@@ -807,15 +843,29 @@ class QrFinderService {
 
         $locations = self::fetchVariantLocations($vid, $vcid);
         $totalStock = array_sum(array_map(static fn($l) => (float)$l['qty'], $locations));
-        $hierarchy = implode(' / ', array_filter([
-            $variant['category_name'] ?? '',
-            $variant['subcategory_name'] ?? '',
-            $variant['sub_subcategory_name'] ?? '',
-        ]));
+        $catName = $variant['category_name'] ?? '';
+        $subName = $variant['subcategory_name'] ?? '';
+        $subSubName = $variant['sub_subcategory_name'] ?? '';
+        if ($stitchRow && ($subName === '' || $subSubName === '')) {
+            if ($subName === '' && !empty($stitchRow['roll_subcategory_id'])) {
+                $subName = (string)(DB::fetchValue("SELECT name FROM subcategories WHERE id = ?", [(int)$stitchRow['roll_subcategory_id']]) ?? '');
+            }
+            if ($subSubName === '' && !empty($stitchRow['roll_sub_subcategory_id'])) {
+                $subSubName = (string)(DB::fetchValue("SELECT name FROM sub_subcategories WHERE id = ?", [(int)$stitchRow['roll_sub_subcategory_id']]) ?? '');
+            }
+        }
+        $hierarchy = implode(' / ', array_filter([$catName, $subName, $subSubName]));
 
         $selling = (float)($variant['price'] ?? 0);
         $mrp = (float)($variant['mrp'] ?? 0);
         $cost = (float)($variant['cost_price'] ?? 0);
+        if ($cost <= 0 && $stitchRow && (float)($stitchRow['purchase_cost'] ?? 0) > 0) {
+            $cost = (float)$stitchRow['purchase_cost'];
+        }
+        $catalogDisplay = (string)($variant['catalog_name']
+            ?: ($stitchRow['program_catalog_name'] ?? '')
+            ?: ($stitchRow['program_name'] ?? '')
+            ?: '-');
         $discountAmt = max(0.0, $mrp - $selling);
         $discountPct = $mrp > 0 ? round(($discountAmt / $mrp) * 100, 1) : 0.0;
         $discountDisplay = $discountAmt > 0
@@ -829,46 +879,34 @@ class QrFinderService {
                 'stage'   => 'Purchase Bill',
                 'ref_no'  => (string)($purchaseOrigin['bill_no'] ?: '-'),
                 'details' => 'Supplier: ' . ($purchaseOrigin['supplier_name'] ?: '-'),
-                'qty'     => '-',
+                'qty'     => self::fmtQty((float)($purchaseOrigin['qty'] ?? 0)),
                 'status'  => 'PURCHASED',
                 'date'    => (string)($purchaseOrigin['purchase_date'] ?: $purchaseOrigin['bill_date'] ?: '-'),
             ];
         } else {
-            $stitchRow = DB::fetch(
-                "SELECT si.stitching_qty, sl.batch_no AS stitch_batch, sl.stitching_date, sl.status AS stitch_status,
-                        sm.name AS tailor_name, cl.batch_no AS cut_batch, cl.created_at AS cut_date,
-                        pp.program_no, pp.program_name, pbi.item_code AS roll_code, pb.bill_no AS roll_bill, s.name AS roll_supplier
-                 FROM stitching_items si
-                 JOIN stitching_logs sl ON sl.id = si.stitching_id
-                 LEFT JOIN stitching_masters sm ON sm.id = sl.tailor_id
-                 LEFT JOIN cutting_items ci ON ci.id = si.cutting_item_id
-                 LEFT JOIN cutting_logs cl ON cl.id = ci.cutting_id
-                 LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
-                 LEFT JOIN production_programs pp ON pp.id = COALESCE(sl.program_id, pr.program_id)
-                 LEFT JOIN purchase_bill_items pbi ON pbi.id = pr.purchase_bill_item_id
-                 LEFT JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
-                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
-                 WHERE si.variant_id = ?
-                 ORDER BY si.id DESC LIMIT 1",
-                [$vid]
-            );
             if ($stitchRow) {
                 if (!empty($stitchRow['roll_bill']) || !empty($stitchRow['roll_supplier'])) {
+                    $rollQtyStr = ((float)($stitchRow['roll_weight'] ?? 0) > 0)
+                        ? (self::fmtQty((float)($stitchRow['roll_qty'] ?? 0)) . ' / ' . self::fmtQty((float)$stitchRow['roll_weight']) . ' kg')
+                        : self::fmtQty((float)($stitchRow['roll_qty'] ?? 0));
                     $pipeline[] = [
                         'stage'   => 'Source Roll',
                         'ref_no'  => (string)($stitchRow['roll_code'] ?: $stitchRow['roll_bill'] ?: '-'),
                         'details' => 'Supplier: ' . ($stitchRow['roll_supplier'] ?: '-'),
-                        'qty'     => '-',
+                        'qty'     => $rollQtyStr,
                         'status'  => 'FABRIC ROLL',
                         'date'    => '-',
                     ];
                 }
                 if (!empty($stitchRow['program_no'])) {
+                    $progQty = ((float)($stitchRow['allocated_qty'] ?? 0) > 0)
+                        ? (self::fmtQty((float)$stitchRow['allocated_qty']) . ' ' . ($stitchRow['roll_unit'] ?: 'kg'))
+                        : (((float)($stitchRow['planned_qty'] ?? 0) > 0) ? (self::fmtQty((float)$stitchRow['planned_qty']) . ' pcs') : '-');
                     $pipeline[] = [
                         'stage'   => 'Program',
                         'ref_no'  => (string)$stitchRow['program_no'],
                         'details' => (string)($stitchRow['program_name'] ?: '-'),
-                        'qty'     => '-',
+                        'qty'     => $progQty,
                         'status'  => 'ALLOCATED',
                         'date'    => '-',
                     ];
@@ -878,7 +916,7 @@ class QrFinderService {
                         'stage'   => 'Cutting',
                         'ref_no'  => (string)$stitchRow['cut_batch'],
                         'details' => 'Cut Batch',
-                        'qty'     => '-',
+                        'qty'     => (int)($stitchRow['cut_pieces'] ?? 0) . ' pcs',
                         'status'  => 'COMPLETED',
                         'date'    => (string)($stitchRow['cut_date'] ?: '-'),
                     ];
@@ -1001,7 +1039,7 @@ class QrFinderService {
             'details' => [
                 'Product Code'   => (string)($variant['product_code'] ?: $vid),
                 'Supplier'       => $purchaseOrigin ? (($purchaseOrigin['supplier_name'] ?: '-') . ($purchaseOrigin['bill_no'] ? ' (Bill: ' . $purchaseOrigin['bill_no'] . ')' : '')) : 'In-House Production',
-                'Catalog'        => (string)($variant['catalog_name'] ?: '-'),
+                'Catalog / Program' => $catalogDisplay,
                 'Category Path'  => $hierarchy !== '' ? $hierarchy : '-',
                 'Size'           => (string)($variant['size'] ?: '-'),
                 'Color'          => $color !== '' ? $color : '-',

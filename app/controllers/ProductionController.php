@@ -1217,7 +1217,8 @@ class ProductionController extends Controller {
     }
 
     /**
-     * Resolve or auto-create 3-tier category hierarchy from typed names or IDs on a program roll.
+     * Strictly resolve 3-tier category hierarchy from existing Catalog Management records only.
+     * Rejects any typed category/subcategory/sub-subcategory that does not exist in Catalog Management.
      */
     private function resolveOrCreateProgramHierarchy(int $concernId, array $roll): array {
         $catId = !empty($roll['category_id']) ? (int)$roll['category_id'] : null;
@@ -1236,19 +1237,16 @@ class ProductionController extends Controller {
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$catName, $concernId, $concernId]
             );
-            if ($existingCat) {
-                $catId = (int)$existingCat['id'];
-            } else {
-                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $catName) ?: 'CAT', 0, 10));
-                DB::query(
-                    "INSERT INTO categories (concern_id, name, code, status) VALUES (?, ?, ?, 'active')",
-                    [$concernId, $catName, $code]
-                );
-                $catId = (int)DB::lastInsertId();
+            if (!$existingCat) {
+                throw new \InvalidArgumentException("Main Category '{$catName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
             }
+            $catId = (int)$existingCat['id'];
         }
 
-        if (!$subcatId && $subcatName !== '' && $catId) {
+        if (!$subcatId && $subcatName !== '') {
+            if (!$catId) {
+                throw new \InvalidArgumentException("Please select a valid Main Category from Catalog Management before choosing Sub Category '{$subcatName}'.");
+            }
             $existingSub = DB::fetch(
                 "SELECT id FROM subcategories
                  WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
@@ -1256,19 +1254,16 @@ class ProductionController extends Controller {
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$catId, $subcatName, $concernId, $concernId]
             );
-            if ($existingSub) {
-                $subcatId = (int)$existingSub['id'];
-            } else {
-                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subcatName) ?: 'SUB', 0, 10));
-                DB::query(
-                    "INSERT INTO subcategories (concern_id, category_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                    [$concernId, $catId, $subcatName, $code]
-                );
-                $subcatId = (int)DB::lastInsertId();
+            if (!$existingSub) {
+                throw new \InvalidArgumentException("Sub Category '{$subcatName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
             }
+            $subcatId = (int)$existingSub['id'];
         }
 
-        if (!$subSubcatId && $subSubcatName !== '' && $subcatId) {
+        if (!$subSubcatId && $subSubcatName !== '') {
+            if (!$subcatId) {
+                throw new \InvalidArgumentException("Please select a valid Sub Category from Catalog Management before choosing Sub Sub Category '{$subSubcatName}'.");
+            }
             $existingSubSub = DB::fetch(
                 "SELECT id FROM sub_subcategories
                  WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
@@ -1276,16 +1271,10 @@ class ProductionController extends Controller {
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$subcatId, $subSubcatName, $concernId, $concernId]
             );
-            if ($existingSubSub) {
-                $subSubcatId = (int)$existingSubSub['id'];
-            } else {
-                $code = strtoupper(substr(preg_replace('/[^A-Z0-9]/i', '', $subSubcatName) ?: 'SSUB', 0, 10));
-                DB::query(
-                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status) VALUES (?, ?, ?, ?, 'active')",
-                    [$concernId, $subcatId, $subSubcatName, $code]
-                );
-                $subSubcatId = (int)DB::lastInsertId();
+            if (!$existingSubSub) {
+                throw new \InvalidArgumentException("Sub Sub Category '{$subSubcatName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
             }
+            $subSubcatId = (int)$existingSubSub['id'];
         }
 
         return [
@@ -1428,7 +1417,13 @@ class ProductionController extends Controller {
                 "SELECT concern_id FROM purchase_bill_items WHERE id = ?",
                 [$rollItemId]
             );
-            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($rollConcernId, $r);
+            try {
+                $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($rollConcernId, $r);
+            } catch (\InvalidArgumentException $e) {
+                $this->flash('error', $e->getMessage());
+                $this->redirect('/production/programs/create');
+                return;
+            }
             $catId = $resolvedHierarchy['category_id'];
             $subcatId = $resolvedHierarchy['subcategory_id'];
             $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];
@@ -2135,7 +2130,13 @@ class ProductionController extends Controller {
             $rollItemId = (int)($r['purchase_bill_item_id'] ?? 0);
             $allocatedQty = (float)floor((float)($r['allocated_qty'] ?? 0));
             $targetPieces = (int)($r['target_pieces'] ?? 0);
-            $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($programConcernId, $r);
+            try {
+                $resolvedHierarchy = $this->resolveOrCreateProgramHierarchy($programConcernId, $r);
+            } catch (\InvalidArgumentException $e) {
+                $this->flash('error', $e->getMessage());
+                $this->redirect('/production/programs/edit?id=' . $id);
+                return;
+            }
             $catId = $resolvedHierarchy['category_id'];
             $subcatId = $resolvedHierarchy['subcategory_id'];
             $subSubcatId = $resolvedHierarchy['sub_sub_category_id'];

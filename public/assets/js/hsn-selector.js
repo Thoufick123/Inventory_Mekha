@@ -125,6 +125,7 @@
 
         const results = getDropdown(input);
         closeDropdown(input, results);
+        input.dataset.hsnJustSelected = String(Date.now());
         if (document.activeElement === input) {
             input.blur();
         }
@@ -312,6 +313,10 @@
     document.addEventListener('focusin', event => {
         const input = event.target.closest('[data-hsn-autocomplete]');
         if (input) {
+            const justSelected = parseInt(input.dataset.hsnJustSelected || '0', 10);
+            if (justSelected && (Date.now() - justSelected) < 250) {
+                return;
+            }
             if (input.dataset.hsnSelectedCode === undefined) {
                 input.dataset.hsnSelectedCode = input.value.trim().toUpperCase();
             }

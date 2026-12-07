@@ -388,10 +388,18 @@
         const modalEl = document.getElementById('modalUniversalQrFinder');
         const input = document.getElementById('qrFinderInput');
         const traceBtn = document.getElementById('qrFinderTraceBtn');
+        const refreshBtn = document.getElementById('qrFinderRefreshBtn');
         const clearBtn = document.getElementById('qrFinderClearBtn');
         const camBtn = document.getElementById('qrFinderCamBtn');
 
         if (!modalEl || !input) return;
+
+        function resetFinderToEmpty() {
+            stopCamera();
+            input.value = '';
+            renderIdle();
+            input.focus();
+        }
 
         modalEl.addEventListener('shown.bs.modal', function () {
             input.focus();
@@ -412,12 +420,11 @@
                 traceCode(input.value);
             }
         });
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', resetFinderToEmpty);
+        }
         if (clearBtn) {
-            clearBtn.addEventListener('click', function () {
-                input.value = '';
-                renderIdle();
-                input.focus();
-            });
+            clearBtn.addEventListener('click', resetFinderToEmpty);
         }
         if (camBtn) {
             camBtn.addEventListener('click', function () {

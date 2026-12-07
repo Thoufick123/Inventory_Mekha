@@ -4,6 +4,8 @@
  */
 (function () {
     const requestIds = new WeakMap();
+    const dropdownsByInput = new WeakMap();
+    const inputsByDropdown = new WeakMap();
     let debounceTimer = null;
     let activeIndex = -1;
 
@@ -12,32 +14,54 @@
     }
 
     function getDropdown(input) {
-        let results = input.parentElement.querySelector('.hsn-autocomplete-results');
-        if (results) return results;
+        let results = dropdownsByInput.get(input);
+        if (results && results.isConnected) return results;
 
-        if (getComputedStyle(input.parentElement).position === 'static') {
-            input.parentElement.style.position = 'relative';
-        }
         results = document.createElement('div');
         results.className = 'hsn-autocomplete-results shadow-lg border rounded-3';
-        results.style.cssText = 'display:none;position:absolute;z-index:1095;background:#ffffff;border:1px solid #cbd5e1;min-width:340px;max-width:520px;max-height:280px;overflow-y:auto;box-shadow:0 12px 28px rgba(15,23,42,0.18);padding:4px 0;';
-        input.parentElement.appendChild(results);
+        results.style.cssText = 'display:none;position:fixed;z-index:2050;background:#ffffff;border:1px solid #cbd5e1;min-width:340px;max-width:520px;max-height:280px;overflow-y:auto;box-shadow:0 12px 28px rgba(15,23,42,0.18);padding:4px 0;';
+        document.body.appendChild(results);
+        dropdownsByInput.set(input, results);
+        inputsByDropdown.set(results, input);
         return results;
     }
 
     function positionDropdown(input, results) {
         if (!input || !results) return;
-        const parent = input.parentElement;
-        if (parent) {
-            parent.style.zIndex = '1090';
-        }
-        const top = input.offsetTop + input.offsetHeight + 3;
-        const left = input.offsetLeft;
-        const minW = Math.max(input.offsetWidth, 340);
-        results.style.top = top + 'px';
-        results.style.left = left + 'px';
+        const rect = input.getBoundingClientRect();
+        const minW = Math.max(rect.width, 340);
+        const maxLeft = Math.max(8, window.innerWidth - minW - 12);
+        const spaceBelow = window.innerHeight - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+
+        results.style.left = Math.max(8, Math.min(rect.left, maxLeft)) + 'px';
         results.style.minWidth = minW + 'px';
+
+        if (spaceBelow < 180 && spaceAbove > spaceBelow) {
+            results.style.top = 'auto';
+            results.style.bottom = Math.max(8, window.innerHeight - rect.top + 3) + 'px';
+            results.style.maxHeight = Math.min(280, Math.max(120, spaceAbove)) + 'px';
+        } else {
+            results.style.bottom = 'auto';
+            results.style.top = Math.max(8, rect.bottom + 3) + 'px';
+            results.style.maxHeight = Math.min(280, Math.max(120, spaceBelow)) + 'px';
+        }
     }
+
+    function repositionOpenDropdowns() {
+        document.querySelectorAll('.hsn-autocomplete-results').forEach(results => {
+            if (results.style.display === 'block') {
+                const input = inputsByDropdown.get(results);
+                if (input && input.isConnected) {
+                    positionDropdown(input, results);
+                } else {
+                    results.style.display = 'none';
+                }
+            }
+        });
+    }
+    window.addEventListener('scroll', repositionOpenDropdowns, true);
+    window.addEventListener('resize', repositionOpenDropdowns);
 
     function closeDropdown(input, results) {
         if (results) results.style.display = 'none';
@@ -91,12 +115,20 @@
             }
         }
 
-        // Trigger input and change events so reactive forms update immediately
+        // Cancel any in-flight search & trigger input/change events without re-opening dropdown
+        clearTimeout(debounceTimer);
+        requestIds.set(input, (requestIds.get(input) || 0) + 1);
+        input.dataset.hsnSuppressSearch = '1';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
+        delete input.dataset.hsnSuppressSearch;
 
         const results = getDropdown(input);
         closeDropdown(input, results);
+        input.dataset.hsnJustSelected = String(Date.now());
+        if (document.activeElement === input) {
+            input.blur();
+        }
     }
 
     function renderItems(input, results, rows, query) {
@@ -281,6 +313,10 @@
     document.addEventListener('focusin', event => {
         const input = event.target.closest('[data-hsn-autocomplete]');
         if (input) {
+            const justSelected = parseInt(input.dataset.hsnJustSelected || '0', 10);
+            if (justSelected && (Date.now() - justSelected) < 250) {
+                return;
+            }
             if (input.dataset.hsnSelectedCode === undefined) {
                 input.dataset.hsnSelectedCode = input.value.trim().toUpperCase();
             }
@@ -292,6 +328,9 @@
     document.addEventListener('input', event => {
         const input = event.target.closest('[data-hsn-autocomplete]');
         if (!input) return;
+        if (input.dataset.hsnSuppressSearch === '1') {
+            return;
+        }
 
         const value = input.value.trim().toUpperCase();
         if (value !== (input.dataset.hsnSelectedCode || '')) {
@@ -313,7 +352,7 @@
         const input = event.target.closest('[data-hsn-autocomplete]');
         if (!input) return;
 
-        const results = input.parentElement.querySelector('.hsn-autocomplete-results');
+        const results = dropdownsByInput.get(input);
         if (!results || results.style.display === 'none') return;
 
         const items = results.querySelectorAll('.hsn-item-result');
@@ -337,10 +376,21 @@
         }
     });
 
+    document.addEventListener('focusout', event => {
+        const input = event.target.closest('[data-hsn-autocomplete]');
+        if (!input) return;
+        setTimeout(() => {
+            if (document.activeElement !== input) {
+                const results = dropdownsByInput.get(input);
+                if (results) closeDropdown(input, results);
+            }
+        }, 150);
+    });
+
     document.addEventListener('click', event => {
         if (event.target.closest('[data-hsn-autocomplete], .hsn-autocomplete-results')) return;
         document.querySelectorAll('.hsn-autocomplete-results').forEach(results => {
-            const input = results.parentElement ? results.parentElement.querySelector('[data-hsn-autocomplete]') : null;
+            const input = inputsByDropdown.get(results) || (results.parentElement ? results.parentElement.querySelector('[data-hsn-autocomplete]') : null);
             closeDropdown(input, results);
         });
     });

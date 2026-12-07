@@ -881,6 +881,9 @@
                             <button type="button" id="qrFinderTraceBtn" class="btn btn-primary fw-semibold px-3">
                                 <i class="bi bi-geo-alt-fill me-1"></i> Trace Status
                             </button>
+                            <button type="button" id="qrFinderRefreshBtn" class="btn btn-outline-secondary" title="Refresh / Reset to empty">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
                             <button type="button" id="qrFinderClearBtn" class="btn btn-outline-secondary" title="Clear">
                                 <i class="bi bi-x-lg"></i>
                             </button>

@@ -53,10 +53,13 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                         </label>
                         <select name="role_id" id="edit_staff_role_id" class="form-select" onchange="onEditRoleChange(this.value)">
                             <option value="">-- No system role selected --</option>
-                            <?php foreach (($staffRoles ?? []) as $r): ?>
-                                <?php $scopeText = !empty($r['concern_code']) ? ($r['concern_code'] . ' - ' . $r['concern_name']) : 'Global (All Concerns)'; ?>
+                            <?php foreach (array_values($staffRoles ?? []) as $roleIdx => $r): ?>
+                                <?php
+                                    $scopeText = !empty($r['concern_code']) ? ($r['concern_code'] . ' - ' . $r['concern_name']) : 'Global (All Concerns)';
+                                    $roleDisplayNo = (int)($r['display_no'] ?? ($roleIdx + 1));
+                                ?>
                                 <option value="<?= (int)$r['id'] ?>" data-concern-id="<?= (int)($r['concern_id'] ?? 0) ?>">
-                                    <?= htmlspecialchars($r['name']) ?> &bull; [<?= htmlspecialchars($scopeText) ?>] &bull; Role #<?= (int)$r['id'] ?>
+                                    <?= htmlspecialchars($r['name']) ?> &bull; [<?= htmlspecialchars($scopeText) ?>] &bull; Role #<?= $roleDisplayNo ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
