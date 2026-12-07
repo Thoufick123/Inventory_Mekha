@@ -127,6 +127,9 @@
                                 <label for="damageNotes" class="form-label small fw-semibold">Notes</label>
                                 <textarea name="notes" id="damageNotes" class="form-control" rows="3" maxlength="2000" placeholder="Add damage or quarantine notes"></textarea>
                             </div>
+                            <div id="savePurchaseDamageValidationHint" class="alert alert-warning py-2 px-3 small mb-2" role="status" aria-live="polite">
+                                <i class="bi bi-exclamation-circle me-1"></i>Scan at least one purchase stock label to enable saving.
+                            </div>
                             <button type="submit" class="btn btn-danger w-100" id="savePurchaseDamageButton" disabled>
                                 <i class="bi bi-shield-check me-1"></i> Save Damage &amp; Quarantine
                             </button>
@@ -275,12 +278,21 @@
                                                 </button>
                                             <?php endif; ?>
                                             <?php if ($canDeleteDamage): ?>
-                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/delete') ?>" method="POST" class="d-inline"
-                                                    onsubmit="return confirm('Delete this quarantine record and restore its stock?')">
+                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/restore') ?>" method="POST" class="d-inline"
+                                                    onsubmit="return confirm('Restore this damaged quantity back to good stock?')">
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                                     <input type="hidden" name="damage_id" value="<?= (int)$damage['record_id'] ?>">
                                                     <input type="hidden" name="concern_id" value="<?= (int)$damage['concern_id'] ?>">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Delete quarantine record">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success p-1" title="Restore to good stock">
+                                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                                    </button>
+                                                </form>
+                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/delete') ?>" method="POST" class="d-inline"
+                                                    onsubmit="return confirm('Remove this damage record? Stock will NOT be restored to good stock.')">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                    <input type="hidden" name="damage_id" value="<?= (int)$damage['record_id'] ?>">
+                                                    <input type="hidden" name="concern_id" value="<?= (int)$damage['concern_id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Delete record without restoring stock">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </form>
@@ -504,8 +516,40 @@ function editQuarantineRecord(button) {
             hiddenInputs.appendChild(hidden);
         }
 
-        saveButton.disabled = !scanned.length
-            || scanned.some(entry => entry.invalid || !Array.isArray(entry.images) || entry.images.length !== entry.qty);
+        const missingImageEntries = scanned.filter(entry => !entry.invalid && (!Array.isArray(entry.images) || entry.images.length !== entry.qty));
+        const hasInvalidQty = scanned.some(entry => entry.invalid);
+        saveButton.disabled = !scanned.length || hasInvalidQty || missingImageEntries.length > 0;
+
+        const validationHint = document.getElementById('savePurchaseDamageValidationHint');
+        if (validationHint) {
+            if (!scanned.length) {
+                validationHint.className = 'alert alert-warning py-2 px-3 small mb-2';
+                validationHint.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Scan at least one purchase stock label to enable saving.';
+            } else if (hasInvalidQty) {
+                validationHint.className = 'alert alert-danger py-2 px-3 small mb-2';
+                validationHint.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Fix invalid damage quantities before saving.';
+            } else if (missingImageEntries.length > 0) {
+                const firstMissing = missingImageEntries[0];
+                const haveCount = Array.isArray(firstMissing.images) ? firstMissing.images.length : 0;
+                const needCount = firstMissing.qty;
+                const itemLabel = firstMissing.item?.tag_code || firstMissing.item?.item_name || 'scanned item';
+                validationHint.className = 'alert alert-warning py-2 px-3 small mb-2';
+                validationHint.textContent = '';
+                const iconEl = document.createElement('i');
+                iconEl.className = 'bi bi-camera me-1';
+                const strongEl = document.createElement('strong');
+                strongEl.textContent = itemLabel;
+                validationHint.append(
+                    iconEl,
+                    'Upload ' + needCount + ' damage image' + (needCount === 1 ? '' : 's') + ' for ',
+                    strongEl,
+                    ' (' + haveCount + ' / ' + needCount + ' selected) to enable saving.'
+                );
+            } else {
+                validationHint.className = 'alert alert-success py-2 px-3 small mb-2';
+                validationHint.innerHTML = '<i class="bi bi-check-circle me-1"></i>Ready to save damage &amp; quarantine.';
+            }
+        }
         const totalQty = validItems.reduce((sum, entry) => sum + entry.qty, 0);
         const totalWeight = validItems.reduce((sum, entry) => sum + number(entry.item.unit_weight) * entry.qty, 0);
         const totalLoss = validItems.reduce((sum, entry) => sum + number(entry.item.unit_loss) * entry.qty, 0);

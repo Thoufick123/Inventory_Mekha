@@ -52,36 +52,11 @@
     </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
-        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab) . '&concern_id=' . (int)($selectedCid ?? 0));
+        $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab));
         $currentModule = 'purchase_stocks';
         $prefix = 'pstock_exp';
         include __DIR__ . '/../partials/export_card.php';
         ?>
-    <?php endif; ?>
-
-    <!-- Super Admin Concern Switcher Banner (if Super Admin) -->
-    <?php if (App\Core\Auth::isSuperAdmin() && $activeTab !== 'damage' && !empty($allConcerns)): ?>
-        <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light">
-            <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-building-gear text-primary fs-5"></i>
-                    <div>
-                        <div class="fw-bold small text-dark">Filter Purchase Inventory by Concern:</div>
-                        <div class="text-muted" style="font-size: 0.76rem;">Viewing <?= $selectedCid ? 'specific concern stock ledger' : 'all concerns consolidated stock ledger' ?></div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=0') ?>" class="btn btn-sm <?= empty($selectedCid) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
-                        All Concerns
-                    </a>
-                    <?php foreach ($allConcerns as $con): ?>
-                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=' . $activeTab . '&concern_id=' . $con['id']) ?>" class="btn btn-sm <?= ($selectedCid == $con['id']) ? 'btn-primary' : 'btn-outline-secondary' ?> rounded-2 px-3 fw-semibold">
-                            <?= htmlspecialchars($con['code']) ?>
-                        </a>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-        </div>
     <?php endif; ?>
 
     <!-- 3 High-Impact KPI Stat Cards -->
@@ -148,7 +123,7 @@
             <ul class="nav nav-pills gap-2 mb-0" id="stockSectionTabs" role="tablist">
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'rolls' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls&concern_id=' . (int)($selectedCid ?? 0)) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls') ?>">
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
                         <span class="badge <?= $activeTab === 'rolls' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -158,7 +133,7 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'garment_other' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other&concern_id=' . (int)($selectedCid ?? 0)) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other') ?>">
                         <i class="bi bi-scissors"></i>
                         <span>2. Other Garments & Trims</span>
                         <span class="badge <?= $activeTab === 'garment_other' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
@@ -168,11 +143,21 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'damage' ? 'active' : '' ?>" 
-                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage&concern_id=' . (int)($selectedCid ?? 0)) ?>">
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage') ?>">
                         <i class="bi bi-shield-x"></i>
                         <span>3. Purchase Damage</span>
                         <span class="badge <?= $activeTab === 'damage' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
                             <?= count($damages ?? []) ?>
+                        </span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'ledger' ? 'active' : '' ?>" 
+                       href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=ledger') ?>">
+                        <i class="bi bi-journal-text"></i>
+                        <span>4. Purchase Stock Ledger</span>
+                        <span class="badge <?= $activeTab === 'ledger' ? 'bg-white text-primary' : 'bg-light text-secondary border' ?> rounded-pill ms-1">
+                            <?= count($purchaseLedger ?? []) ?>
                         </span>
                     </a>
                 </li>
@@ -184,9 +169,6 @@
         <div class="card-body p-3 border-bottom bg-light">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/purchase_stocks') ?>" class="row g-2 align-items-center">
                 <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
-                <?php if ($isSuperAdmin || $selectedCid): ?>
-                    <input type="hidden" name="concern_id" value="<?= (int)($selectedCid ?? 0) ?>">
-                <?php endif; ?>
 
                 <div class="col-12 col-md-5">
                     <div class="input-group input-group-sm">
@@ -909,7 +891,91 @@
             </div>
         <?php endif; ?>
 
-        <?php if ($activeTab !== 'rolls' && $activeTab !== 'damage' && $canEditPurchaseStock): ?>
+        <!-- ============================================== -->
+        <!-- TAB SECTION 4: PURCHASE STOCK LEDGER           -->
+        <!-- ============================================== -->
+        <?php if ($activeTab === 'ledger'): ?>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 compact-purchase-stock-table" style="font-size: 0.82rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Movement</th>
+                                <th>Ref / Bill / Program</th>
+                                <th>Item / Fabric</th>
+                                <th>Color / Design</th>
+                                <th class="text-end">Qty</th>
+                                <th class="text-end">Weight (kg)</th>
+                                <th>Concern</th>
+                                <th>Source / Target</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($purchaseLedger)): ?>
+                                <tr>
+                                    <td colspan="10" class="text-center py-5 text-muted">No purchase stock movements found.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($purchaseLedger as $pl): ?>
+                                    <?php
+                                    $mType = $pl['movement_type'] ?? 'INWARD';
+                                    $isPlus = in_array($mType, ['INWARD', 'DAMAGE_REVERSED'], true);
+                                    $isWriteOff = $mType === 'DAMAGE_WRITEOFF';
+                                    $badgeClass = $mType === 'INWARD'
+                                        ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                        : ($mType === 'DAMAGE_REVERSED'
+                                            ? 'bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25'
+                                            : ($isWriteOff
+                                                ? 'bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25'
+                                                : ($mType === 'DAMAGE'
+                                                    ? 'bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25'
+                                                    : 'bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25')));
+                                    $badgeLabel = $mType === 'INWARD'
+                                        ? 'Inward (+)'
+                                        : ($mType === 'DAMAGE_REVERSED'
+                                            ? 'Damage Restored (+)'
+                                            : ($isWriteOff
+                                                ? 'Damage Deleted'
+                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program Issue (-)')));
+                                    ?>
+                                    <tr>
+                                        <td class="text-nowrap text-muted font-monospace"><?= !empty($pl['txn_date']) ? date('d M Y', strtotime($pl['txn_date'])) : '-' ?></td>
+                                        <td><span class="badge <?= $badgeClass ?>"><?= $badgeLabel ?></span></td>
+                                        <td class="font-monospace">
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars($pl['ref_no'] ?: '-') ?></div>
+                                            <?php if (!empty($pl['sub_ref'])): ?>
+                                                <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($pl['sub_ref']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars($pl['item_name'] ?: '-') ?></div>
+                                            <?php if (!empty($pl['item_code'])): ?>
+                                                <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($pl['item_code']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="small text-muted">
+                                            <?= htmlspecialchars(trim(($pl['color'] ?: '') . (!empty($pl['pattern']) ? ' • ' . $pl['pattern'] : '')) ?: '-') ?>
+                                        </td>
+                                        <td class="text-end font-monospace fw-bold <?= $isWriteOff ? 'text-secondary' : ($isPlus ? 'text-success' : 'text-danger') ?>">
+                                            <?= $isWriteOff ? '' : ($isPlus ? '+' : '-') ?><?= number_format((float)($pl['qty'] ?? 0), 2) ?>
+                                            <span class="text-muted fw-normal" style="font-size: 0.72rem;"><?= htmlspecialchars($pl['unit'] ?? 'pcs') ?></span>
+                                        </td>
+                                        <td class="text-end font-monospace"><?= (float)($pl['weight'] ?? 0) > 0 ? number_format((float)$pl['weight'], 2) : '-' ?></td>
+                                        <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($pl['concern_name'] ?: '-') ?></span></td>
+                                        <td class="small"><?= htmlspecialchars($pl['party_name'] ?: '-') ?></td>
+                                        <td class="small text-muted"><?= htmlspecialchars($pl['remarks'] ?: '-') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($activeTab !== 'rolls' && $activeTab !== 'damage' && $activeTab !== 'ledger' && $canEditPurchaseStock): ?>
             <div class="modal fade" id="editPurchaseStockItemModal" tabindex="-1" aria-labelledby="editPurchaseStockItemModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-lg modal-dialog-centered">
                     <div class="modal-content">

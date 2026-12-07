@@ -3361,6 +3361,7 @@ class PurchaseController extends Controller
                     LEFT JOIN concerns con ON con.id = q.concern_id
                     LEFT JOIN purchase_damage_exchanges ex
                       ON ex.damage_id = q.id AND ex.concern_id = q.concern_id
+                    WHERE q.status != 'Deleted'
                 ) damage_history";
         $params = [];
         if ($cid) {
@@ -3480,6 +3481,7 @@ class PurchaseController extends Controller
                            q.created_at
                     FROM purchase_damage_quarantine q
                     LEFT JOIN concerns con ON con.id = q.concern_id
+                    WHERE q.status != 'Deleted'
                 ) damage_history";
         $where = [];
         $params = [];
@@ -3722,7 +3724,7 @@ class PurchaseController extends Controller
         $this->redirect($returnUrl);
     }
 
-    public function deleteDamageRecord(): void
+    public function restoreDamageRecord(): void
     {
         ModuleGuard::enforce('purchase_stocks', 'delete');
         $this->validateCsrf();
@@ -3748,7 +3750,41 @@ class PurchaseController extends Controller
                 $result['before'],
                 null
             );
-            $this->flash('success', 'Quarantine record deleted and stock balances restored.');
+            $this->flash('success', 'Damaged stock restored back to good stock.');
+        } catch (\Throwable $e) {
+            $this->flash('error', 'Failed to restore quarantine record: ' . $e->getMessage());
+        }
+
+        $this->redirect($returnUrl);
+    }
+
+    public function deleteDamageRecord(): void
+    {
+        ModuleGuard::enforce('purchase_stocks', 'delete');
+        $this->validateCsrf();
+
+        $damageId = (int) ($_POST['damage_id'] ?? 0);
+        $concernId = Auth::isSuperAdmin()
+            ? (int) ($_POST['concern_id'] ?? 0)
+            : Auth::concernId();
+        $returnUrl = '/m/purchase_stocks?tab=damage' . (Auth::isSuperAdmin() && $concernId ? '&concern_id=' . $concernId : '');
+
+        if (!$damageId || !$concernId) {
+            $this->flash('error', 'Select a valid quarantine record.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        try {
+            $result = PurchaseDamageService::writeOffQuarantineRecord($concernId, $damageId, Auth::id());
+            AuditLog::log(
+                'WRITE_OFF',
+                'purchase_damage_quarantine',
+                $damageId,
+                $result['before'],
+                $result['after']
+            );
+            $this->flash('success', 'Quarantine record removed without restoring to good stock.');
         } catch (\Throwable $e) {
             $this->flash('error', 'Failed to delete quarantine record: ' . $e->getMessage());
         }
