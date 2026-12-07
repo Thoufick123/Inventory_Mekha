@@ -71,6 +71,9 @@ $router->post('/admin/export-center/download', [AdminController::class, 'downloa
 
 $router->get('/admin/printer-config', [PrinterConfigController::class, 'index'], 'super_admin');
 $router->post('/admin/printer-config/save', [PrinterConfigController::class, 'save'], 'super_admin');
+$router->post('/admin/printer-config/activate', [PrinterConfigController::class, 'activate'], 'super_admin');
+$router->post('/admin/printer-config/add-version', [PrinterConfigController::class, 'addVersion'], 'super_admin');
+$router->post('/admin/printer-config/delete-version', [PrinterConfigController::class, 'deleteVersion'], 'super_admin');
 $router->post('/admin/printer-config/reset', [PrinterConfigController::class, 'reset'], 'super_admin');
 $router->get('/admin/printer-config/test-print', [PrinterConfigController::class, 'testPrint'], 'super_admin');
 
@@ -161,6 +164,9 @@ $router->get('/m/audit_logs/export', [AuditLogController::class, 'export'], 'aud
 
 $router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'label_generation', 'view');
 $router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'label_generation', 'view');
+$router->post('/m/printer-config/activate', [PrinterConfigController::class, 'concernActivate'], 'label_generation', 'view');
+$router->post('/m/printer-config/add-version', [PrinterConfigController::class, 'concernAddVersion'], 'label_generation', 'view');
+$router->post('/m/printer-config/delete-version', [PrinterConfigController::class, 'concernDeleteVersion'], 'label_generation', 'view');
 $router->post('/m/printer-config/reset', [PrinterConfigController::class, 'concernReset'], 'label_generation', 'view');
 $router->get('/m/printer-config/test-print', [PrinterConfigController::class, 'concernTestPrint'], 'label_generation', 'view');
 
