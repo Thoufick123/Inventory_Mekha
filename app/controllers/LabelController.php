@@ -3732,4 +3732,18 @@ class LabelController extends Controller {
         $this->flash('success', "Label Job #{$jobId} deleted successfully.");
         $this->redirect('/m/label_generation?tab=' . rawurlencode($returnTab));
     }
+
+    /**
+     * Universal QR Status Finder API endpoint (for top-navbar QR Finder modal).
+     */
+    public function qrFinderTrace(): void {
+        if (!Auth::check()) {
+            $this->renderJson(['found' => false, 'message' => 'Authentication required.'], 401);
+            return;
+        }
+        $code = trim((string)($_POST['code'] ?? $_GET['code'] ?? ''));
+        $cid = Auth::concernId();
+        $result = \App\Services\QrFinderService::trace($code, $cid, Auth::isSuperAdmin());
+        $this->renderJson($result);
+    }
 }

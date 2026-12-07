@@ -182,6 +182,8 @@ $router->post('/m/label_generation/generate', [LabelController::class, 'generate
 $router->get('/scan', [LabelController::class, 'scanPage'], 'stocks', 'view');
 $router->get('/api/qr/lookup', [LabelController::class, 'lookup'], 'stocks', 'view');
 $router->post('/api/qr/lookup', [LabelController::class, 'lookup'], 'stocks', 'view');
+$router->get('/api/qr-finder/trace', [LabelController::class, 'qrFinderTrace']);
+$router->post('/api/qr-finder/trace', [LabelController::class, 'qrFinderTrace']);
 
 // Stock & Ledger
 $router->get('/m/stocks', [StockController::class, 'index'], 'stocks', 'view');
