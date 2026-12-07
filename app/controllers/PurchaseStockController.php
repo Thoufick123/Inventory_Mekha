@@ -20,7 +20,7 @@ class PurchaseStockController extends Controller {
         $userCid = Auth::concernId();
         $selectedCid = $userCid;
 
-        if ($isSuperAdmin && array_key_exists('concern_id', $_GET)) {
+        if ($isSuperAdmin && !$userCid && array_key_exists('concern_id', $_GET)) {
             $requestedConcernId = $_GET['concern_id'];
             $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
                 ? (int)$requestedConcernId
