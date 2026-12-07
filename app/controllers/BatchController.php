@@ -24,7 +24,8 @@ class BatchController extends Controller {
      * Self-heal schema and ensure sample batches matching reference images
      */
     protected function ensureBatchData(): void {
-        if (self::$dataEnsured) {
+        if (self::$dataEnsured || \App\Core\SchemaGuard::isReady('batch_controller_data')) {
+            self::$dataEnsured = true;
             return;
         }
 
@@ -87,6 +88,7 @@ class BatchController extends Controller {
             }
 
             self::$dataEnsured = true;
+            \App\Core\SchemaGuard::markReady('batch_controller_data');
         } catch (\Throwable $e) {
             error_log("BatchController ensureBatchData error: " . $e->getMessage());
         }

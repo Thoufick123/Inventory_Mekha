@@ -738,8 +738,7 @@
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/bootstrap.bundle.min.js') ?>"></script>
     <script>window.hsnSearchEndpoint = <?= json_encode(\App\Core\Controller::url('/api/hsn/search'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;</script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/hsn-selector.js') ?>"></script>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>"></script>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>" defer></script>
 
     <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
         <!-- FLASH ALERT POPUP MODAL -->
@@ -852,6 +851,6 @@
         </div>
     </div>
     <?php endif; ?>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>" defer></script>
 </body>
 </html>

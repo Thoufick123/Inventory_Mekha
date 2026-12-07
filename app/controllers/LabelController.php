@@ -1598,6 +1598,9 @@ class LabelController extends Controller {
                 $batchNo = $batchItems[0]['log_no'] ?? ('STCH-' . $batchId);
                 $batchConcernId = $cid ?: (int)($batchItems[0]['concern_id'] ?? 1);
                 $requestedCounts = is_array($_POST['label_counts'] ?? null) ? $_POST['label_counts'] : [];
+                $validCategoryIds = array_flip(array_map('intval', array_column(DB::fetchAll("SELECT id FROM categories ORDER BY id ASC"), 'id')));
+                $defaultCategoryId = !empty($validCategoryIds) ? (int)array_key_first($validCategoryIds) : 1;
+                $validSubcategoryIds = array_flip(array_map('intval', array_column(DB::fetchAll("SELECT id FROM subcategories"), 'id')));
 
                 foreach ($batchItems as $bItem) {
                     $itemVariantId = !empty($bItem['variant_id']) ? (int)$bItem['variant_id'] : 0;
@@ -1633,12 +1636,11 @@ class LabelController extends Controller {
                             $itemVariantId = (int)$existingVar['id'];
                         } else {
                             $catId = (int)($bItem['category_id'] ?: 1);
-                            $validCat = DB::fetchValue("SELECT id FROM categories WHERE id = ?", [$catId]);
-                            if (!$validCat) {
-                                $catId = (int)DB::fetchValue("SELECT id FROM categories ORDER BY id ASC LIMIT 1") ?: 1;
+                            if (!isset($validCategoryIds[$catId])) {
+                                $catId = $defaultCategoryId;
                             }
                             $subcatId = !empty($bItem['subcategory_id']) ? (int)$bItem['subcategory_id'] : null;
-                            if ($subcatId && !DB::fetchValue("SELECT id FROM subcategories WHERE id = ?", [$subcatId])) {
+                            if ($subcatId && !isset($validSubcategoryIds[$subcatId])) {
                                 $subcatId = null;
                             }
                             $catalogId = !empty($bItem['catalog_id']) ? (int)$bItem['catalog_id'] : null;
@@ -3415,6 +3417,9 @@ class LabelController extends Controller {
             $batchNo = '';
             $stitchingLogId = 0;
             $targetConcernId = 1;
+            $validCategoryIds = array_flip(array_map('intval', array_column(DB::fetchAll("SELECT id FROM categories ORDER BY id ASC"), 'id')));
+            $defaultCategoryId = !empty($validCategoryIds) ? (int)array_key_first($validCategoryIds) : 1;
+            $validSubcategoryIds = array_flip(array_map('intval', array_column(DB::fetchAll("SELECT id FROM subcategories"), 'id')));
 
             foreach ($itemsToInward as $item) {
                 $itemConcernId = (int)($item['log_cid'] ?: ($cid ?: 1));
@@ -3435,12 +3440,11 @@ class LabelController extends Controller {
                     } else {
                         // Create variant
                         $catId = (int)($item['category_id'] ?: 1);
-                        $validCat = DB::fetchValue("SELECT id FROM categories WHERE id = ?", [$catId]);
-                        if (!$validCat) {
-                            $catId = (int)DB::fetchValue("SELECT id FROM categories ORDER BY id ASC LIMIT 1") ?: 1;
+                        if (!isset($validCategoryIds[$catId])) {
+                            $catId = $defaultCategoryId;
                         }
                         $subcatId = !empty($item['subcategory_id']) ? (int)$item['subcategory_id'] : null;
-                        if ($subcatId && !DB::fetchValue("SELECT id FROM subcategories WHERE id = ?", [$subcatId])) {
+                        if ($subcatId && !isset($validSubcategoryIds[$subcatId])) {
                             $subcatId = null;
                         }
                         $catalogId = !empty($item['cat_id']) ? (int)$item['cat_id'] : (!empty($item['prog_catalog_id']) ? (int)$item['prog_catalog_id'] : null);

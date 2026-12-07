@@ -74,7 +74,8 @@ class AdminController extends Controller {
     }
 
     protected function ensureSchema(): void {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('admin_controller_schema')) {
+            self::$schemaEnsured = true;
             return;
         }
 
@@ -176,6 +177,7 @@ class AdminController extends Controller {
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('admin_controller_schema');
         } catch (\Throwable $e) {
             error_log('AdminController ensureSchema error: ' . $e->getMessage());
         }
@@ -975,7 +977,8 @@ class AdminController extends Controller {
     }
 
     private function ensureAssetCategorySchema(): void {
-        if (self::$assetCategorySchemaEnsured) {
+        if (self::$assetCategorySchemaEnsured || \App\Core\SchemaGuard::isReady('asset_category_schema')) {
+            self::$assetCategorySchemaEnsured = true;
             return;
         }
 
@@ -1001,6 +1004,7 @@ class AdminController extends Controller {
         ");
 
         self::$assetCategorySchemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('asset_category_schema');
     }
 
     private function saveAssetCategoryOption(string $category): void {

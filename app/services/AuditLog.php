@@ -11,7 +11,8 @@ class AuditLog {
     private static bool $loggedInCurrentRequest = false;
 
     public static function ensureSchema(): void {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('audit_log_schema')) {
+            self::$schemaEnsured = true;
             return;
         }
         try {
@@ -31,6 +32,7 @@ class AuditLog {
                  ON DUPLICATE KEY UPDATE name = VALUES(name), icon = VALUES(icon), sort_order = VALUES(sort_order), group_name = VALUES(group_name)"
             );
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('audit_log_schema');
         } catch (\Throwable $e) {
             // Silently handled
         }

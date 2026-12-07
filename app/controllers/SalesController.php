@@ -1238,14 +1238,8 @@ class SalesController extends Controller {
                     ? $attributes['hsn']
                     : (string)($editItem['catalog_hsn'] ?? '');
                 if ($editItem['gst_pct'] === null && $editItem['hsn_code'] !== '') {
-                    $masterRate = DB::fetchValue(
-                        "SELECT gst_rate FROM hsn_masters
-                         WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
-                           AND (concern_id = ? OR concern_id IS NULL)
-                         ORDER BY concern_id DESC LIMIT 1",
-                        [$editItem['hsn_code'], (int)$cid]
-                    );
-                    $editItem['gst_pct'] = $masterRate === null ? null : (float)$masterRate;
+                    $masterRate = \App\Services\HsnLookupService::getGstRate((string)$editItem['hsn_code'], (int)$cid);
+                    $editItem['gst_pct'] = $masterRate;
                 }
                 $editItem['batch_id'] = $editItem['active_batch_id'] ? (int)$editItem['active_batch_id'] : null;
                 $editItem['available_qty'] = (float)$editItem['available_qty'];
@@ -1348,7 +1342,7 @@ class SalesController extends Controller {
 
     private function ensurePosCustomerChannels(int $concernId): array {
         static $schemaChecked = false;
-        if (!$schemaChecked && !DB::pdo()->inTransaction()) {
+        if (!$schemaChecked && !\App\Core\SchemaGuard::isReady('pos_customer_channels_schema') && !DB::pdo()->inTransaction()) {
             $schemaChecked = true;
             try {
                 DB::query("
@@ -1372,6 +1366,7 @@ class SalesController extends Controller {
                     DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `customer_channel` VARCHAR(100) NULL DEFAULT 'Direct Customer' AFTER `payment_status`");
                 }
             } catch (\Throwable $e) {}
+            \App\Core\SchemaGuard::markReady('pos_customer_channels_schema');
         }
 
         try {
@@ -1873,14 +1868,8 @@ class SalesController extends Controller {
             $batch['gst_pct'] = $batch['gst_pct'] === null ? null : (float)$batch['gst_pct'];
             $batch['hsn_code'] = !empty($attributes['hsn']) ? $attributes['hsn'] : $batch['hsn_code'];
             if ($batch['gst_pct'] === null && $batch['hsn_code'] !== '') {
-                $masterRate = DB::fetchValue(
-                    "SELECT gst_rate FROM hsn_masters
-                     WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
-                       AND (concern_id = ? OR concern_id IS NULL)
-                     ORDER BY concern_id DESC LIMIT 1",
-                    [$batch['hsn_code'], $cid]
-                );
-                $batch['gst_pct'] = $masterRate === null ? null : (float)$masterRate;
+                $masterRate = \App\Services\HsnLookupService::getGstRate((string)$batch['hsn_code'], (int)$cid);
+                $batch['gst_pct'] = $masterRate;
             }
             unset($batch['attributes']);
         }
@@ -2185,6 +2174,36 @@ class SalesController extends Controller {
             $requestedQtyByVariant = [];
             $requestedQtyByBatch = [];
 
+            // Batch-load and row-lock all cart variants in a single query
+            $cartVariantIds = array_values(array_unique(array_filter(array_map(
+                static fn($it): int => (int)($it['id'] ?? 0),
+                $items
+            ), static fn(int $id): bool => $id > 0)));
+            $variantsById = [];
+            if (!empty($cartVariantIds)) {
+                $vPlaceholders = implode(',', array_fill(0, count($cartVariantIds), '?'));
+                $lockedVariants = DB::fetchAll(
+                    "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.size, v.price, v.mrp,
+                            (CASE WHEN COALESCE(v.is_complementary, 0) = 1
+                                  OR COALESCE(cat.is_complementary, 0) = 1
+                                  OR COALESCE(sub.is_complementary, 0) = 1
+                                  OR COALESCE(ssc.is_complementary, 0) = 1
+                             THEN 1 ELSE 0 END) AS is_complementary
+                     FROM variants v
+                     LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
+                     LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+                     LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
+                     LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
+                     WHERE v.id IN ({$vPlaceholders}) AND v.concern_id = ? AND v.status = 'active'
+                     ORDER BY v.id ASC
+                     FOR UPDATE",
+                    array_merge($cartVariantIds, [$cid])
+                );
+                foreach ($lockedVariants as $lv) {
+                    $variantsById[(int)$lv['id']] = $lv;
+                }
+            }
+
             foreach ($items as $item) {
                 $variantId = (int)($item['id'] ?? 0);
                 $qtyInput = $item['qty'] ?? 1;
@@ -2217,22 +2236,7 @@ class SalesController extends Controller {
 
                 $qty = (float)$qtyInput;
                 $itemDiscount = (float)$discountInput;
-                $variant = DB::fetch(
-                    "SELECT v.id, v.concern_id, v.catalog_id, v.product_code, v.size, v.price, v.mrp,
-                            (CASE WHEN COALESCE(v.is_complementary, 0) = 1
-                                  OR COALESCE(cat.is_complementary, 0) = 1
-                                  OR COALESCE(sub.is_complementary, 0) = 1
-                                  OR COALESCE(ssc.is_complementary, 0) = 1
-                             THEN 1 ELSE 0 END) AS is_complementary
-                     FROM variants v
-                     LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
-                     LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
-                     LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
-                     LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
-                     WHERE v.id = ? AND v.concern_id = ? AND v.status = 'active'
-                     LIMIT 1 FOR UPDATE",
-                    [$variantId, $cid]
-                );
+                $variant = $variantsById[$variantId] ?? null;
                 if (!$variant) {
                     if (Auth::isSuperAdmin() && Auth::superAdminSelectedConcernId() === null) {
                         $otherConcernVariant = DB::fetch(

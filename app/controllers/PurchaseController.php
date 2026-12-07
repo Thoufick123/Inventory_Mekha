@@ -24,7 +24,8 @@ class PurchaseController extends Controller
 
     private function ensureHsnMasterSchema(): void
     {
-        if (self::$hsnMasterSchemaEnsured) {
+        if (self::$hsnMasterSchemaEnsured || \App\Core\SchemaGuard::isReady('hsn_master_schema')) {
+            self::$hsnMasterSchemaEnsured = true;
             return;
         }
 
@@ -36,6 +37,7 @@ class PurchaseController extends Controller
         }
 
         self::$hsnMasterSchemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('hsn_master_schema');
     }
 
     private function getBillAttachmentPaths(array $bill): array
@@ -1622,22 +1624,9 @@ class PurchaseController extends Controller
                         $hsnCode = strtoupper(trim((string) ($f['hsn'] ?? '')));
                         $catalogGstRate = 0.0;
                         if ($hsnCode !== '') {
-                            $hsnMaster = DB::fetch(
-                                "SELECT gst_rate FROM hsn_masters
-                                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-                                   AND (concern_id = ? OR concern_id IS NULL)
-                                 ORDER BY concern_id IS NULL ASC LIMIT 1",
-                                [$hsnCode, $cid]
-                            );
-                            if (
-                                $hsnMaster &&
-                                $hsnMaster['gst_rate'] !== null &&
-                                $hsnMaster['gst_rate'] !== '' &&
-                                is_numeric($hsnMaster['gst_rate']) &&
-                                (float) $hsnMaster['gst_rate'] >= 0 &&
-                                (float) $hsnMaster['gst_rate'] <= 100
-                            ) {
-                                $catalogGstRate = (float) $hsnMaster['gst_rate'];
+                            $hsnRate = \App\Services\HsnLookupService::getGstRate($hsnCode, (int)$cid);
+                            if ($hsnRate !== null) {
+                                $catalogGstRate = $hsnRate;
                             } else {
                                 $submittedRate = (float) ($f['catalog_gst_rate'] ?? 0);
                                 $catalogGstRate = ($submittedRate >= 0 && $submittedRate <= 100) ? $submittedRate : 0.0;

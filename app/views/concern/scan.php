@@ -62,7 +62,7 @@
     </div>
 </div>
 
-<script src="<?= \App\Core\Controller::url('/assets/js/html5-qrcode.min.js') ?>"></script>
+<script src="<?= \App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js') ?>"></script>
 <script>
 let html5QrcodeScanner = null;
 let cameraActive = false;
