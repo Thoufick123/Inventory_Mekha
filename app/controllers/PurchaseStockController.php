@@ -17,18 +17,10 @@ class PurchaseStockController extends Controller {
         ModuleGuard::enforce('purchase_stocks', 'view');
 
         $isSuperAdmin = Auth::isSuperAdmin();
-        $userCid = Auth::concernId();
-        $selectedCid = $userCid;
-
-        if ($isSuperAdmin && !$userCid && array_key_exists('concern_id', $_GET)) {
-            $requestedConcernId = $_GET['concern_id'];
-            $selectedCid = is_scalar($requestedConcernId) && trim((string)$requestedConcernId) !== ''
-                ? (int)$requestedConcernId
-                : null;
-        }
+        $selectedCid = Auth::concernId();
 
         $activeTab = trim($_GET['tab'] ?? 'rolls');
-        if (!in_array($activeTab, ['rolls', 'garment_other', 'damage'], true)) {
+        if (!in_array($activeTab, ['rolls', 'garment_other', 'damage', 'ledger'], true)) {
             $activeTab = 'rolls';
         }
 
@@ -352,6 +344,7 @@ class PurchaseStockController extends Controller {
         $canAddPurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'add');
         $canDeletePurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'delete');
         $damageData = PurchaseController::fetchPurchaseDamageData($selectedCid);
+        $purchaseLedger = $this->fetchPurchaseStockLedger($selectedCid, $search, $supplierFilter);
         $hsnList = DB::fetchAll(
             "SELECT code_type, hsn_code, description, category, gst_rate, rate_note
              FROM hsn_masters
@@ -381,6 +374,7 @@ class PurchaseStockController extends Controller {
             'canDeletePurchaseStock' => $canDeletePurchaseStock,
             'damages'                => $damageData['damages'],
             'damageReasons'          => $damageData['damageReasons'],
+            'purchaseLedger'         => $purchaseLedger,
             'canAddDamage'           => $canAddPurchaseStock,
             'canEditDamage'          => $canEditPurchaseStock,
             'canDeleteDamage'        => $canDeletePurchaseStock,
@@ -1432,6 +1426,252 @@ class PurchaseStockController extends Controller {
         );
         $this->flash('success', 'Purchase stock item updated. Purchase bill history was not changed.');
         $this->redirect($returnUrl);
+    }
+
+    private function fetchPurchaseStockLedger(?int $selectedCid, string $search = '', int $supplierFilter = 0): array {
+        $ledger = [];
+        try {
+            // 1. Purchase Inwards (+)
+            $inWhere = [
+                "pbi.section_type IN ('rolls', 'garment_other')",
+                "COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'"
+            ];
+            $inParams = [];
+            if ($selectedCid) {
+                $inWhere[] = "pbi.concern_id = ?";
+                $inParams[] = $selectedCid;
+            }
+            if ($supplierFilter > 0) {
+                $inWhere[] = "pb.supplier_id = ?";
+                $inParams[] = $supplierFilter;
+            }
+            $inRows = DB::fetchAll(
+                "SELECT pbi.id AS sort_id,
+                        COALESCE(pbi.purchase_date, pb.bill_date, DATE(pb.created_at)) AS txn_date,
+                        pb.created_at AS sort_ts,
+                        'INWARD' AS movement_type,
+                        pb.bill_no AS ref_no,
+                        COALESCE(pb.supplier_invoice_no, '') AS sub_ref,
+                        pbi.section_type,
+                        pbi.item_name,
+                        COALESCE(pbi.item_code, '') AS item_code,
+                        COALESCE(pbi.color, '') AS color,
+                        COALESCE(pbi.pattern, '') AS pattern,
+                        pbi.qty AS qty,
+                        COALESCE(pbi.unit, 'pcs') AS unit,
+                        COALESCE(pbi.net_weight, 0) AS weight,
+                        COALESCE(c.name, '-') AS concern_name,
+                        COALESCE(s.name, 'Direct Entry') AS party_name,
+                        'Purchase stock inwarded' AS remarks
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 LEFT JOIN concerns c ON c.id = pbi.concern_id
+                 WHERE " . implode(' AND ', $inWhere) . "
+                 ORDER BY txn_date DESC, pbi.id DESC
+                 LIMIT 200",
+                $inParams
+            );
+            foreach ($inRows as $r) {
+                $ledger[] = $r;
+            }
+
+            // 2. Production Program Roll Issues (-)
+            if ($supplierFilter <= 0) {
+                $prWhere = ["pp.status != 'cancelled'"];
+                $prParams = [];
+                if ($selectedCid) {
+                    $prWhere[] = "pr.concern_id = ?";
+                    $prParams[] = $selectedCid;
+                }
+                $prRows = DB::fetchAll(
+                    "SELECT pr.id AS sort_id,
+                            DATE(pr.created_at) AS txn_date,
+                            pr.created_at AS sort_ts,
+                            'PROGRAM_ISSUE' AS movement_type,
+                            pp.program_no AS ref_no,
+                            COALESCE(pr.roll_piece_tag, '') AS sub_ref,
+                            'rolls' AS section_type,
+                            COALESCE(pr.fabric_name, 'Fabric Roll') AS item_name,
+                            COALESCE(pr.roll_piece_tag, '') AS item_code,
+                            COALESCE(pr.color, '') AS color,
+                            '' AS pattern,
+                            pr.allocated_qty AS qty,
+                            COALESCE(pr.unit, 'rolls') AS unit,
+                            COALESCE(pr.roll_weight, 0) AS weight,
+                            COALESCE(c.name, '-') AS concern_name,
+                            COALESCE(pp.program_name, pp.program_no) AS party_name,
+                            'Allocated to production program' AS remarks
+                     FROM program_rolls pr
+                     JOIN production_programs pp ON pp.id = pr.program_id
+                     LEFT JOIN concerns c ON c.id = pr.concern_id
+                     WHERE " . implode(' AND ', $prWhere) . "
+                     ORDER BY pr.created_at DESC, pr.id DESC
+                     LIMIT 200",
+                    $prParams
+                );
+                foreach ($prRows as $r) {
+                    $ledger[] = $r;
+                }
+
+                // 3. Purchase Damage Quarantine (-)
+                $dmgWhere = ["pdq.item_type IN ('rolls', 'garment_other')"];
+                $dmgParams = [];
+                if ($selectedCid) {
+                    $dmgWhere[] = "pdq.concern_id = ?";
+                    $dmgParams[] = $selectedCid;
+                }
+                $dmgRows = DB::fetchAll(
+                    "SELECT pdq.id AS sort_id,
+                            DATE(pdq.created_at) AS txn_date,
+                            pdq.created_at AS sort_ts,
+                            'DAMAGE' AS movement_type,
+                            pdq.damage_no AS ref_no,
+                            COALESCE(pdq.tag_code, '') AS sub_ref,
+                            pdq.item_type AS section_type,
+                            pdq.item_name,
+                            COALESCE(pdq.item_code, pdq.tag_code, '') AS item_code,
+                            COALESCE(pdq.roll_source_color, '') AS color,
+                            COALESCE(pdq.roll_source_design_name, '') AS pattern,
+                            pdq.qty AS qty,
+                            'pcs' AS unit,
+                            COALESCE(pdq.damaged_weight, 0) AS weight,
+                            COALESCE(c.name, '-') AS concern_name,
+                            COALESCE(pdq.supplier_name, '-') AS party_name,
+                            COALESCE(pdq.reason, 'Purchase damage') AS remarks
+                     FROM purchase_damage_quarantine pdq
+                     LEFT JOIN concerns c ON c.id = pdq.concern_id
+                     WHERE " . implode(' AND ', $dmgWhere) . "
+                     ORDER BY pdq.created_at DESC, pdq.id DESC
+                     LIMIT 200",
+                    $dmgParams
+                );
+                foreach ($dmgRows as $r) {
+                    $ledger[] = $r;
+                }
+
+                // 4. Restored & Deleted (Write-Off) Purchase Damage Quarantine records from audit_log
+                $delSql = "SELECT al.id AS audit_id, al.action, al.row_id, al.concern_id AS audit_cid, al.old_json, al.created_at AS action_at,
+                                  COALESCE(c.name, '-') AS concern_name
+                           FROM audit_log al
+                           LEFT JOIN concerns c ON c.id = al.concern_id
+                           WHERE al.table_name = 'purchase_damage_quarantine' AND al.action IN ('DELETE', 'WRITE_OFF')
+                           ORDER BY al.created_at DESC, al.id DESC
+                           LIMIT 200";
+                $delRows = DB::fetchAll($delSql);
+                foreach ($delRows as $dr) {
+                    $old = json_decode((string)($dr['old_json'] ?? ''), true);
+                    if (!is_array($old)) {
+                        continue;
+                    }
+                    $oldItemType = (string)($old['item_type'] ?? '');
+                    if (!in_array($oldItemType, ['rolls', 'garment_other'], true)) {
+                        continue;
+                    }
+                    $oldCid = (int)($old['concern_id'] ?? $dr['audit_cid'] ?? 0);
+                    if ($selectedCid && $oldCid !== $selectedCid) {
+                        continue;
+                    }
+                    $concernLabel = $dr['concern_name'] !== '-'
+                        ? $dr['concern_name']
+                        : ((string)DB::fetchValue("SELECT name FROM concerns WHERE id = ?", [$oldCid]) ?: '-');
+                    $origTs = (string)($old['created_at'] ?? $dr['action_at']);
+                    $origDate = substr($origTs, 0, 10);
+                    $actTs = (string)($dr['action_at'] ?? $origTs);
+                    $actDate = substr($actTs, 0, 10);
+
+                    if ($dr['action'] === 'DELETE') {
+                        // Original Damage (-) entry (since row was physically deleted on restore)
+                        $ledger[] = [
+                            'sort_id'       => (int)($old['id'] ?? $dr['row_id'] ?? 0),
+                            'txn_date'      => $origDate,
+                            'sort_ts'       => $origTs,
+                            'movement_type' => 'DAMAGE',
+                            'ref_no'        => (string)($old['damage_no'] ?? '-'),
+                            'sub_ref'       => (string)($old['tag_code'] ?? ''),
+                            'section_type'  => $oldItemType,
+                            'item_name'     => (string)($old['item_name'] ?? '-'),
+                            'item_code'     => (string)($old['item_code'] ?? $old['tag_code'] ?? ''),
+                            'color'         => (string)($old['roll_source_color'] ?? ''),
+                            'pattern'       => (string)($old['roll_source_design_name'] ?? ''),
+                            'qty'           => (float)($old['qty'] ?? 0),
+                            'unit'          => 'pcs',
+                            'weight'        => (float)($old['damaged_weight'] ?? 0),
+                            'concern_name'  => $concernLabel,
+                            'party_name'    => (string)($old['supplier_name'] ?? '-'),
+                            'remarks'       => (string)($old['reason'] ?? 'Purchase damage'),
+                        ];
+
+                        // Restore (+) entry
+                        $ledger[] = [
+                            'sort_id'       => (int)$dr['audit_id'],
+                            'txn_date'      => $actDate,
+                            'sort_ts'       => $actTs,
+                            'movement_type' => 'DAMAGE_REVERSED',
+                            'ref_no'        => (string)($old['damage_no'] ?? '-'),
+                            'sub_ref'       => (string)($old['tag_code'] ?? ''),
+                            'section_type'  => $oldItemType,
+                            'item_name'     => (string)($old['item_name'] ?? '-'),
+                            'item_code'     => (string)($old['item_code'] ?? $old['tag_code'] ?? ''),
+                            'color'         => (string)($old['roll_source_color'] ?? ''),
+                            'pattern'       => (string)($old['roll_source_design_name'] ?? ''),
+                            'qty'           => (float)($old['qty'] ?? 0),
+                            'unit'          => 'pcs',
+                            'weight'        => (float)($old['damaged_weight'] ?? 0),
+                            'concern_name'  => $concernLabel,
+                            'party_name'    => (string)($old['supplier_name'] ?? '-'),
+                            'remarks'       => 'Damage restored to good stock (' . (string)($old['reason'] ?? 'Restored') . ')',
+                        ];
+                    } else {
+                        // Permanent Delete / Write-Off entry (original Damage (-) stays in purchase_damage_quarantine)
+                        $ledger[] = [
+                            'sort_id'       => (int)$dr['audit_id'],
+                            'txn_date'      => $actDate,
+                            'sort_ts'       => $actTs,
+                            'movement_type' => 'DAMAGE_WRITEOFF',
+                            'ref_no'        => (string)($old['damage_no'] ?? '-'),
+                            'sub_ref'       => (string)($old['tag_code'] ?? ''),
+                            'section_type'  => $oldItemType,
+                            'item_name'     => (string)($old['item_name'] ?? '-'),
+                            'item_code'     => (string)($old['item_code'] ?? $old['tag_code'] ?? ''),
+                            'color'         => (string)($old['roll_source_color'] ?? ''),
+                            'pattern'       => (string)($old['roll_source_design_name'] ?? ''),
+                            'qty'           => (float)($old['qty'] ?? 0),
+                            'unit'          => 'pcs',
+                            'weight'        => (float)($old['damaged_weight'] ?? 0),
+                            'concern_name'  => $concernLabel,
+                            'party_name'    => (string)($old['supplier_name'] ?? '-'),
+                            'remarks'       => 'Damage record deleted (not restored to good stock)',
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if ($search !== '') {
+            $q = strtolower($search);
+            $ledger = array_values(array_filter($ledger, static function (array $row) use ($q): bool {
+                $haystack = strtolower(implode(' ', [
+                    $row['ref_no'] ?? '',
+                    $row['sub_ref'] ?? '',
+                    $row['item_name'] ?? '',
+                    $row['item_code'] ?? '',
+                    $row['color'] ?? '',
+                    $row['pattern'] ?? '',
+                    $row['party_name'] ?? '',
+                    $row['remarks'] ?? '',
+                ]));
+                return str_contains($haystack, $q);
+            }));
+        }
+
+        usort($ledger, static function (array $a, array $b): int {
+            $cmp = strcmp((string)($b['sort_ts'] ?? $b['txn_date'] ?? ''), (string)($a['sort_ts'] ?? $a['txn_date'] ?? ''));
+            return $cmp !== 0 ? $cmp : ((int)$b['sort_id'] <=> (int)$a['sort_id']);
+        });
+
+        return $ledger;
     }
 
     public function export(): void {

@@ -607,26 +607,15 @@ class PurchaseDamageService
                     $newQty = max(0.0, (float) $current['qty'] - $qty);
                     $newWeight = max(0.0, (float) $current['net_weight'] - $weight);
                     $newValue = max(0.0, (float) $current['total_value'] - $loss);
-                    $saved = RollRegistryService::saveConsolidatedOverride(
-                        $concernId,
-                        $item['roll_row']['source_color'],
-                        $item['roll_row']['source_design_name'],
-                        [
-                            'color' => $current['color'],
-                            'design_name' => $current['design_name'],
-                            'hsn_code' => $current['hsn_code'] ?? '',
-                            'qty' => $newQty,
-                            'net_weight' => $newWeight,
-                            'unit' => $current['unit'],
-                            'last_unit_price' => $current['last_unit_price'],
-                            'total_value' => $newValue,
-                        ],
-                        (float)$item['roll_row']['source_spec_qty'],
-                        (float)$item['roll_row']['source_spec_weight'],
-                        (string)$item['roll_row']['source_purchase_date']
-                    );
-                    if (!$saved) {
-                        throw new RuntimeException('Could not update the consolidated roll stock. Please retry.');
+                    // syncSpecs() already deducts purchase_damage_quarantine from fabric_roll_specs;
+                    // do not write a duplicate negative qty_adjustment to fabric_roll_spec_overrides.
+                    if (!empty($current['id']) && $current !== $base) {
+                        DB::query(
+                            'UPDATE fabric_roll_spec_overrides
+                             SET qty = ?, net_weight = ?, total_value = ?, updated_at = NOW()
+                             WHERE id = ?',
+                            [$newQty, $newWeight, $newValue, (int)$current['id']]
+                        );
                     }
                     $damageId = self::insertQuarantineRow(
                         $concernId,
@@ -867,6 +856,38 @@ class PurchaseDamageService
         }
     }
 
+    public static function writeOffQuarantineRecord(int $concernId, int $damageId, ?int $userId): array
+    {
+        self::initTable();
+        if (!$concernId || !$damageId) {
+            throw new RuntimeException('Select a valid quarantine record.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $record = DB::fetch(
+                'SELECT * FROM purchase_damage_quarantine
+                 WHERE id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            );
+            if (!$record || ($record['status'] ?? '') !== 'Quarantined') {
+                throw new RuntimeException('This quarantine record is no longer available to delete.');
+            }
+
+            DB::query(
+                "UPDATE purchase_damage_quarantine SET status = 'Deleted' WHERE id = ? AND concern_id = ?",
+                [$damageId, $concernId]
+            );
+            $after = DB::fetch('SELECT * FROM purchase_damage_quarantine WHERE id = ?', [$damageId]);
+            DB::commit();
+
+            return ['before' => $record, 'after' => $after];
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
     private static function reconcileQuarantineStock(
         int $concernId,
         array $record,
@@ -902,26 +923,20 @@ class PurchaseDamageService
             if ($qtyDelta > 0 && (float) $current['qty'] < $qtyDelta) {
                 throw new RuntimeException('The remaining fabric roll stock is too low for this quantity.');
             }
-            $saved = RollRegistryService::saveConsolidatedOverride(
-                $concernId,
-                $sourceColor,
-                $sourceDesign,
-                [
-                    'color' => $current['color'],
-                    'design_name' => $current['design_name'],
-                    'hsn_code' => $current['hsn_code'] ?? '',
-                    'qty' => max(0.0, (float) $current['qty'] - $qtyDelta),
-                    'net_weight' => max(0.0, (float) $current['net_weight'] - ($newWeight - $oldWeight)),
-                    'unit' => $current['unit'],
-                    'last_unit_price' => $current['last_unit_price'],
-                    'total_value' => max(0.0, (float) $current['total_value'] - ($newLoss - $oldLoss)),
-                ],
-                $sourceSpecQty,
-                $sourceSpecWeight,
-                $sourcePurchaseDate
-            );
-            if (!$saved) {
-                throw new RuntimeException('Could not reconcile the consolidated fabric stock.');
+            // syncSpecs() already reconciles purchase_damage_quarantine against fabric_roll_specs;
+            // only update non-adjustment fields if an override row already exists.
+            if (!empty($current['id']) && $current !== $base) {
+                DB::query(
+                    'UPDATE fabric_roll_spec_overrides
+                     SET qty = ?, net_weight = ?, total_value = ?, updated_at = NOW()
+                     WHERE id = ?',
+                    [
+                        max(0.0, (float) $current['qty'] - $qtyDelta),
+                        max(0.0, (float) $current['net_weight'] - ($newWeight - $oldWeight)),
+                        max(0.0, (float) $current['total_value'] - ($newLoss - $oldLoss)),
+                        (int)$current['id'],
+                    ]
+                );
             }
 
             if (empty($record['roll_source_color']) || empty($record['roll_source_design_name'])) {

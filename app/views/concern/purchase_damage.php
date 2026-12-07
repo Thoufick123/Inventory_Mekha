@@ -267,12 +267,21 @@
                                                 </button>
                                             <?php endif; ?>
                                             <?php if ($canDeleteDamage): ?>
-                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/delete') ?>" method="POST" class="d-inline"
-                                                    onsubmit="return confirm('Delete this quarantine record and restore its stock?')">
+                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/restore') ?>" method="POST" class="d-inline"
+                                                    onsubmit="return confirm('Restore this damaged quantity back to good stock?')">
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                                     <input type="hidden" name="damage_id" value="<?= (int)$damage['record_id'] ?>">
                                                     <input type="hidden" name="concern_id" value="<?= (int)$damage['concern_id'] ?>">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Delete quarantine record">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success p-1" title="Restore to good stock">
+                                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                                    </button>
+                                                </form>
+                                                <form action="<?= \App\Core\Controller::url('/m/purchase_damage/delete') ?>" method="POST" class="d-inline"
+                                                    onsubmit="return confirm('Remove this damage record? Stock will NOT be restored to good stock.')">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                    <input type="hidden" name="damage_id" value="<?= (int)$damage['record_id'] ?>">
+                                                    <input type="hidden" name="concern_id" value="<?= (int)$damage['concern_id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Delete record without restoring stock">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </form>
