@@ -62,14 +62,13 @@
                                             <th>Available</th>
                                             <th>Weight</th>
                                             <th>Est. loss</th>
-                                            <th>Exchange replacement</th>
                                             <th>Damage images</th>
                                             <th></th>
                                         </tr>
                                     </thead>
                                     <tbody id="scannedPurchaseDamageRows">
                                         <tr id="emptyScannedDamageRow">
-                                            <td colspan="9" class="text-center text-muted py-4">No labels scanned yet.</td>
+                                            <td colspan="8" class="text-center text-muted py-4">No labels scanned yet. Scan a label to add it to damage quarantine.</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -223,16 +222,6 @@
                                 <td>
                                     <div class="fw-semibold"><?= htmlspecialchars($damage['item_name']) ?></div>
                                     <small class="text-muted"><?= htmlspecialchars($damage['item_code'] ?: '—') ?></small>
-                                    <?php if (!empty($damage['exchange_item_name'])): ?>
-                                        <small class="d-block text-success">
-                                            <i class="bi bi-arrow-left-right me-1"></i>
-                                            Exchange: <?= htmlspecialchars($damage['exchange_item_name']) ?>
-                                            × <?= number_format((float) $damage['exchange_qty'], 2) ?>
-                                            <?php if (($damage['item_type'] ?? '') === 'rolls' && (float) $damage['exchange_weight'] > 0): ?>
-                                                · <?= number_format((float) $damage['exchange_weight'], 2) ?> kg
-                                            <?php endif; ?>
-                                        </small>
-                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php
@@ -399,16 +388,13 @@ function editQuarantineRecord(button) {
     document.getElementById('edit_damage_notes').value = button.dataset.notes || '';
     bootstrap.Modal.getOrCreateInstance(modal).show();
 }
+
 </script>
 
 <?php if (!empty($selectedCid)): ?>
 <script>
 (() => {
     const scanUrl = <?= json_encode(\App\Core\Controller::url('/m/purchase_damage/scan')) ?>;
-    const exchangeProducts = <?= json_encode(
-        $damageExchangeProducts ?? ['rolls' => [], 'garment_other' => []],
-        JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
-    ) ?>;
     const input = document.getElementById('purchaseDamageTag');
     const scanButton = document.getElementById('scanPurchaseDamageButton');
     const errorBox = document.getElementById('purchaseDamageScanError');
@@ -427,23 +413,13 @@ function editQuarantineRecord(button) {
     function renderScanned() {
         rows.innerHTML = '';
         if (!scanned.length) {
-            rows.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No labels scanned yet.</td></tr>';
+            rows.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No labels scanned yet. Scan a label to add it to damage quarantine.</td></tr>';
         } else {
             scanned.forEach((entry, index) => {
                 const availableQty = number(entry.item.available_qty);
                 const enteredQty = entry.inputQty === undefined ? displayQuantity(entry.qty) : entry.inputQty;
                 const wholeAvailableQty = Math.floor(availableQty);
                 const images = Array.isArray(entry.images) ? entry.images : [];
-                const canExchange = ['rolls', 'garment_other'].includes(entry.item.item_type);
-                const productOptions = Array.isArray(exchangeProducts[entry.item.item_type])
-                    ? exchangeProducts[entry.item.item_type]
-                    : [];
-                const productOptionsHtml = productOptions.map(product => {
-                    const selected = String(product.id) === String(entry.exchangeProductId || '');
-                    const details = product.details ? ` (${esc(product.details)})` : '';
-                    const code = product.code ? ` [${esc(product.code)}]` : '';
-                    return `<option value="${Number(product.id)}" ${selected ? 'selected' : ''}>${esc(product.name)}${code}${details}</option>`;
-                }).join('');
                 rows.insertAdjacentHTML('beforeend', `<tr>
                     <td><div class="fw-semibold">${esc(entry.item.item_name)}</div><small class="text-muted">${esc(entry.item.item_type.replace('_', ' '))}</small></td>
                     <td><span class="font-monospace">${esc(entry.item.tag_code)}</span></td>
@@ -451,24 +427,6 @@ function editQuarantineRecord(button) {
                     <td data-available="${index}">${display(Math.max(0, availableQty - entry.qty))} / ${display(availableQty)}</td>
                     <td data-weight="${index}">${display(number(entry.item.unit_weight) * entry.qty)}</td>
                     <td data-loss="${index}">${display(number(entry.item.unit_loss) * entry.qty)}</td>
-                    <td>
-                        ${canExchange ? `
-                            <select class="form-select form-select-sm mb-1" data-exchange-mode="${index}" aria-label="Exchange option for ${esc(entry.item.item_name)}">
-                                <option value="damage" ${entry.exchangeEnabled ? '' : 'selected'}>Damage only</option>
-                                <option value="exchange" ${entry.exchangeEnabled ? 'selected' : ''}>Supplier exchange received</option>
-                            </select>
-                            <div data-exchange-fields="${index}" class="${entry.exchangeEnabled ? '' : 'd-none'}">
-                                <select class="form-select form-select-sm mb-1" data-exchange-product="${index}" aria-label="Replacement product for ${esc(entry.item.item_name)}" ${entry.exchangeEnabled ? 'required' : 'disabled'}>
-                                    <option value="">Select replacement product</option>
-                                    ${productOptionsHtml || '<option value="" disabled>No existing products available</option>'}
-                                </select>
-                                ${entry.item.item_type === 'rolls' ? `
-                                    <input type="number" class="form-control form-control-sm mb-1" data-exchange-weight="${index}" min="0.01" step="0.01" value="${esc(entry.exchangeWeight || '')}" placeholder="Total received weight" aria-label="Total replacement roll weight" ${entry.exchangeEnabled ? 'required' : 'disabled'}>
-                                ` : ''}
-                                <small class="text-muted">Replacement quantity matches damage quantity: <span data-exchange-qty="${index}">${displayQuantity(entry.qty)}</span>.</small>
-                            </div>
-                        ` : '<span class="small text-muted">Exchange not available</span>'}
-                    </td>
                     <td>
                         <input type="file" class="form-control form-control-sm" name="damage_images[${index}][]" data-images="${index}" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-label="Damage images for ${esc(entry.item.item_name)}" required>
                         <small class="text-muted" data-image-count="${index}">${images.length} / ${entry.qty} images selected (max 5 MB each)</small>
@@ -507,11 +465,7 @@ function editQuarantineRecord(button) {
             hidden.value = JSON.stringify(validItems.map(entry => ({
                 tag_code: entry.item.tag_code,
                 qty: entry.qty,
-                photo_key: scanned.indexOf(entry),
-                exchange_product_id: entry.exchangeEnabled ? Number(entry.exchangeProductId || 0) : null,
-                exchange_weight: entry.exchangeEnabled && entry.item.item_type === 'rolls'
-                    ? entry.exchangeWeight
-                    : null
+                photo_key: scanned.indexOf(entry)
             })));
             hiddenInputs.appendChild(hidden);
         }
@@ -609,15 +563,9 @@ function editQuarantineRecord(button) {
                     item,
                     qty: 0,
                     invalid: false,
-                    images: [],
-                    exchangeEnabled: false,
-                    exchangeProductId: '',
-                    exchangeWeight: ''
+                    images: []
                 };
                 scanned.push(entry);
-            }
-            if (entry.qty !== nextQty && entry.exchangeEnabled && item.item_type === 'rolls') {
-                entry.exchangeWeight = '';
             }
             entry.item = item;
             entry.qty = nextQty;
@@ -641,16 +589,6 @@ function editQuarantineRecord(button) {
         }
     });
     rows.addEventListener('input', event => {
-        const weightField = event.target.closest('[data-exchange-weight]');
-        if (weightField) {
-            const entry = scanned[Number(weightField.dataset.exchangeWeight)];
-            if (entry) {
-                entry.exchangeWeight = weightField.value;
-                updateScannedSummary();
-            }
-            return;
-        }
-
         const field = event.target.closest('[data-qty]');
         if (!field) return;
         const index = Number(field.dataset.qty);
@@ -669,11 +607,6 @@ function editQuarantineRecord(button) {
         entry.inputQty = field.value;
         entry.invalid = !valid;
         if (valid) {
-            if (qty !== entry.qty && entry.exchangeEnabled && entry.item.item_type === 'rolls') {
-                entry.exchangeWeight = '';
-                const exchangeWeightField = rows.querySelector(`[data-exchange-weight="${index}"]`);
-                if (exchangeWeightField) exchangeWeightField.value = '';
-            }
             entry.qty = qty;
         }
         field.classList.toggle('is-invalid', !valid);
@@ -683,13 +616,11 @@ function editQuarantineRecord(button) {
         const availableCell = rows.querySelector(`[data-available="${index}"]`);
         const weightCell = rows.querySelector(`[data-weight="${index}"]`);
         const lossCell = rows.querySelector(`[data-loss="${index}"]`);
-        const exchangeQty = rows.querySelector(`[data-exchange-qty="${index}"]`);
         if (availableCell) {
             availableCell.textContent = `${display(Math.max(0, availableQty - displayedQty))} / ${display(availableQty)}`;
         }
         if (weightCell) weightCell.textContent = display(number(entry.item.unit_weight) * displayedQty);
         if (lossCell) lossCell.textContent = display(number(entry.item.unit_loss) * displayedQty);
-        if (exchangeQty) exchangeQty.textContent = displayQuantity(displayedQty);
 
         updateImageCount(index);
         updateScannedSummary();
@@ -700,30 +631,6 @@ function editQuarantineRecord(button) {
         }
     });
     rows.addEventListener('change', event => {
-        const exchangeMode = event.target.closest('[data-exchange-mode]');
-        if (exchangeMode) {
-            const entry = scanned[Number(exchangeMode.dataset.exchangeMode)];
-            if (!entry) return;
-            entry.exchangeEnabled = exchangeMode.value === 'exchange';
-            if (!entry.exchangeEnabled) {
-                entry.exchangeProductId = '';
-                entry.exchangeWeight = '';
-            }
-            renderScanned();
-            updateScannedSummary();
-            return;
-        }
-
-        const exchangeProduct = event.target.closest('[data-exchange-product]');
-        if (exchangeProduct) {
-            const entry = scanned[Number(exchangeProduct.dataset.exchangeProduct)];
-            if (entry) {
-                entry.exchangeProductId = exchangeProduct.value;
-                updateScannedSummary();
-            }
-            return;
-        }
-
         const field = event.target.closest('[data-images]');
         if (!field) return;
         const index = Number(field.dataset.images);
@@ -749,14 +656,6 @@ function editQuarantineRecord(button) {
         const entryMissingImages = scanned.find(entry =>
             !Array.isArray(entry.images) || entry.images.length !== entry.qty
         );
-        const entryMissingExchangeDetails = scanned.find(entry =>
-            entry.exchangeEnabled && (
-                !Number.isInteger(Number(entry.exchangeProductId)) ||
-                Number(entry.exchangeProductId) <= 0 ||
-                (entry.item.item_type === 'rolls' &&
-                    (!Number.isFinite(Number(entry.exchangeWeight)) || Number(entry.exchangeWeight) <= 0))
-            )
-        );
         if (!scanned.length || scanned.some(entry => entry.invalid) || entryMissingImages) {
             event.preventDefault();
             if (!scanned.length) {
@@ -768,13 +667,6 @@ function editQuarantineRecord(button) {
                 const imageInput = rows.querySelector(`[data-images="${scanned.indexOf(entryMissingImages)}"]`);
                 if (imageInput) imageInput.focus();
             }
-        } else if (entryMissingExchangeDetails) {
-            event.preventDefault();
-            showError(entryMissingExchangeDetails.item.item_type === 'rolls'
-                ? `Select a replacement product and enter the received roll weight for ${entryMissingExchangeDetails.item.item_name}.`
-                : `Select a replacement product for ${entryMissingExchangeDetails.item.item_name}.`);
-            const selector = rows.querySelector(`[data-exchange-product="${scanned.indexOf(entryMissingExchangeDetails)}"]`);
-            if (selector) selector.focus();
         }
     });
 

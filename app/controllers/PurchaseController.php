@@ -3362,10 +3362,12 @@ class PurchaseController extends Controller
                     LEFT JOIN purchase_damage_exchanges ex
                       ON ex.damage_id = q.id AND ex.concern_id = q.concern_id
                     WHERE q.status != 'Deleted'
-                ) damage_history";
+                ) damage_history
+                WHERE damage_history.history_source = 'quarantine'
+                  AND damage_history.action_taken = 'Quarantined'";
         $params = [];
         if ($cid) {
-            $sql .= ' WHERE damage_history.concern_id = ?';
+            $sql .= ' AND damage_history.concern_id = ?';
             $params[] = $cid;
         }
         $sql .= ' ORDER BY damage_history.created_at DESC LIMIT 200';
@@ -3719,6 +3721,67 @@ class PurchaseController extends Controller
             $this->flash('success', 'Quarantine record updated and stock balances reconciled.');
         } catch (\Throwable $e) {
             $this->flash('error', 'Failed to update quarantine record: ' . $e->getMessage());
+        }
+
+        $this->redirect($returnUrl);
+    }
+
+    public function recordDamageExchange(): void
+    {
+        ModuleGuard::enforce('purchase_stocks', 'edit');
+        $this->validateCsrf();
+
+        $damageId = (int) ($_POST['damage_id'] ?? 0);
+        $concernId = Auth::isSuperAdmin()
+            ? (int) ($_POST['concern_id'] ?? 0)
+            : Auth::concernId();
+        $returnUrl = '/m/purchase_stocks?tab=damage'
+            . (Auth::isSuperAdmin() && $concernId ? '&concern_id=' . $concernId : '');
+
+        $rawProductId = $_POST['replacement_product_id'] ?? null;
+        $replacementProductId = filter_var(
+            is_scalar($rawProductId) ? (string) $rawProductId : '',
+            FILTER_VALIDATE_INT
+        );
+        $rawWeight = $_POST['replacement_weight'] ?? null;
+        $replacementWeight = null;
+        if ($rawWeight !== null && $rawWeight !== '') {
+            if (!is_scalar($rawWeight) || !is_numeric($rawWeight)) {
+                $this->flash('error', 'Enter a valid replacement roll weight.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            $replacementWeight = (float) $rawWeight;
+            if (!is_finite($replacementWeight) || $replacementWeight <= 0) {
+                $this->flash('error', 'Replacement roll weight must be greater than zero.');
+                $this->redirect($returnUrl);
+                return;
+            }
+        }
+
+        if (!$damageId || !$concernId || $replacementProductId === false || $replacementProductId <= 0) {
+            $this->flash('error', 'Select a valid quarantined item and replacement product.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        try {
+            $result = PurchaseDamageService::recordQuarantineExchange(
+                $concernId,
+                $damageId,
+                $replacementProductId,
+                $replacementWeight,
+                Auth::id()
+            );
+            AuditLog::log('CREATE', 'purchase_damage_exchanges', $damageId, null, $result);
+            $this->flash(
+                'success',
+                "Supplier exchange recorded for '{$result['damage_no']}': "
+                    . number_format((float) $result['qty'], 2)
+                    . " replacement unit(s) of {$result['replacement_item_name']} added to stock."
+            );
+        } catch (\Throwable $e) {
+            $this->flash('error', 'Failed to record supplier exchange: ' . $e->getMessage());
         }
 
         $this->redirect($returnUrl);

@@ -245,6 +245,7 @@ $router->post('/m/purchase_damage/scan', [PurchaseController::class, 'scanPurcha
 $router->post('/m/purchase_damage/reasons/add', [PurchaseController::class, 'addDamageReason'], 'purchase_stocks', 'add');
 $router->post('/m/purchase_damage/store', [PurchaseController::class, 'storeDamage'], 'purchase_stocks', 'add');
 $router->post('/m/purchase_damage/update', [PurchaseController::class, 'updateDamageRecord'], 'purchase_stocks', 'edit');
+$router->post('/m/purchase_damage/exchange', [PurchaseController::class, 'recordDamageExchange'], 'purchase_stocks', 'edit');
 $router->post('/m/purchase_damage/restore', [PurchaseController::class, 'restoreDamageRecord'], 'purchase_stocks', 'delete');
 $router->post('/m/purchase_damage/delete', [PurchaseController::class, 'deleteDamageRecord'], 'purchase_stocks', 'delete');
 

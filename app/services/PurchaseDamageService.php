@@ -1210,6 +1210,82 @@ class PurchaseDamageService
         );
     }
 
+    public static function recordQuarantineExchange(
+        int $concernId,
+        int $damageId,
+        int $replacementProductId,
+        ?float $replacementWeight,
+        ?int $userId
+    ): array {
+        self::initTable();
+        PurchaseStockItemOverrideService::initTable();
+        RollRegistryService::syncSpecs($concernId);
+
+        if ($concernId <= 0 || $damageId <= 0 || $replacementProductId <= 0) {
+            throw new RuntimeException('Select a valid quarantined item and replacement product.');
+        }
+        if ($replacementWeight !== null && (
+            !is_finite($replacementWeight)
+            || $replacementWeight <= 0
+            || $replacementWeight >= 10000000000
+        )) {
+            throw new RuntimeException('Enter a valid replacement weight greater than zero.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $record = DB::fetch(
+                'SELECT * FROM purchase_damage_quarantine
+                 WHERE id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            );
+            if (!$record || ($record['status'] ?? '') !== 'Quarantined') {
+                throw new RuntimeException('This quarantine record is no longer available for exchange.');
+            }
+            if (!in_array($record['item_type'], ['rolls', 'garment_other'], true)) {
+                throw new RuntimeException('Supplier exchange is available only for raw rolls and other garments.');
+            }
+            if ($record['item_type'] === 'rolls' && $replacementWeight === null) {
+                throw new RuntimeException('Enter the total received weight for replacement rolls.');
+            }
+            if ($record['item_type'] === 'garment_other' && $replacementWeight !== null) {
+                throw new RuntimeException('Replacement weight should be entered only for raw rolls.');
+            }
+            if (DB::fetch(
+                'SELECT id FROM purchase_damage_exchanges
+                 WHERE damage_id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            )) {
+                throw new RuntimeException('A supplier exchange has already been recorded for this damage item.');
+            }
+
+            $replacement = self::adjustExchangeStock(
+                $concernId,
+                $replacementProductId,
+                (string) $record['item_type'],
+                (float) $record['qty'],
+                $replacementWeight,
+                null,
+                null,
+                $damageId,
+                (float) $record['qty'],
+                $userId,
+                "Supplier exchange received for Purchase Damage {$record['damage_no']}"
+            );
+            self::insertExchangeRecord($damageId, $concernId, $replacement, $userId);
+            DB::commit();
+
+            return [
+                'damage_no' => (string) $record['damage_no'],
+                'qty' => (float) $record['qty'],
+                'replacement_item_name' => (string) $replacement['replacement_item_name'],
+            ];
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
     public static function updateQuarantineRecord(
         int $concernId,
         int $damageId,
