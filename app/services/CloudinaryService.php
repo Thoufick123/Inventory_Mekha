@@ -253,12 +253,14 @@ class CloudinaryService {
             throw new \RuntimeException('Images must be JPG, PNG, or WEBP files.');
         }
         if (!self::isConfigured()) {
-            throw new \RuntimeException('Cloudinary is not configured; the image was not saved.');
+            throw new \RuntimeException(
+                'Cloudinary is not configured. Set CLOUDINARY_URL or CLOUDINARY_* credentials in .env; images are not saved locally.'
+            );
         }
 
         $upload = self::uploadFile($tmpPath, $originalName, 'invento/' . trim($folder, '/'));
         if (empty($upload['secure_url'])) {
-            throw new \RuntimeException('The image could not be uploaded to Cloudinary.');
+            throw new \RuntimeException('The image could not be uploaded to Cloudinary; it was not saved locally.');
         }
 
         return (string)$upload['secure_url'];

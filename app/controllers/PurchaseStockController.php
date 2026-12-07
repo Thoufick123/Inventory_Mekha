@@ -344,9 +344,6 @@ class PurchaseStockController extends Controller {
         $canAddPurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'add');
         $canDeletePurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'delete');
         $damageData = PurchaseController::fetchPurchaseDamageData($selectedCid);
-        $damageExchangeProducts = $activeTab === 'damage' && $selectedCid
-            ? PurchaseDamageService::getExchangeProductOptions((int) $selectedCid)
-            : ['rolls' => [], 'garment_other' => []];
         $purchaseLedger = $this->fetchPurchaseStockLedger($selectedCid, $search, $supplierFilter);
         $hsnList = DB::fetchAll(
             "SELECT code_type, hsn_code, description, category, gst_rate, rate_note
@@ -377,7 +374,6 @@ class PurchaseStockController extends Controller {
             'canDeletePurchaseStock' => $canDeletePurchaseStock,
             'damages'                => $damageData['damages'],
             'damageReasons'          => $damageData['damageReasons'],
-            'damageExchangeProducts' => $damageExchangeProducts,
             'purchaseLedger'         => $purchaseLedger,
             'canAddDamage'           => $canAddPurchaseStock,
             'canEditDamage'          => $canEditPurchaseStock,

@@ -9,20 +9,6 @@ $damageReasons = [];
 $canAddDamage = true;
 $canEditDamage = true;
 $canDeleteDamage = true;
-$damageExchangeProducts = [
-    'rolls' => [[
-        'id' => 12,
-        'name' => 'Replacement Roll',
-        'code' => 'ROLL-12',
-        'details' => 'Blue | Floral',
-    ]],
-    'garment_other' => [[
-        'id' => 34,
-        'name' => 'Replacement Garment',
-        'code' => 'GAR-34',
-        'details' => 'Size M',
-    ]],
-];
 $damages = [[
     'history_source' => 'quarantine',
     'record_id' => 1,
@@ -47,11 +33,36 @@ $damages = [[
     'estimated_loss' => 1,
     'action_taken' => 'Quarantined',
     'created_at' => '2026-01-01 10:00:00',
+], [
+    'history_source' => 'quarantine',
+    'record_id' => 2,
+    'damage_no' => 'PD-TEST-2',
+    'concern_id' => 1,
+    'concern_name' => 'Test Concern',
+    'supplier_name' => 'Test Supplier',
+    'item_name' => 'Test Garment',
+    'item_code' => 'GAR-2',
+    'item_type' => 'garment_other',
+    'tag_code' => 'GAR-TAG',
+    'qty' => 2,
+    'location' => 'Main Store',
+    'reason' => 'Stain',
+    'notes' => '',
+    'exchange_item_name' => null,
+    'exchange_item_code' => null,
+    'exchange_qty' => 0,
+    'exchange_weight' => 0,
+    'photo_url' => null,
+    'damaged_weight' => 0,
+    'estimated_loss' => 2,
+    'action_taken' => 'Quarantined',
+    'created_at' => '2026-01-02 10:00:00',
 ]];
 $purchaseDamageSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_damage.php');
 $purchaseStocksSource = file_get_contents(__DIR__ . '/../app/views/concern/purchase_stocks.php');
 $purchaseDamageService = file_get_contents(__DIR__ . '/../app/services/PurchaseDamageService.php');
 $purchaseController = file_get_contents(__DIR__ . '/../app/controllers/PurchaseController.php');
+$purchaseRoutes = file_get_contents(__DIR__ . '/../app/routes.php');
 $databaseSchema = file_get_contents(__DIR__ . '/../database/schema.sql');
 
 ob_start();
@@ -68,16 +79,25 @@ $checks = [
         && strpos($html, 'Quarantine history') !== false
         && strpos($html, 'Damage No.') !== false
         && strpos($purchaseDamageSource, "include __DIR__ . '/../partials/export_card.php';") !== false,
-    'Exchange controls include available replacement products and raw-roll weight' =>
-        strpos($html, 'Supplier exchange received') !== false
-        && strpos($html, 'Select replacement product') !== false
-        && strpos($html, 'Total received weight') !== false
-        && strpos($html, 'Replacement Roll') !== false
-        && strpos($html, 'Replacement Garment') !== false
-        && strpos($purchaseDamageSource, 'const code = product.code') !== false,
-    'Exchange details are visible in quarantine history' =>
-        strpos($html, 'Exchange: Replacement Roll') !== false
-        && strpos($html, '2.50 kg') !== false,
+    'Purchase Damage exchange UI is absent from the scan and quarantine history' =>
+        strpos($html, 'Supplier exchange received') === false
+        && strpos($html, 'Select replacement product') === false
+        && strpos($html, 'Total received weight') === false
+        && strpos($html, 'Replacement Roll') === false
+        && strpos($html, 'Replacement Garment') === false
+        && strpos($html, 'Exchange:') === false
+        && strpos($html, 'recordDamageExchange') === false
+        && strpos($purchaseDamageSource, 'exchange_product_id') === false
+        && strpos($purchaseDamageSource, 'exchange_weight') === false
+        && strpos($purchaseDamageSource, 'exchangeEnabled') === false,
+    'Quarantine history shows only currently quarantined damage records' =>
+        strpos($purchaseController, "WHERE damage_history.history_source = 'quarantine'") !== false
+        && strpos($purchaseController, "AND damage_history.action_taken = 'Quarantined'") !== false,
+    'Existing supplier exchange records remain supported by backend services and routes' =>
+        strpos($purchaseDamageService, 'public static function recordQuarantineExchange(') !== false
+        && strpos($purchaseController, 'public function recordDamageExchange(): void') !== false
+        && strpos($purchaseRoutes, "'/m/purchase_damage/exchange'") !== false
+        && strpos($purchaseDamageService, 'CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges`') !== false,
     'Obsolete duplicate damage row is not rendered' =>
         strpos($html, 'openViewPurchaseDamageModal') === false
         && strpos($html, '$d[\'qty\']') === false,
@@ -105,7 +125,8 @@ $checks = [
         && strpos($purchaseDamageService, 'replacement_qty = ?, replacement_weight = ?') !== false
         && strpos($purchaseController, 'LEFT JOIN purchase_damage_exchanges ex') !== false,
     'Purchase Damage tab hides the duplicate concern filter' =>
-        strpos($purchaseStocksSource, 'App\\Core\\Auth::isSuperAdmin() && $activeTab !== \'damage\' && !empty($allConcerns)') !== false,
+        strpos($purchaseStocksSource, '$hideDamageHeader = true;') !== false
+        && strpos($purchaseDamageSource, 'if (empty($hideDamageHeader))') !== false,
 ];
 
 $failed = false;
