@@ -202,11 +202,12 @@ final class ReportService
     {
         [$filter, $params] = self::dateFilter('DATE(opened_at)', $startDate, $endDate);
         return DB::fetchAll(
-            "SELECT shift_no, cashier_name, starting_float, expected_closing_float,
-                    closing_float, variance, status, opened_at
-             FROM cashier_shifts
+            "SELECT cs.shift_no, COALESCE(u.name, '') AS cashier_name, cs.starting_float, cs.expected_closing_float,
+                    cs.closing_float, cs.variance, cs.status, cs.opened_at
+             FROM cashier_shifts cs
+             LEFT JOIN users u ON cs.user_id = u.id
              WHERE 1 = 1{$filter}
-             ORDER BY opened_at",
+             ORDER BY cs.opened_at",
             $params
         );
     }

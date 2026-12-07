@@ -11,7 +11,8 @@ class PurchaseDamageService
 
     public static function initTable(): void
     {
-        if (self::$tableChecked || DB::pdo()->inTransaction()) {
+        if (self::$tableChecked || \App\Core\SchemaGuard::isReady('purchase_damage') || DB::pdo()->inTransaction()) {
+            self::$tableChecked = true;
             return;
         }
 
@@ -60,7 +61,8 @@ class PurchaseDamageService
             `id` INT AUTO_INCREMENT PRIMARY KEY,
             `damage_id` INT NOT NULL,
             `concern_id` INT NOT NULL,
-            `replacement_purchase_bill_item_id` INT NOT NULL,
+            `replacement_bill_id` INT NULL DEFAULT NULL,
+            `replacement_purchase_bill_item_id` INT NULL DEFAULT NULL,
             `item_type` VARCHAR(30) NOT NULL,
             `replacement_item_name` VARCHAR(255) NOT NULL,
             `replacement_item_code` VARCHAR(100) NULL,
@@ -72,13 +74,23 @@ class PurchaseDamageService
             `roll_source_purchase_date` DATE NULL,
             `roll_source_spec_qty` DECIMAL(12,2) NULL,
             `roll_source_spec_weight` DECIMAL(12,2) NULL,
+            `exchange_notes` TEXT NULL,
             `created_by` INT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY `uq_pde_damage` (`damage_id`),
+            INDEX `idx_pde_replacement_bill` (`concern_id`, `replacement_bill_id`),
             INDEX `idx_pde_replacement_item` (`concern_id`, `replacement_purchase_bill_item_id`),
             CONSTRAINT `fk_pde_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine`(`id`) ON DELETE CASCADE,
             CONSTRAINT `fk_pde_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+        $exchangeCols = array_column(DB::fetchAll('SHOW COLUMNS FROM purchase_damage_exchanges'), 'Field');
+        if (!in_array('replacement_bill_id', $exchangeCols, true)) {
+            DB::query('ALTER TABLE purchase_damage_exchanges ADD COLUMN replacement_bill_id INT NULL DEFAULT NULL AFTER concern_id');
+        }
+        if (!in_array('exchange_notes', $exchangeCols, true)) {
+            DB::query('ALTER TABLE purchase_damage_exchanges ADD COLUMN exchange_notes TEXT NULL AFTER roll_source_spec_weight');
+        }
 
         DB::query('CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -101,6 +113,7 @@ class PurchaseDamageService
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 
         self::backfillRollDamageItemIds();
+        \App\Core\SchemaGuard::markReady('purchase_damage');
     }
 
     public static function backfillRollDamageItemIds(?int $concernId = null): void
@@ -198,7 +211,7 @@ class PurchaseDamageService
         }
 
         PurchaseStockItemOverrideService::initTable();
-        RollRegistryService::syncSpecs($concernId);
+        RollRegistryService::ensureSpecsPopulated($concernId);
 
         $rollOptions = [];
         foreach (RollRegistryService::getConsolidatedStock($concernId) as $row) {
@@ -279,7 +292,7 @@ class PurchaseDamageService
     public static function resolveTag(
         int $concernId,
         string $tagCode,
-        bool $syncRolls = true,
+        bool $syncRolls = false,
         bool $includeInternal = false
     ): array {
         self::initTable();
@@ -292,6 +305,8 @@ class PurchaseDamageService
 
         if ($syncRolls) {
             RollRegistryService::syncSpecs($concernId);
+        } else {
+            RollRegistryService::ensureSpecsPopulated($concernId);
         }
 
         $rollRows = [];
@@ -1185,18 +1200,19 @@ class PurchaseDamageService
         $coordinates = $exchange['roll_coordinates'] ?? null;
         DB::query(
             'INSERT INTO purchase_damage_exchanges
-             (damage_id, concern_id, replacement_purchase_bill_item_id, item_type, replacement_item_name,
+             (damage_id, concern_id, replacement_bill_id, replacement_purchase_bill_item_id, item_type, replacement_item_name,
               replacement_item_code, replacement_qty, replacement_weight, replacement_unit_price,
               roll_source_color, roll_source_design_name, roll_source_purchase_date,
-              roll_source_spec_qty, roll_source_spec_weight, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              roll_source_spec_qty, roll_source_spec_weight, exchange_notes, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $damageId,
                 $concernId,
+                $exchange['replacement_bill_id'] ?? null,
                 $exchange['replacement_purchase_bill_item_id'],
                 $exchange['item_type'],
                 $exchange['replacement_item_name'],
-                $exchange['replacement_item_code'] !== '' ? $exchange['replacement_item_code'] : null,
+                ($exchange['replacement_item_code'] ?? '') !== '' ? $exchange['replacement_item_code'] : null,
                 $exchange['replacement_qty'],
                 $exchange['replacement_weight'],
                 $exchange['replacement_unit_price'],
@@ -1205,9 +1221,411 @@ class PurchaseDamageService
                 $coordinates['source_purchase_date'] ?? null,
                 $coordinates['source_spec_qty'] ?? null,
                 $coordinates['source_spec_weight'] ?? null,
+                ($exchange['exchange_notes'] ?? '') !== '' ? $exchange['exchange_notes'] : null,
                 $userId,
             ]
         );
+    }
+
+    /**
+     * Create a linked ₹0-charge Replacement Batch under the same Supplier in Product Adding,
+     * transitioning the damaged quarantine record to Exchanged so replacement stock goes through
+     * Edit (optional) -> Print Labels -> Add to Stock.
+     */
+    public static function createSupplierExchangeBatch(
+        int $concernId,
+        int $damageId,
+        ?int $userId,
+        array $overrides = []
+    ): array {
+        self::initTable();
+        PurchaseBillSourceService::ensureSchema();
+        PurchaseStockItemOverrideService::initTable();
+
+        if ($concernId <= 0 || $damageId <= 0) {
+            throw new RuntimeException('Select a valid quarantined damage record.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $record = DB::fetch(
+                'SELECT * FROM purchase_damage_quarantine WHERE id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            );
+            if (!$record || ($record['status'] ?? '') !== 'Quarantined') {
+                throw new RuntimeException('Only Quarantined damage records can be exchanged.');
+            }
+            if (!in_array($record['item_type'], ['rolls', 'garment_other', 'finished_goods'], true)) {
+                throw new RuntimeException('Supplier exchange is supported for Fabric Rolls, Other Garment Supplies, and Finished Goods.');
+            }
+            if (DB::fetch(
+                'SELECT id FROM purchase_damage_exchanges WHERE damage_id = ? AND concern_id = ? FOR UPDATE',
+                [$damageId, $concernId]
+            )) {
+                throw new RuntimeException('A supplier exchange has already been created for this damage record.');
+            }
+
+            $source = self::resolveDamageSourceForExchange($concernId, $record);
+            $supplierId = !empty($source['supplier_id']) ? (int) $source['supplier_id'] : null;
+            if (!$supplierId && !empty($record['supplier_name'])) {
+                $matchedSupplierId = DB::fetchValue(
+                    'SELECT id FROM suppliers WHERE concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1',
+                    [$concernId, (string) $record['supplier_name']]
+                );
+                $supplierId = $matchedSupplierId ? (int) $matchedSupplierId : null;
+            }
+
+            $line = self::buildExchangeReplacementLine($concernId, $record, $source, $overrides);
+
+            $billNo = NumberSeries::getNext($concernId, 'PO');
+            $baseInv = 'EXC-' . preg_replace('/[^A-Za-z0-9\-]/', '', (string) $record['damage_no']);
+            $supplierInvoiceNo = $baseInv;
+            $invAttempt = 1;
+            while (DB::fetchValue(
+                "SELECT id FROM purchase_bills
+                 WHERE concern_id = ? AND COALESCE(supplier_id, 0) = ? AND LOWER(TRIM(supplier_invoice_no)) = LOWER(TRIM(?))
+                   AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') = 'product_adding'
+                 LIMIT 1",
+                [$concernId, (int) ($supplierId ?? 0), $supplierInvoiceNo]
+            )) {
+                $invAttempt++;
+                $supplierInvoiceNo = $baseInv . '-' . $invAttempt;
+            }
+
+            $exchangeNotes = trim((string) ($overrides['notes'] ?? ''));
+            $billNotes = "Supplier Exchange Replacement for {$record['damage_no']}";
+            if ($exchangeNotes !== '') {
+                $billNotes .= ' — ' . $exchangeNotes;
+            }
+
+            DB::query(
+                "INSERT INTO purchase_bills (
+                    concern_id, bill_no, supplier_invoice_no, source_module, purchase_billing_completed, product_adding_completed,
+                    supplier_id, exchange_damage_id, bill_date,
+                    total_amount, tax_amount, net_amount, payment_status, payment_method, payment_reference, paid_amount,
+                    inward_status, notes, attachment_path, attachment_paths, fabric_description, created_by, created_at
+                 ) VALUES (?, ?, ?, 'product_adding', 0, 1, ?, ?, ?, 0.00, 0.00, 0.00, 'paid', 'credit', NULL, 0.00, 'pending', ?, NULL, NULL, NULL, ?, NOW())",
+                [
+                    $concernId,
+                    $billNo,
+                    $supplierInvoiceNo,
+                    $supplierId,
+                    $damageId,
+                    date('Y-m-d'),
+                    $billNotes,
+                    $userId,
+                ]
+            );
+            $replacementBillId = (int) DB::lastInsertId();
+
+            DB::query(
+                "INSERT INTO purchase_bill_items (
+                    concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
+                    hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
+                    gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
+                    photo_path, category_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 0.00, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    $concernId,
+                    $replacementBillId,
+                    $line['catalog_id'],
+                    $line['variant_id'],
+                    $line['section_type'],
+                    $line['item_name'],
+                    $line['item_code'],
+                    $line['hsn_code'],
+                    $line['specification'],
+                    $line['color'],
+                    $line['pattern'],
+                    $line['rq_qty'],
+                    $line['unit'],
+                    $line['gross_weight'],
+                    $line['net_weight'],
+                    $line['qty'],
+                    $line['unit_price'],
+                    $line['gst_rate'],
+                    $line['gst_type'],
+                    $line['tax_mode'],
+                    $line['total_price'],
+                    $line['photo_path'],
+                    $line['category_name'],
+                    $line['product_type'],
+                    $line['mrp'],
+                    $line['selling_price'],
+                    $line['purchase_date'],
+                    $line['expiry_date'],
+                ]
+            );
+            $replacementBillItemId = (int) DB::lastInsertId();
+
+            DB::query(
+                "UPDATE purchase_damage_quarantine SET status = 'Exchanged' WHERE id = ? AND concern_id = ?",
+                [$damageId, $concernId]
+            );
+
+            self::insertExchangeRecord($damageId, $concernId, [
+                'replacement_bill_id' => $replacementBillId,
+                'replacement_purchase_bill_item_id' => $replacementBillItemId,
+                'item_type' => (string) $record['item_type'],
+                'replacement_item_name' => $line['item_name'],
+                'replacement_item_code' => $line['item_code'],
+                'replacement_qty' => $line['qty'],
+                'replacement_weight' => (float) ($line['net_weight'] ?? 0),
+                'replacement_unit_price' => $line['unit_price'],
+                'exchange_notes' => $exchangeNotes,
+                'roll_coordinates' => null,
+            ], $userId);
+
+            DB::commit();
+
+            return [
+                'damage_id' => $damageId,
+                'damage_no' => (string) $record['damage_no'],
+                'replacement_bill_id' => $replacementBillId,
+                'replacement_bill_no' => $billNo,
+                'replacement_invoice_no' => $supplierInvoiceNo,
+                'replacement_purchase_bill_item_id' => $replacementBillItemId,
+                'supplier_name' => (string) ($source['supplier_name'] ?? ($record['supplier_name'] ?? '')),
+                'item_name' => $line['item_name'],
+                'qty' => $line['qty'],
+            ];
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
+    private static function resolveDamageSourceForExchange(int $concernId, array $record): ?array
+    {
+        $source = null;
+        if (!empty($record['purchase_bill_item_id'])) {
+            $source = DB::fetch(
+                'SELECT pbi.*, pb.supplier_id, pb.bill_no, s.name AS supplier_name
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 WHERE pbi.id = ? AND pbi.concern_id = ?',
+                [(int) $record['purchase_bill_item_id'], $concernId]
+            );
+        } elseif (($record['item_type'] ?? '') === 'finished_goods' && !empty($record['variant_id'])) {
+            $source = DB::fetch(
+                "SELECT pbi.*, pb.supplier_id, pb.bill_no, s.name AS supplier_name
+                 FROM purchase_bill_items pbi
+                 JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                 LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 WHERE pbi.concern_id = ? AND pbi.variant_id = ? AND pbi.section_type = 'finished_goods'
+                 ORDER BY pbi.id DESC LIMIT 1",
+                [$concernId, (int) $record['variant_id']]
+            );
+        }
+
+        if ($source) {
+            $source = PurchaseStockItemOverrideService::applyToItems([$source], false)[0];
+        }
+
+        return $source ?: null;
+    }
+
+    private static function buildExchangeReplacementLine(
+        int $concernId,
+        array $record,
+        ?array $source,
+        array $overrides
+    ): array {
+        $section = (string) $record['item_type'];
+        $damagedQty = max(0.01, (float) $record['qty']);
+        $qty = isset($overrides['qty']) && is_numeric($overrides['qty'])
+            ? (float) $overrides['qty']
+            : $damagedQty;
+        if (!is_finite($qty) || $qty <= 0 || $qty > 100000) {
+            throw new RuntimeException('Replacement quantity must be greater than zero.');
+        }
+
+        $unitWeightDefault = (float) $record['damaged_weight'] > 0
+            ? (float) $record['damaged_weight']
+            : (float) ($source['net_weight'] ?? 0);
+        if (isset($overrides['weight']) && $overrides['weight'] !== '' && $overrides['weight'] !== null) {
+            if (!is_numeric($overrides['weight']) || (float) $overrides['weight'] < 0) {
+                throw new RuntimeException('Replacement weight cannot be negative.');
+            }
+            $netWeight = round((float) $overrides['weight'], 2);
+        } else {
+            $netWeight = round($unitWeightDefault, 2);
+        }
+
+        $unitPrice = (float) ($source['unit_price'] ?? 0);
+        if ($unitPrice <= 0 && (float) ($record['estimated_loss'] ?? 0) > 0) {
+            $unitPrice = round((float) $record['estimated_loss'] / $damagedQty, 2);
+        }
+        if (isset($overrides['unit_price']) && $overrides['unit_price'] !== '' && is_numeric($overrides['unit_price'])) {
+            $unitPrice = max(0.0, round((float) $overrides['unit_price'], 2));
+        }
+
+        $color = array_key_exists('color', $overrides) && trim((string) $overrides['color']) !== ''
+            ? trim((string) $overrides['color'])
+            : trim((string) ($source['color'] ?? ($record['roll_source_color'] ?? '')));
+        $pattern = array_key_exists('pattern', $overrides) && trim((string) $overrides['pattern']) !== ''
+            ? trim((string) $overrides['pattern'])
+            : trim((string) ($source['pattern'] ?? ($record['roll_source_design_name'] ?? '')));
+        $itemName = array_key_exists('item_name', $overrides) && trim((string) $overrides['item_name']) !== ''
+            ? trim((string) $overrides['item_name'])
+            : trim((string) ($source['item_name'] ?? ($record['item_name'] ?: 'Replacement Item')));
+        $itemCode = trim((string) ($source['item_code'] ?? ($record['item_code'] ?? '')));
+
+        $purchaseDate = array_key_exists('purchase_date', $overrides)
+            ? VariantService::normalizeOptionalDate((string) $overrides['purchase_date'])
+            : VariantService::normalizeOptionalDate(isset($source['purchase_date']) ? (string) $source['purchase_date'] : null);
+        $expiryDate = array_key_exists('expiry_date', $overrides)
+            ? VariantService::normalizeOptionalDate((string) $overrides['expiry_date'])
+            : VariantService::normalizeOptionalDate(isset($source['expiry_date']) ? (string) $source['expiry_date'] : null);
+
+        $catalogId = !empty($source['catalog_id']) ? (int) $source['catalog_id'] : null;
+        $variantId = !empty($record['variant_id'])
+            ? (int) $record['variant_id']
+            : (!empty($source['variant_id']) ? (int) $source['variant_id'] : null);
+
+        if ($section === 'rolls') {
+            $qty = max(1, (int) round($qty));
+            if ($itemName === '' && $pattern !== '') {
+                $itemName = $pattern . ' Fabric';
+            }
+            return [
+                'catalog_id' => null,
+                'variant_id' => null,
+                'section_type' => 'rolls',
+                'item_name' => $itemName ?: 'Replacement Fabric Roll',
+                'item_code' => $itemCode ?: ($itemName ?: 'ROLL-EXC'),
+                'hsn_code' => trim((string) ($source['hsn_code'] ?? '')),
+                'specification' => $source['specification'] ?? null,
+                'color' => $color !== '' ? $color : null,
+                'pattern' => $pattern !== '' ? $pattern : null,
+                'rq_qty' => $qty,
+                'unit' => 'RQ',
+                'gross_weight' => $netWeight,
+                'net_weight' => $netWeight,
+                'qty' => (float) $qty,
+                'unit_price' => $unitPrice,
+                'gst_rate' => (float) ($source['gst_rate'] ?? 0),
+                'gst_type' => trim((string) ($source['gst_type'] ?? 'Exempted')) ?: 'Exempted',
+                'tax_mode' => trim((string) ($source['tax_mode'] ?? 'Exclude GST')) ?: 'Exclude GST',
+                'total_price' => round((float) $qty * $unitPrice, 2),
+                'photo_path' => $source['photo_path'] ?? null,
+                'category_name' => 'Fabric Rolls',
+                'product_type' => 'Roll',
+                'mrp' => null,
+                'selling_price' => null,
+                'purchase_date' => $purchaseDate,
+                'expiry_date' => $expiryDate,
+            ];
+        }
+
+        if ($section === 'garment_other') {
+            return [
+                'catalog_id' => null,
+                'variant_id' => null,
+                'section_type' => 'garment_other',
+                'item_name' => $itemName ?: 'Replacement Supply',
+                'item_code' => $itemCode,
+                'hsn_code' => trim((string) ($source['hsn_code'] ?? '')),
+                'specification' => trim((string) ($source['specification'] ?? $itemName)),
+                'color' => $color !== '' ? $color : null,
+                'pattern' => $pattern !== '' ? $pattern : null,
+                'rq_qty' => 1,
+                'unit' => trim((string) ($source['unit'] ?? 'Pieces')) ?: 'Pieces',
+                'gross_weight' => null,
+                'net_weight' => $netWeight > 0 ? $netWeight : null,
+                'qty' => round($qty, 2),
+                'unit_price' => $unitPrice,
+                'gst_rate' => (float) ($source['gst_rate'] ?? 0),
+                'gst_type' => trim((string) ($source['gst_type'] ?? 'Exempted')) ?: 'Exempted',
+                'tax_mode' => trim((string) ($source['tax_mode'] ?? 'Exclude GST')) ?: 'Exclude GST',
+                'total_price' => round($qty * $unitPrice, 2),
+                'photo_path' => $source['photo_path'] ?? null,
+                'category_name' => 'Garment Other Supplies',
+                'product_type' => 'Supply / Trim',
+                'mrp' => null,
+                'selling_price' => null,
+                'purchase_date' => $purchaseDate,
+                'expiry_date' => $expiryDate,
+            ];
+        }
+
+        // finished_goods: preserve or resolve matching variant
+        $variantRow = $variantId > 0
+            ? DB::fetch('SELECT * FROM variants WHERE id = ? AND concern_id = ?', [$variantId, $concernId])
+            : null;
+        $vAttrs = ($variantRow && !empty($variantRow['attributes']))
+            ? (json_decode((string) $variantRow['attributes'], true) ?: [])
+            : [];
+        $size = trim((string) ($source['specification'] ?? ($variantRow['size'] ?? 'Free Size'))) ?: 'Free Size';
+        $origColor = trim((string) ($source['color'] ?? ($vAttrs['color'] ?? '')));
+        $finalColor = $color !== '' ? $color : $origColor;
+        $sellingPrice = (float) ($source['selling_price'] ?? ($variantRow['price'] ?? $unitPrice));
+        $mrp = (float) ($source['mrp'] ?? ($variantRow['mrp'] ?? $sellingPrice));
+        $hsnCode = trim((string) ($source['hsn_code'] ?? ($vAttrs['hsn'] ?? '')));
+
+        if ($variantRow) {
+            $catalogId = $catalogId ?: (!empty($variantRow['catalog_id']) ? (int) $variantRow['catalog_id'] : null);
+            $origPurchase = VariantService::normalizeOptionalDate(isset($variantRow['creation_date']) ? (string) $variantRow['creation_date'] : null);
+            $origExpiry = VariantService::normalizeOptionalDate(isset($variantRow['expiry_date']) ? (string) $variantRow['expiry_date'] : null);
+            $attrsChanged = strcasecmp($finalColor, $origColor) !== 0
+                || strcasecmp($itemName, trim((string) ($variantRow['name'] ?? ''))) !== 0
+                || $purchaseDate !== $origPurchase
+                || $expiryDate !== $origExpiry;
+            if ($attrsChanged) {
+                $resolved = VariantService::findOrCreate($concernId, [
+                    'catalog_id' => $catalogId,
+                    'name' => $itemName,
+                    'category_id' => !empty($variantRow['category_id']) ? (int) $variantRow['category_id'] : null,
+                    'subcategory_id' => !empty($variantRow['subcategory_id']) ? (int) $variantRow['subcategory_id'] : null,
+                    'sub_sub_category_id' => !empty($variantRow['sub_sub_category_id']) ? (int) $variantRow['sub_sub_category_id'] : null,
+                    'size' => $size,
+                    'color' => $finalColor,
+                    'hsn_code' => $hsnCode,
+                    'weight' => $netWeight,
+                    'cost_price' => (float) ($variantRow['cost_price'] ?? $unitPrice),
+                    'price' => $sellingPrice,
+                    'mrp' => $mrp,
+                    'creation_date' => $purchaseDate,
+                    'expiry_date' => $expiryDate,
+                    'allow_empty_creation_date' => true,
+                    'custom_attributes' => is_array($vAttrs['custom_attributes'] ?? null) ? $vAttrs['custom_attributes'] : [],
+                ]);
+                $variantId = (int) $resolved['variant_id'];
+                $itemCode = (string) $resolved['product_code'];
+            } else {
+                $itemCode = $itemCode ?: (string) ($variantRow['product_code'] ?? '');
+            }
+        }
+
+        return [
+            'catalog_id' => $catalogId,
+            'variant_id' => $variantId ?: null,
+            'section_type' => 'finished_goods',
+            'item_name' => $itemName ?: 'Replacement Finished Garment',
+            'item_code' => $itemCode,
+            'hsn_code' => $hsnCode,
+            'specification' => $size,
+            'color' => $finalColor !== '' ? $finalColor : null,
+            'pattern' => null,
+            'rq_qty' => 1,
+            'unit' => 'Pieces',
+            'gross_weight' => null,
+            'net_weight' => $netWeight,
+            'qty' => round($qty, 2),
+            'unit_price' => $sellingPrice > 0 ? $sellingPrice : $unitPrice,
+            'gst_rate' => (float) ($source['gst_rate'] ?? 0),
+            'gst_type' => trim((string) ($source['gst_type'] ?? 'Exempted')) ?: 'Exempted',
+            'tax_mode' => trim((string) ($source['tax_mode'] ?? 'Exclude GST')) ?: 'Exclude GST',
+            'total_price' => round($qty * ($sellingPrice > 0 ? $sellingPrice : $unitPrice), 2),
+            'photo_path' => $source['photo_path'] ?? null,
+            'category_name' => trim((string) ($source['category_name'] ?? 'Apparel Finished Goods')),
+            'product_type' => trim((string) ($source['product_type'] ?? 'Individual Piece')),
+            'mrp' => $mrp,
+            'selling_price' => $sellingPrice,
+            'purchase_date' => $purchaseDate,
+            'expiry_date' => $expiryDate,
+        ];
     }
 
     public static function recordQuarantineExchange(
@@ -1219,7 +1637,7 @@ class PurchaseDamageService
     ): array {
         self::initTable();
         PurchaseStockItemOverrideService::initTable();
-        RollRegistryService::syncSpecs($concernId);
+        RollRegistryService::ensureSpecsPopulated($concernId);
 
         if ($concernId <= 0 || $damageId <= 0 || $replacementProductId <= 0) {
             throw new RuntimeException('Select a valid quarantined item and replacement product.');
@@ -1296,7 +1714,7 @@ class PurchaseDamageService
     ): array {
         self::initTable();
         PurchaseStockItemOverrideService::initTable();
-        RollRegistryService::syncSpecs($concernId);
+        RollRegistryService::ensureSpecsPopulated($concernId);
 
         if (!$concernId || !$damageId || !is_finite($newQty) || $newQty <= 0 || $newQty > 500) {
             throw new RuntimeException('Enter a valid quarantine quantity.');
@@ -1413,7 +1831,7 @@ class PurchaseDamageService
     ): array {
         self::initTable();
         PurchaseStockItemOverrideService::initTable();
-        RollRegistryService::syncSpecs($concernId);
+        RollRegistryService::ensureSpecsPopulated($concernId);
 
         if (!$concernId || !$damageId) {
             throw new RuntimeException('Select a valid quarantine record.');

@@ -20,7 +20,8 @@ class StaffController extends Controller {
     }
 
     protected function ensureSchema(): void {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('staff')) {
+            self::$schemaEnsured = true;
             return;
         }
 
@@ -199,6 +200,7 @@ class StaffController extends Controller {
             } catch (\Throwable $e) {}
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('staff');
         } catch (\Throwable $e) {
             error_log('StaffController ensureSchema error: ' . $e->getMessage());
             throw $e;

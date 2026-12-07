@@ -19,7 +19,8 @@ class InwardController extends Controller {
     private static bool $schemaEnsured = false;
 
     protected function ensureSchema(): void {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('inward')) {
+            self::$schemaEnsured = true;
             AssetTransferSchema::ensure();
             return;
         }
@@ -107,12 +108,6 @@ class InwardController extends Controller {
                 DB::query("ALTER TABLE `inward_items` ADD COLUMN `rejection_reason` VARCHAR(255) NULL AFTER `rejected_qty`");
             }
 
-            $damageCols = array_column(DB::fetchAll("DESCRIBE `warehouse_damages`"), 'Field');
-            if (!in_array('inward_id', $damageCols, true)) {
-                DB::query("ALTER TABLE `warehouse_damages` ADD COLUMN `inward_id` INT NULL AFTER `qty`");
-                DB::query("ALTER TABLE `warehouse_damages` ADD INDEX `idx_whd_inward` (`inward_id`)");
-            }
-
             $outCols = array_column(DB::fetchAll("DESCRIBE `outwards`"), 'Field');
             if (!in_array('transfer_type', $outCols)) {
                 DB::query("ALTER TABLE `outwards` ADD COLUMN `transfer_type` ENUM('customer', 'concern') NOT NULL DEFAULT 'customer' AFTER `customer_id`");
@@ -161,6 +156,7 @@ class InwardController extends Controller {
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('inward');
         } catch (\Throwable $e) {
             // Ignore if columns exist
         }
@@ -1043,11 +1039,11 @@ class InwardController extends Controller {
             DB::query(
                 "INSERT INTO cutting_logs (
                     concern_id, program_id, raw_variant_id, log_no, batch_no, lot_no, cutting_name,
-                    status, cutting_master_id, cutting_master_name, consumed_qty, total_roll_weight,
+                    status, cutting_master_id, consumed_qty, total_roll_weight,
                     total_roll_price, fabric_rate_per_kg, cut_pieces, wastage_qty, wastage_cost,
                     wastage_percent, used_weight, fabric_cost_per_piece, wastage_unit, sold_wastage_qty,
                     outward_status, inward_source_outward_id, notes, created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.00, 'RECEIVED_FROM_CONCERN', ?, ?, ?, NOW())",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.00, 'RECEIVED_FROM_CONCERN', ?, ?, ?, NOW())",
                 [
                     $destCid,
                     $srcCutting['program_id'] ?? null,
@@ -1057,7 +1053,6 @@ class InwardController extends Controller {
                     $srcCutting['lot_no'] ?? null,
                     $srcCutting['cutting_name'] ?? ('Inward Cutting ' . $newBatchNo),
                     $srcCutting['cutting_master_id'] ?? null,
-                    $srcCutting['cutting_master_name'] ?? null,
                     (float)($srcCutting['consumed_qty'] ?? 0),
                     (float)($srcCutting['total_roll_weight'] ?? 0),
                     (float)($srcCutting['total_roll_price'] ?? 0),

@@ -13,7 +13,8 @@ class RollRegistryService {
      * Ensure fabric roll registry tables include all stock grouping dimensions.
      */
     public static function initTable(): void {
-        if (self::$tableChecked || DB::pdo()->inTransaction()) {
+        if (self::$tableChecked || \App\Core\SchemaGuard::isReady('roll_registry') || DB::pdo()->inTransaction()) {
+            self::$tableChecked = true;
             return;
         }
         self::$tableChecked = true;
@@ -125,6 +126,36 @@ class RollRegistryService {
         }
         if (empty($overrideIdxCols)) {
             DB::query("ALTER TABLE `fabric_roll_spec_overrides` ADD UNIQUE KEY `uk_frso_source` (`concern_id`, `source_color`, `source_design_name`, `source_purchase_date`, `source_spec_qty`, `source_spec_weight`)");
+        }
+        \App\Core\SchemaGuard::markReady('roll_registry');
+    }
+
+    /**
+     * Fast read-path guard: ensures fabric_roll_specs is populated only if empty
+     * when completed roll items exist, avoiding full-table DELETE+rebuild on reads.
+     */
+    public static function ensureSpecsPopulated(?int $concernId = null): void {
+        self::initTable();
+        $cid = (int)($concernId ?? 0);
+        $hasSpecs = DB::fetchValue(
+            "SELECT 1 FROM fabric_roll_specs WHERE (? = 0 OR concern_id = ?) LIMIT 1",
+            [$cid, $cid]
+        );
+        if ($hasSpecs) {
+            return;
+        }
+        $hasCompletedRolls = DB::fetchValue(
+            "SELECT 1
+             FROM purchase_bill_items pbi
+             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+             WHERE pbi.section_type = 'rolls'
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+               AND (? = 0 OR pbi.concern_id = ?)
+             LIMIT 1",
+            [$cid, $cid]
+        );
+        if ($hasCompletedRolls) {
+            self::syncSpecs($concernId);
         }
     }
 

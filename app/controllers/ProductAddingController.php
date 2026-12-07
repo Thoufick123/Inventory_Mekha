@@ -57,10 +57,11 @@ class ProductAddingController extends Controller
         $eligibleBillsSql = "pb.source_module = 'product_adding'";
 
         PurchaseBillSourceService::ensureSchema();
-        $billSql = "SELECT pb.id, pb.concern_id, pb.supplier_id, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
+        $billSql = "SELECT pb.id, pb.concern_id, pb.supplier_id, pb.exchange_damage_id, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
                            pb.total_amount, pb.tax_amount, pb.net_amount, pb.payment_status, pb.inward_status,
                            s.name AS supplier_name, s.company_name AS supplier_company,
                            c.name AS concern_name,
+                           pdq.damage_no AS exchange_damage_no,
                            pb.source_module, pb.purchase_billing_completed, pb.product_adding_completed,
                            COALESCE(item_stats.item_count, 0) AS item_count,
                            COALESCE(item_stats.total_qty, 0) AS total_qty,
@@ -68,6 +69,7 @@ class ProductAddingController extends Controller
                     FROM purchase_bills pb
                     LEFT JOIN suppliers s ON s.id = pb.supplier_id
                     LEFT JOIN concerns c ON c.id = pb.concern_id
+                    LEFT JOIN purchase_damage_quarantine pdq ON pdq.id = pb.exchange_damage_id
                     LEFT JOIN ({$itemStatsSql}) item_stats ON item_stats.purchase_bill_id = pb.id
                     WHERE {$eligibleBillsSql}";
         $billParams = [];
@@ -171,10 +173,12 @@ class ProductAddingController extends Controller
         $savedBillItems = [];
         if ($billId > 0) {
             $billSql = "SELECT pb.*, s.name AS supplier_name, s.company_name AS supplier_company,
-                               c.name AS concern_name, c.code AS concern_code
+                               c.name AS concern_name, c.code AS concern_code,
+                               pdq.damage_no AS exchange_damage_no
                         FROM purchase_bills pb
                         LEFT JOIN suppliers s ON s.id = pb.supplier_id
                         LEFT JOIN concerns c ON c.id = pb.concern_id
+                        LEFT JOIN purchase_damage_quarantine pdq ON pdq.id = pb.exchange_damage_id
                         WHERE pb.id = ? AND pb.source_module IN ('product_adding', 'purchase_billing')";
             $billParams = [$billId];
             if ($cid) {
@@ -355,10 +359,11 @@ class ProductAddingController extends Controller
         $summary = DB::fetch($summarySql, $summaryParams) ?: [];
 
         PurchaseBillSourceService::ensureSchema();
-        $billSql = "SELECT pb.id, pb.concern_id, pb.supplier_id, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
+        $billSql = "SELECT pb.id, pb.concern_id, pb.supplier_id, pb.exchange_damage_id, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
                            pb.total_amount, pb.tax_amount, pb.net_amount, pb.payment_status, pb.inward_status,
                            s.name AS supplier_name, s.company_name AS supplier_company,
                            c.name AS concern_name,
+                           pdq.damage_no AS exchange_damage_no,
                            pb.source_module, pb.purchase_billing_completed, pb.product_adding_completed,
                            COALESCE(item_stats.item_count, 0) AS item_count,
                            COALESCE(item_stats.total_qty, 0) AS total_qty,
@@ -366,6 +371,7 @@ class ProductAddingController extends Controller
                     FROM purchase_bills pb
                     LEFT JOIN suppliers s ON s.id = pb.supplier_id
                     LEFT JOIN concerns c ON c.id = pb.concern_id
+                    LEFT JOIN purchase_damage_quarantine pdq ON pdq.id = pb.exchange_damage_id
                     LEFT JOIN ({$itemStatsSql}) item_stats ON item_stats.purchase_bill_id = pb.id
                     WHERE {$eligibleBillsSql}";
         $billParams = [];
@@ -909,6 +915,7 @@ class ProductAddingController extends Controller
                     [$cid, $catalogId, $sku, $styleName . ' - ' . $size . ($color !== '' ? ' - ' . $color : ''), $categoryId, $subcategoryId, $size, json_encode($attributes), $costPrice, $sellingPrice, $mrp]
                 );
                 $variantId = (int) DB::lastInsertId();
+                \App\Services\VariantAttributeService::syncFromAttributes($variantId, $attributes);
                 $variantCode = \App\Services\QrService::formatBrandVariantCode($variantId);
                 if ($variantCode !== '') {
                     DB::query('UPDATE variants SET product_code = ? WHERE id = ?', [$variantCode, $variantId]);
@@ -939,6 +946,9 @@ class ProductAddingController extends Controller
 
     private function ensureSchema(): void
     {
+        if (\App\Core\SchemaGuard::isReady('product_adding')) {
+            return;
+        }
         try {
             $catalogColumns = array_column(DB::fetchAll('DESCRIBE catalogs'), 'Field');
             $requiredCatalogColumns = [
@@ -1025,6 +1035,7 @@ class ProductAddingController extends Controller
             if (!in_array('sub_sub_category_id', $attributeColumns, true)) {
                 DB::query('ALTER TABLE `product_attributes` ADD COLUMN `sub_sub_category_id` INT NULL AFTER `subcategory_id`');
             }
+            \App\Core\SchemaGuard::markReady('product_adding');
         } catch (\Throwable $e) {
             error_log('Product Adding schema check error: ' . $e->getMessage());
         }

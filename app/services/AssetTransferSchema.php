@@ -8,7 +8,8 @@ final class AssetTransferSchema {
     private static bool $ensured = false;
 
     public static function ensure(): void {
-        if (self::$ensured) {
+        if (self::$ensured || \App\Core\SchemaGuard::isReady('asset_transfer_schema')) {
+            self::$ensured = true;
             return;
         }
 
@@ -47,5 +48,6 @@ final class AssetTransferSchema {
         ");
 
         self::$ensured = true;
+        \App\Core\SchemaGuard::markReady('asset_transfer_schema');
     }
 }

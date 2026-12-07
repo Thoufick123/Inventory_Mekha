@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Complete Updated Schema & Seed (Single-File Installer, 2026-12-04)
+-- GRM Inventory (Invento ERP) - Complete Updated Schema & Seed (Single-File Installer, 2026-12-07)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -88,7 +88,27 @@ CREATE TABLE IF NOT EXISTS `batch_items` (
   PRIMARY KEY (`id`),
   KEY `batch_id` (`batch_id`),
   KEY `variant_id` (`variant_id`),
-  KEY `concern_id` (`concern_id`)
+  KEY `concern_id` (`concern_id`),
+  CONSTRAINT `fk_batch_items_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_batch_items_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_batch_items_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `batch_qc_links`
+--
+
+CREATE TABLE IF NOT EXISTS `batch_qc_links` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `batch_id` int(11) NOT NULL,
+  `qc_inspection_id` int(11) NOT NULL,
+  `is_primary` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bql_batch_qc` (`batch_id`,`qc_inspection_id`),
+  KEY `idx_bql_qc` (`qc_inspection_id`),
+  CONSTRAINT `fk_bql_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_bql_qc` FOREIGN KEY (`qc_inspection_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -196,7 +216,6 @@ CREATE TABLE IF NOT EXISTS `cashier_shifts` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
-  `cashier_name` varchar(150) NOT NULL,
   `shift_no` varchar(50) NOT NULL,
   `opening_notes` text DEFAULT NULL,
   `starting_float` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -234,6 +253,26 @@ CREATE TABLE IF NOT EXISTS `cashier_coin_denominations` (
   KEY `idx_ccd_concern_active` (`concern_id`,`is_active`,`denomination_value`),
   CONSTRAINT `fk_ccd_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_ccd_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `cashier_shift_denominations`
+--
+
+CREATE TABLE IF NOT EXISTS `cashier_shift_denominations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `shift_id` int(11) NOT NULL,
+  `phase` enum('OPEN','CLOSE') NOT NULL,
+  `denomination_kind` enum('NOTE','COIN','CUSTOM_COIN','COINS_LUMP') NOT NULL DEFAULT 'NOTE',
+  `denomination_label` varchar(50) NOT NULL,
+  `denomination_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `count_qty` int(11) NOT NULL DEFAULT 0,
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_csd_shift_phase_kind_label` (`shift_id`,`phase`,`denomination_kind`,`denomination_label`),
+  KEY `idx_csd_shift_phase` (`shift_id`,`phase`),
+  CONSTRAINT `fk_csd_shift` FOREIGN KEY (`shift_id`) REFERENCES `cashier_shifts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -316,24 +355,29 @@ CREATE TABLE IF NOT EXISTS `categories` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
--- Table structure for table `concern_damages`
+-- Table structure for table `damages`
 --
 
-CREATE TABLE IF NOT EXISTS `concern_damages` (
+CREATE TABLE IF NOT EXISTS `damages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
+  `source_scope` enum('CONCERN','SHOP','WAREHOUSE') NOT NULL DEFAULT 'CONCERN',
   `damage_no` varchar(50) NOT NULL,
+  `warehouse_id` int(11) DEFAULT NULL,
+  `shop_id` int(11) DEFAULT NULL,
+  `inward_id` int(11) DEFAULT NULL,
   `variant_id` int(11) NOT NULL,
-  `qty` decimal(12,2) NOT NULL,
-  `damage_photo_url` varchar(1000) DEFAULT NULL,
-  `location` varchar(50) NOT NULL DEFAULT 'Main Store',
+  `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `location` varchar(100) NOT NULL DEFAULT 'Main Store',
+  `damage_type` varchar(50) DEFAULT NULL,
   `reason` text DEFAULT NULL,
-  `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
   `severity` enum('MINOR','MODERATE','SEVERE','SCRAP') NOT NULL DEFAULT 'MODERATE',
-  `resolution_action` enum('SCRAP','WRITE_OFF','SALVAGE','REPAIR','REWORK','RETURN_TO_SUPPLIER','SUPPLIER_REPLACEMENT') DEFAULT NULL,
+  `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
+  `resolution_action` enum('SCRAP','WRITE_OFF','SALVAGE','REPAIR','REWORK','RETURN_TO_SUPPLIER','RETURN_TO_WAREHOUSE','SUPPLIER_REPLACEMENT') DEFAULT NULL,
   `resolution_reason` varchar(255) DEFAULT NULL,
   `resolution_notes` text DEFAULT NULL,
   `loss_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `damage_photo_url` varchar(1000) DEFAULT NULL,
   `photo_url` varchar(1000) DEFAULT NULL,
   `replacement_variant_id` int(11) DEFAULT NULL,
   `replacement_qr_code` varchar(100) DEFAULT NULL,
@@ -346,10 +390,18 @@ CREATE TABLE IF NOT EXISTS `concern_damages` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_cd_concern` (`concern_id`),
-  KEY `fk_cd_variant` (`variant_id`),
-  CONSTRAINT `fk_cd_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_cd_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
+  UNIQUE KEY `uq_damages_no` (`damage_no`),
+  KEY `idx_damages_concern_scope` (`concern_id`,`source_scope`),
+  KEY `idx_damages_variant` (`variant_id`),
+  KEY `idx_damages_status` (`status`),
+  KEY `idx_damages_inward` (`inward_id`),
+  KEY `idx_damages_repl_variant` (`replacement_variant_id`),
+  KEY `idx_damages_created_by` (`created_by`),
+  CONSTRAINT `fk_damages_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_damages_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_damages_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_damages_repl_variant` FOREIGN KEY (`replacement_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_damages_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -468,7 +520,6 @@ CREATE TABLE IF NOT EXISTS `cutting_logs` (
   `cutting_name` varchar(255) DEFAULT NULL,
   `status` enum('in_progress','planned','completed') DEFAULT 'in_progress',
   `cutting_master_id` int(11) DEFAULT NULL,
-  `cutting_master_name` varchar(150) DEFAULT NULL,
   `program_id` int(11) DEFAULT NULL,
   `raw_variant_id` int(11) DEFAULT NULL,
   `consumed_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -1039,7 +1090,11 @@ CREATE TABLE IF NOT EXISTS `production_return_exchange_items` (
   PRIMARY KEY (`id`),
   KEY `idx_prei_return` (`return_id`),
   KEY `idx_prei_variant` (`variant_id`),
-  KEY `idx_prei_direction` (`direction`)
+  KEY `idx_prei_direction` (`direction`),
+  KEY `idx_prei_invoice_item` (`sales_invoice_item_id`),
+  CONSTRAINT `fk_prei_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_prei_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_prei_invoice_item` FOREIGN KEY (`sales_invoice_item_id`) REFERENCES `sales_invoice_items` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1058,7 +1113,9 @@ CREATE TABLE IF NOT EXISTS `production_return_items` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_pri_return` (`return_id`),
-  KEY `idx_pri_variant` (`variant_id`)
+  KEY `idx_pri_variant` (`variant_id`),
+  CONSTRAINT `fk_pri_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1094,7 +1151,13 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   UNIQUE KEY `return_no` (`return_no`),
   KEY `idx_pr_concern` (`concern_id`),
   KEY `idx_pr_status` (`status`),
-  KEY `idx_pr_invoice` (`sales_invoice_id`)
+  KEY `idx_pr_invoice` (`sales_invoice_id`),
+  KEY `idx_pr_customer` (`customer_id`),
+  KEY `idx_pr_exchange_return` (`exchange_of_return_id`),
+  CONSTRAINT `fk_pr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pr_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_pr_invoice` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_pr_exchange_return` FOREIGN KEY (`exchange_of_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1111,7 +1174,12 @@ CREATE TABLE IF NOT EXISTS `production_stock_request_audits` (
   `notes` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_psra_request` (`request_id`)
+  KEY `idx_psra_request` (`request_id`),
+  KEY `idx_psra_item` (`item_id`),
+  KEY `idx_psra_actor` (`actor_id`),
+  CONSTRAINT `fk_psra_request` FOREIGN KEY (`request_id`) REFERENCES `production_stock_requests` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_psra_item` FOREIGN KEY (`item_id`) REFERENCES `production_stock_request_items` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_psra_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1131,7 +1199,9 @@ CREATE TABLE IF NOT EXISTS `production_stock_request_items` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_psri_request` (`request_id`),
-  KEY `idx_psri_variant` (`variant_id`)
+  KEY `idx_psri_variant` (`variant_id`),
+  CONSTRAINT `fk_psri_request` FOREIGN KEY (`request_id`) REFERENCES `production_stock_requests` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_psri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1177,7 +1247,12 @@ CREATE TABLE IF NOT EXISTS `production_stock_requests` (
   KEY `idx_psr_concern` (`concern_id`),
   KEY `idx_psr_status` (`status`),
   KEY `idx_psr_from` (`from_location_type`,`from_location_id`),
-  KEY `idx_psr_to` (`to_location_type`,`to_location_id`)
+  KEY `idx_psr_to` (`to_location_type`,`to_location_id`),
+  KEY `idx_psr_source_concern` (`source_concern_id`),
+  KEY `idx_psr_dest_concern` (`destination_concern_id`),
+  CONSTRAINT `fk_psr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_psr_source_concern` FOREIGN KEY (`source_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_psr_dest_concern` FOREIGN KEY (`destination_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1300,6 +1375,7 @@ CREATE TABLE IF NOT EXISTS `purchase_bills` (
   `purchase_billing_completed` tinyint(1) NOT NULL DEFAULT 0,
   `product_adding_completed` tinyint(1) NOT NULL DEFAULT 0,
   `supplier_id` int(11) DEFAULT NULL,
+  `exchange_damage_id` int(11) DEFAULT NULL,
   `bill_date` date NOT NULL,
   `total_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `tax_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -1318,6 +1394,7 @@ CREATE TABLE IF NOT EXISTS `purchase_bills` (
   `inward_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_pb_concern` (`concern_id`),
+  KEY `idx_pb_exchange_damage` (`exchange_damage_id`),
   KEY `fk_pb_supplier` (`supplier_id`),
   CONSTRAINT `fk_pb_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pb_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`)
@@ -1355,6 +1432,34 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   KEY `idx_pdq_purchase_item` (`purchase_bill_item_id`),
   KEY `idx_pdq_variant` (`variant_id`),
   CONSTRAINT `fk_pdq_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `damage_id` int(11) NOT NULL,
+  `concern_id` int(11) NOT NULL,
+  `replacement_bill_id` int(11) DEFAULT NULL,
+  `replacement_purchase_bill_item_id` int(11) DEFAULT NULL,
+  `item_type` varchar(30) NOT NULL,
+  `replacement_item_name` varchar(255) NOT NULL,
+  `replacement_item_code` varchar(100) DEFAULT NULL,
+  `replacement_qty` decimal(12,2) NOT NULL,
+  `replacement_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `replacement_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `roll_source_color` varchar(100) DEFAULT NULL,
+  `roll_source_design_name` varchar(150) DEFAULT NULL,
+  `roll_source_purchase_date` date DEFAULT NULL,
+  `roll_source_spec_qty` decimal(12,2) DEFAULT NULL,
+  `roll_source_spec_weight` decimal(12,2) DEFAULT NULL,
+  `exchange_notes` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pde_damage` (`damage_id`),
+  KEY `idx_pde_replacement_bill` (`concern_id`,`replacement_bill_id`),
+  KEY `idx_pde_replacement_item` (`concern_id`,`replacement_purchase_bill_item_id`),
+  CONSTRAINT `fk_pde_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pde_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
@@ -1487,7 +1592,13 @@ CREATE TABLE IF NOT EXISTS `qc_inspection_items` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `qc_id` (`qc_id`),
-  KEY `variant_id` (`variant_id`)
+  KEY `variant_id` (`variant_id`),
+  KEY `idx_qii_catalog` (`catalog_id`),
+  KEY `idx_qii_stitching_item` (`stitching_item_id`),
+  CONSTRAINT `fk_qii_qc` FOREIGN KEY (`qc_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_qii_catalog` FOREIGN KEY (`catalog_id`) REFERENCES `catalogs` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_qii_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_qii_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1543,7 +1654,14 @@ CREATE TABLE IF NOT EXISTS `qc_piece_items` (
   PRIMARY KEY (`id`),
   KEY `qc_id` (`qc_id`),
   KEY `tag_code` (`tag_code`),
-  KEY `verdict` (`verdict`)
+  KEY `verdict` (`verdict`),
+  KEY `idx_qpi_qc_item` (`qc_item_id`),
+  KEY `idx_qpi_variant` (`variant_id`),
+  KEY `idx_qpi_stitching_item` (`stitching_item_id`),
+  CONSTRAINT `fk_qpi_qc` FOREIGN KEY (`qc_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_qpi_qc_item` FOREIGN KEY (`qc_item_id`) REFERENCES `qc_inspection_items` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_qpi_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_qpi_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1711,44 +1829,6 @@ CREATE TABLE IF NOT EXISTS `sales_invoices` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
--- Table structure for table `shop_damages`
---
-
-CREATE TABLE IF NOT EXISTS `shop_damages` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `damage_no` varchar(50) NOT NULL,
-  `shop_id` int(11) NOT NULL DEFAULT 1,
-  `variant_id` int(11) NOT NULL,
-  `qty` decimal(12,2) NOT NULL,
-  `location` varchar(100) NOT NULL DEFAULT 'Retail Shop',
-  `damage_type` varchar(50) NOT NULL DEFAULT 'CUSTOMER_DAMAGE',
-  `severity` enum('MINOR','MODERATE','SEVERE','SCRAP') NOT NULL DEFAULT 'MODERATE',
-  `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
-  `resolution_action` enum('SCRAP','WRITE_OFF','SALVAGE','REPAIR','REWORK','RETURN_TO_WAREHOUSE','SUPPLIER_REPLACEMENT') DEFAULT NULL,
-  `resolution_reason` varchar(255) DEFAULT NULL,
-  `resolution_notes` text DEFAULT NULL,
-  `loss_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `photo_url` varchar(255) DEFAULT NULL,
-  `replacement_variant_id` int(11) DEFAULT NULL,
-  `replacement_qr_code` varchar(100) DEFAULT NULL,
-  `replacement_inwarded_at` datetime DEFAULT NULL,
-  `resolved_by` int(11) DEFAULT NULL,
-  `resolved_at` datetime DEFAULT NULL,
-  `cancelled_by` int(11) DEFAULT NULL,
-  `cancelled_at` datetime DEFAULT NULL,
-  `cancel_reason` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `damage_no` (`damage_no`),
-  KEY `idx_shd_concern` (`concern_id`),
-  KEY `idx_shd_status` (`status`),
-  KEY `idx_shd_variant` (`variant_id`),
-  KEY `idx_shd_repl_qr` (`replacement_qr_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
 -- Table structure for table `staff`
 --
 
@@ -1821,7 +1901,6 @@ CREATE TABLE IF NOT EXISTS `stitching_logs` (
   `status` enum('in_progress','planned','completed') DEFAULT 'in_progress',
   `cutting_id` int(11) DEFAULT NULL,
   `tailor_id` int(11) DEFAULT NULL,
-  `tailor_name` varchar(150) DEFAULT NULL,
   `stitching_date` date DEFAULT NULL,
   `program_id` int(11) DEFAULT NULL,
   `input_pieces` int(11) NOT NULL DEFAULT 0,
@@ -2043,6 +2122,23 @@ CREATE TABLE IF NOT EXISTS `user_permissions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `variant_attribute_values`
+--
+
+CREATE TABLE IF NOT EXISTS `variant_attribute_values` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `variant_id` int(11) NOT NULL,
+  `attribute_key` varchar(100) NOT NULL,
+  `attribute_value` varchar(255) NOT NULL DEFAULT '',
+  `is_custom` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vav_variant_key` (`variant_id`,`attribute_key`),
+  KEY `idx_vav_key_val` (`attribute_key`,`attribute_value`),
+  CONSTRAINT `fk_vav_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Table structure for table `users`
 --
 
@@ -2109,46 +2205,6 @@ CREATE TABLE IF NOT EXISTS `variants` (
   CONSTRAINT `fk_var_cat` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_var_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_var_subcat` FOREIGN KEY (`subcategory_id`) REFERENCES `subcategories` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `warehouse_damages`
---
-
-CREATE TABLE IF NOT EXISTS `warehouse_damages` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `damage_no` varchar(50) NOT NULL,
-  `warehouse_id` int(11) NOT NULL DEFAULT 1,
-  `variant_id` int(11) NOT NULL,
-  `qty` decimal(12,2) NOT NULL,
-  `inward_id` int(11) DEFAULT NULL,
-  `location` varchar(100) NOT NULL DEFAULT 'Warehouse Floor',
-  `damage_type` varchar(50) NOT NULL DEFAULT 'PHYSICAL_DAMAGE',
-  `severity` enum('MINOR','MODERATE','SEVERE','SCRAP') NOT NULL DEFAULT 'MODERATE',
-  `status` enum('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
-  `resolution_action` enum('SCRAP','WRITE_OFF','SALVAGE','REPAIR','REWORK','RETURN_TO_SUPPLIER','SUPPLIER_REPLACEMENT') DEFAULT NULL,
-  `resolution_reason` varchar(255) DEFAULT NULL,
-  `resolution_notes` text DEFAULT NULL,
-  `loss_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `photo_url` varchar(255) DEFAULT NULL,
-  `replacement_variant_id` int(11) DEFAULT NULL,
-  `replacement_qr_code` varchar(100) DEFAULT NULL,
-  `replacement_inwarded_at` datetime DEFAULT NULL,
-  `resolved_by` int(11) DEFAULT NULL,
-  `resolved_at` datetime DEFAULT NULL,
-  `cancelled_by` int(11) DEFAULT NULL,
-  `cancelled_at` datetime DEFAULT NULL,
-  `cancel_reason` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `damage_no` (`damage_no`),
-  KEY `idx_whd_concern` (`concern_id`),
-  KEY `idx_whd_status` (`status`),
-  KEY `idx_whd_variant` (`variant_id`),
-  KEY `idx_whd_repl_qr` (`replacement_qr_code`),
-  KEY `idx_whd_inward` (`inward_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

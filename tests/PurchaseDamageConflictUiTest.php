@@ -31,7 +31,11 @@ $damages = [[
     'photo_url' => 'https://res.cloudinary.com/demo/image/upload/test.jpg',
     'damaged_weight' => 1,
     'estimated_loss' => 1,
-    'action_taken' => 'Quarantined',
+    'action_taken' => 'Exchanged',
+    'exchange_bill_id' => 99,
+    'exchange_bill_no' => 'PO-EXC-1',
+    'exchange_invoice_no' => 'EXC-PD-TEST-1',
+    'exchange_inward_status' => 'pending',
     'created_at' => '2026-01-01 10:00:00',
 ], [
     'history_source' => 'quarantine',
@@ -48,6 +52,14 @@ $damages = [[
     'location' => 'Main Store',
     'reason' => 'Stain',
     'notes' => '',
+    'source_color' => 'Red',
+    'source_pattern' => 'Plain',
+    'source_purchase_date' => '2026-12-01',
+    'source_expiry_date' => null,
+    'exchange_bill_id' => null,
+    'exchange_bill_no' => null,
+    'exchange_invoice_no' => null,
+    'exchange_inward_status' => null,
     'exchange_item_name' => null,
     'exchange_item_code' => null,
     'exchange_qty' => 0,
@@ -79,25 +91,21 @@ $checks = [
         && strpos($html, 'Quarantine history') !== false
         && strpos($html, 'Damage No.') !== false
         && strpos($purchaseDamageSource, "include __DIR__ . '/../partials/export_card.php';") !== false,
-    'Purchase Damage exchange UI is absent from the scan and quarantine history' =>
-        strpos($html, 'Supplier exchange received') === false
-        && strpos($html, 'Select replacement product') === false
-        && strpos($html, 'Total received weight') === false
-        && strpos($html, 'Replacement Roll') === false
-        && strpos($html, 'Replacement Garment') === false
-        && strpos($html, 'Exchange:') === false
-        && strpos($html, 'recordDamageExchange') === false
-        && strpos($purchaseDamageSource, 'exchange_product_id') === false
-        && strpos($purchaseDamageSource, 'exchange_weight') === false
-        && strpos($purchaseDamageSource, 'exchangeEnabled') === false,
-    'Quarantine history shows only currently quarantined damage records' =>
+    'Quarantine history exposes Supplier Exchange modal for Quarantined rows and Labels & Stock links for Exchanged rows' =>
+        strpos($html, 'Exchange with Supplier Replacement') !== false
+        && strpos($html, 'openDamageExchangeModal(this)') !== false
+        && strpos($html, 'Replacement: EXC-PD-TEST-1') !== false
+        && strpos($html, 'Labels &amp; Stock') !== false
+        && strpos($html, 'Exchanged') !== false,
+    'Quarantine history queries Quarantined and Exchanged damage records' =>
         strpos($purchaseController, "WHERE damage_history.history_source = 'quarantine'") !== false
-        && strpos($purchaseController, "AND damage_history.action_taken = 'Quarantined'") !== false,
-    'Existing supplier exchange records remain supported by backend services and routes' =>
-        strpos($purchaseDamageService, 'public static function recordQuarantineExchange(') !== false
+        && strpos($purchaseController, "AND damage_history.action_taken IN ('Quarantined', 'Exchanged')") !== false,
+    'Supplier exchange workflow is supported by backend services, controllers, routes, and schema' =>
+        strpos($purchaseDamageService, 'public static function createSupplierExchangeBatch(') !== false
         && strpos($purchaseController, 'public function recordDamageExchange(): void') !== false
         && strpos($purchaseRoutes, "'/m/purchase_damage/exchange'") !== false
-        && strpos($purchaseDamageService, 'CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges`') !== false,
+        && strpos($purchaseDamageService, 'CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges`') !== false
+        && strpos($databaseSchema, 'CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges`') !== false,
     'Obsolete duplicate damage row is not rendered' =>
         strpos($html, 'openViewPurchaseDamageModal') === false
         && strpos($html, '$d[\'qty\']') === false,

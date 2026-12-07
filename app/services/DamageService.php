@@ -35,9 +35,9 @@ class DamageService {
         try {
             $damageNo = DocumentNumberService::generate('DAMAGE_WH', $concernId);
             DB::query(
-                "INSERT INTO warehouse_damages
-                    (concern_id, damage_no, warehouse_id, variant_id, qty, inward_id, location, damage_type, severity, status, resolution_reason, created_by, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, 'Main Store', 'TRANSIT_DAMAGE', 'MODERATE', 'LOGGED', ?, ?, NOW())",
+                "INSERT INTO damages
+                    (concern_id, source_scope, damage_no, warehouse_id, variant_id, qty, inward_id, location, damage_type, severity, status, resolution_reason, created_by, created_at)
+                 VALUES (?, 'WAREHOUSE', ?, ?, ?, ?, ?, 'Main Store', 'TRANSIT_DAMAGE', 'MODERATE', 'LOGGED', ?, ?, NOW())",
                 [$concernId, $damageNo, max(1, $warehouseId), $variantId, $qty, $inwardId, $reason, $userId]
             );
             $damageId = (int)DB::lastInsertId();
@@ -54,7 +54,7 @@ class DamageService {
                 $userId
             );
 
-            AuditService::log('DAMAGE_LOG', 'warehouse_damages', $damageId, null, [
+            AuditService::log('DAMAGE_LOG', 'damages', $damageId, null, [
                 'damage_no' => $damageNo,
                 'variant_id' => $variantId,
                 'qty' => $qty,
@@ -100,9 +100,9 @@ class DamageService {
             $reason = trim($reason) ?: 'Damaged stock received from another concern.';
             $photoUrl = ($photoUrl !== null && trim($photoUrl) !== '') ? trim($photoUrl) : null;
             DB::query(
-                "INSERT INTO concern_damages
-                    (concern_id, damage_no, variant_id, qty, location, reason, severity, status, photo_url, created_by, created_at)
-                 VALUES (?, ?, ?, ?, 'Main Store', ?, 'MODERATE', 'LOGGED', ?, ?, NOW())",
+                "INSERT INTO damages
+                    (concern_id, source_scope, damage_no, variant_id, qty, location, reason, severity, status, photo_url, created_by, created_at)
+                 VALUES (?, 'CONCERN', ?, ?, ?, 'Main Store', ?, 'MODERATE', 'LOGGED', ?, ?, NOW())",
                 [$concernId, $damageNo, $variantId, $qty, $reason, $photoUrl, $userId]
             );
             $damageId = (int)DB::lastInsertId();
@@ -118,7 +118,7 @@ class DamageService {
                 "Received damaged transfer under inward #{$inwardId}: {$reason}",
                 $userId
             );
-            AuditService::log('DAMAGE_LOG', 'concern_damages', $damageId, null, [
+            AuditService::log('DAMAGE_LOG', 'damages', $damageId, null, [
                 'damage_no' => $damageNo,
                 'variant_id' => $variantId,
                 'qty' => $qty,
@@ -201,23 +201,23 @@ class DamageService {
         try {
             $tableName = self::resolveTable($tableType);
 
-            // 1. Insert record
+            // 1. Insert record into unified `damages` table
             if ($tableType === 'WAREHOUSE') {
                 DB::query(
-                    "INSERT INTO warehouse_damages (concern_id, damage_no, warehouse_id, variant_id, qty, location, severity, status, resolution_reason, resolution_notes, photo_url, created_by, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, ?, ?, NOW())",
+                    "INSERT INTO damages (concern_id, source_scope, damage_no, warehouse_id, variant_id, qty, location, severity, status, resolution_reason, resolution_notes, photo_url, created_by, created_at)
+                     VALUES (?, 'WAREHOUSE', ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, ?, ?, NOW())",
                     [$concernId, $damageNo, (int)($locationId ?: 1), $variantId, $qty, $sourceLocation, $severity, $reason, $notes, $photoUrl, $userId]
                 );
             } elseif ($tableType === 'SHOP') {
                 DB::query(
-                    "INSERT INTO shop_damages (concern_id, damage_no, shop_id, variant_id, qty, location, severity, status, resolution_reason, resolution_notes, photo_url, created_by, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, ?, ?, NOW())",
+                    "INSERT INTO damages (concern_id, source_scope, damage_no, shop_id, variant_id, qty, location, severity, status, resolution_reason, resolution_notes, photo_url, created_by, created_at)
+                     VALUES (?, 'SHOP', ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, ?, ?, NOW())",
                     [$concernId, $damageNo, (int)($locationId ?: 1), $variantId, $qty, $sourceLocation, $severity, $reason, $notes, $photoUrl, $userId]
                 );
             } else {
                 DB::query(
-                    "INSERT INTO concern_damages (concern_id, damage_no, variant_id, qty, location, reason, severity, status, photo_url, created_by, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, NOW())",
+                    "INSERT INTO damages (concern_id, source_scope, damage_no, variant_id, qty, location, reason, severity, status, photo_url, created_by, created_at)
+                     VALUES (?, 'CONCERN', ?, ?, ?, ?, ?, ?, 'LOGGED', ?, ?, NOW())",
                     [$concernId, $damageNo, $variantId, $qty, $sourceLocation, $reason, $severity, $photoUrl, $userId]
                 );
             }
@@ -600,11 +600,7 @@ class DamageService {
     }
 
     private static function resolveTable(string $tableType): string {
-        return match (strtoupper($tableType)) {
-            'WAREHOUSE' => 'warehouse_damages',
-            'SHOP' => 'shop_damages',
-            default => 'concern_damages',
-        };
+        return 'damages';
     }
 
     private static function resolveRefModule(string $tableType): string {

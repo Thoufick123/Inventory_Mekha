@@ -8,7 +8,8 @@ final class SalesInvoiceSchema {
     private static bool $ensured = false;
 
     public static function ensure(): void {
-        if (self::$ensured) {
+        if (self::$ensured || \App\Core\SchemaGuard::isReady('sales_invoice_schema')) {
+            self::$ensured = true;
             return;
         }
 
@@ -42,5 +43,6 @@ final class SalesInvoiceSchema {
         }
 
         self::$ensured = true;
+        \App\Core\SchemaGuard::markReady('sales_invoice_schema');
     }
 }

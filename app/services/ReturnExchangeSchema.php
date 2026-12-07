@@ -10,7 +10,8 @@ final class ReturnExchangeSchema {
     private static bool $ensured = false;
 
     public static function ensure(): void {
-        if (self::$ensured) {
+        if (self::$ensured || \App\Core\SchemaGuard::isReady('return_exchange_schema')) {
+            self::$ensured = true;
             return;
         }
 
@@ -37,5 +38,6 @@ final class ReturnExchangeSchema {
         }
 
         self::$ensured = true;
+        \App\Core\SchemaGuard::markReady('return_exchange_schema');
     }
 }

@@ -356,7 +356,8 @@ DB::query("CREATE TABLE IF NOT EXISTS `doc_sequences` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 echo "  + `doc_sequences` table verified\n";
 
-// 13. CONCERN_DAMAGES (Lifecycle & Resolution Fields)
+// 13. CONCERN_DAMAGES (Lifecycle & Resolution Fields - legacy pre-Batch 4 guard)
+if (DB::fetch("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'concern_damages' LIMIT 1")) {
 echo "\n13. Checking `concern_damages`...\n";
 $cdCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `concern_damages`"), 'Field');
 $cdMissing = [
@@ -458,6 +459,9 @@ if (!in_array('inward_id', $wdCols, true)) {
     echo "  + Added `inward_id` to `warehouse_damages`\n";
 }
 echo "  + `warehouse_damages` and `shop_damages` tables verified\n";
+} else {
+    echo "\n13-14. Cloned damage tables already consolidated into `damages`\n";
+}
 
 // 14a. STOCK LEDGER VALUATION
 echo "\n14a. Checking `stock_ledger` valuation columns...\n";
@@ -1213,6 +1217,396 @@ if (!in_array('can_edit_price', $upCols, true)) {
     echo "  + Added `can_edit_price` to `user_permissions`\n";
 } else {
     echo "  . `can_edit_price` already exists on `user_permissions`\n";
+}
+
+// 34. PURCHASE DAMAGE EXCHANGES -> REPLACEMENT BATCH LINKAGE
+echo "\n34. Checking `purchase_bills.exchange_damage_id` & `purchase_damage_exchanges`...\n";
+$pbExCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `purchase_bills`"), 'Field');
+if (!in_array('exchange_damage_id', $pbExCols, true)) {
+    DB::query("ALTER TABLE `purchase_bills` ADD COLUMN `exchange_damage_id` INT NULL DEFAULT NULL AFTER `supplier_id`, ADD INDEX `idx_pb_exchange_damage` (`exchange_damage_id`)");
+    echo "  + Added `exchange_damage_id` to `purchase_bills`\n";
+} else {
+    echo "  . `exchange_damage_id` already exists on `purchase_bills`\n";
+}
+DB::query("CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `damage_id` INT NOT NULL,
+    `concern_id` INT NOT NULL,
+    `replacement_bill_id` INT NULL DEFAULT NULL,
+    `replacement_purchase_bill_item_id` INT NULL DEFAULT NULL,
+    `item_type` VARCHAR(30) NOT NULL,
+    `replacement_item_name` VARCHAR(255) NOT NULL,
+    `replacement_item_code` VARCHAR(100) NULL,
+    `replacement_qty` DECIMAL(12,2) NOT NULL,
+    `replacement_weight` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `replacement_unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `roll_source_color` VARCHAR(100) NULL,
+    `roll_source_design_name` VARCHAR(150) NULL,
+    `roll_source_purchase_date` DATE NULL,
+    `roll_source_spec_qty` DECIMAL(12,2) NULL,
+    `roll_source_spec_weight` DECIMAL(12,2) NULL,
+    `exchange_notes` TEXT NULL,
+    `created_by` INT NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_pde_damage` (`damage_id`),
+    INDEX `idx_pde_replacement_bill` (`concern_id`, `replacement_bill_id`),
+    INDEX `idx_pde_replacement_item` (`concern_id`, `replacement_purchase_bill_item_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdeExCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `purchase_damage_exchanges`"), 'Field');
+if (!in_array('replacement_bill_id', $pdeExCols, true)) {
+    DB::query("ALTER TABLE `purchase_damage_exchanges` ADD COLUMN `replacement_bill_id` INT NULL DEFAULT NULL AFTER `concern_id`");
+}
+if (!in_array('exchange_notes', $pdeExCols, true)) {
+    DB::query("ALTER TABLE `purchase_damage_exchanges` ADD COLUMN `exchange_notes` TEXT NULL AFTER `roll_source_spec_weight`");
+}
+echo "  + Verified `purchase_damage_exchanges` table and columns\n";
+
+// 35. BATCH 1 NORMALIZATION: MISSING FOREIGN KEYS & INDEXES
+echo "\n35. Applying Batch 1 Foreign Keys & Indexes...\n";
+
+$addIndexIfMissing = static function (string $table, string $indexName, string $columnsSql): void {
+    $exists = DB::fetch(
+        "SELECT 1 FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1",
+        [$table, $indexName]
+    );
+    if (!$exists) {
+        DB::query("ALTER TABLE `{$table}` ADD INDEX `{$indexName}` ({$columnsSql})");
+        echo "  + Added index `{$indexName}` on `{$table}`\n";
+    }
+};
+
+$addFkIfMissing = static function (
+    string $table,
+    string $constraintName,
+    string $column,
+    string $refTable,
+    string $refColumn = 'id',
+    string $onDelete = 'RESTRICT',
+    bool $nullable = false
+): void {
+    $fkExists = DB::fetch(
+        "SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = ?
+           AND COLUMN_NAME = ?
+           AND REFERENCED_TABLE_NAME = ?
+         LIMIT 1",
+        [$table, $column, $refTable]
+    );
+    if ($fkExists) {
+        echo "  . FK `{$table}`.`{$column}` -> `{$refTable}` already exists\n";
+        return;
+    }
+
+    // Clean orphans before adding FK constraint
+    if ($nullable) {
+        DB::query(
+            "UPDATE `{$table}` c
+             LEFT JOIN `{$refTable}` p ON p.`{$refColumn}` = c.`{$column}`
+             SET c.`{$column}` = NULL
+             WHERE c.`{$column}` IS NOT NULL AND p.`{$refColumn}` IS NULL"
+        );
+    } else {
+        DB::query(
+            "DELETE c FROM `{$table}` c
+             LEFT JOIN `{$refTable}` p ON p.`{$refColumn}` = c.`{$column}`
+             WHERE p.`{$refColumn}` IS NULL"
+        );
+    }
+
+    DB::query(
+        "ALTER TABLE `{$table}`
+         ADD CONSTRAINT `{$constraintName}`
+         FOREIGN KEY (`{$column}`) REFERENCES `{$refTable}` (`{$refColumn}`)
+         ON DELETE {$onDelete}"
+    );
+    echo "  + Added FK `{$constraintName}` (`{$table}`.`{$column}` -> `{$refTable}`.`{$refColumn}` ON DELETE {$onDelete})\n";
+};
+
+// Supporting indexes
+$addIndexIfMissing('qc_inspection_items', 'idx_qii_catalog', '`catalog_id`');
+$addIndexIfMissing('qc_inspection_items', 'idx_qii_stitching_item', '`stitching_item_id`');
+$addIndexIfMissing('qc_piece_items', 'idx_qpi_qc_item', '`qc_item_id`');
+$addIndexIfMissing('qc_piece_items', 'idx_qpi_variant', '`variant_id`');
+$addIndexIfMissing('qc_piece_items', 'idx_qpi_stitching_item', '`stitching_item_id`');
+$addIndexIfMissing('production_returns', 'idx_pr_customer', '`customer_id`');
+$addIndexIfMissing('production_returns', 'idx_pr_exchange_return', '`exchange_of_return_id`');
+$addIndexIfMissing('production_return_exchange_items', 'idx_prei_invoice_item', '`sales_invoice_item_id`');
+$addIndexIfMissing('production_stock_requests', 'idx_psr_source_concern', '`source_concern_id`');
+$addIndexIfMissing('production_stock_requests', 'idx_psr_dest_concern', '`destination_concern_id`');
+$addIndexIfMissing('production_stock_request_audits', 'idx_psra_item', '`item_id`');
+$addIndexIfMissing('production_stock_request_audits', 'idx_psra_actor', '`actor_id`');
+
+// Foreign keys
+$addFkIfMissing('batch_items', 'fk_batch_items_concern', 'concern_id', 'concerns', 'id', 'CASCADE', false);
+$addFkIfMissing('batch_items', 'fk_batch_items_batch', 'batch_id', 'batches', 'id', 'CASCADE', false);
+$addFkIfMissing('batch_items', 'fk_batch_items_variant', 'variant_id', 'variants', 'id', 'RESTRICT', false);
+
+$addFkIfMissing('qc_inspection_items', 'fk_qii_qc', 'qc_id', 'qc_inspections', 'id', 'CASCADE', false);
+$addFkIfMissing('qc_inspection_items', 'fk_qii_catalog', 'catalog_id', 'catalogs', 'id', 'SET NULL', true);
+$addFkIfMissing('qc_inspection_items', 'fk_qii_variant', 'variant_id', 'variants', 'id', 'SET NULL', true);
+$addFkIfMissing('qc_inspection_items', 'fk_qii_stitching_item', 'stitching_item_id', 'stitching_items', 'id', 'SET NULL', true);
+
+$addFkIfMissing('qc_piece_items', 'fk_qpi_qc', 'qc_id', 'qc_inspections', 'id', 'CASCADE', false);
+$addFkIfMissing('qc_piece_items', 'fk_qpi_qc_item', 'qc_item_id', 'qc_inspection_items', 'id', 'CASCADE', true);
+$addFkIfMissing('qc_piece_items', 'fk_qpi_variant', 'variant_id', 'variants', 'id', 'SET NULL', true);
+$addFkIfMissing('qc_piece_items', 'fk_qpi_stitching_item', 'stitching_item_id', 'stitching_items', 'id', 'SET NULL', true);
+
+$addFkIfMissing('production_returns', 'fk_pr_concern', 'concern_id', 'concerns', 'id', 'CASCADE', false);
+$addFkIfMissing('production_returns', 'fk_pr_customer', 'customer_id', 'customers', 'id', 'SET NULL', true);
+$addFkIfMissing('production_returns', 'fk_pr_invoice', 'sales_invoice_id', 'sales_invoices', 'id', 'SET NULL', true);
+$addFkIfMissing('production_returns', 'fk_pr_exchange_return', 'exchange_of_return_id', 'production_returns', 'id', 'SET NULL', true);
+
+$addFkIfMissing('production_return_items', 'fk_pri_return', 'return_id', 'production_returns', 'id', 'CASCADE', false);
+$addFkIfMissing('production_return_items', 'fk_pri_variant', 'variant_id', 'variants', 'id', 'RESTRICT', false);
+
+$addFkIfMissing('production_return_exchange_items', 'fk_prei_return', 'return_id', 'production_returns', 'id', 'CASCADE', false);
+$addFkIfMissing('production_return_exchange_items', 'fk_prei_variant', 'variant_id', 'variants', 'id', 'RESTRICT', false);
+$addFkIfMissing('production_return_exchange_items', 'fk_prei_invoice_item', 'sales_invoice_item_id', 'sales_invoice_items', 'id', 'SET NULL', true);
+
+$addFkIfMissing('production_stock_requests', 'fk_psr_concern', 'concern_id', 'concerns', 'id', 'CASCADE', false);
+$addFkIfMissing('production_stock_requests', 'fk_psr_source_concern', 'source_concern_id', 'concerns', 'id', 'SET NULL', true);
+$addFkIfMissing('production_stock_requests', 'fk_psr_dest_concern', 'destination_concern_id', 'concerns', 'id', 'SET NULL', true);
+
+$addFkIfMissing('production_stock_request_items', 'fk_psri_request', 'request_id', 'production_stock_requests', 'id', 'CASCADE', false);
+$addFkIfMissing('production_stock_request_items', 'fk_psri_variant', 'variant_id', 'variants', 'id', 'RESTRICT', false);
+
+$addFkIfMissing('production_stock_request_audits', 'fk_psra_request', 'request_id', 'production_stock_requests', 'id', 'CASCADE', false);
+$addFkIfMissing('production_stock_request_audits', 'fk_psra_item', 'item_id', 'production_stock_request_items', 'id', 'SET NULL', true);
+$addFkIfMissing('production_stock_request_audits', 'fk_psra_actor', 'actor_id', 'users', 'id', 'SET NULL', true);
+
+// 36. BATCH 2 NORMALIZATION: 1NF CHILD TABLES & BACKFILL
+echo "\n36. Applying Batch 2 1NF Normalization...\n";
+
+DB::query("CREATE TABLE IF NOT EXISTS `batch_qc_links` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `batch_id` INT NOT NULL,
+    `qc_inspection_id` INT NOT NULL,
+    `is_primary` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bql_batch_qc` (`batch_id`, `qc_inspection_id`),
+    KEY `idx_bql_qc` (`qc_inspection_id`),
+    CONSTRAINT `fk_bql_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bql_qc` FOREIGN KEY (`qc_inspection_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Verified `batch_qc_links`\n";
+
+DB::query("CREATE TABLE IF NOT EXISTS `cashier_shift_denominations` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `shift_id` INT NOT NULL,
+    `phase` ENUM('OPEN','CLOSE') NOT NULL,
+    `denomination_kind` ENUM('NOTE','COIN','CUSTOM_COIN','COINS_LUMP') NOT NULL DEFAULT 'NOTE',
+    `denomination_label` VARCHAR(50) NOT NULL,
+    `denomination_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `count_qty` INT NOT NULL DEFAULT 0,
+    `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_csd_shift_phase_kind_label` (`shift_id`, `phase`, `denomination_kind`, `denomination_label`),
+    KEY `idx_csd_shift_phase` (`shift_id`, `phase`),
+    CONSTRAINT `fk_csd_shift` FOREIGN KEY (`shift_id`) REFERENCES `cashier_shifts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Verified `cashier_shift_denominations`\n";
+
+DB::query("CREATE TABLE IF NOT EXISTS `variant_attribute_values` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `variant_id` INT NOT NULL,
+    `attribute_key` VARCHAR(100) NOT NULL,
+    `attribute_value` VARCHAR(255) NOT NULL DEFAULT '',
+    `is_custom` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_vav_variant_key` (`variant_id`, `attribute_key`),
+    KEY `idx_vav_key_val` (`attribute_key`, `attribute_value`),
+    CONSTRAINT `fk_vav_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Verified `variant_attribute_values`\n";
+
+// Backfill batch_qc_links
+$batchRows = DB::fetchAll("SELECT id, qc_batch_id, additional_qc_batch_ids FROM `batches` WHERE qc_batch_id IS NOT NULL OR (additional_qc_batch_ids IS NOT NULL AND TRIM(additional_qc_batch_ids) != '')");
+$bqlSynced = 0;
+foreach ($batchRows as $bRow) {
+    $bid = (int)$bRow['id'];
+    $primaryQc = (int)($bRow['qc_batch_id'] ?? 0);
+    if ($primaryQc > 0 && DB::fetch("SELECT id FROM `qc_inspections` WHERE id = ?", [$primaryQc])) {
+        DB::query(
+            "INSERT INTO `batch_qc_links` (`batch_id`, `qc_inspection_id`, `is_primary`) VALUES (?, ?, 1)
+             ON DUPLICATE KEY UPDATE `is_primary` = GREATEST(`is_primary`, 1)",
+            [$bid, $primaryQc]
+        );
+        $bqlSynced++;
+    }
+    $extraRaw = trim((string)($bRow['additional_qc_batch_ids'] ?? ''));
+    if ($extraRaw !== '') {
+        $decoded = json_decode($extraRaw, true);
+        $extraIds = is_array($decoded) ? $decoded : explode(',', $extraRaw);
+        foreach ($extraIds as $eid) {
+            $qcId = (int)trim((string)$eid);
+            if ($qcId > 0 && $qcId !== $primaryQc && DB::fetch("SELECT id FROM `qc_inspections` WHERE id = ?", [$qcId])) {
+                DB::query(
+                    "INSERT IGNORE INTO `batch_qc_links` (`batch_id`, `qc_inspection_id`, `is_primary`) VALUES (?, ?, 0)",
+                    [$bid, $qcId]
+                );
+                $bqlSynced++;
+            }
+        }
+    }
+}
+echo "  + Backfilled {$bqlSynced} row(s) into `batch_qc_links`\n";
+
+// Backfill cashier_shift_denominations
+$shiftRows = DB::fetchAll("SELECT id, denominations_json, closing_denominations_json FROM `cashier_shifts`");
+$csdShifts = 0;
+foreach ($shiftRows as $sRow) {
+    $sid = (int)$sRow['id'];
+    if (!empty($sRow['denominations_json'])) {
+        \App\Services\CashDenominationService::syncShiftDenominations($sid, 'OPEN', $sRow['denominations_json']);
+        $csdShifts++;
+    }
+    if (!empty($sRow['closing_denominations_json'])) {
+        \App\Services\CashDenominationService::syncShiftDenominations($sid, 'CLOSE', $sRow['closing_denominations_json']);
+        $csdShifts++;
+    }
+}
+echo "  + Backfilled {$csdShifts} shift phase(s) into `cashier_shift_denominations`\n";
+
+// Backfill variant_attribute_values
+$varAttrRows = DB::fetchAll("SELECT id, attributes FROM `variants` WHERE attributes IS NOT NULL AND TRIM(attributes) != ''");
+foreach ($varAttrRows as $vRow) {
+    \App\Services\VariantAttributeService::syncFromAttributes((int)$vRow['id'], $vRow['attributes']);
+}
+echo "  + Backfilled " . count($varAttrRows) . " variant(s) into `variant_attribute_values`\n";
+
+// 37. BATCH 3 NORMALIZATION: DROP REDUNDANT 3NF NAME COLUMNS
+echo "\n37. Applying Batch 3 3NF Normalization...\n";
+
+$dropColumnIfExists = static function (string $table, string $column): void {
+    $exists = DB::fetch(
+        "SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1",
+        [$table, $column]
+    );
+    if ($exists) {
+        DB::query("ALTER TABLE `{$table}` DROP COLUMN `{$column}`");
+        echo "  - Dropped redundant column `{$table}`.`{$column}`\n";
+    } else {
+        echo "  . `{$table}`.`{$column}` already removed\n";
+    }
+};
+
+$dropColumnIfExists('cutting_logs', 'cutting_master_name');
+$dropColumnIfExists('stitching_logs', 'tailor_name');
+$dropColumnIfExists('cashier_shifts', 'cashier_name');
+
+// 38. BATCH 4 NORMALIZATION: CONSOLIDATE CLONED DAMAGE TABLES INTO `damages`
+echo "\n38. Applying Batch 4 Consolidation (`concern_damages` + `warehouse_damages` + `shop_damages` -> `damages`)...\n";
+
+DB::query("CREATE TABLE IF NOT EXISTS `damages` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `concern_id` INT NOT NULL,
+    `source_scope` ENUM('CONCERN','SHOP','WAREHOUSE') NOT NULL DEFAULT 'CONCERN',
+    `damage_no` VARCHAR(50) NOT NULL,
+    `warehouse_id` INT NULL DEFAULT NULL,
+    `shop_id` INT NULL DEFAULT NULL,
+    `inward_id` INT NULL DEFAULT NULL,
+    `variant_id` INT NOT NULL,
+    `qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `location` VARCHAR(100) NOT NULL DEFAULT 'Main Store',
+    `damage_type` VARCHAR(50) NULL DEFAULT NULL,
+    `reason` TEXT NULL,
+    `severity` ENUM('MINOR','MODERATE','SEVERE','SCRAP') NOT NULL DEFAULT 'MODERATE',
+    `status` ENUM('LOGGED','INSPECTED','RESOLVED','CANCELLED') NOT NULL DEFAULT 'LOGGED',
+    `resolution_action` ENUM('SCRAP','WRITE_OFF','SALVAGE','REPAIR','REWORK','RETURN_TO_SUPPLIER','RETURN_TO_WAREHOUSE','SUPPLIER_REPLACEMENT') DEFAULT NULL,
+    `resolution_reason` VARCHAR(255) NULL DEFAULT NULL,
+    `resolution_notes` TEXT NULL,
+    `loss_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `damage_photo_url` VARCHAR(1000) NULL DEFAULT NULL,
+    `photo_url` VARCHAR(1000) NULL DEFAULT NULL,
+    `replacement_variant_id` INT NULL DEFAULT NULL,
+    `replacement_qr_code` VARCHAR(100) NULL DEFAULT NULL,
+    `replacement_inwarded_at` DATETIME NULL DEFAULT NULL,
+    `resolved_by` INT NULL DEFAULT NULL,
+    `resolved_at` DATETIME NULL DEFAULT NULL,
+    `cancelled_by` INT NULL DEFAULT NULL,
+    `cancelled_at` DATETIME NULL DEFAULT NULL,
+    `cancel_reason` TEXT NULL,
+    `created_by` INT NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_damages_no` (`damage_no`),
+    KEY `idx_damages_concern_scope` (`concern_id`, `source_scope`),
+    KEY `idx_damages_variant` (`variant_id`),
+    KEY `idx_damages_status` (`status`),
+    KEY `idx_damages_inward` (`inward_id`),
+    KEY `idx_damages_repl_variant` (`replacement_variant_id`),
+    KEY `idx_damages_created_by` (`created_by`),
+    CONSTRAINT `fk_damages_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_damages_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_damages_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_damages_repl_variant` FOREIGN KEY (`replacement_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_damages_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+echo "  + Verified unified `damages` table\n";
+
+$tableExists = static function (string $table): bool {
+    return (bool)DB::fetch(
+        "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1",
+        [$table]
+    );
+};
+
+if ($tableExists('concern_damages')) {
+    DB::query("INSERT IGNORE INTO `damages` (
+        `concern_id`, `source_scope`, `damage_no`, `variant_id`, `qty`, `location`, `reason`,
+        `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+        `damage_photo_url`, `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+        `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    )
+    SELECT `concern_id`, 'CONCERN', `damage_no`, `variant_id`, `qty`, `location`, `reason`,
+           `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+           `damage_photo_url`, `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+           `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    FROM `concern_damages`");
+    DB::query("DROP TABLE `concern_damages`");
+    echo "  - Migrated & dropped `concern_damages`\n";
+}
+
+if ($tableExists('warehouse_damages')) {
+    DB::query("INSERT IGNORE INTO `damages` (
+        `concern_id`, `source_scope`, `damage_no`, `warehouse_id`, `inward_id`, `variant_id`, `qty`, `location`, `damage_type`,
+        `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+        `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+        `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    )
+    SELECT `concern_id`, 'WAREHOUSE', `damage_no`, `warehouse_id`, `inward_id`, `variant_id`, `qty`, `location`, `damage_type`,
+           `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+           `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+           `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    FROM `warehouse_damages`");
+    DB::query("DROP TABLE `warehouse_damages`");
+    echo "  - Migrated & dropped `warehouse_damages`\n";
+}
+
+if ($tableExists('shop_damages')) {
+    DB::query("INSERT IGNORE INTO `damages` (
+        `concern_id`, `source_scope`, `damage_no`, `shop_id`, `variant_id`, `qty`, `location`, `damage_type`,
+        `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+        `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+        `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    )
+    SELECT `concern_id`, 'SHOP', `damage_no`, `shop_id`, `variant_id`, `qty`, `location`, `damage_type`,
+           `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
+           `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+           `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
+    FROM `shop_damages`");
+    DB::query("DROP TABLE `shop_damages`");
+    echo "  - Migrated & dropped `shop_damages`\n";
+}
+
+if (class_exists(\App\Core\SchemaGuard::class)) {
+    \App\Core\SchemaGuard::reset();
 }
 
 echo "\n========================================================\n";

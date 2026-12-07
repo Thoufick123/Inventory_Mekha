@@ -206,7 +206,7 @@ class DocumentNumberService {
                 case 'DAMAGE_CONCERN':
                 case 'DAMAGE':
                     $v3 = DB::fetchValue(
-                        "SELECT MAX(damage_no) FROM concern_damages WHERE concern_id = ? AND damage_no LIKE ?",
+                        "SELECT MAX(damage_no) FROM damages WHERE concern_id = ? AND damage_no LIKE ?",
                         [$concernId, $pattern]
                     );
                     if ($v3) {

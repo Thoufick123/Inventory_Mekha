@@ -102,4 +102,87 @@ class CashDenominationService {
             throw new InvalidArgumentException('This coin denomination already exists for the selected concern.');
         }
     }
+
+    /**
+     * Synchronizes normalized `cashier_shift_denominations` rows from a shift denomination payload.
+     *
+     * @param int $shiftId
+     * @param string $phase 'OPEN' or 'CLOSE'
+     * @param array|string|null $rawPayload
+     */
+    public static function syncShiftDenominations(int $shiftId, string $phase, $rawPayload): void {
+        $phase = strtoupper(trim($phase)) === 'CLOSE' ? 'CLOSE' : 'OPEN';
+        if ($shiftId <= 0) {
+            return;
+        }
+        $payload = is_array($rawPayload)
+            ? $rawPayload
+            : json_decode((string)$rawPayload, true);
+
+        DB::query(
+            "DELETE FROM `cashier_shift_denominations` WHERE `shift_id` = ? AND `phase` = ?",
+            [$shiftId, $phase]
+        );
+        if (!is_array($payload) || empty($payload)) {
+            return;
+        }
+
+        $upsert = static function (string $kind, string $label, float $unitVal, int $qty, float $amount) use ($shiftId, $phase): void {
+            DB::query(
+                "INSERT INTO `cashier_shift_denominations`
+                    (`shift_id`, `phase`, `denomination_kind`, `denomination_label`, `denomination_value`, `count_qty`, `amount`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    `denomination_value` = VALUES(`denomination_value`),
+                    `count_qty` = VALUES(`count_qty`),
+                    `amount` = VALUES(`amount`)",
+                [$shiftId, $phase, $kind, substr($label, 0, 50), round($unitVal, 2), $qty, round($amount, 2)]
+            );
+        };
+
+        foreach ($payload as $key => $val) {
+            if ($key === 'total' || $key === 'counted') {
+                continue;
+            }
+            if ($key === 'coins' && is_numeric($val)) {
+                $amt = (float)$val;
+                if ($amt > 0) {
+                    $upsert('COINS_LUMP', 'coins', 1.00, 1, $amt);
+                }
+                continue;
+            }
+            if ($key === 'coin_denominations' && is_array($val)) {
+                foreach ($val as $coinLabel => $cnt) {
+                    $qty = (int)$cnt;
+                    $unitVal = is_numeric($coinLabel) ? (float)$coinLabel : 0.0;
+                    if ($qty > 0 || $unitVal > 0) {
+                        $upsert('COIN', (string)$coinLabel, $unitVal, $qty, $qty * $unitVal);
+                    }
+                }
+                continue;
+            }
+            if ($key === 'custom_coins' && is_array($val)) {
+                foreach ($val as $idx => $item) {
+                    if (is_array($item)) {
+                        $unitVal = (float)($item['value'] ?? $item['denomination_value'] ?? 0);
+                        $qty = (int)($item['count'] ?? $item['qty'] ?? 0);
+                        $label = (string)($item['label'] ?? $unitVal);
+                    } else {
+                        $unitVal = is_numeric($idx) ? (float)$idx : 0.0;
+                        $qty = (int)$item;
+                        $label = (string)$idx;
+                    }
+                    if ($label !== '' && ($qty > 0 || $unitVal > 0)) {
+                        $upsert('CUSTOM_COIN', $label, $unitVal, $qty, $qty * $unitVal);
+                    }
+                }
+                continue;
+            }
+            if (is_numeric($key) && is_numeric($val)) {
+                $unitVal = (float)$key;
+                $qty = (int)$val;
+                $upsert('NOTE', (string)$key, $unitVal, $qty, $qty * $unitVal);
+            }
+        }
+    }
 }

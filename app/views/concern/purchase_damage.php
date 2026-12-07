@@ -222,6 +222,19 @@
                                 <td>
                                     <div class="fw-semibold"><?= htmlspecialchars($damage['item_name']) ?></div>
                                     <small class="text-muted"><?= htmlspecialchars($damage['item_code'] ?: '—') ?></small>
+                                    <?php if (($damage['action_taken'] ?? '') === 'Exchanged' && !empty($damage['exchange_bill_id'])): ?>
+                                        <small class="d-block text-success mt-1">
+                                            <i class="bi bi-arrow-left-right me-1"></i>
+                                            Replacement: <?= htmlspecialchars($damage['exchange_invoice_no'] ?: ($damage['exchange_bill_no'] ?? ('#' . (int) $damage['exchange_bill_id']))) ?>
+                                            · <?= htmlspecialchars($damage['exchange_item_name'] ?: $damage['item_name']) ?>
+                                            &times; <?= number_format((float) ($damage['exchange_qty'] ?? 0), 2) ?>
+                                            <?php if (($damage['exchange_inward_status'] ?? 'pending') === 'completed'): ?>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">In Stock</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Pending Labels &amp; Stock</span>
+                                            <?php endif; ?>
+                                        </small>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php
@@ -247,7 +260,12 @@
                                 </td>
                                 <td class="fw-bold text-danger">-<?= number_format((float)$damage['qty'], 2) ?></td>
                                 <td class="small"><?= htmlspecialchars($damage['reason'] ?: 'Unspecified defect') ?></td>
-                                <td><span class="badge bg-warning-subtle text-warning-emphasis"><?= htmlspecialchars($damage['action_taken'] ?: 'Quarantined') ?></span></td>
+                                <td>
+                                    <?php $dmgStatus = $damage['action_taken'] ?: 'Quarantined'; ?>
+                                    <span class="badge <?= $dmgStatus === 'Exchanged' ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-warning-subtle text-warning-emphasis' ?>">
+                                        <?= htmlspecialchars($dmgStatus) ?>
+                                    </span>
+                                </td>
                                 <td class="small text-muted"><?= date('d M Y', strtotime($damage['created_at'])) ?></td>
                                 <td>
                                     <?php if (
@@ -264,6 +282,22 @@
                                                     data-notes="<?= htmlspecialchars($damage['notes'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="editQuarantineRecord(this)" title="Edit quarantine record">
                                                     <i class="bi bi-pencil-square"></i>
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-info p-1"
+                                                    data-damage-id="<?= (int)$damage['record_id'] ?>"
+                                                    data-concern-id="<?= (int)$damage['concern_id'] ?>"
+                                                    data-damage-no="<?= htmlspecialchars($damage['damage_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-item-type="<?= htmlspecialchars($damage['item_type'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-supplier-name="<?= htmlspecialchars($damage['supplier_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-item-name="<?= htmlspecialchars($damage['item_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-color="<?= htmlspecialchars($damage['source_color'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-pattern="<?= htmlspecialchars($damage['source_pattern'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-qty="<?= htmlspecialchars((string)$damage['qty'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-weight="<?= htmlspecialchars((string)($damage['damaged_weight'] ?? 0), ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-purchase-date="<?= htmlspecialchars($damage['source_purchase_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-expiry-date="<?= htmlspecialchars($damage['source_expiry_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                    onclick="openDamageExchangeModal(this)" title="Exchange with Supplier Replacement">
+                                                    <i class="bi bi-arrow-left-right"></i>
                                                 </button>
                                             <?php endif; ?>
                                             <?php if ($canDeleteDamage): ?>
@@ -287,6 +321,10 @@
                                                 </form>
                                             <?php endif; ?>
                                         </div>
+                                    <?php elseif (($damage['history_source'] ?? '') === 'quarantine' && ($damage['action_taken'] ?? '') === 'Exchanged' && !empty($damage['exchange_bill_id'])): ?>
+                                        <a href="<?= \App\Core\Controller::url('/m/product_adding?bill_id=' . (int)$damage['exchange_bill_id']) ?>" class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap" title="Print replacement labels and add to stock">
+                                            <i class="bi bi-upc-scan me-1"></i>Labels &amp; Stock
+                                        </a>
                                     <?php elseif (($damage['history_source'] ?? '') === 'quarantine'): ?>
                                         <span class="text-muted">Read-only</span>
                                     <?php else: ?>
@@ -331,6 +369,70 @@
                         <div class="modal-footer py-2">
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                             <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2 me-1"></i>Save Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="damageExchangeModal" tabindex="-1" aria-labelledby="damageExchangeModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form action="<?= \App\Core\Controller::url('/m/purchase_damage/exchange') ?>" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="damage_id" id="exchange_damage_id">
+                        <input type="hidden" name="concern_id" id="exchange_concern_id">
+                        <div class="modal-header py-2">
+                            <h5 class="modal-title fs-6 fw-bold" id="damageExchangeModalLabel">
+                                <i class="bi bi-arrow-left-right text-info me-1"></i>Exchange with Supplier Replacement
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-info py-2 px-3 small mb-3">
+                                <div class="fw-semibold" id="exchangeContextHeader">Damaged Record</div>
+                                <div>Creates a replacement batch under the Supplier in <strong>Product Adding</strong> with <strong>₹0.00 extra invoice charge</strong> so you can print new labels and add stock.</div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <label for="exchange_item_name" class="form-label small fw-semibold mb-1">Replacement Fabric / Product Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm" id="exchange_item_name" name="replacement_item_name" required>
+                                </div>
+                                <div class="col-md-6" id="exchangeColorCol">
+                                    <label for="exchange_color" class="form-label small fw-semibold mb-1">Color</label>
+                                    <input type="text" class="form-control form-control-sm" id="exchange_color" name="replacement_color" placeholder="e.g. Red">
+                                </div>
+                                <div class="col-md-6" id="exchangePatternCol">
+                                    <label for="exchange_pattern" class="form-label small fw-semibold mb-1">Pattern / Design</label>
+                                    <input type="text" class="form-control form-control-sm" id="exchange_pattern" name="replacement_pattern" placeholder="e.g. Plain">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="exchange_qty" class="form-label small fw-semibold mb-1">Replacement Qty <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control form-control-sm" id="exchange_qty" name="replacement_qty" min="0.01" step="0.01" required>
+                                </div>
+                                <div class="col-md-6" id="exchangeWeightCol">
+                                    <label for="exchange_weight" class="form-label small fw-semibold mb-1">Replacement Weight (kg)</label>
+                                    <input type="number" class="form-control form-control-sm" id="exchange_weight" name="replacement_weight" min="0" step="0.01">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="exchange_purchase_date" class="form-label small fw-semibold mb-1">Purchase Date <span class="text-muted fw-normal">(optional)</span></label>
+                                    <input type="date" class="form-control form-control-sm" id="exchange_purchase_date" name="replacement_purchase_date">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="exchange_expiry_date" class="form-label small fw-semibold mb-1">Expiry Date <span class="text-muted fw-normal">(optional)</span></label>
+                                    <input type="date" class="form-control form-control-sm" id="exchange_expiry_date" name="replacement_expiry_date">
+                                </div>
+                                <div class="col-12">
+                                    <label for="exchange_notes" class="form-label small fw-semibold mb-1">Exchange Notes</label>
+                                    <textarea class="form-control form-control-sm" id="exchange_notes" name="notes" rows="2" maxlength="1000" placeholder="Optional supplier replacement reference or notes"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer py-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-sm btn-info text-white fw-semibold">
+                                <i class="bi bi-arrow-left-right me-1"></i>Create Replacement Batch &amp; Print Labels
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -386,6 +488,30 @@ function editQuarantineRecord(button) {
     document.getElementById('edit_damage_qty').value = button.dataset.qty || '1';
     document.getElementById('edit_damage_reason').value = button.dataset.reason || '';
     document.getElementById('edit_damage_notes').value = button.dataset.notes || '';
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+
+function openDamageExchangeModal(button) {
+    const modal = document.getElementById('damageExchangeModal');
+    if (!modal || !button) return;
+    const d = button.dataset || {};
+    const itemType = d.itemType || '';
+    document.getElementById('exchange_damage_id').value = d.damageId || '';
+    document.getElementById('exchange_concern_id').value = d.concernId || '';
+    document.getElementById('exchange_item_name').value = d.itemName || '';
+    document.getElementById('exchange_color').value = d.color || '';
+    document.getElementById('exchange_pattern').value = d.pattern || '';
+    document.getElementById('exchange_qty').value = itemType === 'rolls' ? String(Math.max(1, Math.round(Number(d.qty || 1)))) : (d.qty || '1');
+    document.getElementById('exchange_qty').step = itemType === 'rolls' ? '1' : '0.01';
+    document.getElementById('exchange_qty').min = itemType === 'rolls' ? '1' : '0.01';
+    document.getElementById('exchange_weight').value = d.weight || '';
+    document.getElementById('exchange_purchase_date').value = d.purchaseDate ? String(d.purchaseDate).slice(0, 10) : '';
+    document.getElementById('exchange_expiry_date').value = d.expiryDate ? String(d.expiryDate).slice(0, 10) : '';
+    document.getElementById('exchange_notes').value = '';
+    const supplier = d.supplierName ? `Supplier: ${d.supplierName}` : 'No supplier mapped';
+    document.getElementById('exchangeContextHeader').textContent = `${d.damageNo || 'Damage'} · ${supplier}`;
+    document.getElementById('exchangePatternCol').classList.toggle('d-none', itemType !== 'rolls');
+    document.getElementById('exchangeWeightCol').classList.toggle('d-none', itemType === 'garment_other');
     bootstrap.Modal.getOrCreateInstance(modal).show();
 }
 

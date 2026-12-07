@@ -184,7 +184,10 @@ class ProductionController extends Controller {
      * Self-healing schema guard ensuring all 3-tier hierarchy & catalog & program tables exist
      */
     private function ensureCatalogSchema(): void {
-        if (self::$schemaEnsured) return;
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('prod_catalog')) {
+            self::$schemaEnsured = true;
+            return;
+        }
         try {
             // 1. Ensure sub_subcategories exists
             DB::query("CREATE TABLE IF NOT EXISTS `sub_subcategories` (
@@ -374,6 +377,7 @@ class ProductionController extends Controller {
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('prod_catalog');
         } catch (\Throwable $e) {
             error_log("Schema ensure error: " . $e->getMessage());
         }
@@ -1636,6 +1640,7 @@ class ProductionController extends Controller {
             );
 
             DB::commit();
+            \App\Services\RollRegistryService::syncSpecs((int)$cid);
             $this->flash('success', "Production Program '{$programCode}' ({$programName}) scheduled successfully with " . count($validatedRolls) . " fabric roll allocations.");
         } catch (Exception $e) {
             DB::rollBack();
@@ -2401,6 +2406,7 @@ class ProductionController extends Controller {
             ]);
 
             DB::commit();
+            \App\Services\RollRegistryService::syncSpecs((int)$program['concern_id']);
             $this->flash('success', "Production Program '{$program['program_no']}' updated successfully.");
         } catch (Exception $e) {
             DB::rollBack();
@@ -2438,6 +2444,7 @@ class ProductionController extends Controller {
         if ($hasCutting > 0 || $hasStitching > 0) {
             // Cannot hard delete because cutting/stitching consumed goods. Mark cancelled.
             DB::query("UPDATE production_programs SET status = 'cancelled', updated_at = NOW() WHERE id = ?", [$id]);
+            \App\Services\RollRegistryService::syncSpecs((int)$program['concern_id']);
             AuditLog::log('UPDATE', 'production_programs', $id, $program, ['status' => 'cancelled']);
             $this->flash('warning', "Program '{$program['program_no']}' has active cutting/production history. It has been marked as Cancelled rather than deleted to protect ledger integrity.");
         } else {
@@ -2447,6 +2454,7 @@ class ProductionController extends Controller {
                 DB::query("DELETE FROM production_programs WHERE id = ?", [$id]);
                 AuditLog::log('DELETE', 'production_programs', $id, $program, null);
                 DB::commit();
+                \App\Services\RollRegistryService::syncSpecs((int)$program['concern_id']);
                 $this->flash('success', "Production Program '{$program['program_no']}' deleted successfully and fabric rolls released back to stock.");
             } catch (Exception $e) {
                 DB::rollBack();
@@ -2493,7 +2501,10 @@ class ProductionController extends Controller {
      */
     private function ensureCuttingSchema(): void {
         static $checked = false;
-        if ($checked) return;
+        if ($checked || \App\Core\SchemaGuard::isReady('prod_cutting')) {
+            $checked = true;
+            return;
+        }
         $checked = true;
 
         DB::query("
@@ -2516,7 +2527,6 @@ class ProductionController extends Controller {
             'cutting_name'          => "VARCHAR(255) NULL AFTER lot_no",
             'status'                => "ENUM('in_progress', 'planned', 'completed') DEFAULT 'in_progress' AFTER cutting_name",
             'cutting_master_id'     => "INT NULL AFTER status",
-            'cutting_master_name'   => "VARCHAR(150) NULL AFTER cutting_master_id",
             'total_roll_weight'     => "DECIMAL(12,2) DEFAULT 0.00 AFTER consumed_qty",
             'total_roll_price'      => "DECIMAL(12,2) DEFAULT 0.00 AFTER total_roll_weight",
             'fabric_rate_per_kg'    => "DECIMAL(12,2) DEFAULT 0.00 AFTER total_roll_price",
@@ -2584,6 +2594,7 @@ class ProductionController extends Controller {
                 KEY idx_cws_cutting (cutting_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         ");
+        \App\Core\SchemaGuard::markReady('prod_cutting');
     }
 
     /**
@@ -2632,7 +2643,7 @@ class ProductionController extends Controller {
         $sql = "SELECT cl.*, 
                        pp.program_no, pp.program_name, pp.planned_qty AS program_planned_qty,
                        c.name AS catalog_name, c.style_code AS catalog_code,
-                       COALESCE(cl.cutting_master_name, cm.name) AS master_name,
+                       cm.name AS master_name,
                        con.name AS concern_name,
                        dcon.name AS destination_concern_name,
                        dcon.code AS destination_concern_code,
@@ -3572,11 +3583,11 @@ class ProductionController extends Controller {
             DB::query(
                 "INSERT INTO cutting_logs (
                     concern_id, log_no, batch_no, cutting_name, status,
-                    program_id, cutting_master_id, cutting_master_name,
+                    program_id, cutting_master_id,
                     consumed_qty, total_roll_weight, total_roll_price, fabric_rate_per_kg,
                     cut_pieces, wastage_qty, wastage_cost, wastage_percent, used_weight, fabric_cost_per_piece,
                     sold_wastage_qty, wastage_unit, notes, created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.00, 'kg', ?, ?, NOW())",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.00, 'kg', ?, ?, NOW())",
                 [
                     $batchConcernId,
                     $batchNo,
@@ -3585,7 +3596,6 @@ class ProductionController extends Controller {
                     $status,
                     $progId,
                     $cuttingMasterId,
-                    $masterName,
                     $usedWeight,
                     $totalRollWeight,
                     $totalRollPrice,
@@ -4115,7 +4125,6 @@ class ProductionController extends Controller {
                     cutting_name = ?,
                     status = ?,
                     cutting_master_id = ?,
-                    cutting_master_name = ?,
                     consumed_qty = ?,
                     cut_pieces = ?,
                     wastage_qty = ?,
@@ -4130,7 +4139,6 @@ class ProductionController extends Controller {
                     $cuttingName,
                     $status,
                     $cuttingMasterId,
-                    $masterName,
                     $usedWeight,
                     $totalCutPieces,
                     $wastageWeight,
@@ -4631,6 +4639,9 @@ class ProductionController extends Controller {
      * Ensure all stitching tables and columns are up to date
      */
     public function ensureStitchingSchema(): void {
+        if (\App\Core\SchemaGuard::isReady('prod_stitching')) {
+            return;
+        }
         try {
             DB::query("
             CREATE TABLE IF NOT EXISTS stitching_masters (
@@ -4652,8 +4663,7 @@ class ProductionController extends Controller {
                 'status'           => "ENUM('in_progress', 'planned', 'completed') DEFAULT 'in_progress' AFTER stitching_name",
                 'cutting_id'       => "INT NULL AFTER status",
                 'tailor_id'        => "INT NULL AFTER cutting_id",
-                'tailor_name'      => "VARCHAR(150) NULL AFTER tailor_id",
-                'stitching_date'   => "DATE NULL DEFAULT NULL AFTER tailor_name",
+                'stitching_date'   => "DATE NULL DEFAULT NULL AFTER tailor_id",
                 'cut_pieces'       => "INT NOT NULL DEFAULT 0 AFTER input_pieces",
                 'cut_weight'       => "DECIMAL(12,2) DEFAULT 0.00 AFTER stitched_pieces",
                 'stitch_weight'    => "DECIMAL(12,2) DEFAULT 0.00 AFTER cut_weight",
@@ -4721,6 +4731,7 @@ class ProductionController extends Controller {
             if (!in_array('purchase_cost', $siCols, true)) {
                 DB::query("ALTER TABLE stitching_items ADD COLUMN purchase_cost DECIMAL(12,2) DEFAULT 0.00 AFTER total_weight");
             }
+            \App\Core\SchemaGuard::markReady('prod_stitching');
         } catch (Exception $e) {
             // Silently handled
         }
@@ -4778,7 +4789,7 @@ class ProductionController extends Controller {
                        COALESCE(sl.batch_no, sl.log_no) AS display_batch_no,
                        cl.batch_no AS cutting_batch_no, cl.cutting_name,
                        pp.program_no, pp.program_name,
-                       COALESCE(sl.tailor_name, sm.name) AS tailor_display_name,
+                       sm.name AS tailor_display_name,
                        con.name AS concern_name,
                        (SELECT COUNT(*) FROM stitching_items WHERE stitching_id = sl.id) AS variant_count,
                        (SELECT COALESCE(SUM(stitching_qty), 0) FROM stitching_items WHERE stitching_id = sl.id) AS items_stitched_qty_sum,
@@ -5410,13 +5421,13 @@ class ProductionController extends Controller {
             DB::query(
                 "INSERT INTO stitching_logs (
                     concern_id, log_no, batch_no, stitching_name, status,
-                    cutting_id, program_id, tailor_id, tailor_name, stitching_date,
+                    cutting_id, program_id, tailor_id, stitching_date,
                     input_pieces, cut_pieces, stitched_pieces, wastage_pieces,
                     cut_weight, stitch_weight, wastage_weight, notes,
                     created_by, created_at
                 ) VALUES (
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, NOW()
@@ -5430,7 +5441,6 @@ class ProductionController extends Controller {
                     $cuttingId,
                     $cutting['program_id'],
                     $tailorId,
-                    $tailorName,
                     $stitchingDate,
                     $totalCutQty,
                     $totalCutQty,
@@ -5729,12 +5739,12 @@ class ProductionController extends Controller {
 
             DB::query(
                 "UPDATE stitching_logs 
-                 SET stitching_name = ?, tailor_id = ?, tailor_name = ?, stitching_date = ?, status = ?,
+                 SET stitching_name = ?, tailor_id = ?, stitching_date = ?, status = ?,
                      stitched_pieces = ?, stitch_weight = ?, wastage_pieces = ?,
                      wastage_weight = ?, notes = ?, updated_at = NOW()
                  WHERE id = ?",
                 [
-                    $stitchingName, $tailorId, $tailorName, $stitchingDate, $status,
+                    $stitchingName, $tailorId, $stitchingDate, $status,
                     $totalStitchedQty, $totalStitchWeight, $wastagePieces,
                     $wastageWeight, $notes, $id
                 ]
@@ -5771,7 +5781,7 @@ class ProductionController extends Controller {
                     cl.batch_no AS cutting_batch_no, cl.cutting_name, cl.used_weight AS cutting_usable_weight,
                     cl.total_roll_weight, cl.wastage_qty AS cutting_wastage,
                     pp.id AS program_id, pp.program_no, pp.program_name,
-                    COALESCE(sl.tailor_name, sm.name) AS tailor_display_name,
+                    sm.name AS tailor_display_name,
                     con.name AS concern_name,
                     u.name AS created_by_name
              FROM stitching_logs sl
@@ -6295,6 +6305,9 @@ class ProductionController extends Controller {
     // ========================================================
 
     protected function ensureQcSchema(): void {
+        if (\App\Core\SchemaGuard::isReady('prod_qc')) {
+            return;
+        }
         try {
             DB::query("
                 CREATE TABLE IF NOT EXISTS `qc_inspections` (
@@ -6398,6 +6411,7 @@ class ProductionController extends Controller {
 
             // Consolidate legacy 'Main Store (WH-01)' to unified 'Main Store'
             \App\Services\StockService::consolidateLegacyLocations();
+            \App\Core\SchemaGuard::markReady('prod_qc');
         } catch (\Throwable $e) {}
     }
 
@@ -8032,7 +8046,7 @@ class ProductionController extends Controller {
 
         $sql = "SELECT cl.*, pp.program_no, pp.program_name, c.name AS catalog_name,
                        v.name AS raw_variant_name, v.product_code,
-                       COALESCE(cl.cutting_master_name, cm.name) AS master_name,
+                       cm.name AS master_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COALESCE(SUM(cut_pieces), 0) FROM cutting_items WHERE cutting_id = cl.id) AS items_cut_pieces
                 FROM cutting_logs cl
@@ -8140,7 +8154,7 @@ class ProductionController extends Controller {
 
         $sql = "SELECT sl.*, pp.program_no, pp.program_name,
                        v.name AS produced_variant_name, v.product_code,
-                       COALESCE(sl.tailor_name, sm.name) AS tailor_display_name,
+                       sm.name AS tailor_display_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COALESCE(SUM(stitching_qty), 0) FROM stitching_items WHERE stitching_id = sl.id) AS items_stitched_qty
                 FROM stitching_logs sl

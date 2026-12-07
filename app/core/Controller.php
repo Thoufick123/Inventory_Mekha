@@ -33,7 +33,8 @@ abstract class Controller {
     }
 
     public static function ensureBaseTables(): void {
-        if (self::$baseTablesEnsured) {
+        if (self::$baseTablesEnsured || SchemaGuard::isReady('base_tables')) {
+            self::$baseTablesEnsured = true;
             return;
         }
 
@@ -320,6 +321,7 @@ abstract class Controller {
             } catch (\Throwable $e) {}
 
             self::$baseTablesEnsured = true;
+            SchemaGuard::markReady('base_tables');
         } catch (\Throwable $e) {
             // Suppress if already exists
         }
@@ -459,6 +461,17 @@ abstract class Controller {
         }
 
         return $base . '/' . ltrim($path, '/');
+    }
+
+    public static function assetUrl(string $path): string {
+        static $versions = [];
+        $cleanPath = '/' . ltrim(explode('?', $path, 2)[0], '/');
+        if (!array_key_exists($cleanPath, $versions)) {
+            $fullPath = dirname(__DIR__, 2) . '/public' . $cleanPath;
+            $mtime = is_file($fullPath) ? @filemtime($fullPath) : false;
+            $versions[$cleanPath] = $mtime ? (string)$mtime : '1';
+        }
+        return self::url($cleanPath . '?v=' . $versions[$cleanPath]);
     }
 
     protected function flash(string $type, string $message): void {

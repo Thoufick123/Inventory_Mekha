@@ -9,7 +9,8 @@ final class VariantLabelPriceSnapshotService
 
     public static function ensureSchema(): void
     {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('variant_price_snapshot')) {
+            self::$schemaEnsured = true;
             return;
         }
 
@@ -22,6 +23,7 @@ final class VariantLabelPriceSnapshotService
         }
 
         self::$schemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('variant_price_snapshot');
     }
 
     public static function preservePrintedVariantPrices(int $concernId, int $variantId): void

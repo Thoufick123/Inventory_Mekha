@@ -20,7 +20,10 @@ class StockController extends Controller {
     private static array $columnCache = [];
 
     private static function ensureVariantSchema(): void {
-        if (self::$schemaEnsured) return;
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('stock_variant_schema')) {
+            self::$schemaEnsured = true;
+            return;
+        }
         try {
             $variantColumns = array_column(DB::fetchAll("DESCRIBE variants"), 'Field');
             if (!in_array('cost_price', $variantColumns, true)) {
@@ -33,6 +36,7 @@ class StockController extends Controller {
             // Silently fall through
         }
         self::$schemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('stock_variant_schema');
     }
 
     private static function hasTableColumn(string $table, string $column): bool {
@@ -817,8 +821,9 @@ class StockController extends Controller {
             $cuttingRecord = null;
             if ($cuttingId) {
                 $cuttingRecord = DB::fetch(
-                    "SELECT cl.*, ci.cut_pieces AS item_cut_qty, NULL AS item_color
+                    "SELECT cl.*, cm.name AS master_cutter_name, ci.cut_pieces AS item_cut_qty, NULL AS item_color
                      FROM cutting_logs cl
+                     LEFT JOIN cutting_masters cm ON cl.cutting_master_id = cm.id
                      LEFT JOIN cutting_items ci ON ci.cutting_id = cl.id AND ci.variant_id = ?
                      WHERE cl.id = ? LIMIT 1",
                     [$variantId, $cuttingId]
@@ -826,8 +831,9 @@ class StockController extends Controller {
             }
             if (!$cuttingRecord) {
                 $cuttingRecord = DB::fetch(
-                    "SELECT cl.*, ci.cut_pieces AS item_cut_qty, NULL AS item_color
+                    "SELECT cl.*, cm.name AS master_cutter_name, ci.cut_pieces AS item_cut_qty, NULL AS item_color
                      FROM cutting_logs cl
+                     LEFT JOIN cutting_masters cm ON cl.cutting_master_id = cm.id
                      JOIN cutting_items ci ON ci.cutting_id = cl.id
                      WHERE ci.variant_id = ?
                      ORDER BY cl.id DESC LIMIT 1",
@@ -889,7 +895,7 @@ class StockController extends Controller {
                     'cutting' => $cuttingRecord ? [
                         'id'              => (int)$cuttingRecord['id'],
                         'batch_no'        => $cuttingRecord['batch_no'],
-                        'master_name'     => $cuttingRecord['cutting_master_name'] ?: ($cuttingRecord['cutting_name'] ?: 'Master Cutter'),
+                        'master_name'     => $cuttingRecord['master_cutter_name'] ?: ($cuttingRecord['cutting_name'] ?: 'Master Cutter'),
                         'cut_pieces'      => (float)($cuttingRecord['item_cut_qty'] ?: $cuttingRecord['cut_pieces']),
                         'total_cut_pieces'=> (float)$cuttingRecord['cut_pieces'],
                         'fabric_consumed' => (float)($cuttingRecord['consumed_qty'] ?: $cuttingRecord['total_roll_weight']),
@@ -900,7 +906,7 @@ class StockController extends Controller {
                     'stitching' => $stitchingRecord ? [
                         'id'              => (int)$stitchingRecord['id'],
                         'batch_no'        => $stitchingRecord['batch_no'],
-                        'tailor_name'     => $stitchingRecord['tailor_name'] ?: ($stitchingRecord['master_tailor_name'] ?: 'Production Tailor'),
+                        'tailor_name'     => $stitchingRecord['master_tailor_name'] ?: 'Production Tailor',
                         'tailor_phone'    => $stitchingRecord['tailor_phone'] ?: '-',
                         'machine_no'      => $stitchingRecord['machine_no'] ?? '-',
                         'stitched_pieces' => (float)($stitchingRecord['item_stitched_qty'] ?: $stitchingRecord['stitched_pieces']),

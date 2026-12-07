@@ -165,7 +165,12 @@
                             ?>
                             <tr>
                                 <td class="ps-3 text-muted"><?= $paIdx++ ?></td>
-                                <td><span class="font-monospace fw-semibold"><?= htmlspecialchars($bill['supplier_invoice_no'] ?: '-') ?></span></td>
+                                <td>
+                                    <span class="font-monospace fw-semibold"><?= htmlspecialchars($bill['supplier_invoice_no'] ?: '-') ?></span>
+                                    <?php if (!empty($bill['exchange_damage_id'])): ?>
+                                        <div><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Exchange · <?= htmlspecialchars($bill['exchange_damage_no'] ?: ('DAM #' . (int)$bill['exchange_damage_id'])) ?></span></div>
+                                    <?php endif; ?>
+                                </td>
                                 <td>
                                     <div class="fw-semibold text-dark"><?= htmlspecialchars($bill['supplier_name'] ?? 'Supplier') ?></div>
                                     <?php if (!empty($bill['supplier_company'])): ?>
@@ -180,7 +185,12 @@
                                 <td class="text-end"><?= number_format((float)$bill['total_qty'], 2) ?></td>
                                 <td class="text-end text-nowrap">₹<?= number_format((float)$bill['total_amount'], 2) ?></td>
                                 <td class="text-end text-nowrap">₹<?= number_format((float)$bill['tax_amount'], 2) ?></td>
-                                <td class="text-end text-nowrap table-primary fw-bold text-primary">₹<?= number_format((float)$bill['net_amount'], 2) ?></td>
+                                <td class="text-end text-nowrap table-primary fw-bold text-primary">
+                                    ₹<?= number_format((float)$bill['net_amount'], 2) ?>
+                                    <?php if (!empty($bill['exchange_damage_id'])): ?>
+                                        <div class="text-muted fw-normal" style="font-size: 0.68rem;">No Extra Charge</div>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-center">
                                     <span class="badge <?= $paymentStatus === 'paid' ? 'text-bg-success' : ($paymentStatus === 'partial' ? 'text-bg-info' : 'text-bg-warning') ?>">
                                         <?= htmlspecialchars(ucfirst($paymentStatus)) ?>

@@ -29,7 +29,10 @@ class LabelController extends Controller {
      */
     protected function ensureStitchingInwardSchema(): void {
         static $checked = false;
-        if ($checked) return;
+        if ($checked || \App\Core\SchemaGuard::isReady('stitching_inward')) {
+            $checked = true;
+            return;
+        }
         $checked = true;
 
         try {
@@ -87,6 +90,7 @@ class LabelController extends Controller {
             if (!in_array('inward_status', $logCols)) {
                 DB::query("ALTER TABLE stitching_logs ADD COLUMN inward_status VARCHAR(30) DEFAULT 'pending'");
             }
+            \App\Core\SchemaGuard::markReady('stitching_inward');
         } catch (\Throwable $e) {
             // Ignore if schema already present or DB error
         }

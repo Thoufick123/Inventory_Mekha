@@ -38,6 +38,7 @@ $paymentMethods = [
 $existingAttachments = [];
 $savedBillAttachments = [];
 $isDirectStockBill = $isEdit && (str_starts_with((string) ($bill['bill_no'] ?? ''), 'STK-') || stripos((string) ($bill['notes'] ?? ''), 'Direct Purchase Stock Entry') !== false);
+$isExchangeBill = $isEdit && !empty($bill['exchange_damage_id']);
 $invoiceNumber = trim((string) ($bill['supplier_invoice_no'] ?? ($savedBill['supplier_invoice_no'] ?? '')));
 if ($isEdit && $invoiceNumber === '' && !empty($bill['bill_no'])) {
     $invoiceNumber = trim((string) $bill['bill_no']);
@@ -415,6 +416,16 @@ if ($isEdit && !empty($existingItems)) {
                 <?php endif; ?>
             </div>
             <div class="card-body">
+                <?php if (!empty($savedBill['exchange_damage_id'])): ?>
+                    <div class="alert alert-info py-2 px-3 mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <i class="bi bi-arrow-left-right me-1"></i>
+                            <strong>Supplier Damage Exchange Replacement</strong> (<?= htmlspecialchars($savedBill['exchange_damage_no'] ?: ('DAM #' . (int) $savedBill['exchange_damage_id'])) ?>) —
+                            Supplier invoice charge remains <strong>₹0.00</strong>. Edit roll/item details if needed, print replacement labels, and click <strong>Add stock</strong>.
+                        </div>
+                        <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage') ?>" class="btn btn-xs btn-outline-dark py-0 px-2" style="font-size: 0.72rem;">Back to Purchase Damage</a>
+                    </div>
+                <?php endif; ?>
                 <div class="row g-3">
                     <div class="col-6 col-md-4 col-lg-2">
                         <div class="small text-muted">Target concern</div>
@@ -783,6 +794,10 @@ if ($isEdit && !empty($existingItems)) {
                         <strong>System Bill No:</strong> <?= htmlspecialchars($bill['bill_no'] ?? '—') ?>
                         <span class="mx-2">|</span>
                         <strong>Supplier Invoice No:</strong> <?= htmlspecialchars($invoiceNumber !== '' ? $invoiceNumber : 'Not recorded') ?>
+                        <?php if ($isExchangeBill): ?>
+                            <span class="mx-2">|</span>
+                            <span class="badge bg-info text-white">Exchange Replacement (<?= htmlspecialchars($bill['exchange_damage_no'] ?: ('DAM #' . (int) $bill['exchange_damage_id'])) ?>) · Invoice Charge ₹0.00</span>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
                 <div class="row g-2 mb-2">
@@ -857,7 +872,7 @@ if ($isEdit && !empty($existingItems)) {
                         <div class="invalid-feedback">Valid purchase date is required.</div>
                     </div>
 
-                    <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill)); ?>
+                    <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
                         <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
@@ -5487,7 +5502,7 @@ function addRollRow() {
             <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][weight]" class="form-control form-control-sm px-1 text-end roll-input-weight" placeholder="0.00" value="" required oninput="onRollColorOrPatternChange(${rollCounter}); syncRollsTable()">
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][price]" class="form-control form-control-sm px-1 text-end roll-input-price" placeholder="0.00" value="" required oninput="syncRollsTable()">
+            <input type="number" step="0.01" min="<?= $isExchangeBill ? '0' : '0.01' ?>" name="rolls[${rollCounter}][price]" class="form-control form-control-sm px-1 text-end roll-input-price" placeholder="0.00" value="" required oninput="syncRollsTable()">
         </td>
         <td class="px-1">
             <div class="input-group input-group-sm">
@@ -5847,7 +5862,7 @@ function addOtherRow() {
             </div>
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="0.01" name="garment_other[${otherCounter}][unit_price]" class="form-control form-control-sm px-1 text-end other-input-price" placeholder="0.00" value="" required oninput="syncOtherTable()">
+            <input type="number" step="0.01" min="<?= $isExchangeBill ? '0' : '0.01' ?>" name="garment_other[${otherCounter}][unit_price]" class="form-control form-control-sm px-1 text-end other-input-price" placeholder="0.00" value="" required oninput="syncOtherTable()">
         </td>
         <td class="px-1">
             <div class="input-group input-group-sm">

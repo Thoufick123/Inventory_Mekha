@@ -133,6 +133,7 @@ class VariantController extends Controller {
                 "UPDATE variants SET product_code = ?, name = ?, category_id = ?, subcategory_id = ?, brand_id = ?, size = ?, weight = ?, weight_unit = ?, price = ?, mrp = ?, attributes = ?, status = ? WHERE id = ?",
                 [$sku, $name, $categoryId, $subcatId, $brandId, $size, $weight, $weightUnit, $price, $mrp, !empty($attributes) ? json_encode($attributes) : null, $status, $id]
             );
+            \App\Services\VariantAttributeService::syncFromAttributes((int)$id, $attributes);
             $this->flash('success', "Variant '{$name}' ({$sku}) updated successfully.");
         } catch (Exception $e) {
             $this->flash('error', 'Failed to update variant: ' . $e->getMessage());

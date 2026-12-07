@@ -114,7 +114,8 @@ class OutwardController extends Controller {
      * Self-heal the outward schema.
      */
     protected function ensureOutwardSchema(): void {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('outward_schema')) {
+            self::$schemaEnsured = true;
             return;
         }
 
@@ -152,6 +153,7 @@ class OutwardController extends Controller {
             if (!in_array('damage_transfer', $outCols)) DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_transfer` TINYINT(1) NOT NULL DEFAULT 0 AFTER `destination_concern_id`");
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('outward_schema');
         } catch (\Throwable $e) {
             error_log("OutwardController ensureOutwardSchema: " . $e->getMessage());
         }

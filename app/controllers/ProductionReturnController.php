@@ -464,7 +464,7 @@ class ProductionReturnController extends Controller {
             if ($oldScrapCount > 0) {
                 $damageRows = DB::fetchAll(
                     "SELECT id, status
-                     FROM concern_damages
+                     FROM damages
                      WHERE concern_id = ? AND severity = 'SCRAP' AND status <> 'CANCELLED'
                        AND LEFT(reason, LENGTH(?)) = ?
                      ORDER BY id ASC FOR UPDATE",
@@ -1490,7 +1490,7 @@ class ProductionReturnController extends Controller {
             if ($scrapItemCount > 0) {
                 $damageRows = DB::fetchAll(
                     "SELECT id, status
-                     FROM concern_damages
+                     FROM damages
                      WHERE concern_id = ? AND severity = 'SCRAP' AND status <> 'CANCELLED'
                        AND LEFT(reason, LENGTH(?)) = ?
                      ORDER BY id ASC

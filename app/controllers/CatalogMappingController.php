@@ -20,8 +20,10 @@ class CatalogMappingController extends Controller
      */
     protected function ensureSchema(): void
     {
-        if (self::$schemaEnsured)
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('catalog_mapping')) {
+            self::$schemaEnsured = true;
             return;
+        }
 
         try {
             // 1. Ensure catalog_id on purchase_bill_items
@@ -144,6 +146,7 @@ class CatalogMappingController extends Controller
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('catalog_mapping');
         } catch (\Throwable $e) {
             error_log('CatalogMapping schema check error: ' . $e->getMessage());
         }
@@ -1035,6 +1038,7 @@ class CatalogMappingController extends Controller
                         ]
                     );
                     $newVarId = (int) DB::lastInsertId();
+                    \App\Services\VariantAttributeService::syncFromAttributes($newVarId, $varAttrJson);
                     if (!$primaryVariantId)
                         $primaryVariantId = $newVarId;
                     $createdVariantQtys[$newVarId] = $varQty;
@@ -1043,6 +1047,7 @@ class CatalogMappingController extends Controller
                         "UPDATE variants SET product_code = ?, name = ?, weight = ?, weight_unit = 'kg', price = ?, mrp = ?, attributes = ?, status = 'active' WHERE id = ?",
                         [$sku, $varName, $varWeight, $varPrice, $varMrp, $varAttrJson, $existVar['id']]
                     );
+                    \App\Services\VariantAttributeService::syncFromAttributes((int)$existVar['id'], $varAttrJson);
                     if (!$primaryVariantId)
                         $primaryVariantId = (int) $existVar['id'];
                     $createdVariantQtys[(int) $existVar['id']] = $varQty;

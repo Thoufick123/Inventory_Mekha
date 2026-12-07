@@ -7,7 +7,8 @@ class PurchaseStockItemOverrideService {
     private static bool $tableChecked = false;
 
     public static function initTable(): void {
-        if (self::$tableChecked || DB::pdo()->inTransaction()) {
+        if (self::$tableChecked || \App\Core\SchemaGuard::isReady('purchase_stock_override') || DB::pdo()->inTransaction()) {
+            self::$tableChecked = true;
             return;
         }
 
@@ -70,6 +71,7 @@ class PurchaseStockItemOverrideService {
             CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns`(`id`) ON DELETE CASCADE,
             CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items`(`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        \App\Core\SchemaGuard::markReady('purchase_stock_override');
     }
 
     public static function applyToItems(array $items, bool $initializeTable = true): array {
@@ -79,7 +81,7 @@ class PurchaseStockItemOverrideService {
 
         if ($initializeTable) {
             self::initTable();
-        } elseif (!(int)DB::fetchValue(
+        } elseif (!\App\Core\SchemaGuard::isReady('purchase_stock_override') && !(int)DB::fetchValue(
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
         )) {

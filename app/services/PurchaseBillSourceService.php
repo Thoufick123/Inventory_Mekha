@@ -10,7 +10,8 @@ class PurchaseBillSourceService
 
     public static function ensureSchema(): void
     {
-        if (self::$schemaChecked || DB::pdo()->inTransaction()) {
+        if (self::$schemaChecked || \App\Core\SchemaGuard::isReady('purchase_bill_source') || DB::pdo()->inTransaction()) {
+            self::$schemaChecked = true;
             return;
         }
 
@@ -45,6 +46,16 @@ class PurchaseBillSourceService
             );
             DB::query("UPDATE purchase_bills SET product_adding_completed = 1 WHERE source_module = 'product_adding'");
         }
+        if (!in_array('exchange_damage_id', $columns, true)) {
+            DB::query(
+                "ALTER TABLE purchase_bills
+                 ADD COLUMN exchange_damage_id INT NULL DEFAULT NULL
+                 AFTER supplier_id"
+            );
+            try {
+                DB::query("ALTER TABLE purchase_bills ADD INDEX idx_pb_exchange_damage (exchange_damage_id)");
+            } catch (\Throwable $ignored) {}
+        }
         $labelColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM label_jobs'), 'Field');
         if (!in_array('source_module', $labelColumns, true)) {
             DB::query(
@@ -61,6 +72,7 @@ class PurchaseBillSourceService
             DB::query('ALTER TABLE purchase_bill_items ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER purchase_date');
         }
         self::$schemaChecked = true;
+        \App\Core\SchemaGuard::markReady('purchase_bill_source');
     }
 
     public static function attachInvoiceSyncStatus(array $bills, ?int $concernId = null): array

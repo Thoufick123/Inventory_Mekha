@@ -6,10 +6,10 @@
     <title><?= htmlspecialchars($pageTitle ?? 'Dashboard') ?> - GRM Inventory</title>
     
     <!-- Bootstrap CSS -->
-    <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/bootstrap.min.css') ?>">
-    <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/bootstrap-icons.min.css') ?>">
-    <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/style.css') ?>">
-    <link rel="stylesheet" href="<?= \App\Core\Controller::url('/assets/css/reports.css') ?>">
+    <link rel="stylesheet" href="<?= \App\Core\Controller::assetUrl('/assets/css/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= \App\Core\Controller::assetUrl('/assets/css/bootstrap-icons.min.css') ?>">
+    <link rel="stylesheet" href="<?= \App\Core\Controller::assetUrl('/assets/css/style.css') ?>">
+    <link rel="stylesheet" href="<?= \App\Core\Controller::assetUrl('/assets/css/reports.css') ?>">
 
     <?php
     $themeSettings = [
@@ -735,11 +735,11 @@
     </div>
 
     <!-- Bootstrap Bundle JS -->
-    <script src="<?= \App\Core\Controller::url('/assets/js/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/bootstrap.bundle.min.js') ?>"></script>
     <script>window.hsnSearchEndpoint = <?= json_encode(\App\Core\Controller::url('/api/hsn/search'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;</script>
-    <script src="<?= \App\Core\Controller::url('/assets/js/hsn-selector.js?v=' . (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/hsn-selector.js') ?: '20261127')) ?>"></script>
-    <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
-    <script src="<?= \App\Core\Controller::url('/assets/js/html5-qrcode.min.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/hsn-selector.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js') ?>"></script>
 
     <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
         <!-- FLASH ALERT POPUP MODAL -->
@@ -852,104 +852,6 @@
         </div>
     </div>
     <?php endif; ?>
-    <script>
-    (function () {
-        const priceFieldPattern = /(price|mrp|cost|amount|balance|salary|wage|rate|subtotal|taxable|gst_amount|refund|charge|valuation|value|discount)/i;
-        const nonMoneyPattern = /(qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate)/i;
-        const normalizedPriceInputs = new WeakSet();
-
-        function formatRupeeText(text) {
-            return text.replace(/(₹\s*)([+-]?)([0-9][0-9,]*(?:\.[0-9]+)?)/g, function (_, prefix, sign, rawAmount) {
-                const amount = Number(rawAmount.replace(/,/g, ''));
-                if (!Number.isFinite(amount)) return prefix + sign + rawAmount;
-                const rounded = roundRupee(sign === '-' ? -amount : amount);
-                return prefix + (rounded < 0 ? '-' : sign === '+' ? '+' : '')
-                    + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.abs(rounded));
-            });
-        }
-
-        function roundRupee(amount) {
-            return amount < 0 ? -Math.floor(Math.abs(amount) + 0.5) : Math.floor(amount + 0.5);
-        }
-
-        function formatTextNode(node) {
-            if (node.nodeType === Node.TEXT_NODE && node.nodeValue && node.nodeValue.indexOf('₹') !== -1) {
-                const formatted = formatRupeeText(node.nodeValue);
-                if (formatted !== node.nodeValue) node.nodeValue = formatted;
-            }
-        }
-
-        function isPercentageDiscount(input) {
-            if (!/discount/i.test([input.name, input.id].join(' '))) return false;
-            const scope = input.closest('.row') || input.form;
-            const typeInput = scope && scope.querySelector('[name*="discount_type"], [name*="discount_mode"]');
-            return !!(typeInput && /percent/i.test(typeInput.value));
-        }
-
-        function normalizePriceInput(input) {
-            if (input.type !== 'number' && input.type !== 'text') return;
-            if (normalizedPriceInputs.has(input)) return;
-            const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
-            if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier)) return;
-            normalizedPriceInputs.add(input);
-            if (input.type === 'number') input.step = 'any';
-            else input.inputMode = 'numeric';
-            function roundValue() {
-                if (isPercentageDiscount(input)) return;
-                const numericValue = Number(input.value.replace(/,/g, '').replace(/^₹\s*/, ''));
-                if (input.value !== '' && Number.isFinite(numericValue)) {
-                    input.value = String(roundRupee(numericValue));
-                }
-            }
-            input.addEventListener('blur', roundValue);
-            input.addEventListener('change', roundValue);
-        }
-
-        function processElement(element) {
-            if (element.nodeType === Node.TEXT_NODE) {
-                formatTextNode(element);
-                return;
-            }
-            if (element.nodeType !== Node.ELEMENT_NODE) return;
-            if (element.matches('input[type="number"], input[type="text"]')) normalizePriceInput(element);
-            element.querySelectorAll('input[type="number"], input[type="text"]').forEach(normalizePriceInput);
-            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-            let node;
-            while ((node = walker.nextNode())) formatTextNode(node);
-        }
-
-        document.querySelectorAll('input[type="number"], input[type="text"]').forEach(normalizePriceInput);
-        processElement(document.body);
-        document.querySelectorAll('[name*="discount_type"], [name*="discount_mode"]').forEach(function (typeInput) {
-            typeInput.addEventListener('change', function () {
-                const scope = typeInput.closest('.row') || typeInput.form;
-                const discountValue = scope && scope.querySelector('[name*="discount_value"], [name*="discount_rate"]');
-                if (discountValue && discountValue.type === 'number') {
-                    discountValue.step = /percent/i.test(typeInput.value) ? 'any' : '1';
-                }
-            });
-        });
-        document.addEventListener('submit', function (event) {
-            event.target.querySelectorAll('input[type="number"], input[type="text"]').forEach(function (input) {
-                if (input.type !== 'number' && input.type !== 'text') return;
-                const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
-                if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier) || isPercentageDiscount(input)) return;
-                const numericValue = Number(input.value.replace(/,/g, '').replace(/^₹\s*/, ''));
-                if (input.value !== '' && Number.isFinite(numericValue)) {
-                    input.value = String(roundRupee(numericValue));
-                }
-            });
-        }, true);
-        new MutationObserver(function (mutations) {
-            mutations.forEach(function (mutation) {
-                if (mutation.type === 'characterData') {
-                    formatTextNode(mutation.target);
-                } else {
-                    mutation.addedNodes.forEach(processElement);
-                }
-            });
-        }).observe(document.body, { childList: true, characterData: true, subtree: true });
-    })();
-    </script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>"></script>
 </body>
 </html>

@@ -855,7 +855,7 @@ class AdminController extends Controller {
                 'purchase_bill_items',
                 'purchase_bills',
                 'purchase_damages',
-                'concern_damages',
+                'damages',
                 'returns_exchanges',
                 'cutting_logs',
                 'stitching_logs',

@@ -938,7 +938,7 @@ class FinanceController extends Controller {
         );
         if ($shiftConcernFilter > 0) {
             $activeShift = DB::fetch(
-                "SELECT cs.*, u.name as opener_name, con.name as concern_name 
+                "SELECT cs.*, u.name as opener_name, COALESCE(u.name, 'System Administrator') AS cashier_name, con.name as concern_name 
                  FROM cashier_shifts cs 
                  LEFT JOIN users u ON cs.user_id = u.id 
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
@@ -955,7 +955,7 @@ class FinanceController extends Controller {
             );
 
             $shiftsHistory = DB::fetchAll(
-                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name,
+                "SELECT cs.*, u.name as cashier_user_name, COALESCE(u.name, 'System Administrator') AS cashier_name, con.name as concern_name,
                         (SELECT previous_shift.closing_float
                          FROM cashier_shifts previous_shift
                          WHERE previous_shift.concern_id = cs.concern_id
@@ -974,7 +974,7 @@ class FinanceController extends Controller {
         } else {
             // Super Admin consolidated view
             $activeShift = DB::fetch(
-                "SELECT cs.*, u.name as opener_name, con.name as concern_name 
+                "SELECT cs.*, u.name as opener_name, COALESCE(u.name, 'System Administrator') AS cashier_name, con.name as concern_name 
                  FROM cashier_shifts cs 
                  LEFT JOIN users u ON cs.user_id = u.id 
                  LEFT JOIN concerns con ON cs.concern_id = con.id 
@@ -987,7 +987,7 @@ class FinanceController extends Controller {
                  ORDER BY id DESC LIMIT 1"
             );
             $shiftsHistory = DB::fetchAll(
-                "SELECT cs.*, u.name as cashier_user_name, con.name as concern_name,
+                "SELECT cs.*, u.name as cashier_user_name, COALESCE(u.name, 'System Administrator') AS cashier_name, con.name as concern_name,
                         (SELECT previous_shift.closing_float
                          FROM cashier_shifts previous_shift
                          WHERE previous_shift.concern_id = cs.concern_id
@@ -1378,12 +1378,13 @@ class FinanceController extends Controller {
         DB::beginTransaction();
         try {
             DB::query(
-                "INSERT INTO cashier_shifts (concern_id, user_id, cashier_name, shift_no, opening_notes, starting_float, is_float_modified, denominations_json, variance, variance_reason, status, opened_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NOW())",
-                [$cid, Auth::id(), $cashierName, $shiftNo, $openingNotes, $startingFloat, $isModified, json_encode($denoms), $variance, $varianceReason]
+                "INSERT INTO cashier_shifts (concern_id, user_id, shift_no, opening_notes, starting_float, is_float_modified, denominations_json, variance, variance_reason, status, opened_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NOW())",
+                [$cid, Auth::id(), $shiftNo, $openingNotes, $startingFloat, $isModified, json_encode($denoms), $variance, $varianceReason]
             );
 
             $shiftId = (int)DB::lastInsertId();
+            \App\Services\CashDenominationService::syncShiftDenominations($shiftId, 'OPEN', $denoms);
 
             // Record transaction so starting cash float reflects in cash accounts and cash flow ledger
             if ($effectiveFloat > 0) {
@@ -1607,6 +1608,7 @@ class FinanceController extends Controller {
              WHERE id = ?",
             [$closingNotes, $closingFloat, json_encode($closingDenoms), $expected, $variance, $activeShift['id']]
         );
+        \App\Services\CashDenominationService::syncShiftDenominations((int)$activeShift['id'], 'CLOSE', $closingDenoms);
 
         \App\Services\AuditLog::log('SHIFT_CLOSE', 'cashier_shifts', $activeShift['id'], null, [
             'shift_no'      => $activeShift['shift_no'],

@@ -13,7 +13,8 @@ class StockService {
     private static bool $ledgerValuationSchemaEnsured = false;
 
     public static function ensureLedgerValuationSchema(): void {
-        if (self::$ledgerValuationSchemaEnsured) {
+        if (self::$ledgerValuationSchemaEnsured || \App\Core\SchemaGuard::isReady('stock_ledger_valuation')) {
+            self::$ledgerValuationSchemaEnsured = true;
             return;
         }
 
@@ -34,6 +35,7 @@ class StockService {
         }
 
         self::$ledgerValuationSchemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('stock_ledger_valuation');
     }
 
     /**
@@ -95,7 +97,7 @@ class StockService {
             DB::query("UPDATE stock_ledger SET location = 'Main Store:DAMAGED' WHERE location = 'Main Store (WH-01):DAMAGED'");
             DB::query("UPDATE qc_inspections SET location = 'Main Store' WHERE location = 'Main Store (WH-01)'");
             DB::query("UPDATE batches SET warehouse_name = 'Main Store' WHERE warehouse_name = 'Main Store (WH-01)'");
-            DB::query("UPDATE concern_damages SET location = 'Main Store' WHERE location = 'Main Store (WH-01)'");
+            DB::query("UPDATE damages SET location = 'Main Store' WHERE location = 'Main Store (WH-01)'");
         } catch (\Throwable $e) {}
     }
 

@@ -41,48 +41,51 @@ class CouponService
         }
 
         try {
-            DB::query("
-                CREATE TABLE IF NOT EXISTS `pos_coupons` (
-                    `id` INT AUTO_INCREMENT PRIMARY KEY,
-                    `concern_id` INT NOT NULL,
-                    `code` VARCHAR(50) NOT NULL,
-                    `title` VARCHAR(150) NOT NULL,
-                    `discount_type` ENUM('FIXED', 'PERCENT') NOT NULL DEFAULT 'FIXED',
-                    `discount_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-                    `min_redemption_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-                    `max_uses` INT NOT NULL DEFAULT 1,
-                    `used_count` INT NOT NULL DEFAULT 0,
-                    `expires_at` DATE NULL,
-                    `status` ENUM('ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
-                    `issued_bill_id` INT NULL,
-                    `redeemed_bill_id` INT NULL,
-                    `redeemed_at` DATETIME NULL,
-                    `created_by` INT NULL,
-                    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                    UNIQUE KEY `uk_coupon_concern_code` (`concern_id`, `code`),
-                    INDEX `idx_coupon_concern` (`concern_id`),
-                    INDEX `idx_coupon_status` (`status`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            ");
+            if (!\App\Core\SchemaGuard::isReady('coupon_schema')) {
+                DB::query("
+                    CREATE TABLE IF NOT EXISTS `pos_coupons` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `concern_id` INT NOT NULL,
+                        `code` VARCHAR(50) NOT NULL,
+                        `title` VARCHAR(150) NOT NULL,
+                        `discount_type` ENUM('FIXED', 'PERCENT') NOT NULL DEFAULT 'FIXED',
+                        `discount_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                        `min_redemption_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                        `max_uses` INT NOT NULL DEFAULT 1,
+                        `used_count` INT NOT NULL DEFAULT 0,
+                        `expires_at` DATE NULL,
+                        `status` ENUM('ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+                        `issued_bill_id` INT NULL,
+                        `redeemed_bill_id` INT NULL,
+                        `redeemed_at` DATETIME NULL,
+                        `created_by` INT NULL,
+                        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        UNIQUE KEY `uk_coupon_concern_code` (`concern_id`, `code`),
+                        INDEX `idx_coupon_concern` (`concern_id`),
+                        INDEX `idx_coupon_status` (`status`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
 
-            $siCols = array_column(DB::fetchAll("DESCRIBE `sales_invoices`"), 'Field');
-            if (!in_array('applied_coupon_id', $siCols, true)) {
-                DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `applied_coupon_id` INT NULL AFTER `discount_amount`");
-            }
-            if (!in_array('applied_coupon_code', $siCols, true)) {
-                DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `applied_coupon_code` VARCHAR(50) NULL AFTER `applied_coupon_id`");
-            }
-            if (!in_array('coupon_discount_amount', $siCols, true)) {
-                DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `coupon_discount_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `applied_coupon_code`");
-            }
-            if (!in_array('coupon_mode', $siCols, true)) {
-                DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `coupon_mode` VARCHAR(20) NULL AFTER `coupon_discount_amount`");
-            }
+                $siCols = array_column(DB::fetchAll("DESCRIBE `sales_invoices`"), 'Field');
+                if (!in_array('applied_coupon_id', $siCols, true)) {
+                    DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `applied_coupon_id` INT NULL AFTER `discount_amount`");
+                }
+                if (!in_array('applied_coupon_code', $siCols, true)) {
+                    DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `applied_coupon_code` VARCHAR(50) NULL AFTER `applied_coupon_id`");
+                }
+                if (!in_array('coupon_discount_amount', $siCols, true)) {
+                    DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `coupon_discount_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `applied_coupon_code`");
+                }
+                if (!in_array('coupon_mode', $siCols, true)) {
+                    DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `coupon_mode` VARCHAR(20) NULL AFTER `coupon_discount_amount`");
+                }
 
-            $siiCols = array_column(DB::fetchAll("DESCRIBE `sales_invoice_items`"), 'Field');
-            if (!in_array('is_coupon_applied', $siiCols, true)) {
-                DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `is_coupon_applied` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_amount`");
+                $siiCols = array_column(DB::fetchAll("DESCRIBE `sales_invoice_items`"), 'Field');
+                if (!in_array('is_coupon_applied', $siiCols, true)) {
+                    DB::query("ALTER TABLE `sales_invoice_items` ADD COLUMN `is_coupon_applied` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_amount`");
+                }
+                \App\Core\SchemaGuard::markReady('coupon_schema');
             }
 
             // Auto-expire past-due active coupons

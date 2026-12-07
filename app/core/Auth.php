@@ -6,9 +6,11 @@ namespace App\Core;
 class Auth {
     private static bool $permissionsRefreshed = false;
     private static bool $permissionsSchemaEnsured = false;
+    private static ?bool $checkedInRequest = null;
 
     public static function ensurePermissionsSchema(): void {
-        if (self::$permissionsSchemaEnsured) {
+        if (self::$permissionsSchemaEnsured || SchemaGuard::isReady('auth_permissions')) {
+            self::$permissionsSchemaEnsured = true;
             return;
         }
 
@@ -82,6 +84,7 @@ class Auth {
             }
 
             self::$permissionsSchemaEnsured = true;
+            SchemaGuard::markReady('auth_permissions');
         } catch (\Throwable $e) {
             error_log('Auth ensurePermissionsSchema error: ' . $e->getMessage());
         }
@@ -116,7 +119,11 @@ class Auth {
     public static function check(): bool {
         self::startSession();
         if (!isset($_SESSION['user']) || empty($_SESSION['user']['id'])) {
+            self::$checkedInRequest = false;
             return false;
+        }
+        if (self::$checkedInRequest === true && (self::isSuperAdmin() || self::$permissionsRefreshed)) {
+            return true;
         }
 
         // Real-time active status check to immediately evict deactivated users
@@ -186,6 +193,7 @@ class Auth {
             if (self::isSuperAdmin() && !isset($_SESSION['super_admin_concern_id'])) {
                 $_SESSION['super_admin_concern_id'] = 0;
             }
+            self::$checkedInRequest = true;
         } catch (\Throwable $e) {
             // In case of DB disconnection during check, fall back to false
             return false;
@@ -723,6 +731,8 @@ class Auth {
 
     public static function logout(): void {
         self::startSession();
+        self::$checkedInRequest = false;
+        self::$permissionsRefreshed = false;
         if (isset($_SESSION['user']['id'])) {
             \App\Services\AuditLog::log('LOGOUT', 'users', $_SESSION['user']['id'], null, null);
         }

@@ -107,8 +107,8 @@ class PurchaseStockController extends Controller {
         }
         unset($r);
 
-        // Fetch Consolidated Color & Design Roll Stock Registry (Removes duplicate register entries & adds counts)
-        RollRegistryService::syncSpecs($selectedCid);
+        // Fetch Consolidated Color & Design Roll Stock Registry (read-only; syncSpecs runs on writes)
+        RollRegistryService::ensureSpecsPopulated($selectedCid);
         $consolidatedRolls = RollRegistryService::getConsolidatedStock($selectedCid, $search);
         $rollViewMode = trim($_GET['view'] ?? 'consolidated');
 
@@ -1755,8 +1755,8 @@ class PurchaseStockController extends Controller {
                     ];
                 }
             } else {
-                // Consolidated Color & Design Stock Report (removes duplicates, accumulates counts)
-                RollRegistryService::syncSpecs($selectedCid);
+                // Consolidated Color & Design Stock Report (read-only; syncSpecs runs on writes)
+                RollRegistryService::ensureSpecsPopulated($selectedCid);
                 $consRolls = RollRegistryService::getConsolidatedStock($selectedCid);
                 $csvHeaders = ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status'];
                 foreach ($consRolls as $cr) {

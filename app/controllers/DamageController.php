@@ -39,7 +39,7 @@ class DamageController extends Controller {
                        ) AS has_quarantine,
                        origin.ref_module AS origin_module, origin.ref_id AS origin_ref_id,
                        con.name AS concern_name, con.code AS concern_code
-                FROM concern_damages cd
+                FROM damages cd
                 JOIN variants v ON cd.variant_id = v.id
                 LEFT JOIN categories c ON v.category_id = c.id
                 LEFT JOIN concerns con ON cd.concern_id = con.id
@@ -93,7 +93,7 @@ class DamageController extends Controller {
                            COALESCE(SUM(CASE WHEN COALESCE(cd.status, 'LOGGED') IN ('LOGGED', 'INSPECTED') THEN cd.qty * COALESCE(NULLIF(v.price, 0), v.mrp, 0) ELSE 0 END), 0) AS estimated_loss,
                            COALESCE(SUM(CASE WHEN COALESCE(cd.status, 'LOGGED') = 'RESOLVED' AND cd.resolution_action IN ('SALVAGE', 'REPAIR') THEN cd.qty ELSE 0 END), 0) AS recovered_qty,
                            COALESCE(SUM(CASE WHEN COALESCE(cd.status, 'LOGGED') = 'RESOLVED' AND cd.resolution_action IN ('SALVAGE', 'REPAIR') THEN cd.qty * COALESCE(NULLIF(v.price, 0), v.mrp, 0) ELSE 0 END), 0) AS recovered_value
-                       FROM concern_damages cd
+                       FROM damages cd
                        JOIN variants v ON v.id = cd.variant_id";
         $metricsParams = [];
         if ($cid) {
@@ -103,7 +103,7 @@ class DamageController extends Controller {
         $metrics = DB::fetch($metricsSql, $metricsParams) ?: [];
 
         $locations = $this->getAvailableLocations($cid);
-        $damageLocationsSql = "SELECT DISTINCT cd.location FROM concern_damages cd";
+        $damageLocationsSql = "SELECT DISTINCT cd.location FROM damages cd";
         $damageLocationParams = [];
         if ($cid) {
             $damageLocationsSql .= " WHERE cd.concern_id = ?";
@@ -160,7 +160,7 @@ class DamageController extends Controller {
             "SELECT cd.*, v.product_code, v.name AS variant_name, v.size, v.price, v.cost_price,
                     COALESCE(cat.name, 'General') AS category_name,
                     con.name AS concern_name
-             FROM concern_damages cd
+             FROM damages cd
              JOIN variants v ON v.id = cd.variant_id
              LEFT JOIN categories cat ON cat.id = v.category_id
              LEFT JOIN concerns con ON con.id = cd.concern_id
@@ -471,10 +471,10 @@ class DamageController extends Controller {
                     "Damaged stock in transit under {$outwardNo}"
                 );
 
-                // Mark or reduce matching open concern_damages records for this concern & variant
+                // Mark or reduce matching open damages records for this concern & variant
                 $toConsume = $requestedQty;
                 $openDamageRows = DB::fetchAll(
-                    "SELECT id, qty FROM concern_damages
+                    "SELECT id, qty FROM damages
                      WHERE concern_id = ? AND variant_id = ?
                        AND COALESCE(status, 'LOGGED') IN ('LOGGED', 'INSPECTED')
                        AND qty > 0
@@ -489,7 +489,7 @@ class DamageController extends Controller {
                     $openQty = (float)$openDmg['qty'];
                     if ($openQty <= $toConsume + 0.00001) {
                         DB::query(
-                            "UPDATE concern_damages
+                            "UPDATE damages
                              SET status = 'RESOLVED',
                                  resolution_reason = ?,
                                  resolved_by = ?,
@@ -500,7 +500,7 @@ class DamageController extends Controller {
                         $toConsume -= $openQty;
                     } else {
                         DB::query(
-                            "UPDATE concern_damages SET qty = ? WHERE id = ?",
+                            "UPDATE damages SET qty = ? WHERE id = ?",
                             [round($openQty - $toConsume, 2), (int)$openDmg['id']]
                         );
                         $toConsume = 0.0;
@@ -690,7 +690,7 @@ class DamageController extends Controller {
     private function getExistingDamagePhotoUrl(int $concernId, int $variantId): ?string {
         $photo = DB::fetchValue(
             "SELECT cd.photo_url
-             FROM concern_damages cd
+             FROM damages cd
              WHERE cd.concern_id = ? AND cd.variant_id = ?
                AND cd.photo_url IS NOT NULL AND TRIM(cd.photo_url) <> ''
                AND cd.status != 'CANCELLED'
@@ -920,7 +920,7 @@ class DamageController extends Controller {
         ModuleGuard::enforce('concern_damage', 'edit');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
-        $dmg = DB::fetch("SELECT * FROM concern_damages WHERE id = ?", [$id]);
+        $dmg = DB::fetch("SELECT * FROM damages WHERE id = ?", [$id]);
         if (!$dmg) {
             $this->flash('error', 'Damage record not found.');
             $this->redirect('/m/concern_damage');
@@ -965,7 +965,7 @@ class DamageController extends Controller {
                 }
             }
 
-            DB::query("UPDATE concern_damages SET qty = ?, location = ?, reason = ?, photo_url = ? WHERE id = ?", [$newQty, $location, $reason, $photoUrl, $id]);
+            DB::query("UPDATE damages SET qty = ?, location = ?, reason = ?, photo_url = ? WHERE id = ?", [$newQty, $location, $reason, $photoUrl, $id]);
             DB::commit();
             $this->flash('success', "Internal damage '{$dmg['damage_no']}' updated successfully.");
         } catch (Exception $e) {
@@ -980,7 +980,7 @@ class DamageController extends Controller {
         ModuleGuard::enforce('concern_damage', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
-        $dmg = DB::fetch("SELECT * FROM concern_damages WHERE id = ?", [$id]);
+        $dmg = DB::fetch("SELECT * FROM damages WHERE id = ?", [$id]);
         if (!$dmg) {
             $this->flash('error', 'Damage record not found.');
             $this->redirect('/m/concern_damage');
@@ -1014,7 +1014,7 @@ class DamageController extends Controller {
                     Auth::id()
                 );
             }
-            DB::query("DELETE FROM concern_damages WHERE id = ?", [$id]);
+            DB::query("DELETE FROM damages WHERE id = ?", [$id]);
             DB::commit();
             $this->flash('success', "Damage record '{$dmg['damage_no']}' deleted and {$dmg['qty']} units restored to live stock.");
         } catch (\Throwable $e) {
@@ -1029,7 +1029,7 @@ class DamageController extends Controller {
         ModuleGuard::enforce('concern_damage', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
-        $dmg = DB::fetch("SELECT * FROM concern_damages WHERE id = ?", [$id]);
+        $dmg = DB::fetch("SELECT * FROM damages WHERE id = ?", [$id]);
         if (!$dmg) {
             $this->flash('error', 'Damage record not found.');
             $this->redirect('/m/concern_damage');
@@ -1082,8 +1082,8 @@ class DamageController extends Controller {
                 [$concernId, $variantId, $damagedLocation]
             );
 
-            // Permanently delete the damage record from concern_damages
-            DB::query("DELETE FROM concern_damages WHERE id = ?", [$id]);
+            // Permanently delete the damage record from damages
+            DB::query("DELETE FROM damages WHERE id = ?", [$id]);
 
             DB::commit();
             $this->flash('success', "Damage record '{$dmg['damage_no']}' deleted and {$qty} unit(s) completely removed from inventory.");
@@ -1188,7 +1188,7 @@ class DamageController extends Controller {
 
         $sql = "SELECT cd.*, v.name AS variant_name, v.product_code, v.size, v.price, u.name AS user_name,
                        con.name AS concern_name, con.code AS concern_code
-                FROM concern_damages cd
+                FROM damages cd
                 JOIN variants v ON cd.variant_id = v.id
                 LEFT JOIN concerns con ON cd.concern_id = con.id
                 LEFT JOIN users u ON cd.created_by = u.id";
@@ -1254,7 +1254,7 @@ class DamageController extends Controller {
             'Total Valuation Loss' => '₹' . number_format($totLoss, 2)
         ];
 
-        $filename = 'concern_damages_' . date('Ymd_His');
+        $filename = 'damages_' . date('Ymd_His');
 
         if ($format === 'pdf') {
             \App\Services\ExportService::renderPdfView('Internal Damage & Write-offs Report', $metadata, $headers, $rows, $totals);

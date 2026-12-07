@@ -205,7 +205,7 @@ class ExportCenterService {
                 'icon'             => 'bi-x-octagon',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Quarantined concern damaged pieces, severity, resolution & loss valuation.',
-                'table'            => 'concern_damages',
+                'table'            => 'damages',
                 'date_col'         => 'created_at',
                 'is_datetime'      => true,
                 'unit_col'         => null,
@@ -218,7 +218,7 @@ class ExportCenterService {
                 'icon'             => 'bi-exclamation-triangle',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Warehouse-level damaged stock records, severity & resolution tracking.',
-                'table'            => 'warehouse_damages',
+                'table'            => 'damages',
                 'date_col'         => 'created_at',
                 'is_datetime'      => true,
                 'unit_col'         => null,
@@ -231,7 +231,7 @@ class ExportCenterService {
                 'icon'             => 'bi-shop-window',
                 'module_code'      => 'concern_damage',
                 'description'      => 'Retail shop damaged stock records, severity & loss valuation.',
-                'table'            => 'shop_damages',
+                'table'            => 'damages',
                 'date_col'         => 'created_at',
                 'is_datetime'      => true,
                 'unit_col'         => null,
@@ -1016,10 +1016,10 @@ class ExportCenterService {
                 if ($detailLevel === 'SUMMARY') {
                     if ($concernIds) {
                         foreach ($concernIds as $concernId) {
-                            RollRegistryService::syncSpecs((int)$concernId);
+                            RollRegistryService::ensureSpecsPopulated((int)$concernId);
                         }
                     } else {
-                        RollRegistryService::syncSpecs();
+                        RollRegistryService::ensureSpecsPopulated();
                     }
                     $grain = 'Live Snapshot per Fabric Roll Spec';
                     [$w, $p] = self::buildWhere('frs.concern_id', null, false, $startDate, $endDate, $concernIds);
@@ -1186,10 +1186,13 @@ class ExportCenterService {
                     $grain = 'One row per Cutting Log';
                     $headers = ['Log No', 'Batch No', 'Cutting Name', 'Concern', 'Master', 'Roll Wt (kg)', 'Consumed Qty', 'Cut Pcs', 'Wastage Qty', 'Sold Wastage', 'Cost/Pc', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
-                        "SELECT cl.log_no, cl.batch_no, cl.cutting_name, c.name AS concern, cl.cutting_master_name,
+                        "SELECT cl.log_no, cl.batch_no, cl.cutting_name, c.name AS concern, COALESCE(cm.name, '') AS cutting_master_name,
                                 cl.total_roll_weight, cl.consumed_qty, cl.cut_pieces, cl.wastage_qty, cl.sold_wastage_qty,
                                 cl.fabric_cost_per_piece, cl.status, cl.created_at
-                         FROM cutting_logs cl LEFT JOIN concerns c ON cl.concern_id = c.id $w ORDER BY cl.id DESC",
+                         FROM cutting_logs cl
+                         LEFT JOIN concerns c ON cl.concern_id = c.id
+                         LEFT JOIN cutting_masters cm ON cl.cutting_master_id = cm.id
+                         $w ORDER BY cl.id DESC",
                         $p
                     );
                 } else {
@@ -1246,9 +1249,12 @@ class ExportCenterService {
                     $grain = 'One row per Stitching Log';
                     $headers = ['Log No', 'Batch No', 'Stitching Name', 'Concern', 'Tailor', 'Cut Pcs', 'Stitched Pcs', 'Wastage Pcs', 'Sold Wastage', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
-                        "SELECT sl.log_no, sl.batch_no, sl.stitching_name, c.name AS concern, sl.tailor_name,
+                        "SELECT sl.log_no, sl.batch_no, sl.stitching_name, c.name AS concern, COALESCE(sm.name, '') AS tailor_name,
                                 sl.cut_pieces, sl.stitched_pieces, sl.wastage_pieces, sl.sold_wastage_qty, sl.status, sl.created_at
-                         FROM stitching_logs sl LEFT JOIN concerns c ON sl.concern_id = c.id $w ORDER BY sl.id DESC",
+                         FROM stitching_logs sl
+                         LEFT JOIN concerns c ON sl.concern_id = c.id
+                         LEFT JOIN stitching_masters sm ON sl.tailor_id = sm.id
+                         $w ORDER BY sl.id DESC",
                         $p
                     );
                 } else {
@@ -1420,13 +1426,13 @@ class ExportCenterService {
                 break;
 
             case 'concern_damage':
-                [$w, $p] = self::buildWhere('cd.concern_id', 'cd.created_at', true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('cd.concern_id', 'cd.created_at', true, $startDate, $endDate, $concernIds, null, [], ["cd.source_scope = 'CONCERN'"]);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Concern Damage Record' : 'Variant-wise Concern Damage';
                 $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Reason', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT cd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
                             cd.qty, cd.severity, cd.status, cd.loss_amount, cd.reason, cd.created_at
-                     FROM concern_damages cd
+                     FROM damages cd
                      LEFT JOIN concerns c ON cd.concern_id = c.id
                      LEFT JOIN variants v ON cd.variant_id = v.id
                      $w ORDER BY cd.id DESC",
@@ -1435,13 +1441,13 @@ class ExportCenterService {
                 break;
 
             case 'warehouse_damage':
-                [$w, $p] = self::buildWhere('wd.concern_id', 'wd.created_at', true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('wd.concern_id', 'wd.created_at', true, $startDate, $endDate, $concernIds, null, [], ["wd.source_scope = 'WAREHOUSE'"]);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Warehouse Damage' : 'Variant-wise Warehouse Damage';
                 $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT wd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
                             wd.qty, wd.severity, wd.status, wd.loss_amount, wd.created_at
-                     FROM warehouse_damages wd
+                     FROM damages wd
                      LEFT JOIN concerns c ON wd.concern_id = c.id
                      LEFT JOIN variants v ON wd.variant_id = v.id
                      $w ORDER BY wd.id DESC",
@@ -1450,13 +1456,13 @@ class ExportCenterService {
                 break;
 
             case 'shop_damage':
-                [$w, $p] = self::buildWhere('sd.concern_id', 'sd.created_at', true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('sd.concern_id', 'sd.created_at', true, $startDate, $endDate, $concernIds, null, [], ["sd.source_scope = 'SHOP'"]);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Shop Damage' : 'Variant-wise Shop Damage';
                 $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT sd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
                             sd.qty, sd.severity, sd.status, sd.loss_amount, sd.created_at
-                     FROM shop_damages sd
+                     FROM damages sd
                      LEFT JOIN concerns c ON sd.concern_id = c.id
                      LEFT JOIN variants v ON sd.variant_id = v.id
                      $w ORDER BY sd.id DESC",

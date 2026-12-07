@@ -13,7 +13,8 @@ class SettingsService
 
     public static function ensureTable(): void
     {
-        if (self::$tableEnsured) {
+        if (self::$tableEnsured || \App\Core\SchemaGuard::isReady('settings')) {
+            self::$tableEnsured = true;
             return;
         }
         try {
@@ -29,6 +30,7 @@ class SettingsService
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             );
             self::$tableEnsured = true;
+            \App\Core\SchemaGuard::markReady('settings');
         } catch (\Throwable $e) {
             // Silently ignore when DB is unavailable during static checks
         }

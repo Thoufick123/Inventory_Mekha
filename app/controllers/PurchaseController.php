@@ -511,9 +511,11 @@ class PurchaseController extends Controller
         $cid = Auth::concernId();
         $id = (int) ($_GET['id'] ?? 0);
 
-        $sql = 'SELECT pb.*, s.name AS supplier_name, s.company_name AS supplier_company
+        $sql = 'SELECT pb.*, s.name AS supplier_name, s.company_name AS supplier_company,
+                       pdq.damage_no AS exchange_damage_no
                 FROM purchase_bills pb
-                JOIN suppliers s ON pb.supplier_id = s.id
+                LEFT JOIN suppliers s ON pb.supplier_id = s.id
+                LEFT JOIN purchase_damage_quarantine pdq ON pdq.id = pb.exchange_damage_id
                 WHERE pb.id = ?';
         $params = [$id];
         if ($cid) {
@@ -1401,7 +1403,7 @@ class PurchaseController extends Controller
                 $price = (float) ($r['price'] ?? ($r['rate'] ?? 0));
                 $rq = max(1, (int) ($r['rq'] ?? 1));
 
-                if ($rq > 0 && $price > 0) {
+                if ($rq > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $taxMode = trim($r['tax_mode'] ?? 'Exclude GST');
                     $gstType = trim($r['gst'] ?? ($r['gst_type'] ?? 'Exempted'));
                     $taxType = trim($r['tax_input_type'] ?? 'Percentage');
@@ -1479,7 +1481,7 @@ class PurchaseController extends Controller
                 $qty = (float) ($g['quantity'] ?? ($g['qty'] ?? 0));
                 $price = (float) ($g['unit_price'] ?? ($g['rate'] ?? 0));
 
-                if ($qty > 0 && $price > 0) {
+                if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $taxMode = trim($g['tax_mode'] ?? 'Exclude GST');
                     $gstType = trim($g['gst'] ?? ($g['gst_type'] ?? 'Exempted'));
                     $taxType = trim($g['tax_input_type'] ?? 'Percentage');
@@ -1591,7 +1593,7 @@ class PurchaseController extends Controller
                     return;
                 }
 
-                if ($qty > 0 && $price > 0) {
+                if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $catalogId = null;
                     $variantId = null;
                     $categoryName = trim($f['category'] ?? 'Apparel Finished Goods');
@@ -1989,6 +1991,34 @@ class PurchaseController extends Controller
                         ]);
                     }
                 }
+            }
+
+            if (!empty($lockedBill['exchange_damage_id']) && !empty($insertedReplacementItems)) {
+                $firstRep = $insertedReplacementItems[0];
+                $totalRepQty = array_sum(array_column($insertedReplacementItems, 'qty'));
+                $totalRepWeight = array_sum(array_column($insertedReplacementItems, 'weight'));
+                DB::query(
+                    "UPDATE purchase_damage_exchanges
+                     SET replacement_bill_id = ?,
+                         replacement_purchase_bill_item_id = ?,
+                         replacement_item_name = ?,
+                         replacement_item_code = ?,
+                         replacement_qty = ?,
+                         replacement_weight = ?,
+                         replacement_unit_price = ?
+                     WHERE damage_id = ? AND concern_id = ?",
+                    [
+                        $billId,
+                        $firstRep['id'],
+                        $firstRep['item_name'],
+                        $firstRep['item_code'] !== '' ? $firstRep['item_code'] : null,
+                        $totalRepQty,
+                        $totalRepWeight,
+                        $firstRep['unit_price'],
+                        (int) $lockedBill['exchange_damage_id'],
+                        $cid,
+                    ]
+                );
             }
 
             DB::commit();
@@ -2472,12 +2502,14 @@ class PurchaseController extends Controller
             return;
         }
 
-        $supplierId = (int) ($_POST['supplier_id'] ?? $bill['supplier_id']);
-        if (!$supplierId) {
+        $isExchangeBill = !empty($bill['exchange_damage_id']);
+        $supplierId = (int) ($_POST['supplier_id'] ?? ($bill['supplier_id'] ?? 0));
+        if ($supplierId <= 0 && !$isExchangeBill && !$isProductAddingEdit) {
             $this->flash('error', 'Please select a registered supplier.');
             $this->redirect($editBillUrl);
             return;
         }
+        $supplierId = $supplierId > 0 ? $supplierId : null;
 
         $billDate = !empty($_POST['bill_date']) ? $_POST['bill_date'] : $bill['bill_date'];
         $isDirectStockBill = str_starts_with((string) ($bill['bill_no'] ?? ''), 'STK-')
@@ -2529,7 +2561,7 @@ class PurchaseController extends Controller
                 $price = (float) ($r['price'] ?? ($r['rate'] ?? 0));
                 $rq = max(1, (int) ($r['rq'] ?? 1));
 
-                if ($rq > 0 && $price > 0) {
+                if ($rq > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $taxMode = trim($r['tax_mode'] ?? 'Exclude GST');
                     $gstType = trim($r['gst'] ?? ($r['gst_type'] ?? 'Exempted'));
                     $taxType = trim($r['tax_input_type'] ?? 'Percentage');
@@ -2607,7 +2639,7 @@ class PurchaseController extends Controller
                 $qty = (float) ($g['quantity'] ?? ($g['qty'] ?? 0));
                 $price = (float) ($g['unit_price'] ?? ($g['rate'] ?? 0));
 
-                if ($qty > 0 && $price > 0) {
+                if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $taxMode = trim($g['tax_mode'] ?? 'Exclude GST');
                     $gstType = trim($g['gst'] ?? ($g['gst_type'] ?? 'Exempted'));
                     $taxType = trim($g['tax_input_type'] ?? 'Percentage');
@@ -2769,7 +2801,7 @@ class PurchaseController extends Controller
                     return;
                 }
 
-                if ($qty > 0 && $price > 0) {
+                if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
                     $taxMode = trim($f['tax_mode'] ?? 'Exclude GST');
                     $gstType = trim($f['gst'] ?? ($f['gst_type'] ?? 'Exempted'));
                     $taxType = trim($f['tax_input_type'] ?? 'Percentage');
@@ -2858,7 +2890,7 @@ class PurchaseController extends Controller
                 $attachmentPaths = $this->getBillAttachmentPaths($matchedAttachmentBill);
             }
         }
-        if (empty($attachmentPaths) && !$isDirectStockBill) {
+        if (empty($attachmentPaths) && !$isDirectStockBill && !$isExchangeBill) {
             $this->flash('error', 'Tax Invoice / Bill Attachment is required. Please upload at least one invoice file.');
             $this->redirect($editBillUrl);
             return;
@@ -2868,15 +2900,23 @@ class PurchaseController extends Controller
             ? null
             : json_encode($attachmentPaths, JSON_UNESCAPED_SLASHES);
 
-        $netAmount = round($totalAmount + $totalTax, 2);
-        if ($paymentStatus === 'paid' && $paidAmount <= 0) {
-            $paidAmount = $netAmount;
+        if ($isExchangeBill) {
+            $totalAmount = 0.0;
+            $totalTax = 0.0;
+            $netAmount = 0.0;
+            $paidAmount = 0.0;
+            $paymentStatus = 'paid';
+        } else {
+            $netAmount = round($totalAmount + $totalTax, 2);
+            if ($paymentStatus === 'paid' && $paidAmount <= 0) {
+                $paidAmount = $netAmount;
+            }
         }
 
         PurchaseBillSourceService::ensureSchema();
         DB::beginTransaction();
         try {
-            $lockedBillSql = 'SELECT id, concern_id, source_module, inward_status FROM purchase_bills WHERE id = ? AND concern_id = ? FOR UPDATE';
+            $lockedBillSql = 'SELECT id, concern_id, source_module, inward_status, exchange_damage_id FROM purchase_bills WHERE id = ? AND concern_id = ? FOR UPDATE';
             $lockedBill = DB::fetch($lockedBillSql, [$billId, $cid]);
             if (
                 !$lockedBill ||
@@ -2923,6 +2963,7 @@ class PurchaseController extends Controller
 
             // Re-insert items
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
+            $insertedReplacementItems = [];
 
             foreach ($itemsToInsert as $item) {
                 $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
@@ -2943,10 +2984,34 @@ class PurchaseController extends Controller
                     $itemExpiryDate = $item['expiry_date'] ?? null;
                     $itemCreationMonth = $itemPurchaseDate ? (int) date('n', strtotime($itemPurchaseDate)) : null;
                     $itemCreationYear = $itemPurchaseDate ? (int) date('Y', strtotime($itemPurchaseDate)) : null;
-                    DB::query(
-                        'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
-                        [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
-                    );
+                    if (!empty($lockedBill['exchange_damage_id'])) {
+                        $origVar = DB::fetch('SELECT * FROM variants WHERE id = ? AND concern_id = ?', [$variantIdForCost, $cid]);
+                        $origAttrs = ($origVar && !empty($origVar['attributes'])) ? (json_decode((string) $origVar['attributes'], true) ?: []) : [];
+                        $resolvedVar = \App\Services\VariantService::findOrCreate($cid, [
+                            'catalog_id' => !empty($item['catalog_id']) ? (int) $item['catalog_id'] : (!empty($origVar['catalog_id']) ? (int) $origVar['catalog_id'] : null),
+                            'name' => (string) ($item['item_name'] ?? ($origVar['name'] ?? 'Finished Garment')),
+                            'category_id' => !empty($origVar['category_id']) ? (int) $origVar['category_id'] : null,
+                            'subcategory_id' => !empty($origVar['subcategory_id']) ? (int) $origVar['subcategory_id'] : null,
+                            'sub_sub_category_id' => !empty($origVar['sub_sub_category_id']) ? (int) $origVar['sub_sub_category_id'] : null,
+                            'size' => (string) ($item['specification'] ?? ($origVar['size'] ?? '')),
+                            'color' => (string) ($item['color'] ?? ($origAttrs['color'] ?? '')),
+                            'hsn_code' => (string) ($item['hsn_code'] ?? ($origAttrs['hsn'] ?? '')),
+                            'weight' => (float) ($item['net_weight'] ?? 0),
+                            'cost_price' => isset($item['purchase_cost']) ? (float) $item['purchase_cost'] : (float) ($origVar['cost_price'] ?? 0),
+                            'price' => (float) ($item['selling_price'] ?? ($origVar['price'] ?? 0)),
+                            'mrp' => (float) ($item['mrp'] ?? ($origVar['mrp'] ?? 0)),
+                            'creation_date' => $itemPurchaseDate,
+                            'expiry_date' => $itemExpiryDate,
+                            'allow_empty_creation_date' => true,
+                        ]);
+                        $item['variant_id'] = (int) $resolvedVar['variant_id'];
+                        $item['item_code'] = (string) $resolvedVar['product_code'];
+                    } else {
+                        DB::query(
+                            'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
+                            [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
+                        );
+                    }
                 }
 
                 DB::query(
@@ -2990,6 +3055,14 @@ class PurchaseController extends Controller
                         $item['expiry_date'] ?? null,
                     ]
                 );
+                $insertedReplacementItems[] = [
+                    'id' => (int) DB::lastInsertId(),
+                    'item_name' => (string) ($item['item_name'] ?? ''),
+                    'item_code' => (string) ($item['item_code'] ?? ''),
+                    'qty' => (float) ($item['qty'] ?? 0),
+                    'weight' => (float) ($item['net_weight'] ?? 0),
+                    'unit_price' => (float) ($item['unit_price'] ?? 0),
+                ];
 
                 if (!empty($item['hsn_code']) && $item['hsn_code'] !== '-') {
                     $existingHsn = DB::fetchValue('SELECT id FROM hsn_masters WHERE hsn_code = ? AND (concern_id = ? OR concern_id IS NULL)', [$item['hsn_code'], $cid]);
@@ -3002,6 +3075,34 @@ class PurchaseController extends Controller
                         ]);
                     }
                 }
+            }
+
+            if (!empty($lockedBill['exchange_damage_id']) && !empty($insertedReplacementItems)) {
+                $firstRep = $insertedReplacementItems[0];
+                $totalRepQty = array_sum(array_column($insertedReplacementItems, 'qty'));
+                $totalRepWeight = array_sum(array_column($insertedReplacementItems, 'weight'));
+                DB::query(
+                    "UPDATE purchase_damage_exchanges
+                     SET replacement_bill_id = ?,
+                         replacement_purchase_bill_item_id = ?,
+                         replacement_item_name = ?,
+                         replacement_item_code = ?,
+                         replacement_qty = ?,
+                         replacement_weight = ?,
+                         replacement_unit_price = ?
+                     WHERE damage_id = ? AND concern_id = ?",
+                    [
+                        $billId,
+                        $firstRep['id'],
+                        $firstRep['item_name'],
+                        $firstRep['item_code'] !== '' ? $firstRep['item_code'] : null,
+                        $totalRepQty,
+                        $totalRepWeight,
+                        $firstRep['unit_price'],
+                        (int) $lockedBill['exchange_damage_id'],
+                        $cid,
+                    ]
+                );
             }
 
             DB::commit();
@@ -3130,6 +3231,17 @@ class PurchaseController extends Controller
 
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
             DB::query('DELETE FROM purchase_bills WHERE id = ? AND concern_id = ?', [$billId, $billConcernId]);
+            if (!empty($bill['exchange_damage_id'])) {
+                $exDamageId = (int) $bill['exchange_damage_id'];
+                DB::query(
+                    'DELETE FROM purchase_damage_exchanges WHERE damage_id = ? AND concern_id = ?',
+                    [$exDamageId, $billConcernId]
+                );
+                DB::query(
+                    "UPDATE purchase_damage_quarantine SET status = 'Quarantined' WHERE id = ? AND concern_id = ? AND status = 'Exchanged'",
+                    [$exDamageId, $billConcernId]
+                );
+            }
             DB::commit();
 
             try {
@@ -3310,7 +3422,9 @@ class PurchaseController extends Controller
         PurchaseDamageService::initTable();
         $sql = "SELECT history_source, record_id, damage_no, concern_id, concern_name, supplier_name,
                item_name, item_code, item_type, tag_code, qty, location, reason, notes,
+               exchange_bill_id, exchange_bill_no, exchange_invoice_no, exchange_inward_status,
                exchange_item_name, exchange_item_code, exchange_qty, exchange_weight,
+               source_color, source_pattern, source_purchase_date, source_expiry_date,
                        damaged_weight, estimated_loss, action_taken, created_at
                 FROM (
                     SELECT 'legacy' AS history_source, pd.id AS record_id,
@@ -3326,9 +3440,17 @@ class PurchaseController extends Controller
                            pd.location COLLATE utf8mb4_unicode_ci AS location,
                            pd.reason COLLATE utf8mb4_unicode_ci AS reason,
                            CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS notes,
+                           NULL AS exchange_bill_id,
+                           CAST(NULL AS CHAR(50)) COLLATE utf8mb4_unicode_ci AS exchange_bill_no,
+                           CAST(NULL AS CHAR(100)) COLLATE utf8mb4_unicode_ci AS exchange_invoice_no,
+                           CAST(NULL AS CHAR(30)) COLLATE utf8mb4_unicode_ci AS exchange_inward_status,
                            CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS exchange_item_name,
                            CAST(NULL AS CHAR(100)) COLLATE utf8mb4_unicode_ci AS exchange_item_code,
                            0 AS exchange_qty, 0 AS exchange_weight,
+                           CAST(NULL AS CHAR(100)) COLLATE utf8mb4_unicode_ci AS source_color,
+                           CAST(NULL AS CHAR(150)) COLLATE utf8mb4_unicode_ci AS source_pattern,
+                           NULL AS source_purchase_date,
+                           NULL AS source_expiry_date,
                            0 AS damaged_weight, 0 AS estimated_loss,
                            pd.action_taken COLLATE utf8mb4_unicode_ci AS action_taken,
                            pd.created_at
@@ -3350,21 +3472,32 @@ class PurchaseController extends Controller
                            q.location COLLATE utf8mb4_unicode_ci AS location,
                            q.reason COLLATE utf8mb4_unicode_ci AS reason,
                            q.notes COLLATE utf8mb4_unicode_ci AS notes,
+                           COALESCE(ex.replacement_bill_id, rpbi.purchase_bill_id) AS exchange_bill_id,
+                           rpb.bill_no COLLATE utf8mb4_unicode_ci AS exchange_bill_no,
+                           rpb.supplier_invoice_no COLLATE utf8mb4_unicode_ci AS exchange_invoice_no,
+                           COALESCE(NULLIF(rpbi.inward_status, ''), rpb.inward_status, 'pending') COLLATE utf8mb4_unicode_ci AS exchange_inward_status,
                            ex.replacement_item_name COLLATE utf8mb4_unicode_ci AS exchange_item_name,
                            ex.replacement_item_code COLLATE utf8mb4_unicode_ci AS exchange_item_code,
                            COALESCE(ex.replacement_qty, 0) AS exchange_qty,
                            COALESCE(ex.replacement_weight, 0) AS exchange_weight,
+                           COALESCE(pbi_src.color, q.roll_source_color) COLLATE utf8mb4_unicode_ci AS source_color,
+                           COALESCE(pbi_src.pattern, q.roll_source_design_name) COLLATE utf8mb4_unicode_ci AS source_pattern,
+                           pbi_src.purchase_date AS source_purchase_date,
+                           pbi_src.expiry_date AS source_expiry_date,
                            q.damaged_weight, q.estimated_loss,
                            q.status COLLATE utf8mb4_unicode_ci AS action_taken,
                            q.created_at
                     FROM purchase_damage_quarantine q
                     LEFT JOIN concerns con ON con.id = q.concern_id
+                    LEFT JOIN purchase_bill_items pbi_src ON pbi_src.id = q.purchase_bill_item_id
                     LEFT JOIN purchase_damage_exchanges ex
                       ON ex.damage_id = q.id AND ex.concern_id = q.concern_id
+                    LEFT JOIN purchase_bill_items rpbi ON rpbi.id = ex.replacement_purchase_bill_item_id
+                    LEFT JOIN purchase_bills rpb ON rpb.id = COALESCE(ex.replacement_bill_id, rpbi.purchase_bill_id)
                     WHERE q.status != 'Deleted'
                 ) damage_history
                 WHERE damage_history.history_source = 'quarantine'
-                  AND damage_history.action_taken = 'Quarantined'";
+                  AND damage_history.action_taken IN ('Quarantined', 'Exchanged')";
         $params = [];
         if ($cid) {
             $sql .= ' AND damage_history.concern_id = ?';
@@ -3739,6 +3872,45 @@ class PurchaseController extends Controller
             . (Auth::isSuperAdmin() && $concernId ? '&concern_id=' . $concernId : '');
 
         $rawProductId = $_POST['replacement_product_id'] ?? null;
+        if ($rawProductId === null || $rawProductId === '') {
+            if (!$damageId || !$concernId) {
+                $this->flash('error', 'Select a valid quarantined damage record to exchange.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            $overrides = [
+                'item_name' => $_POST['replacement_item_name'] ?? null,
+                'color' => $_POST['replacement_color'] ?? null,
+                'pattern' => $_POST['replacement_pattern'] ?? null,
+                'qty' => $_POST['replacement_qty'] ?? null,
+                'weight' => $_POST['replacement_weight'] ?? null,
+                'purchase_date' => $_POST['replacement_purchase_date'] ?? null,
+                'expiry_date' => $_POST['replacement_expiry_date'] ?? null,
+                'notes' => $_POST['notes'] ?? null,
+            ];
+            try {
+                $result = PurchaseDamageService::createSupplierExchangeBatch(
+                    $concernId,
+                    $damageId,
+                    Auth::id(),
+                    $overrides
+                );
+                AuditLog::log('CREATE', 'purchase_damage_exchanges', $damageId, null, $result);
+                $this->flash(
+                    'success',
+                    "Replacement batch '{$result['replacement_invoice_no']}' created under "
+                        . ($result['supplier_name'] ?: 'Supplier')
+                        . " for '{$result['damage_no']}' (₹0.00 extra invoice charge). Print replacement labels and click Add stock."
+                );
+                $this->redirect('/m/product_adding?bill_id=' . (int) $result['replacement_bill_id']);
+                return;
+            } catch (\Throwable $e) {
+                $this->flash('error', 'Failed to create supplier exchange batch: ' . $e->getMessage());
+                $this->redirect($returnUrl);
+                return;
+            }
+        }
+
         $replacementProductId = filter_var(
             is_scalar($rawProductId) ? (string) $rawProductId : '',
             FILTER_VALIDATE_INT

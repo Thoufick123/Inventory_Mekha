@@ -11,7 +11,8 @@ class VariantService
 
     public static function ensureSchema(): void
     {
-        if (self::$schemaEnsured) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('variant_service')) {
+            self::$schemaEnsured = true;
             return;
         }
         try {
@@ -32,6 +33,7 @@ class VariantService
                 DB::query("ALTER TABLE variants ADD COLUMN expiry_date DATE NULL DEFAULT NULL AFTER creation_date");
             }
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('variant_service');
         } catch (\Throwable $e) {
             // Silently handled
         }
@@ -213,6 +215,7 @@ class VariantService
         $variantId = (int)DB::lastInsertId();
         $productCode = (string)$variantId;
         DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [$productCode, $variantId]);
+        VariantAttributeService::syncFromAttributes($variantId, $variantAttributes);
 
         return [
             'variant_id' => $variantId,
