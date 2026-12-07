@@ -277,21 +277,21 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <div class="input-group input-group-sm" style="width: 240px;">
                         <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
-                        <input type="text" id="stockSearchInput" class="form-control" placeholder="Search name, code, size, color...">
+                        <input type="text" id="stockSearchInput" name="search" class="form-control" placeholder="Search name, code, size, color...">
                     </div>
                     <?php if ($showConcernColumn && !empty($stockFilterConcerns)): ?>
-                        <input type="search" id="stockConcernFilter" class="form-control form-control-sm" list="stockConcernOptions" style="width: auto; min-width: 150px;" placeholder="All Concerns" aria-label="Filter by concern" autocomplete="off">
+                        <input type="search" id="stockConcernFilter" name="concern" class="form-control form-control-sm" list="stockConcernOptions" style="width: auto; min-width: 150px;" placeholder="All Concerns" aria-label="Filter by concern" autocomplete="off">
                         <datalist id="stockConcernOptions"></datalist>
                     <?php endif; ?>
-                    <input type="search" id="stockCategoryFilter" class="form-control form-control-sm" list="stockCategoryOptions" style="width: auto; min-width: 150px;" placeholder="All Categories" aria-label="Filter by category" autocomplete="off">
+                    <input type="search" id="stockCategoryFilter" name="category" class="form-control form-control-sm" list="stockCategoryOptions" style="width: auto; min-width: 150px;" placeholder="All Categories" aria-label="Filter by category" autocomplete="off">
                     <datalist id="stockCategoryOptions"></datalist>
-                    <input type="search" id="stockSubcategoryFilter" class="form-control form-control-sm" list="stockSubcategoryOptions" style="width: auto; min-width: 155px;" placeholder="All Subcategories" aria-label="Filter by subcategory" autocomplete="off">
+                    <input type="search" id="stockSubcategoryFilter" name="subcategory" class="form-control form-control-sm" list="stockSubcategoryOptions" style="width: auto; min-width: 155px;" placeholder="All Subcategories" aria-label="Filter by subcategory" autocomplete="off">
                     <datalist id="stockSubcategoryOptions"></datalist>
-                    <input type="search" id="stockSubSubcategoryFilter" class="form-control form-control-sm" list="stockSubSubcategoryOptions" style="width: auto; min-width: 175px;" placeholder="All Sub-subcategories" aria-label="Filter by sub-subcategory" autocomplete="off">
+                    <input type="search" id="stockSubSubcategoryFilter" name="sub_subcategory" class="form-control form-control-sm" list="stockSubSubcategoryOptions" style="width: auto; min-width: 175px;" placeholder="All Sub-subcategories" aria-label="Filter by sub-subcategory" autocomplete="off">
                     <datalist id="stockSubSubcategoryOptions"></datalist>
-                    <input type="search" id="stockAttributeFilter" class="form-control form-control-sm" list="stockAttributeOptions" style="width: auto; min-width: 155px;" placeholder="All Attributes" aria-label="Filter by attribute" autocomplete="off">
+                    <input type="search" id="stockAttributeFilter" name="attribute" class="form-control form-control-sm" list="stockAttributeOptions" style="width: auto; min-width: 155px;" placeholder="All Attributes" aria-label="Filter by attribute" autocomplete="off">
                     <datalist id="stockAttributeOptions"></datalist>
-                    <input type="search" id="stockStatusFilter" class="form-control form-control-sm" list="stockStatusOptions" style="width: auto; min-width: 140px;" placeholder="All Stock" aria-label="Filter by stock status" autocomplete="off">
+                    <input type="search" id="stockStatusFilter" name="stock_status" class="form-control form-control-sm" list="stockStatusOptions" style="width: auto; min-width: 140px;" placeholder="All Stock" aria-label="Filter by stock status" autocomplete="off">
                     <datalist id="stockStatusOptions"></datalist>
                     <button type="button" id="stockFilterReset" class="btn btn-sm btn-outline-secondary d-none" title="Clear filters">
                         <i class="bi bi-x-lg"></i>
@@ -1340,22 +1340,33 @@ function matchesStockAttributeOption(label, query) {
 
 function matchesStockAttribute(rowAttributes, query) {
     if (!query) return true;
-    const attributes = rowAttributes.split('||').map(attribute => attribute.trim().toLowerCase());
+    const attributes = rowAttributes.split('||').map(attribute => attribute.trim().toLowerCase()).filter(Boolean);
     const selectedOption = stockAttributeOptionValues.find(option => option.value === query);
     if (selectedOption) {
         return attributes.includes(selectedOption.value);
     }
 
+    const separatorIndex = query.indexOf(':');
+    if (separatorIndex >= 0) {
+        const keyQuery = query.slice(0, separatorIndex).trim();
+        const valueQuery = query.slice(separatorIndex + 1).trim();
+        return attributes.some(attribute => {
+            const [key = '', ...valueParts] = attribute.split(':');
+            const value = valueParts.join(':').trim();
+            return key.trim().startsWith(keyQuery) && (!valueQuery || value === valueQuery || value.startsWith(valueQuery));
+        });
+    }
+
+    // If an exact attribute value exists in the dataset (e.g. "s" for Size: s), match exact value so "s" doesn't also match "Standard"
+    const hasExactValueInCatalog = stockAttributeOptionValues.some(option => {
+        const [, ...valueParts] = (option.value || '').split(':');
+        return valueParts.join(':').trim() === query;
+    });
+
     return attributes.some(attribute => {
-        const [key = '', ...valueParts] = attribute.split(':');
+        const [, ...valueParts] = attribute.split(':');
         const value = valueParts.join(':').trim();
-        const separatorIndex = query.indexOf(':');
-        if (separatorIndex >= 0) {
-            const keyQuery = query.slice(0, separatorIndex).trim();
-            const valueQuery = query.slice(separatorIndex + 1).trim();
-            return key.trim().startsWith(keyQuery) && (!valueQuery || value.startsWith(valueQuery));
-        }
-        return value.startsWith(query);
+        return hasExactValueInCatalog ? value === query : value.startsWith(query);
     });
 }
 
@@ -1472,6 +1483,7 @@ function stockDetailsUrl(variantId, concernId, location) {
 function renderStockSourceHistory(history, target) {
     if (!target) return;
     const purchaseInvoices = Array.isArray(history?.purchase_invoices) ? history.purchase_invoices : [];
+    const inwardRecords = Array.isArray(history?.inward_records) ? history.inward_records : [];
     const productionRecords = Array.isArray(history?.production_records) ? history.production_records : [];
     const stockAdjustments = Array.isArray(history?.stock_adjustments) ? history.stock_adjustments : [];
     const formatInr = value => '₹' + (Number(value) || 0).toLocaleString('en-IN', {
@@ -1518,6 +1530,45 @@ function renderStockSourceHistory(history, target) {
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr><th>Invoice / Bill</th><th>Supplier / Date</th><th>Pur / Exp Date</th><th class="text-end">Qty / Weight</th><th class="text-center">HSN / GST</th><th class="text-end">Purchase Rate</th><th class="text-end">Selling / MRP</th><th>Edit Reason</th></tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            </div>
+        `);
+    }
+
+    if (inwardRecords.length) {
+        const rows = inwardRecords.map(inward => `
+            <tr>
+                <td class="small">
+                    <span class="fw-semibold font-monospace">${escapeStockHistory(inward.inward_no || '-')}</span>
+                    ${inward.grn_number ? `<div class="text-muted">GRN: ${escapeStockHistory(inward.grn_number)}</div>` : ''}
+                </td>
+                <td class="small">
+                    <span class="text-capitalize">${escapeStockHistory(inward.inward_type || 'purchase')}</span>
+                    <div class="text-muted">${escapeStockHistory(inward.source_name || 'Direct')}</div>
+                </td>
+                <td class="small text-nowrap">${escapeStockHistory(inward.inward_date || '-')}</td>
+                <td class="small">${escapeStockHistory(inward.location || 'Main Store')}</td>
+                <td class="small text-end">
+                    <div>${Number(inward.accepted_qty ?? inward.qty ?? 0).toLocaleString('en-IN')} pcs</div>
+                    ${Number(inward.rejected_qty || 0) > 0 ? `<div class="text-danger">Rej: ${Number(inward.rejected_qty).toLocaleString('en-IN')}</div>` : ''}
+                </td>
+                <td class="small text-end">${formatInr(inward.unit_cost)}</td>
+                <td class="small">${escapeStockHistory(inward.status || '-')}</td>
+            </tr>
+        `).join('');
+        sections.push(`
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong class="small text-uppercase text-secondary">Inward Details</strong>
+                    <span class="badge bg-light text-dark border">${inwardRecords.length}</span>
+                </div>
+                <div class="table-responsive border rounded">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Inward / GRN</th><th>Type / Source</th><th>Inward Date</th><th>Location</th><th class="text-end">Accepted Qty</th><th class="text-end">Unit Cost</th><th>Status</th></tr>
                         </thead>
                         <tbody>${rows}</tbody>
                     </table>
@@ -1587,7 +1638,7 @@ function renderStockSourceHistory(history, target) {
 
     target.innerHTML = sections.length
         ? sections.join('')
-        : '<div class="small text-muted">No linked purchase invoices or production records were found for this stock variant.</div>';
+        : '<div class="small text-muted">No linked purchase invoices, inward records, or production records were found for this stock variant.</div>';
 }
 
 // View Details Modal Handler

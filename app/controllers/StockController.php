@@ -164,7 +164,7 @@ class StockController extends Controller {
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
                        v.creation_date, v.creation_month, v.creation_year,
                        COALESCE(v.label_price_snapshot, v.price) AS label_price_snapshot,
                        COALESCE(v.label_mrp_snapshot, v.mrp) AS label_mrp_snapshot,
@@ -667,6 +667,23 @@ class StockController extends Controller {
             );
             $purchaseInvoiceHistory = PurchaseStockItemOverrideService::applyToItems($purchaseInvoiceHistory, false);
 
+            $inwardHistory = DB::fetchAll(
+                "SELECT ii.id, i.id AS inward_id, i.inward_no, i.grn_number, i.inward_type,
+                        i.inward_date, i.location, i.status, i.remarks,
+                        ii.qty, ii.accepted_qty, ii.rejected_qty, ii.unit_cost,
+                        COALESCE(s.name, fc.name, 'Direct') AS source_name,
+                        pb.bill_no AS purchase_bill_no
+                 FROM inward_items ii
+                 JOIN inwards i ON i.id = ii.inward_id
+                 LEFT JOIN suppliers s ON s.id = i.supplier_id
+                 LEFT JOIN concerns fc ON fc.id = i.from_concern_id
+                 LEFT JOIN purchase_bills pb ON pb.id = i.purchase_bill_id
+                 WHERE ii.concern_id = ? AND ii.variant_id = ?
+                 ORDER BY i.inward_date DESC, i.id DESC, ii.id DESC
+                 LIMIT 100",
+                [$concernId, $variantId]
+            );
+
             $stock = null;
             if ($location !== '') {
                 $stock = DB::fetch(
@@ -1105,6 +1122,7 @@ class StockController extends Controller {
                 'production_journey' => $productionJourney,
                 'source_history' => [
                     'purchase_invoices' => $purchaseInvoiceHistory,
+                    'inward_records' => $inwardHistory,
                     'production_records' => $productionHistory,
                     'stock_adjustments' => $stockEditHistory,
                 ],
@@ -1855,7 +1873,7 @@ class StockController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
                        COALESCE(
                            NULLIF(v.cost_price, 0),
                            NULLIF((
@@ -1957,7 +1975,8 @@ class StockController extends Controller {
                            NULLIF(v.label_mrp_snapshot, 0),
                            0
                        ) AS resolved_mrp,
-                       COALESCE(c.name, 'General') AS category_name, COALESCE(sub.name, ssc.name, '-') AS subcategory_name,
+                       COALESCE(c.name, 'General') AS category_name, COALESCE(sub.name, '-') AS subcategory_name,
+                       COALESCE(ssc.name, '-') AS sub_subcategory_name,
                        con.name AS concern_name, con.code AS concern_code
                 FROM stocks s
                 JOIN variants v ON s.variant_id = v.id
@@ -1984,17 +2003,91 @@ class StockController extends Controller {
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
-        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'c.name', 's.location']);
+        \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'v.size', 'v.attributes', 'c.name', 'sub.name', 'ssc.name', 's.location']);
         \App\Services\ExportService::applyExactFilter($where, $params, 'category_id', 'COALESCE(v.category_id, cat.category_id)', true);
         \App\Services\ExportService::applyExactFilter($where, $params, 'location', 's.location');
+
+        $concernFilter = strtolower(trim((string)($_GET['concern'] ?? '')));
+        if ($concernFilter !== '') {
+            $where[] = "LOWER(COALESCE(con.name, '')) LIKE ?";
+            $params[] = '%' . $concernFilter . '%';
+        }
+        $categoryNameFilter = strtolower(trim((string)($_GET['category'] ?? '')));
+        if ($categoryNameFilter !== '') {
+            $where[] = "LOWER(COALESCE(c.name, 'General')) LIKE ?";
+            $params[] = '%' . $categoryNameFilter . '%';
+        }
+        $subcategoryNameFilter = strtolower(trim((string)($_GET['subcategory'] ?? '')));
+        if ($subcategoryNameFilter !== '') {
+            $where[] = "LOWER(COALESCE(sub.name, '')) LIKE ?";
+            $params[] = '%' . $subcategoryNameFilter . '%';
+        }
+        $subSubcategoryNameFilter = strtolower(trim((string)($_GET['sub_subcategory'] ?? '')));
+        if ($subSubcategoryNameFilter !== '') {
+            $where[] = "LOWER(COALESCE(ssc.name, '')) LIKE ?";
+            $params[] = '%' . $subSubcategoryNameFilter . '%';
+        }
+        $stockStatusFilter = strtolower(trim((string)($_GET['stock_status'] ?? '')));
+        if ($stockStatusFilter !== '') {
+            if (str_contains('in stock (> 0)', $stockStatusFilter)) {
+                $where[] = "s.qty > 0";
+            } elseif (str_contains('low stock (concern threshold)', $stockStatusFilter)) {
+                $lowThresholdMap = \App\Services\StockLowStockAlertService::getThresholdsForConcerns(
+                    $cid ? [$cid] : array_map(static fn($cRow) => (int)$cRow['id'], Auth::allConcerns())
+                );
+                $defaultLowThreshold = !empty($lowThresholdMap) ? (int)reset($lowThresholdMap) : 5;
+                $where[] = "s.qty <= ?";
+                $params[] = $defaultLowThreshold;
+            } elseif (str_contains('complementary', $stockStatusFilter)) {
+                $where[] = "COALESCE(v.is_complementary, 0) = 1";
+            }
+        }
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
         $sql .= " ORDER BY s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
 
+        $attributeFilter = strtolower(trim((string)($_GET['attribute'] ?? '')));
+        if ($attributeFilter !== '') {
+            $stocks = array_values(array_filter($stocks, static function (array $s) use ($attributeFilter): bool {
+                $attrs = [];
+                $decoded = json_decode((string)($s['variant_attributes'] ?? ''), true);
+                if (is_array($decoded)) {
+                    foreach ($decoded as $k => $v) {
+                        if (is_scalar($v) && trim((string)$v) !== '') {
+                            $attrs[] = strtolower(trim((string)$k) . ': ' . trim((string)$v));
+                        }
+                    }
+                }
+                if (trim((string)($s['size'] ?? '')) !== '') {
+                    $attrs[] = 'size: ' . strtolower(trim((string)$s['size']));
+                }
+                if (strpos($attributeFilter, ':') !== false) {
+                    [$kq, $vq] = array_map('trim', explode(':', $attributeFilter, 2));
+                    foreach ($attrs as $attrStr) {
+                        [$ak, $av] = array_map('trim', explode(':', $attrStr, 2));
+                        if (str_starts_with($ak, $kq) && ($vq === '' || $av === $vq || str_starts_with($av, $vq))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                foreach ($attrs as $attrStr) {
+                    [, $av] = array_map('trim', explode(':', $attrStr, 2));
+                    if ($av === $attributeFilter) {
+                        return true;
+                    }
+                }
+                return strlen($attributeFilter) > 1 && array_reduce($attrs, static function ($carry, $attrStr) use ($attributeFilter) {
+                    [, $av] = array_map('trim', explode(':', $attrStr, 2));
+                    return $carry || str_starts_with($av, $attributeFilter);
+                }, false);
+            }));
+        }
+
         $headers = [
-            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Quantity', 'Unit', 
+            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Quantity',
             'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern'
         ];
 
@@ -2014,7 +2107,6 @@ class StockController extends Controller {
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
                 (float)$s['qty'],
-                $s['weight_unit'] ?: 'Pcs',
                 '₹' . number_format($costPrice, 2),
                 '₹' . number_format($sellingPrice, 2),
                 '₹' . number_format($mrpPrice, 2),
@@ -2023,7 +2115,7 @@ class StockController extends Controller {
             ];
         }
 
-        $totals = ['Total', '', '', '', $totalQty, '', '', '', '', '₹' . number_format($totalVal, 2), ''];
+        $totals = ['Total', '', '', '', $totalQty, '', '', '', '₹' . number_format($totalVal, 2), ''];
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
             'Scope / Period' => $dateScope['label'],

@@ -128,9 +128,13 @@ if (typeof window.collectExportPageFilters === 'undefined') {
         // 2. Collect active filter form controls on the current page (outside modals & topNavExportHost)
         const host = document.getElementById('topNavExportHost');
         const filterNames = new Set([
-            'search', 'q', 'status', 'type', 'category_id', 'subcategory_id',
+            'search', 'q', 'status', 'type', 'concern', 'category', 'category_id',
+            'subcategory', 'subcategory_id', 'sub_subcategory', 'attribute', 'stock_status',
             'supplier_id', 'customer_id', 'location', 'batch_id', 'program_id',
-            'concern_id', 'payment_status', 'payment_mode', 'inward_status', 'channel', 'tab'
+            'concern_id', 'payment_status', 'payment_mode', 'payment', 'gst', 'inward_status',
+            'channel', 'tab', 'from', 'to', 'date_from', 'date_to',
+            'card_period', 'card_from', 'card_to', 'stream', 'direction',
+            'unit_id', 'warehouse_id', 'shift_id'
         ]);
         const controls = document.querySelectorAll('main input, main select, .content-wrapper input, .content-wrapper select');
         controls.forEach(function(el) {
@@ -142,7 +146,9 @@ if (typeof window.collectExportPageFilters === 'undefined') {
 
             const name = (el.name || '').trim();
             const val = (el.value || '').trim();
-            if (name && (el.closest('form[method="GET" i]') || filterNames.has(name))) {
+            const parentForm = el.closest('form');
+            const isGetForm = parentForm && (parentForm.getAttribute('method') || 'GET').toUpperCase() === 'GET';
+            if (name && (isGetForm || filterNames.has(name))) {
                 if (val !== '') {
                     urlObj.searchParams.set(name, val);
                 } else {
@@ -363,6 +369,63 @@ if (typeof window.triggerCardExport === 'undefined') {
             });
     };
 
+    window.askExportScopeAndPreview = function(format, filteredUrl, allUrl) {
+        let scopeModalEl = document.getElementById('globalExportScopeModal');
+        if (!scopeModalEl) {
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = `
+                <div class="modal fade" id="globalExportScopeModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+                        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+                            <div class="modal-header border-bottom px-4 py-3 bg-light">
+                                <h6 class="modal-title fw-bold mb-0 text-dark">
+                                    <i class="bi bi-funnel text-primary me-1"></i> Export Data Scope
+                                </h6>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-4">
+                                <p class="small text-muted mb-3">Choose whether to export records matching your <strong>current filters</strong> or <strong>all records</strong>:</p>
+                                <div class="d-grid gap-2">
+                                    <button type="button" id="btnExportScopeFiltered" class="btn btn-outline-primary text-start p-3 rounded-3 d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <div class="fw-bold"><i class="bi bi-funnel-fill me-1"></i> Current Filter</div>
+                                            <div class="small text-muted">Export only the currently filtered &amp; period records</div>
+                                        </div>
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                    <button type="button" id="btnExportScopeAll" class="btn btn-outline-success text-start p-3 rounded-3 d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <div class="fw-bold"><i class="bi bi-database-fill me-1"></i> All Records</div>
+                                            <div class="small text-muted">Export all data without active page or date filters</div>
+                                        </div>
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(wrapper.firstElementChild);
+            scopeModalEl = document.getElementById('globalExportScopeModal');
+        }
+
+        const filteredBtn = document.getElementById('btnExportScopeFiltered');
+        const allBtn = document.getElementById('btnExportScopeAll');
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(scopeModalEl);
+
+        filteredBtn.onclick = function() {
+            modalInstance.hide();
+            window.openExportPreview(format, filteredUrl);
+        };
+        allBtn.onclick = function() {
+            modalInstance.hide();
+            window.openExportPreview(format, allUrl);
+        };
+
+        modalInstance.show();
+    };
+
     window.triggerCardExport = function(prefix, format, endpoint) {
         const periodElem = document.getElementById(prefix + '_period');
         const period = periodElem ? periodElem.value : 'all';
@@ -373,24 +436,44 @@ if (typeof window.triggerCardExport === 'undefined') {
         const toDateElem = document.getElementById(prefix + '_to_date');
         const toDate = toDateElem ? toDateElem.value : '';
 
-        const urlObj = window.collectExportPageFilters(endpoint);
-        urlObj.searchParams.set('format', format);
-        urlObj.searchParams.set('period', period);
-        urlObj.searchParams.set('single_date', singleDate);
-        urlObj.searchParams.set('from_date', fromDate);
-        urlObj.searchParams.set('to_date', toDate);
-        urlObj.searchParams.set('return_url', window.location.href);
-        window.openExportPreview(format, urlObj.toString());
+        const filteredObj = window.collectExportPageFilters(endpoint);
+        const pageFrom = filteredObj.searchParams.get('from') || filteredObj.searchParams.get('date_from') || filteredObj.searchParams.get('card_from') || '';
+        const pageTo = filteredObj.searchParams.get('to') || filteredObj.searchParams.get('date_to') || filteredObj.searchParams.get('card_to') || '';
+        if (period === 'all' && (pageFrom !== '' || pageTo !== '')) {
+            filteredObj.searchParams.set('period', 'custom');
+            filteredObj.searchParams.set('from_date', pageFrom);
+            filteredObj.searchParams.set('to_date', pageTo);
+        } else {
+            filteredObj.searchParams.set('period', period);
+            filteredObj.searchParams.set('single_date', singleDate);
+            filteredObj.searchParams.set('from_date', fromDate);
+            filteredObj.searchParams.set('to_date', toDate);
+        }
+        filteredObj.searchParams.set('format', format);
+        filteredObj.searchParams.set('return_url', window.location.href);
+
+        const allObj = new URL(endpoint, window.location.origin);
+        allObj.searchParams.set('format', format);
+        allObj.searchParams.set('period', 'all');
+        allObj.searchParams.set('return_url', window.location.href);
+
+        window.askExportScopeAndPreview(format, filteredObj.toString(), allObj.toString());
     };
 
     window.quickCardExport = function(prefix, format, period, endpoint) {
         const today = new Date().toISOString().split('T')[0];
-        const urlObj = window.collectExportPageFilters(endpoint);
-        urlObj.searchParams.set('format', format);
-        urlObj.searchParams.set('period', period);
-        urlObj.searchParams.set('single_date', today);
-        urlObj.searchParams.set('return_url', window.location.href);
-        window.openExportPreview(format, urlObj.toString());
+        const filteredObj = window.collectExportPageFilters(endpoint);
+        filteredObj.searchParams.set('format', format);
+        filteredObj.searchParams.set('period', period);
+        filteredObj.searchParams.set('single_date', today);
+        filteredObj.searchParams.set('return_url', window.location.href);
+
+        const allObj = new URL(endpoint, window.location.origin);
+        allObj.searchParams.set('format', format);
+        allObj.searchParams.set('period', 'all');
+        allObj.searchParams.set('return_url', window.location.href);
+
+        window.askExportScopeAndPreview(format, filteredObj.toString(), allObj.toString());
     };
 
     window.toggleExportCardDates = function(prefix) {

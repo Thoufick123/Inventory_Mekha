@@ -746,9 +746,65 @@ class FinanceController extends Controller {
             || Auth::can('cash_flow', 'delete');
         $expenseViewData = ($canRecordExpenses || $canManageExpenseLedger) ? $this->expenseViewData($cid, false) : [];
 
-        // A. Cash Flow Metrics
+        // A. Cash Flow Metrics (with optional Card Period Filter: all, shift, today, week, month, custom)
+        $cardPeriod = strtolower(trim((string)($_GET['card_period'] ?? 'all')));
+        if (!in_array($cardPeriod, ['all', 'shift', 'today', 'week', 'month', 'custom'], true)) {
+            $cardPeriod = 'all';
+        }
+        $todayStr = date('Y-m-d');
+        $cardFrom = trim((string)($_GET['card_from'] ?? ''));
+        $cardTo = trim((string)($_GET['card_to'] ?? ''));
+        $cardDateFrom = null;
+        $cardDateTo = null;
+        if ($cardPeriod === 'today') {
+            $cardDateFrom = $todayStr;
+            $cardDateTo = $todayStr;
+        } elseif ($cardPeriod === 'week') {
+            $cardDateFrom = date('Y-m-d', strtotime('monday this week'));
+            $cardDateTo = $todayStr;
+        } elseif ($cardPeriod === 'month') {
+            $cardDateFrom = date('Y-m-01');
+            $cardDateTo = date('Y-m-t');
+        } elseif ($cardPeriod === 'custom') {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cardFrom)) {
+                $cardDateFrom = $cardFrom;
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cardTo)) {
+                $cardDateTo = $cardTo;
+            }
+            if ($cardDateFrom && $cardDateTo && $cardDateFrom > $cardDateTo) {
+                [$cardDateFrom, $cardDateTo] = [$cardDateTo, $cardDateFrom];
+            }
+        }
+
         $sqlIn = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'credit'";
         $sqlOut = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'debit'";
+        $sqlCashOnlyIn = "SELECT COALESCE(SUM(ct.amount), 0)
+                          FROM cash_transactions ct
+                          JOIN cash_accounts ca ON ca.id = ct.account_id
+                          WHERE ct.type = 'credit'
+                            AND ct.ref_module != 'Shift Register'
+                            AND ca.account_type IN ('cash', 'petty_cash')
+                            AND NOT (
+                                ct.ref_module = 'Billing'
+                                AND (ct.description LIKE '%[upi]%'
+                                     OR ct.description LIKE '%[card]%'
+                                     OR ct.description LIKE '%[bank_transfer]%')
+                            )";
+        $sqlOnlineOnlyIn = "SELECT COALESCE(SUM(ct.amount), 0)
+                            FROM cash_transactions ct
+                            JOIN cash_accounts ca ON ca.id = ct.account_id
+                            WHERE ct.type = 'credit'
+                              AND ct.ref_module != 'Shift Register'
+                              AND (
+                                  ca.account_type NOT IN ('cash', 'petty_cash')
+                                  OR (
+                                      ct.ref_module = 'Billing'
+                                      AND (ct.description LIKE '%[upi]%'
+                                           OR ct.description LIKE '%[card]%'
+                                           OR ct.description LIKE '%[bank_transfer]%')
+                                  )
+                              )";
         $sqlFeed = "SELECT ct.*,
                            ca.name AS account_name,
                            cs.shift_no,
@@ -781,16 +837,36 @@ class FinanceController extends Controller {
                      AND ct.concern_id = si.concern_id";
         
         $params = [];
+        $cardParams = [];
         if ($cid) {
             $sqlIn .= " AND concern_id = ?";
             $sqlOut .= " AND concern_id = ?";
+            $sqlCashOnlyIn .= " AND ct.concern_id = ?";
+            $sqlOnlineOnlyIn .= " AND ct.concern_id = ?";
             $sqlFeed .= " WHERE ct.concern_id = ?";
             $params[] = $cid;
+            $cardParams[] = $cid;
+        }
+        if ($cardDateFrom !== null) {
+            $sqlIn .= " AND DATE(txn_date) >= ?";
+            $sqlOut .= " AND DATE(txn_date) >= ?";
+            $sqlCashOnlyIn .= " AND DATE(ct.txn_date) >= ?";
+            $sqlOnlineOnlyIn .= " AND DATE(ct.txn_date) >= ?";
+            $cardParams[] = $cardDateFrom;
+        }
+        if ($cardDateTo !== null) {
+            $sqlIn .= " AND DATE(txn_date) <= ?";
+            $sqlOut .= " AND DATE(txn_date) <= ?";
+            $sqlCashOnlyIn .= " AND DATE(ct.txn_date) <= ?";
+            $sqlOnlineOnlyIn .= " AND DATE(ct.txn_date) <= ?";
+            $cardParams[] = $cardDateTo;
         }
         $sqlFeed .= " ORDER BY ct.txn_date DESC, ct.id DESC";
 
-        $totalInflow = (float)DB::fetchValue($sqlIn, $params);
-        $totalOutflow = (float)DB::fetchValue($sqlOut, $params);
+        $totalInflow = (float)DB::fetchValue($sqlIn, $cardParams);
+        $cashOnlyInflow = (float)DB::fetchValue($sqlCashOnlyIn, $cardParams);
+        $onlineOnlyInflow = (float)DB::fetchValue($sqlOnlineOnlyIn, $cardParams);
+        $totalOutflow = (float)DB::fetchValue($sqlOut, $cardParams);
         $netFlow = $totalInflow - $totalOutflow;
         $feed = DB::fetchAll($sqlFeed, $params);
 
@@ -821,6 +897,31 @@ class FinanceController extends Controller {
         $accountTransactions = DB::fetchAll($sqlTx, $txParams);
 
         $totalCashInHand = array_reduce($accounts, fn($sum, $a) => $sum + $a['balance'], 0);
+        $runningByAccount = [];
+        foreach ($accounts as $accRow) {
+            $runningByAccount[(int)$accRow['id']] = (float)$accRow['balance'];
+        }
+        foreach ($feed as &$feedRow) {
+            $accId = (int)($feedRow['account_id'] ?? 0);
+            $amt = (float)($feedRow['amount'] ?? 0);
+            $currentAccBal = $runningByAccount[$accId] ?? 0.0;
+            $feedRow['balance_after'] = $currentAccBal;
+            $feedRow['balance_before'] = ($feedRow['type'] ?? '') === 'credit'
+                ? ($currentAccBal - $amt)
+                : ($currentAccBal + $amt);
+            $runningByAccount[$accId] = $feedRow['balance_before'];
+        }
+        unset($feedRow);
+        $pettyCashAvailable = array_reduce(
+            $accounts,
+            fn($sum, $a) => $sum + (in_array(strtolower((string)($a['account_type'] ?? '')), ['cash', 'petty_cash'], true) ? (float)$a['balance'] : 0.0),
+            0.0
+        );
+        $bankOnlineAvailable = array_reduce(
+            $accounts,
+            fn($sum, $a) => $sum + (!in_array(strtolower((string)($a['account_type'] ?? '')), ['cash', 'petty_cash'], true) ? (float)$a['balance'] : 0.0),
+            0.0
+        );
 
         // C. Cashier Shift Register Management
         $activeShift = null;
@@ -932,7 +1033,79 @@ class FinanceController extends Controller {
             $shiftExpectedFloat = (float)$activeShift['starting_float'] + $shiftInflows - $shiftOutflows;
         }
 
+        if ($cardPeriod === 'shift') {
+            if ($activeShift) {
+                $shiftCardCid = (int)$activeShift['concern_id'];
+                $totalInflow = (float)DB::fetchValue(
+                    "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE concern_id = ? AND type = 'credit' AND ref_module != 'Shift Register' AND created_at >= ?",
+                    [$shiftCardCid, $activeShift['opened_at']]
+                );
+                $cashOnlyInflow = (float)DB::fetchValue(
+                    "SELECT COALESCE(SUM(ct.amount), 0)
+                     FROM cash_transactions ct
+                     JOIN cash_accounts ca ON ca.id = ct.account_id
+                     WHERE ct.concern_id = ? AND ct.type = 'credit'
+                       AND ct.ref_module != 'Shift Register'
+                       AND ca.account_type IN ('cash', 'petty_cash')
+                       AND NOT (
+                           ct.ref_module = 'Billing'
+                           AND (ct.description LIKE '%[upi]%'
+                                OR ct.description LIKE '%[card]%'
+                                OR ct.description LIKE '%[bank_transfer]%')
+                       )
+                       AND ct.created_at >= ?",
+                    [$shiftCardCid, $activeShift['opened_at']]
+                );
+                $onlineOnlyInflow = (float)DB::fetchValue(
+                    "SELECT COALESCE(SUM(ct.amount), 0)
+                     FROM cash_transactions ct
+                     JOIN cash_accounts ca ON ca.id = ct.account_id
+                     WHERE ct.concern_id = ? AND ct.type = 'credit'
+                       AND ct.ref_module != 'Shift Register'
+                       AND (
+                           ca.account_type NOT IN ('cash', 'petty_cash')
+                           OR (
+                               ct.ref_module = 'Billing'
+                               AND (ct.description LIKE '%[upi]%'
+                                    OR ct.description LIKE '%[card]%'
+                                    OR ct.description LIKE '%[bank_transfer]%')
+                           )
+                       )
+                       AND ct.created_at >= ?",
+                    [$shiftCardCid, $activeShift['opened_at']]
+                );
+                $totalOutflow = (float)DB::fetchValue(
+                    "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE concern_id = ? AND type = 'debit' AND ref_module != 'Shift Register' AND created_at >= ?",
+                    [$shiftCardCid, $activeShift['opened_at']]
+                );
+                $netFlow = $totalInflow - $totalOutflow;
+            } else {
+                $totalInflow = 0.00;
+                $cashOnlyInflow = 0.00;
+                $onlineOnlyInflow = 0.00;
+                $totalOutflow = 0.00;
+                $netFlow = 0.00;
+            }
+        }
+
         $defaultStartingFloat = $prevClosedShift ? (float)$prevClosedShift['closing_float'] : 0.00;
+        $concernLastClosedFloats = [];
+        try {
+            $closedRows = DB::fetchAll(
+                "SELECT cs.concern_id, cs.closing_float
+                 FROM cashier_shifts cs
+                 INNER JOIN (
+                     SELECT concern_id, MAX(id) AS max_id
+                     FROM cashier_shifts
+                     WHERE status = 'closed'
+                     GROUP BY concern_id
+                 ) latest ON latest.max_id = cs.id"
+            );
+            foreach ($closedRows as $cr) {
+                $concernLastClosedFloats[(int)$cr['concern_id']] = (float)$cr['closing_float'];
+            }
+        } catch (\Throwable $e) {
+        }
         $currentUser = Auth::user();
         $currentCashierName = $currentUser['name'] ?? 'System Administrator';
         $denominationConcernId = $cid
@@ -941,6 +1114,13 @@ class FinanceController extends Controller {
             ?: (int)(Auth::superAdminSelectedConcernId() ?? 0);
         if ($denominationConcernId <= 0) {
             $denominationConcernId = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1");
+        }
+        if (!$prevClosedShift && $denominationConcernId > 0) {
+            $prevClosedShift = DB::fetch(
+                "SELECT * FROM cashier_shifts WHERE concern_id = ? AND status = 'closed' ORDER BY id DESC LIMIT 1",
+                [$denominationConcernId]
+            );
+            $defaultStartingFloat = $prevClosedShift ? (float)$prevClosedShift['closing_float'] : 0.00;
         }
         $managedCoinDenominations = $denominationConcernId > 0
             ? CashDenominationService::listForConcern($denominationConcernId)
@@ -970,18 +1150,26 @@ class FinanceController extends Controller {
             'pageTitle'            => 'Cash & Cash Flow Overview',
             'currentModule'        => 'cash_flow',
             'totalInflow'          => $totalInflow,
+            'cashOnlyInflow'       => $cashOnlyInflow,
+            'onlineOnlyInflow'     => $onlineOnlyInflow,
             'totalOutflow'         => $totalOutflow,
             'netFlow'              => $netFlow,
+            'cardPeriod'           => $cardPeriod,
+            'cardDateFrom'         => $cardDateFrom ?? $cardFrom,
+            'cardDateTo'           => $cardDateTo ?? $cardTo,
             'feed'                 => $feed,
             'accounts'             => $accounts,
             'accountTransactions'  => $accountTransactions,
             'totalCashInHand'      => $totalCashInHand,
+            'pettyCashAvailable'   => $pettyCashAvailable,
+            'bankOnlineAvailable'  => $bankOnlineAvailable,
             'activeShift'          => $activeShift,
             'shiftInflows'         => $shiftInflows,
             'shiftOutflows'        => $shiftOutflows,
             'shiftExpectedFloat'   => $shiftExpectedFloat,
             'prevClosedShift'      => $prevClosedShift,
             'defaultStartingFloat' => $defaultStartingFloat,
+            'concernLastClosedFloats' => $concernLastClosedFloats,
             'shiftsHistory'        => $shiftsHistory,
             'currentCashierName'   => $currentCashierName,
             'selectedCid'          => $cid,
@@ -1124,8 +1312,12 @@ class FinanceController extends Controller {
             $cashierName = Auth::user()['name'] ?? 'Cashier';
         }
         $openingNotes  = trim($_POST['opening_notes'] ?? '');
-        $startingFloat = (float)($_POST['starting_float'] ?? 0);
-        $isModified    = !empty($_POST['is_float_modified']) ? 1 : 0;
+        $prevClosedShiftRow = DB::fetch(
+            "SELECT closing_float FROM cashier_shifts WHERE concern_id = ? AND status = 'closed' ORDER BY id DESC LIMIT 1",
+            [$cid]
+        );
+        $startingFloat = $prevClosedShiftRow ? (float)$prevClosedShiftRow['closing_float'] : 0.00;
+        $isModified    = 0;
         CashDenominationService::ensureSchema();
         $customCoinDenominations = CashDenominationService::listForConcern($cid);
         $noteValues = ['500' => 500, '200' => 200, '100' => 100, '50' => 50, '20' => 20, '10' => 10, '5' => 5];
@@ -1357,9 +1549,6 @@ class FinanceController extends Controller {
             $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
             return;
         }
-        if ($hasClosingDenominations) {
-            $closingFloat = round($denomTotal, 2);
-        }
         $closingDenoms['coins'] = $legacyCoinAmount;
         $closingDenoms['coin_denominations'] = $coinCounts;
         $closingDenoms['custom_coins'] = $customCoins;
@@ -1393,7 +1582,8 @@ class FinanceController extends Controller {
             [$shiftCid, $activeShift['opened_at']]
         );
         $expected = (float)$activeShift['starting_float'] + $inflows - $outflows;
-        $variance = round($closingFloat - $expected, 2);
+        $closingFloat = round($expected, 2);
+        $variance = 0.00;
 
         if (abs($variance) >= 0.01 && $closingVarianceReason === '') {
             $this->flash('error', 'Please provide a reason for the closing cash variance.');
@@ -1667,11 +1857,15 @@ class FinanceController extends Controller {
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT ct.*, ca.name AS account_name, u.name AS user_name, con.name AS concern_name
+        $sql = "SELECT ct.*, ca.name AS account_name, ca.account_type, u.name AS user_name, con.name AS concern_name,
+                       e.payment_mode AS expense_payment_mode,
+                       si.payment_method AS billing_payment_method
                 FROM cash_transactions ct
                 JOIN cash_accounts ca ON ct.account_id = ca.id
                 LEFT JOIN concerns con ON ct.concern_id = con.id
                 LEFT JOIN users u ON ct.created_by = u.id
+                LEFT JOIN expenses e ON ct.ref_id = e.id AND ct.ref_module IN ('Warehouse Expense', 'Expense')
+                LEFT JOIN sales_invoices si ON ct.ref_module = 'Billing' AND ct.ref_id = si.id AND ct.concern_id = si.concern_id
                 WHERE 1=1";
         $params = [];
 
@@ -1688,6 +1882,47 @@ class FinanceController extends Controller {
         $extraWhere = [];
         \App\Services\ExportService::applySearchFilter($extraWhere, $params, ['ca.name', 'ct.ref_module', 'ct.description']);
         \App\Services\ExportService::applyExactFilter($extraWhere, $params, 'type', 'ct.type');
+        $streamFilter = strtolower(trim((string)($_GET['stream'] ?? '')));
+        if ($streamFilter !== '') {
+            if ($streamFilter === 'expense') {
+                $extraWhere[] = "ct.ref_module IN ('Warehouse Expense', 'Expense')";
+            } else {
+                $extraWhere[] = "LOWER(ct.ref_module) = ?";
+                $params[] = $streamFilter;
+            }
+        }
+        $dirFilter = strtolower(trim((string)($_GET['direction'] ?? '')));
+        if ($dirFilter === 'inflow') {
+            $extraWhere[] = "ct.type = 'credit'";
+        } elseif ($dirFilter === 'outflow') {
+            $extraWhere[] = "ct.type = 'debit'";
+        }
+        $cardPeriodExport = strtolower(trim((string)($_GET['card_period'] ?? '')));
+        if ($period === 'all' && $cardPeriodExport !== '' && $cardPeriodExport !== 'all') {
+            if ($cardPeriodExport === 'today') {
+                $extraWhere[] = "DATE(ct.txn_date) = ?";
+                $params[] = date('Y-m-d');
+            } elseif ($cardPeriodExport === 'week') {
+                $extraWhere[] = "DATE(ct.txn_date) >= ? AND DATE(ct.txn_date) <= ?";
+                $params[] = date('Y-m-d', strtotime('monday this week'));
+                $params[] = date('Y-m-d');
+            } elseif ($cardPeriodExport === 'month') {
+                $extraWhere[] = "DATE(ct.txn_date) >= ? AND DATE(ct.txn_date) <= ?";
+                $params[] = date('Y-m-01');
+                $params[] = date('Y-m-t');
+            } elseif ($cardPeriodExport === 'shift') {
+                $openShiftRow = $cid
+                    ? DB::fetch("SELECT concern_id, opened_at FROM cashier_shifts WHERE concern_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", [$cid])
+                    : DB::fetch("SELECT concern_id, opened_at FROM cashier_shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1");
+                if ($openShiftRow) {
+                    $extraWhere[] = "ct.concern_id = ? AND ct.created_at >= ? AND ct.ref_module != 'Shift Register'";
+                    $params[] = (int)$openShiftRow['concern_id'];
+                    $params[] = $openShiftRow['opened_at'];
+                } else {
+                    $extraWhere[] = "1 = 0";
+                }
+            }
+        }
         if (!empty($extraWhere)) {
             $sql .= " AND " . implode(" AND ", $extraWhere);
         }
@@ -1695,27 +1930,103 @@ class FinanceController extends Controller {
         $sql .= " ORDER BY ct.txn_date DESC, ct.id DESC";
         $transactions = DB::fetchAll($sql, $params);
 
+        // Compute exact per-account Before/After running balances from live account balances
+        $accSql = "SELECT id, account_type, balance FROM cash_accounts";
+        $accParams = [];
+        if ($cid) {
+            $accSql .= " WHERE concern_id = ?";
+            $accParams[] = $cid;
+        }
+        $exportAccounts = DB::fetchAll($accSql, $accParams);
+        $runningExportByAcc = [];
+        $pettyCashTally = 0.00;
+        $bankOnlineTally = 0.00;
+        foreach ($exportAccounts as $ea) {
+            $accBal = (float)$ea['balance'];
+            $runningExportByAcc[(int)$ea['id']] = $accBal;
+            if (in_array(strtolower((string)($ea['account_type'] ?? '')), ['cash', 'petty_cash'], true)) {
+                $pettyCashTally += $accBal;
+            } else {
+                $bankOnlineTally += $accBal;
+            }
+        }
+        $totalLiquidTally = $pettyCashTally + $bankOnlineTally;
+
+        // Walk all transactions for the concern(s) newest->oldest so date-filtered exports keep exact historical balances
+        $allTxSql = "SELECT id, account_id, type, amount FROM cash_transactions" . ($cid ? " WHERE concern_id = ?" : "") . " ORDER BY txn_date DESC, id DESC";
+        $allTxRows = DB::fetchAll($allTxSql, $cid ? [$cid] : []);
+        $txBalanceMap = [];
+        foreach ($allTxRows as $allTx) {
+            $txId = (int)$allTx['id'];
+            $accId = (int)$allTx['account_id'];
+            $amt = (float)$allTx['amount'];
+            $afterBal = $runningExportByAcc[$accId] ?? 0.00;
+            $beforeBal = ($allTx['type'] ?? '') === 'credit' ? ($afterBal - $amt) : ($afterBal + $amt);
+            $txBalanceMap[$txId] = ['before' => $beforeBal, 'after' => $afterBal];
+            $runningExportByAcc[$accId] = $beforeBal;
+        }
+
         $headers = [
-            '#', 'Transaction Date', 'Concern', 'Account Name', 'Flow Type', 'Ref Module', 'Description / Particulars', 'Cash In (+₹)', 'Cash Out (-₹)', 'Handled By'
+            '#', 'Transaction Date', 'Concern', 'Account Name', 'Flow Type', 'Payment / Channel', 'Ref Module', 'Description / Particulars', 'Cash In (+₹)', 'Cash Out (-₹)', 'Before Bal. (₹)', 'After Bal. (₹)', 'Handled By'
+        ];
+
+        $paymentModeLabels = [
+            'cash' => 'Cash',
+            'petty_cash' => 'Petty Cash',
+            'upi' => 'UPI / QR',
+            'card' => 'Card / POS',
+            'bank_transfer' => 'Bank Transfer',
+            'bank' => 'Bank',
+            'online' => 'Online',
+            'cheque' => 'Cheque',
+            'split' => 'Cash + UPI',
         ];
 
         $exportData = [];
         $totalIn = 0.00;
         $totalOut = 0.00;
+        $cashInTally = 0.00;
+        $cashOutTally = 0.00;
+        $onlineInTally = 0.00;
+        $onlineOutTally = 0.00;
         $sl = 1;
 
         foreach ($transactions as $tx) {
             $amt = (float)$tx['amount'];
             $inStr = '-';
             $outStr = '-';
+            $accTypeLower = strtolower((string)($tx['account_type'] ?? ''));
+            $isCashAccount = in_array($accTypeLower, ['cash', 'petty_cash'], true);
+
+            $payRaw = strtolower(trim((string)($tx['billing_payment_method'] ?? ($tx['expense_payment_mode'] ?? ''))));
+            $descLower = strtolower((string)($tx['description'] ?? ''));
+            $payLabel = $paymentModeLabels[$payRaw]
+                ?? ($payRaw !== '' ? ucwords(str_replace('_', ' ', $payRaw)) : (string)($tx['account_name'] ?? '-'));
+            if ($payRaw === 'split' && strpos($descLower, '[split cash]') !== false) {
+                $payLabel = 'Cash';
+            } elseif ($payRaw === 'split' && strpos($descLower, '[split upi]') !== false) {
+                $payLabel = 'UPI / QR';
+            }
 
             if ($tx['type'] === 'credit') {
                 $totalIn += $amt;
+                if ($isCashAccount && strpos($descLower, '[upi]') === false && strpos($descLower, '[card]') === false && strpos($descLower, '[bank_transfer]') === false) {
+                    $cashInTally += $amt;
+                } else {
+                    $onlineInTally += $amt;
+                }
                 $inStr = '₹' . number_format($amt, 2);
             } else {
                 $totalOut += $amt;
+                if ($isCashAccount) {
+                    $cashOutTally += $amt;
+                } else {
+                    $onlineOutTally += $amt;
+                }
                 $outStr = '₹' . number_format($amt, 2);
             }
+
+            $balEntry = $txBalanceMap[(int)$tx['id']] ?? ['before' => 0.00, 'after' => 0.00];
 
             $exportData[] = [
                 $sl++,
@@ -1723,28 +2034,36 @@ class FinanceController extends Controller {
                 $tx['concern_name'] ?? 'Primary Enterprise',
                 $tx['account_name'],
                 strtoupper($tx['type']) === 'CREDIT' ? 'CASH INFLOW' : 'CASH OUTFLOW',
+                $payLabel,
                 $tx['ref_module'],
                 $tx['description'],
                 $inStr,
                 $outStr,
+                '₹' . number_format($balEntry['before'], 2),
+                '₹' . number_format($balEntry['after'], 2),
                 $tx['user_name'] ?? 'System'
             ];
         }
 
         $netPosition = $totalIn - $totalOut;
         $totalsRow = [
-            'TOTAL FLOWS', '', count($exportData) . ' Transactions', '', 'NET: ₹' . number_format($netPosition, 2), '', '',
+            'TOTAL TALLY', '', count($exportData) . ' Entries', 'Petty Cash: ₹' . number_format($pettyCashTally, 2), 'NET: ₹' . number_format($netPosition, 2), 'Bank/UPI: ₹' . number_format($bankOnlineTally, 2), '', 'Combined Tally: ₹' . number_format($totalLiquidTally, 2),
             '₹' . number_format($totalIn, 2),
             '₹' . number_format($totalOut, 2),
-            ''
+            '', '', ''
         ];
 
         $concernName = $cid ? (Auth::concern()['name'] ?? 'Concern') : 'All Concerns (Consolidated)';
         $metadata = [
-            'Scope'        => $concernName,
-            'Period Scope' => $range['label'],
-            'Generated By' => Auth::user()['name'] ?? 'Super Administrator',
-            'Net Liquid'   => ($netPosition >= 0 ? '+₹' : '-₹') . number_format(abs($netPosition), 2)
+            'Scope'               => $concernName,
+            'Period Scope'        => $range['label'],
+            'Generated By'        => Auth::user()['name'] ?? 'Super Administrator',
+            'Cash In / Out'       => '+₹' . number_format($cashInTally, 2) . ' / -₹' . number_format($cashOutTally, 2),
+            'Online/Bank In/Out'  => '+₹' . number_format($onlineInTally, 2) . ' / -₹' . number_format($onlineOutTally, 2),
+            'Net Period Flow'     => ($netPosition >= 0 ? '+₹' : '-₹') . number_format(abs($netPosition), 2),
+            'Petty Cash Bal.'     => '₹' . number_format($pettyCashTally, 2),
+            'Bank / UPI Bal.'     => '₹' . number_format($bankOnlineTally, 2),
+            'Total Liquid Tally'  => '₹' . number_format($totalLiquidTally, 2),
         ];
 
         $cleanPeriod = preg_replace('/[^a-zA-Z0-9_-]/', '_', $range['period']);

@@ -12,6 +12,9 @@ foreach ([
     'category_id' => $categoryId > 0 ? (string)$categoryId : '',
     'payment' => $payment,
     'gst' => $gst,
+    'card_period' => ($cardPeriod ?? 'all') !== 'all' ? (string)$cardPeriod : '',
+    'card_from' => ($cardPeriod ?? 'all') === 'custom' ? (string)($cardDateFrom ?? '') : '',
+    'card_to' => ($cardPeriod ?? 'all') === 'custom' ? (string)($cardDateTo ?? '') : '',
 ] as $key => $value) {
     if ($value !== '' && $value !== '0') {
         $query[$key] = $value;
@@ -104,6 +107,65 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
             <?php endif; ?>
         </div>
     </div>
+
+    <!-- Cards Period Filter Bar -->
+    <?php
+    $cardPeriod = $cardPeriod ?? 'all';
+    $cardDateFrom = (string)($cardDateFrom ?? '');
+    $cardDateTo = (string)($cardDateTo ?? '');
+    $baseCardParams = $_GET;
+    unset($baseCardParams['card_period'], $baseCardParams['card_from'], $baseCardParams['card_to']);
+    $buildCardFilterUrl = static function (string $period) use ($billingUrl, $baseCardParams): string {
+        $q = array_merge($baseCardParams, ['card_period' => $period]);
+        return $billingUrl . '?' . http_build_query($q);
+    };
+    $cardPeriodLabels = [
+        'all' => 'All Time',
+        'shift' => !empty($activeShiftForCards)
+            ? ('Current Shift #' . ($activeShiftForCards['shift_no'] ?? $activeShiftForCards['id']))
+            : 'No Open Shift',
+        'today' => 'Today (' . date('d M Y') . ')',
+        'week' => 'This Week',
+        'month' => 'This Month (' . date('M Y') . ')',
+        'custom' => ($cardDateFrom !== '' || $cardDateTo !== '')
+            ? trim(($cardDateFrom ?: 'Start') . ' to ' . ($cardDateTo ?: 'Today'))
+            : 'Custom Range',
+    ];
+    ?>
+    <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-semibold text-secondary me-1"><i class="bi bi-calendar3 me-1"></i> Cards Period:</span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="POS cards period">
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('all')) ?>" class="btn <?= $cardPeriod === 'all' ? 'btn-primary' : 'btn-outline-secondary' ?>">All</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('shift')) ?>" class="btn <?= $cardPeriod === 'shift' ? 'btn-primary' : 'btn-outline-secondary' ?>">Current Shift</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('today')) ?>" class="btn <?= $cardPeriod === 'today' ? 'btn-primary' : 'btn-outline-secondary' ?>">Today</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('week')) ?>" class="btn <?= $cardPeriod === 'week' ? 'btn-primary' : 'btn-outline-secondary' ?>">Week</a>
+                    <a href="<?= htmlspecialchars($buildCardFilterUrl('month')) ?>" class="btn <?= $cardPeriod === 'month' ? 'btn-primary' : 'btn-outline-secondary' ?>">Month</a>
+                    <button type="button" id="btnPosCardPeriodCustom" class="btn <?= $cardPeriod === 'custom' ? 'btn-primary' : 'btn-outline-secondary' ?>">Custom</button>
+                </div>
+                <span class="badge bg-light text-dark border small fw-normal"><?= htmlspecialchars($cardPeriodLabels[$cardPeriod] ?? 'All Time') ?></span>
+            </div>
+            <form method="GET" action="<?= htmlspecialchars($billingUrl, ENT_QUOTES, 'UTF-8') ?>" id="posCardCustomPeriodForm" class="d-flex flex-wrap align-items-center gap-2 <?= $cardPeriod === 'custom' ? '' : 'd-none' ?>">
+                <?php foreach ($baseCardParams as $gk => $gv): ?>
+                    <?php if (is_scalar($gv)): ?>
+                        <input type="hidden" name="<?= htmlspecialchars((string)$gk) ?>" value="<?= htmlspecialchars((string)$gv) ?>">
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <input type="hidden" name="card_period" value="custom">
+                <input type="date" name="card_from" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($cardDateFrom) ?>" aria-label="From date">
+                <span class="small text-muted">to</span>
+                <input type="date" name="card_to" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($cardDateTo) ?>" aria-label="To date">
+                <button type="submit" class="btn btn-sm btn-primary px-3">Apply</button>
+            </form>
+        </div>
+    </div>
+    <script>
+    document.getElementById('btnPosCardPeriodCustom')?.addEventListener('click', function() {
+        const form = document.getElementById('posCardCustomPeriodForm');
+        if (form) form.classList.toggle('d-none');
+    });
+    </script>
 
     <div class="row g-3 mb-4">
         <div class="col-12 col-sm-6 col-xl-3">

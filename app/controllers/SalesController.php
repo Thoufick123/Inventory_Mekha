@@ -628,11 +628,63 @@ class SalesController extends Controller {
             $cid = Auth::superAdminSelectedConcernId();
         }
 
+        $openShift = $this->getOpenCashierShift($cid ? (int)$cid : null);
+        $cardPeriod = strtolower(trim((string)($_GET['card_period'] ?? 'all')));
+        if (!in_array($cardPeriod, ['all', 'shift', 'today', 'week', 'month', 'custom'], true)) {
+            $cardPeriod = 'all';
+        }
+        $todayStr = date('Y-m-d');
+        $cardFromRaw = trim((string)($_GET['card_from'] ?? ''));
+        $cardToRaw = trim((string)($_GET['card_to'] ?? ''));
+        $cardDateFrom = '';
+        $cardDateTo = '';
+        if ($cardPeriod === 'today') {
+            $cardDateFrom = $todayStr;
+            $cardDateTo = $todayStr;
+        } elseif ($cardPeriod === 'week') {
+            $cardDateFrom = date('Y-m-d', strtotime('monday this week'));
+            $cardDateTo = $todayStr;
+        } elseif ($cardPeriod === 'month') {
+            $cardDateFrom = date('Y-m-01');
+            $cardDateTo = date('Y-m-t');
+        } elseif ($cardPeriod === 'custom') {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cardFromRaw)) {
+                $cardDateFrom = $cardFromRaw;
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cardToRaw)) {
+                $cardDateTo = $cardToRaw;
+            }
+            if ($cardDateFrom !== '' && $cardDateTo !== '' && $cardDateFrom > $cardDateTo) {
+                [$cardDateFrom, $cardDateTo] = [$cardDateTo, $cardDateFrom];
+            }
+        }
+
         $scopeSql = ' WHERE voided_at IS NULL';
         $scopeParams = [];
         if ($cid) {
             $scopeSql .= ' AND concern_id = ?';
             $scopeParams[] = $cid;
+        }
+        if ($cardPeriod === 'shift') {
+            $shiftOpenedAt = $openShift
+                ? DB::fetchValue("SELECT opened_at FROM cashier_shifts WHERE id = ?", [(int)$openShift['id']])
+                : null;
+            if ($openShift && $shiftOpenedAt) {
+                $scopeSql .= ' AND concern_id = ? AND created_at >= ?';
+                $scopeParams[] = (int)$openShift['concern_id'];
+                $scopeParams[] = $shiftOpenedAt;
+            } else {
+                $scopeSql .= ' AND 1 = 0';
+            }
+        } else {
+            if ($cardDateFrom !== '') {
+                $scopeSql .= ' AND invoice_date >= ?';
+                $scopeParams[] = $cardDateFrom;
+            }
+            if ($cardDateTo !== '') {
+                $scopeSql .= ' AND invoice_date <= ?';
+                $scopeParams[] = $cardDateTo;
+            }
         }
         $summary = DB::fetch(
             "SELECT COUNT(DISTINCT id) AS all_invoice_count,
@@ -871,7 +923,11 @@ class SalesController extends Controller {
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
             'canDeleteBill' => Auth::isSuperAdmin() || Auth::can('billing', 'delete'),
             'hasOpenShift' => ((\App\Services\SettingsService::getGroup('pos')['require_open_shift'] ?? '1') !== '1')
-                || $this->getOpenCashierShift($cid ? (int)$cid : null) !== null,
+                || $openShift !== null,
+            'cardPeriod' => $cardPeriod,
+            'cardDateFrom' => $cardDateFrom,
+            'cardDateTo' => $cardDateTo,
+            'activeShiftForCards' => $openShift,
         ]);
     }
 
@@ -2369,10 +2425,11 @@ class SalesController extends Controller {
                 }
             }
 
-            // 3. Keep the existing invoice number when editing.
+            // 3. Keep the existing invoice number when editing; separate series for Cash vs Online bills.
+            $invoiceDocType = $isOnline ? 'ONLINE_INVOICE' : 'INVOICE';
             $invoiceNo = $existingInvoice
                 ? (string)$existingInvoice['invoice_no']
-                : NumberSeries::getNext($cid, 'INVOICE');
+                : NumberSeries::getNext($cid, $invoiceDocType);
             $invDate = $invoiceDateRaw;
             $notes = "POS Terminal Sale. Billing For: {$billingPartyType}. Channel: {$customerChannelName}. GST Type: {$gstType}. GST Price Mode: {$gstPriceMode}. Payment Status: {$paymentStatus}" . ($isOnline ? " [Online Channel]" : "");
 

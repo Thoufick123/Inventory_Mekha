@@ -125,12 +125,24 @@ class StickerPrinterConfigService {
             $vAlign = 'top';
         }
 
+        $stickerWidth = $clampFloat($input['sticker_width_mm'] ?? $d['sticker_width_mm'], 15.0, 150.0, $d['sticker_width_mm']);
+        $stickerHeight = $clampFloat($input['sticker_height_mm'] ?? $d['sticker_height_mm'], 15.0, 150.0, $d['sticker_height_mm']);
+        $contentPadding = $clampFloat($input['content_padding_mm'] ?? $d['content_padding_mm'], 0.0, 10.0, $d['content_padding_mm']);
+        $contentWidth = $clampFloat($input['content_width_mm'] ?? $d['content_width_mm'], 0.0, 150.0, $d['content_width_mm']);
+        $contentHeight = $clampFloat($input['content_height_mm'] ?? $d['content_height_mm'], 0.0, 150.0, $d['content_height_mm']);
+        if ($contentWidth > 0) {
+            $contentWidth = round(min($contentWidth, max(0.0, $stickerWidth - (2 * $contentPadding))), 2);
+        }
+        if ($contentHeight > 0) {
+            $contentHeight = round(min($contentHeight, max(0.0, $stickerHeight - (2 * $contentPadding))), 2);
+        }
+
         return [
             'paper_mode'           => $paperMode,
             'page_size_mode'       => $pageSizeMode,
             'content_rotation'     => $rotation,
-            'sticker_width_mm'     => $clampFloat($input['sticker_width_mm'] ?? $d['sticker_width_mm'], 15.0, 150.0, $d['sticker_width_mm']),
-            'sticker_height_mm'    => $clampFloat($input['sticker_height_mm'] ?? $d['sticker_height_mm'], 15.0, 150.0, $d['sticker_height_mm']),
+            'sticker_width_mm'     => $stickerWidth,
+            'sticker_height_mm'    => $stickerHeight,
             'columns_per_row'      => $clampInt($input['columns_per_row'] ?? $d['columns_per_row'], 1, 8, $d['columns_per_row']),
             'horizontal_gap_mm'    => $clampFloat($input['horizontal_gap_mm'] ?? $d['horizontal_gap_mm'], 0.0, 20.0, $d['horizontal_gap_mm']),
             'vertical_gap_mm'      => $clampFloat($input['vertical_gap_mm'] ?? $d['vertical_gap_mm'], 0.0, 20.0, $d['vertical_gap_mm']),
@@ -144,9 +156,9 @@ class StickerPrinterConfigService {
             'qr_width_px'          => $qrW,
             'qr_height_px'         => $qrH,
             'font_scale'           => $clampInt($input['font_scale'] ?? $d['font_scale'], 50, 200, $d['font_scale']),
-            'content_width_mm'     => $clampFloat($input['content_width_mm'] ?? $d['content_width_mm'], 0.0, 150.0, $d['content_width_mm']),
-            'content_height_mm'    => $clampFloat($input['content_height_mm'] ?? $d['content_height_mm'], 0.0, 150.0, $d['content_height_mm']),
-            'content_padding_mm'   => $clampFloat($input['content_padding_mm'] ?? $d['content_padding_mm'], 0.0, 10.0, $d['content_padding_mm']),
+            'content_width_mm'     => $contentWidth,
+            'content_height_mm'    => $contentHeight,
+            'content_padding_mm'   => $contentPadding,
             'qr_text_gap_px'       => $clampInt($input['qr_text_gap_px'] ?? $d['qr_text_gap_px'], 0, 24, $d['qr_text_gap_px']),
             'heading_font_px'      => $clampFloat($input['heading_font_px'] ?? $d['heading_font_px'], 5.0, 24.0, $d['heading_font_px']),
             'body_font_px'         => $clampFloat($input['body_font_px'] ?? $d['body_font_px'], 5.0, 24.0, $d['body_font_px']),

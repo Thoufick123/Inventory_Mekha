@@ -33,6 +33,8 @@ $cfg = $config;
                                 <button type="button" class="btn btn-outline-danger" id="preset40x20">40×20mm (2-Up Compact)</button>
                                 <button type="button" class="btn btn-outline-primary" id="preset40x40Fill">40×40mm (2-Up Large Fill)</button>
                                 <button type="button" class="btn btn-outline-dark" id="preset40x40Center">40×40mm (2-Up Centered)</button>
+                                <button type="button" class="btn btn-outline-info" id="preset42x24Single" title="Use when the loaded label stock is 42×24 mm">42×24mm (1-Up Roll)</button>
+                                <button type="button" class="btn btn-outline-success" id="preset50x22Single" title="Use when the loaded TSC stock is 50×22 mm">50×22mm (1-Up Roll)</button>
                             </div>
                         </div>
                         <div class="col-md-4">
@@ -62,7 +64,17 @@ $cfg = $config;
                         <div class="col-12">
                             <label class="form-label small fw-bold text-secondary">Printer Label / Note (Optional)</label>
                             <input type="text" name="printer_name_hint" class="form-control form-control-sm" value="<?= htmlspecialchars($cfg['printer_name_hint']) ?>" placeholder="e.g. Any OS Thermal / Laser Printer">
-                            <div class="form-text" style="font-size:.72rem;">If stickers print rotated 90°, keep <strong>Use Printer Driver Paper</strong> selected and set your OS Printer Preferences paper size to 84×40mm (Portrait).</div>
+                            <div class="form-text" style="font-size:.72rem;">
+                                For roll labels, match the TSC driver media to
+                                <strong><?= htmlspecialchars((string)$pageDims['roll_page_width_mm']) ?> × <?= htmlspecialchars((string)$pageDims['roll_page_height_mm']) ?> mm</strong>
+                                (calculated from sticker size, columns, gaps, and margins). For 90° rotation, check the driver orientation.
+                                In Chrome, print at 100% scale with margins set to None.
+                            </div>
+                            <?php if (($cfg['paper_mode'] ?? 'roll') === 'roll' && (float)$pageDims['roll_page_width_mm'] > 108): ?>
+                                <div class="text-danger small fw-semibold mt-1">
+                                    This row needs <?= htmlspecialchars((string)$pageDims['roll_page_width_mm']) ?> mm of width, exceeding the TSC TE244's approximately 108 mm printable width. Set Stickers Per Row to 1.
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="col-12"><hr class="my-1"></div>
@@ -388,6 +400,22 @@ document.addEventListener('DOMContentLoaded', function() {
         cfgWidth: 40, cfgHeight: 40, cfgCols: 2, cfgHGap: 2, cfgVGap: 2,
         cfgQrW: 54, cfgQrH: 54, cfgHeadFont: 9.5, cfgBodyFont: 9, cfgLineH: 1.25,
         cfgPad: 1.5, cfgVAlign: 'center', cfgContentW: 0, cfgContentH: 0
+    }));
+    document.getElementById('preset42x24Single')?.addEventListener('click', () => applyPreset({
+        cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
+        cfgWidth: 42, cfgHeight: 24, cfgCols: 1, cfgHGap: 0, cfgVGap: 0,
+        cfgMTop: 0, cfgMRight: 0, cfgMBottom: 0, cfgMLeft: 0,
+        cfgOffX: 0, cfgOffY: 0, cfgQrW: 54, cfgQrH: 54,
+        cfgQrGap: 4, cfgPad: 1, cfgHeadFont: 9.5, cfgBodyFont: 10,
+        cfgCodeFont: 7.5, cfgHeadGap: 1, cfgLineH: 1.15,
+        cfgFont: 100, cfgContentW: 0, cfgContentH: 0, cfgVAlign: 'top'
+    }));
+    document.getElementById('preset50x22Single')?.addEventListener('click', () => applyPreset({
+        cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
+        cfgWidth: 50, cfgHeight: 22, cfgCols: 1, cfgHGap: 0, cfgVGap: 0,
+        cfgMTop: 0, cfgMRight: 0, cfgMBottom: 0, cfgMLeft: 0,
+        cfgOffX: 0, cfgOffY: 0, cfgQrW: 56, cfgQrH: 56,
+        cfgContentW: 0, cfgContentH: 0, cfgPad: 1, cfgVAlign: 'top'
     }));
 
     document.querySelectorAll('.cfg-slider').forEach(slider => {
