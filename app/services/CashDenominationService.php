@@ -10,6 +10,9 @@ class CashDenominationService {
     private const FIXED_COIN_DENOMINATIONS = ['1.00', '2.00', '5.00', '10.00', '20.00', '100.00'];
 
     public static function ensureSchema(): void {
+        if (\App\Core\SchemaGuard::isReady('cash_denomination_schema')) {
+            return;
+        }
         DB::query(
             "CREATE TABLE IF NOT EXISTS cashier_coin_denominations (
                 id INT NOT NULL AUTO_INCREMENT,
@@ -25,6 +28,7 @@ class CashDenominationService {
                 CONSTRAINT fk_ccd_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
+        \App\Core\SchemaGuard::markReady('cash_denomination_schema');
     }
 
     public static function listForConcern(int $concernId, bool $includeInactive = false): array {

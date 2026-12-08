@@ -670,7 +670,8 @@ class DamageController extends Controller {
     }
 
     private function ensureDamageOutwardSchema(): void {
-        if (self::$damageOutwardSchemaEnsured) {
+        if (self::$damageOutwardSchemaEnsured || \App\Core\SchemaGuard::isReady('damage_outward_schema')) {
+            self::$damageOutwardSchemaEnsured = true;
             return;
         }
         $columns = array_column(DB::fetchAll("DESCRIBE `outwards`"), 'Field');
@@ -685,6 +686,7 @@ class DamageController extends Controller {
             DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
         }
         self::$damageOutwardSchemaEnsured = true;
+        \App\Core\SchemaGuard::markReady('damage_outward_schema');
     }
 
     private function getExistingDamagePhotoUrl(int $concernId, int $variantId): ?string {

@@ -636,6 +636,7 @@ $assetPageMarginCss = sprintf(
     </div>
 </div>
 
+<script src="<?= \App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js') ?>"></script>
 <script>
 let assetTransferScanner = null;
 let assetTransferCameraRunning = false;

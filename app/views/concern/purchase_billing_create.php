@@ -875,16 +875,30 @@ if ($isEdit && !empty($existingItems)) {
                     <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
-                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
+                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
                         <div class="invalid-feedback">Please choose at least one tax invoice / bill attachment file.</div>
+                        <div id="billAttachmentsPreview" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
                         <?php if (!empty($existingAttachments)): ?>
-                            <div class="mt-1 small">
+                            <div class="mt-2 small">
                                 <span class="d-block text-muted mb-1">Existing invoice attachment(s):</span>
-                                <?php foreach ($existingAttachments as $index => $attachmentPath): ?>
-                                    <a href="<?= htmlspecialchars(\App\Services\CloudinaryService::url($attachmentPath)) ?>" target="_blank" rel="noopener" class="fw-semibold text-primary me-2">
-                                        <i class="bi bi-paperclip"></i> Existing attachment <?= $index + 1 ?>
-                                    </a>
+                                <div class="d-flex flex-wrap gap-2">
+                                <?php foreach ($existingAttachments as $index => $attachmentPath):
+                                    $attUrl = \App\Services\CloudinaryService::url($attachmentPath);
+                                    $isPdfAtt = str_ends_with(strtolower((string)$attachmentPath), '.pdf');
+                                ?>
+                                    <?php if ($isPdfAtt): ?>
+                                        <a href="<?= htmlspecialchars($attUrl) ?>" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none text-danger" style="width:68px;" title="Open PDF">
+                                            <i class="bi bi-file-earmark-pdf fs-4 my-1"></i>
+                                            <span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">PDF #<?= $index + 1 ?></span>
+                                        </a>
+                                    <?php else: ?>
+                                        <a href="<?= htmlspecialchars($attUrl) ?>" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none" style="width:68px;" title="View Attachment <?= $index + 1 ?>">
+                                            <img src="<?= htmlspecialchars($attUrl) ?>" alt="Attachment <?= $index + 1 ?>" class="rounded-1" style="width:58px;height:44px;object-fit:cover;">
+                                            <span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">File #<?= $index + 1 ?></span>
+                                        </a>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
+                                </div>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -1197,7 +1211,7 @@ if ($isEdit && !empty($existingItems)) {
                     <!-- 3. FINISHED GOODS (BASED ON REFERENCE IMAGE 3) -->
                     <!-- ============================================== -->
                     <div class="tab-pane fade" id="paneFinished" role="tabpanel">
-                        <div class="d-flex justify-content-between align-items-center mb-3 <?= $isProductAddingForm ? 'd-none' : '' ?>">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
                             <div>
                                 <h6 class="fw-bold mb-0 text-dark" style="color: #6d28d9;"><i class="bi bi-tag text-purple me-1"></i> Finished Goods / Apparel Items</h6>
                                 <small class="text-muted">Record complete garments, t-shirts, shirts or series packs received into inventory.</small>
@@ -1210,7 +1224,7 @@ if ($isEdit && !empty($existingItems)) {
                         <!-- Dynamic Finished Goods Input Cards -->
                         <div id="finishedGoodsContainer"></div>
 
-                        <div id="noFinishedPlaceholder" class="p-4 bg-light rounded-3 text-center text-muted mb-3 <?= $isProductAddingForm ? 'd-none' : '' ?>">
+                        <div id="noFinishedPlaceholder" class="p-4 bg-light rounded-3 text-center text-muted mb-3">
                             <i class="bi bi-tag fs-3 d-block mb-1 text-secondary"></i>
                             No finished goods added. Click <strong>+ Add Finished Good</strong> to add ready apparel.
                         </div>
@@ -5538,7 +5552,7 @@ function addRollRow() {
             <input type="date" name="rolls[${rollCounter}][expiry_date]" class="form-control form-control-sm px-1 roll-input-expiry-date" title="Optional Expiry Date">
         </td>` : ''}
         <td class="px-1 roll-photo-td">
-            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp" onchange="previewRollPhoto(this, ${rollCounter})">
+            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp,.avif" onchange="previewRollPhoto(this, ${rollCounter})">
             <label for="rollPhotoInput_${rollCounter}" id="rollPhotoTrigger_${rollCounter}" class="roll-photo-upload-btn" title="Upload roll photo">
                 <i class="bi bi-cloud-arrow-up"></i>
                 <span>Upload</span>
@@ -6778,16 +6792,6 @@ document.addEventListener('DOMContentLoaded', function() {
         syncSimplePurchaseTable();
     }
 
-    const tabFinishedBtn = document.getElementById('tabFinishedBtn');
-    if (tabFinishedBtn && isProductAddingForm) {
-        tabFinishedBtn.addEventListener('shown.bs.tab', function () {
-            const container = document.getElementById('finishedGoodsContainer');
-            if (container && container.querySelectorAll('.finished-card').length === 0) {
-                addFinishedRow();
-            }
-        });
-    }
-
     const wholeNumberQtySelector = '.fg-variant-qty, [data-quick-fill-field="quantity"], .fg-input-qty, .other-input-qty, .simple-input-qty';
     document.addEventListener('keydown', function (event) {
         if (!event.target.matches(wholeNumberQtySelector)) return;
@@ -7128,11 +7132,113 @@ document.addEventListener('DOMContentLoaded', function() {
         }, true);
     }
     const attachmentsInput = form.querySelector('input[name="attachments[]"]');
+    const attachmentsPreview = document.getElementById('billAttachmentsPreview');
     const hasExistingAttachments = <?= (!empty($existingAttachments)) ? 'true' : 'false' ?>;
+
+    const openAttachmentLightbox = function (src, title) {
+        let modalEl = document.getElementById('billAttachmentLightboxModal');
+        if (!modalEl) {
+            modalEl = document.createElement('div');
+            modalEl.id = 'billAttachmentLightboxModal';
+            modalEl.className = 'modal fade';
+            modalEl.tabIndex = -1;
+            modalEl.innerHTML = `
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg">
+                        <div class="modal-header py-2 px-3">
+                            <h6 class="modal-title fw-bold text-truncate" id="billAttachmentLightboxTitle"></h6>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body text-center bg-light p-3">
+                            <img id="billAttachmentLightboxImg" src="" alt="Preview" class="img-fluid rounded border shadow-sm" style="max-height:75vh;">
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modalEl);
+        }
+        const titleEl = document.getElementById('billAttachmentLightboxTitle');
+        const imgEl = document.getElementById('billAttachmentLightboxImg');
+        if (titleEl) titleEl.textContent = title || 'Attachment Preview';
+        if (imgEl) imgEl.src = src;
+        if (window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    };
+
+    const renderAttachmentsPreview = function () {
+        if (!attachmentsInput || !attachmentsPreview) return;
+        const files = Array.from(attachmentsInput.files || []);
+        attachmentsPreview.innerHTML = '';
+        if (files.length === 0) {
+            attachmentsPreview.classList.add('d-none');
+            return;
+        }
+        attachmentsPreview.classList.remove('d-none');
+
+        files.forEach(function (file, idx) {
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+            const card = document.createElement('div');
+            card.className = 'position-relative border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center';
+            card.style.width = '68px';
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-danger p-0 position-absolute top-0 end-0 d-flex align-items-center justify-content-center rounded-circle';
+            removeBtn.style.cssText = 'width:16px;height:16px;font-size:10px;transform:translate(35%,-35%);z-index:2;';
+            removeBtn.title = 'Remove file';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.addEventListener('click', function () {
+                const dt = new DataTransfer();
+                Array.from(attachmentsInput.files || []).forEach(function (f, i) {
+                    if (i !== idx) dt.items.add(f);
+                });
+                attachmentsInput.files = dt.files;
+                validateAttachments();
+                renderAttachmentsPreview();
+            });
+            card.appendChild(removeBtn);
+
+            if (isPdf) {
+                const pdfUrl = URL.createObjectURL(file);
+                const link = document.createElement('a');
+                link.href = pdfUrl;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'd-flex flex-column align-items-center justify-content-center text-decoration-none text-danger';
+                link.style.cssText = 'width:58px;height:44px;';
+                link.innerHTML = '<i class="bi bi-file-earmark-pdf fs-4"></i>';
+                card.appendChild(link);
+            } else {
+                const imgUrl = URL.createObjectURL(file);
+                const img = document.createElement('img');
+                img.src = imgUrl;
+                img.alt = file.name;
+                img.className = 'rounded-1';
+                img.style.cssText = 'width:58px;height:44px;object-fit:cover;cursor:pointer;';
+                img.title = 'Click to preview: ' + file.name;
+                img.addEventListener('click', function () {
+                    openAttachmentLightbox(imgUrl, file.name);
+                });
+                card.appendChild(img);
+            }
+
+            const label = document.createElement('div');
+            label.className = 'text-muted text-truncate w-100 text-center mt-0.5';
+            label.style.fontSize = '0.62rem';
+            label.title = file.name;
+            label.textContent = file.name;
+            card.appendChild(label);
+
+            attachmentsPreview.appendChild(card);
+        });
+    };
+
     const validateAttachments = function () {
         if (!attachmentsInput) return;
 
-        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf'];
         const selectedFiles = Array.from(attachmentsInput.files || []);
         if (selectedFiles.length === 0 && !hasExistingAttachments) {
             attachmentsInput.setCustomValidity('Please upload at least one tax invoice / bill attachment file.');
@@ -7147,10 +7253,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
         attachmentsInput.setCustomValidity(
             invalidType
-                ? 'Attachments must be JPG, PNG, WEBP, or PDF files.'
+                ? 'Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.'
                 : (oversizedFile ? 'Each attachment must be no larger than 5 MB.' : '')
         );
     };
+
+    if (attachmentsInput) {
+        attachmentsInput.addEventListener('change', function () {
+            validateAttachments();
+            renderAttachmentsPreview();
+        });
+    }
 
     form.addEventListener('submit', function (event) {
         if (supplierInput && !supplierInput.value) {
@@ -7243,16 +7356,6 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const tabFinishedBtn = document.getElementById('tabFinishedBtn');
-    if (tabFinishedBtn && isProductAddingForm) {
-        tabFinishedBtn.addEventListener('shown.bs.tab', function () {
-            const container = document.getElementById('finishedGoodsContainer');
-            if (container && container.querySelectorAll('.finished-card').length === 0) {
-                addFinishedRow();
-            }
-        });
-    }
-
     const wholeNumberQtySelector = '.fg-variant-qty, [data-quick-fill-field="quantity"], .fg-input-qty, .other-input-qty, .simple-input-qty';
     document.addEventListener('keydown', function (event) {
         if (!event.target.matches(wholeNumberQtySelector)) return;

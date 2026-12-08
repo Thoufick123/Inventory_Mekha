@@ -84,16 +84,17 @@ unset($grpMods);
                                 </span>
                                 <select name="role_id" id="staff_create_role_id" class="form-select border-start-0" style="border-radius: 0 8px 8px 0;" onchange="onRoleDropdownChange(this)">
                                     <option value="">-- Select System Role (<?= count($roles) ?> Available) -- Optional</option>
-                                    <?php foreach ($roles as $r): ?>
+                                    <?php foreach (array_values($roles) as $roleIdx => $r): ?>
                                         <?php 
                                             $scopeText = !empty($r['concern_code']) ? ($r['concern_code'] . ' - ' . $r['concern_name']) : 'Global (All Concerns)';
                                             $isSelected = ((int)($oldInput['role_id'] ?? 0) === (int)$r['id']) || (!empty($oldInput['role_name']) && strtolower(trim($oldInput['role_name'])) === strtolower(trim($r['name'])));
+                                            $roleDisplayNo = (int)($r['display_no'] ?? ($roleIdx + 1));
                                         ?>
                                         <option value="<?= (int)$r['id'] ?>" 
                                                 data-name="<?= htmlspecialchars($r['name']) ?>" 
                                                 data-concern-id="<?= (int)($r['concern_id'] ?? 0) ?>"
                                                 <?= $isSelected ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($r['name']) ?> &nbsp;&bull;&nbsp; [<?= htmlspecialchars($scopeText) ?>] &nbsp;&bull;&nbsp; Role #<?= (int)$r['id'] ?>
+                                            <?= htmlspecialchars($r['name']) ?> &nbsp;&bull;&nbsp; [<?= htmlspecialchars($scopeText) ?>] &nbsp;&bull;&nbsp; Role #<?= $roleDisplayNo ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>

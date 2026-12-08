@@ -61,7 +61,9 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   PRIMARY KEY (`id`),
   KEY `idx_audit_concern` (`concern_id`),
   KEY `idx_audit_user` (`user_id`),
-  KEY `idx_audit_action` (`action`)
+  KEY `idx_audit_action` (`action`),
+  KEY `idx_al_concern_date` (`concern_id`,`created_at`),
+  KEY `idx_al_entity` (`table_name`,`row_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1995,6 +1997,8 @@ CREATE TABLE IF NOT EXISTS `stock_ledger` (
   PRIMARY KEY (`id`),
   KEY `idx_ledger_concern` (`concern_id`),
   KEY `idx_ledger_variant` (`variant_id`),
+  KEY `idx_sl_concern_var_date` (`concern_id`,`variant_id`,`created_at`),
+  KEY `idx_sl_ref` (`ref_module`,`ref_id`),
   CONSTRAINT `fk_sl_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_sl_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2012,6 +2016,7 @@ CREATE TABLE IF NOT EXISTS `stocks` (
   PRIMARY KEY (`concern_id`,`variant_id`,`location`),
   KEY `idx_stocks_concern` (`concern_id`),
   KEY `fk_stk_variant` (`variant_id`),
+  KEY `idx_stocks_concern_loc_qty` (`concern_id`,`location`,`qty`),
   CONSTRAINT `fk_stk_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_stk_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

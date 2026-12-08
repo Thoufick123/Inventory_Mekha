@@ -1609,6 +1609,15 @@ if ($tableExists('shop_damages')) {
     echo "  - Migrated & dropped `shop_damages`\n";
 }
 
+// 39. COMPOSITE PERFORMANCE INDEXES
+echo "\n39. Adding Composite Performance Indexes...\n";
+$addIndexIfMissing('stock_ledger', 'idx_sl_concern_var_date', '`concern_id`, `variant_id`, `created_at`');
+$addIndexIfMissing('stock_ledger', 'idx_sl_ref', '`ref_module`, `ref_id`');
+$addIndexIfMissing('stocks', 'idx_stocks_concern_loc_qty', '`concern_id`, `location`, `qty`');
+$addIndexIfMissing('audit_log', 'idx_al_concern_date', '`concern_id`, `created_at`');
+$addIndexIfMissing('audit_log', 'idx_al_entity', '`table_name`, `row_id`');
+echo "  + Verified composite indexes on `stock_ledger`, `stocks`, `audit_log`\n";
+
 if (class_exists(\App\Core\SchemaGuard::class)) {
     \App\Core\SchemaGuard::reset();
 }

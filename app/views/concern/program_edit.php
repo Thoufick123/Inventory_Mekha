@@ -1070,6 +1070,36 @@ if (formEdit) {
                 isValid = false;
                 if (!firstInvalid) firstInvalid = qtyInp;
             }
+
+            const catInp = card.querySelector('.select-category');
+            const subInp = card.querySelector('.select-subcategory');
+            const subSubInp = card.querySelector('.select-subsubcategory');
+            if (catInp && catInp.value.trim() !== '' && !CATEGORIES.some(c => String(c.name || '').trim().toLowerCase() === catInp.value.trim().toLowerCase())) {
+                catInp.classList.add('is-invalid');
+                if (!firstInvalid) firstInvalid = catInp;
+                alert(`Main Category "${catInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                isValid = false;
+            }
+            if (subInp && subInp.value.trim() !== '') {
+                let subItems = [];
+                try { subItems = JSON.parse(subInp.dataset.subcatItems || '[]'); } catch (ex) {}
+                if (!subItems.some(i => String(i.name || '').trim().toLowerCase() === subInp.value.trim().toLowerCase())) {
+                    subInp.classList.add('is-invalid');
+                    if (!firstInvalid) firstInvalid = subInp;
+                    alert(`Sub Category "${subInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                    isValid = false;
+                }
+            }
+            if (subSubInp && subSubInp.value.trim() !== '') {
+                let subSubItems = [];
+                try { subSubItems = JSON.parse(subSubInp.dataset.subsubItems || '[]'); } catch (ex) {}
+                if (!subSubItems.some(i => String(i.name || '').trim().toLowerCase() === subSubInp.value.trim().toLowerCase())) {
+                    subSubInp.classList.add('is-invalid');
+                    if (!firstInvalid) firstInvalid = subSubInp;
+                    alert(`Sub Sub Category "${subSubInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                    isValid = false;
+                }
+            }
         });
 
         if (!isValid) {

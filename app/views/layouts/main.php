@@ -654,6 +654,10 @@
 
             <div class="navbar-right">
                 <div id="topNavExportHost" class="d-none align-items-center gap-2"></div>
+                <button type="button" class="btn btn-sm btn-light border d-flex align-items-center gap-1.5 shadow-sm px-2.5" data-bs-toggle="modal" data-bs-target="#modalUniversalQrFinder" style="height: 32px; font-size: 0.82rem; border-radius: 999px;" title="Universal QR Status Finder">
+                    <i class="bi bi-qr-code-scan" style="color: var(--primary);"></i>
+                    <span class="fw-semibold text-dark">QR Finder</span>
+                </button>
                 <div class="dropdown">
                     <button class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center gap-1.5 shadow-sm px-2.5" type="button" data-bs-toggle="dropdown" style="height: 32px; font-size: 0.82rem; border-radius: 8px;">
                         <i class="bi bi-person-circle fs-6 text-secondary"></i>
@@ -738,8 +742,7 @@
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/bootstrap.bundle.min.js') ?>"></script>
     <script>window.hsnSearchEndpoint = <?= json_encode(\App\Core\Controller::url('/api/hsn/search'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;</script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/hsn-selector.js') ?>"></script>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>"></script>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js') ?>"></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>" defer></script>
 
     <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
         <!-- FLASH ALERT POPUP MODAL -->
@@ -852,6 +855,79 @@
         </div>
     </div>
     <?php endif; ?>
-    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>"></script>
+    <div class="modal fade" id="modalUniversalQrFinder" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                <div class="modal-header border-0 py-3 px-4" style="background: var(--sidebar-bg); color: #fff;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="d-flex align-items-center justify-content-center rounded-3" style="width: 40px; height: 40px; background: var(--primary); color: #fff;">
+                            <i class="bi bi-qr-code-scan fs-5"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" style="font-size: 1.05rem;">Universal QR Status Finder</h5>
+                            <div style="font-size: 0.78rem; opacity: 0.8;">Instant full lifecycle &amp; current location tracker across all inventory modules</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4" style="background: var(--page-bg);">
+                    <div class="bg-white border rounded-3 p-3 shadow-sm mb-3">
+                        <label for="qrFinderInput" class="form-label fw-bold text-uppercase mb-2" style="font-size: 0.72rem; letter-spacing: 0.04em; color: var(--primary);">
+                            <i class="bi bi-upc-scan me-1"></i> Scan or Enter Any QR Code / Barcode / Number
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="text" id="qrFinderInput" class="form-control border-start-0" placeholder="e.g. AST-PRD-0001, GRMV001, COT-R-00, BATCH..." autocomplete="off">
+                            <button type="button" id="qrFinderTraceBtn" class="btn btn-primary fw-semibold px-3">
+                                <i class="bi bi-geo-alt-fill me-1"></i> Trace Status
+                            </button>
+                            <button type="button" id="qrFinderRefreshBtn" class="btn btn-outline-secondary" title="Refresh / Reset to empty">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                            <button type="button" id="qrFinderClearBtn" class="btn btn-outline-secondary" title="Clear">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <div class="text-muted mt-2 mb-2" style="font-size: 0.76rem;">
+                            <i class="bi bi-info-circle me-1"></i> Supports: Equipment &amp; Assets (AST-...), Fabric Roll labels, QC garment tags, Warehouse QRs, Batches, Invoices &amp; Damages.
+                        </div>
+                        <button type="button" id="qrFinderCamBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                            <i class="bi bi-camera me-1"></i> Scan with Camera
+                        </button>
+                        <div id="qrFinderCameraWrap" class="d-none mt-3 border rounded-3 p-2 bg-dark">
+                            <div id="qrFinderReader" style="width: 100%; max-width: 360px; margin: 0 auto;"></div>
+                        </div>
+                    </div>
+                    <div id="qrFinderResultBody">
+                        <div class="text-center py-5 bg-white border rounded-3">
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width:52px;height:52px;background:var(--primary-light);color:var(--primary);">
+                                <i class="bi bi-compass fs-3"></i>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1">Ready to Find Item Status</h6>
+                            <p class="text-muted small mx-auto mb-0" style="max-width:420px;">
+                                Scan any sticker with a barcode reader or type the identifier above to reveal which concern owns it, product details, and its historical journey.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-top py-2.5 px-4 justify-content-between">
+                    <small class="text-success fw-medium"><i class="bi bi-shield-check me-1"></i> Live database synchronization enabled</small>
+                    <div class="d-flex align-items-center gap-2">
+                        <a id="qrFinderOpenLink" href="#" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-none">
+                            <i class="bi bi-box-arrow-up-right me-1"></i> Open Module
+                        </a>
+                        <button type="button" class="btn btn-secondary rounded-pill px-4 btn-sm" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        window.qrFinderEndpoint = <?= json_encode(\App\Core\Controller::url('/api/qr-finder/trace'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        window.qrFinderBaseUrl = <?= json_encode(\App\Core\Controller::url(''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        window.qrFinderScannerScript = <?= json_encode(\App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    </script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qr-finder.js') ?>" defer></script>
+    <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>" defer></script>
 </body>
 </html>

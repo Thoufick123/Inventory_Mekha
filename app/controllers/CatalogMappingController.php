@@ -1565,6 +1565,9 @@ class CatalogMappingController extends Controller
      */
     public static function ensureComplementarySchema(): void
     {
+        if (\App\Core\SchemaGuard::isReady('catalog_complementary_schema')) {
+            return;
+        }
         foreach (['categories', 'subcategories', 'sub_subcategories', 'variants'] as $table) {
             try {
                 $cols = array_column(DB::fetchAll("DESCRIBE {$table}"), 'Field');
@@ -1575,6 +1578,7 @@ class CatalogMappingController extends Controller
                 // Ignore if table does not exist yet
             }
         }
+        \App\Core\SchemaGuard::markReady('catalog_complementary_schema');
     }
 
     public function toggleHierarchyComplementary(): void

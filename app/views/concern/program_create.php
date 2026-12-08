@@ -559,29 +559,66 @@ document.addEventListener('DOMContentLoaded', function() {
         weightInput.addEventListener('input', updateSummary);
         priceInput.addEventListener('input', updateSummary);
 
-        // 3-Tier category cascade
-        const onCategoryChanged = function() {
+        // 3-Tier category cascade (strictly Catalog Management values only)
+        const validateCatalogHierarchyInput = function(inputEl, tierLabel, items) {
+            if (!inputEl) return true;
+            const raw = String(inputEl.value || '').trim();
+            if (!raw) {
+                inputEl.classList.remove('is-invalid');
+                return true;
+            }
+            const list = Array.isArray(items) ? items : [];
+            const matched = list.find(i => String(i.name || '').trim().toLowerCase() === raw.toLowerCase());
+            if (!matched) {
+                inputEl.classList.add('is-invalid');
+                return false;
+            }
+            inputEl.value = matched.name;
+            inputEl.classList.remove('is-invalid');
+            return true;
+        };
+
+        const onCategoryChanged = function(validateStrict = false) {
             if (catalogSelect) catalogSelect.value = '';
+            if (validateStrict && !validateCatalogHierarchyInput(catSelect, 'Main Category', typeof categoriesData !== 'undefined' ? categoriesData : [])) {
+                alert(`Main Category "${catSelect.value.trim()}" does not exist in Catalog Management. Please go to Catalog Management and create it first.`);
+                catSelect.value = '';
+                catSelect.classList.remove('is-invalid');
+            }
             loadSubcatsForCard(catSelect, subcatSelect, subsubcatSelect);
             updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
         };
-        catSelect.addEventListener('change', onCategoryChanged);
-        catSelect.addEventListener('input', onCategoryChanged);
+        catSelect.addEventListener('change', () => onCategoryChanged(true));
+        catSelect.addEventListener('input', () => onCategoryChanged(false));
 
-        const onSubcategoryChanged = function() {
+        const onSubcategoryChanged = function(validateStrict = false) {
             if (catalogSelect) catalogSelect.value = '';
+            let subItems = [];
+            try { subItems = JSON.parse(subcatSelect.dataset.subcatItems || '[]'); } catch (e) {}
+            if (validateStrict && !validateCatalogHierarchyInput(subcatSelect, 'Sub Category', subItems)) {
+                alert(`Sub Category "${subcatSelect.value.trim()}" does not exist in Catalog Management. Please go to Catalog Management and create it first.`);
+                subcatSelect.value = '';
+                subcatSelect.classList.remove('is-invalid');
+            }
             loadSubSubcatsForCard(subcatSelect, subsubcatSelect);
             updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
         };
-        subcatSelect.addEventListener('change', onSubcategoryChanged);
-        subcatSelect.addEventListener('input', onSubcategoryChanged);
+        subcatSelect.addEventListener('change', () => onSubcategoryChanged(true));
+        subcatSelect.addEventListener('input', () => onSubcategoryChanged(false));
 
-        const onSubSubcategoryChanged = function() {
+        const onSubSubcategoryChanged = function(validateStrict = false) {
             if (catalogSelect) catalogSelect.value = '';
+            let subSubItems = [];
+            try { subSubItems = JSON.parse(subsubcatSelect.dataset.subsubItems || '[]'); } catch (e) {}
+            if (validateStrict && !validateCatalogHierarchyInput(subsubcatSelect, 'Sub Sub Category', subSubItems)) {
+                alert(`Sub Sub Category "${subsubcatSelect.value.trim()}" does not exist in Catalog Management. Please go to Catalog Management and create it first.`);
+                subsubcatSelect.value = '';
+                subsubcatSelect.classList.remove('is-invalid');
+            }
             updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
         };
-        subsubcatSelect.addEventListener('change', onSubSubcategoryChanged);
-        subsubcatSelect.addEventListener('input', onSubSubcategoryChanged);
+        subsubcatSelect.addEventListener('change', () => onSubSubcategoryChanged(true));
+        subsubcatSelect.addEventListener('input', () => onSubSubcategoryChanged(false));
 
         // Remove roll button
         removeBtn.addEventListener('click', function() {
@@ -1009,6 +1046,33 @@ document.addEventListener('DOMContentLoaded', function() {
                     valid = false;
                 } else {
                     hasValidRoll = true;
+                }
+            }
+
+            const catInp = c.querySelector('.select-roll-cat');
+            const subInp = c.querySelector('.select-roll-subcat');
+            const subSubInp = c.querySelector('.select-roll-subsubcat');
+            if (catInp && catInp.value.trim() !== '' && !resolveCategoryIdByName(catInp.value)) {
+                catInp.classList.add('is-invalid');
+                alert(`Main Category "${catInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                valid = false;
+            }
+            if (subInp && subInp.value.trim() !== '') {
+                let subItems = [];
+                try { subItems = JSON.parse(subInp.dataset.subcatItems || '[]'); } catch (ex) {}
+                if (!subItems.some(i => String(i.name || '').trim().toLowerCase() === subInp.value.trim().toLowerCase())) {
+                    subInp.classList.add('is-invalid');
+                    alert(`Sub Category "${subInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                    valid = false;
+                }
+            }
+            if (subSubInp && subSubInp.value.trim() !== '') {
+                let subSubItems = [];
+                try { subSubItems = JSON.parse(subSubInp.dataset.subsubItems || '[]'); } catch (ex) {}
+                if (!subSubItems.some(i => String(i.name || '').trim().toLowerCase() === subSubInp.value.trim().toLowerCase())) {
+                    subSubInp.classList.add('is-invalid');
+                    alert(`Sub Sub Category "${subSubInp.value.trim()}" is not in Catalog Management. Please create it in Catalog Management first.`);
+                    valid = false;
                 }
             }
         });
