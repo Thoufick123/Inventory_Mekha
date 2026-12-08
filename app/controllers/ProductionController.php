@@ -4439,35 +4439,43 @@ class ProductionController extends Controller {
         $this->validateCsrf();
         $cid = Auth::concernId();
 
-        $cuttingId = (int)($_POST['cutting_id'] ?? 0);
+        $rawCuttingIds = $_POST['cutting_ids'] ?? [];
+        if (!is_array($rawCuttingIds)) {
+            $rawCuttingIds = [$rawCuttingIds];
+        }
+        if (!empty($_POST['cutting_id'])) {
+            $rawCuttingIds[] = $_POST['cutting_id'];
+        }
+        $cuttingIds = array_values(array_unique(array_filter(
+            array_map('intval', $rawCuttingIds),
+            static fn(int $id): bool => $id > 0
+        )));
+
         $buyerName = trim($_POST['buyer_name'] ?? '');
         $buyerPhone = trim($_POST['buyer_phone'] ?? '');
         $buyerCompany = trim($_POST['buyer_company'] ?? '');
         $wastageCategory = trim($_POST['wastage_category'] ?? 'Cutting End-Bits (Short length ends & trims)');
-        $wastageWeight = (float)($_POST['wastage_weight'] ?? 0);
         $sellingRate = (float)($_POST['selling_rate'] ?? 0);
         $totalPrice = (float)($_POST['total_price'] ?? 0);
         $amountReceived = (float)($_POST['amount_received'] ?? 0);
         $saleDate = !empty($_POST['sale_date']) ? $_POST['sale_date'] : date('Y-m-d');
         $notes = trim($_POST['notes'] ?? '');
 
-        if (!$cuttingId) {
-            $this->flash('error', 'Please select a Cutting Wastage Batch.');
+        if (empty($cuttingIds)) {
+            $this->flash('error', 'Please select at least one Cutting Wastage Batch.');
             $this->redirect('/production/cutting?tab=wastage');
         }
 
-        $cutting = DB::fetch(
-            "SELECT * FROM cutting_logs WHERE id = ?" . ($cid ? " AND concern_id = ?" : ""),
-            $cid ? [$cuttingId, $cid] : [$cuttingId]
+        $placeholders = implode(',', array_fill(0, count($cuttingIds), '?'));
+        $cuttings = DB::fetchAll(
+            "SELECT * FROM cutting_logs WHERE id IN ({$placeholders})" . ($cid ? " AND concern_id = ?" : ""),
+            $cid ? array_merge($cuttingIds, [$cid]) : $cuttingIds
         );
 
-        if (!$cutting) {
-            $this->flash('error', 'Cutting batch not found or access denied.');
+        if (count($cuttings) !== count($cuttingIds)) {
+            $this->flash('error', 'One or more selected cutting batches were not found or access denied.');
             $this->redirect('/production/cutting?tab=wastage');
         }
-
-        $batchConcernId = $cid ?: (int)$cutting['concern_id'];
-        $availWastage = max(0.00, (float)$cutting['wastage_qty'] - (float)$cutting['sold_wastage_qty']);
 
         if (empty($buyerName)) {
             $this->flash('error', 'Scrap Buyer / Vendor Name is required.');
@@ -4481,88 +4489,127 @@ class ProductionController extends Controller {
             $this->redirect('/production/cutting?tab=wastage');
         }
 
-        if ($wastageWeight <= 0) {
+        $batchRows = [];
+        $totalAvailWastage = 0.0;
+        foreach ($cuttings as $cutting) {
+            $availWastage = round(max(0.0, (float)$cutting['wastage_qty'] - (float)$cutting['sold_wastage_qty']), 2);
+            if ($availWastage <= 0) {
+                $bLabel = $cutting['batch_no'] ?: ('#' . $cutting['id']);
+                $this->flash('error', "Cutting batch {$bLabel} has no remaining wastage weight to sell.");
+                $this->redirect('/production/cutting?tab=wastage');
+            }
+            $totalAvailWastage += $availWastage;
+            $batchRows[] = [
+                'cutting' => $cutting,
+                'weight'  => $availWastage,
+            ];
+        }
+        $totalAvailWastage = round($totalAvailWastage, 2);
+
+        if ($totalAvailWastage <= 0) {
             $this->flash('error', 'Wastage Weight must be greater than zero.');
             $this->redirect('/production/cutting?tab=wastage');
         }
 
-        if ($wastageWeight > ($availWastage + 0.001)) {
-            $this->flash('error', "Wastage Weight ({$wastageWeight} kg) exceeds available balance ({$availWastage} kg).");
-            $this->redirect('/production/cutting?tab=wastage');
-        }
-
+        // Wastage weight is locked to the exact sum of the selected batches' available wastage.
+        $wastageWeight = $totalAvailWastage;
         if ($totalPrice <= 0 && $sellingRate > 0) {
             $totalPrice = round($wastageWeight * $sellingRate, 2);
+        } elseif ($sellingRate <= 0 && $totalPrice > 0) {
+            $sellingRate = round($totalPrice / $wastageWeight, 2);
         }
-
-        $saleNo = $this->generateWastageSaleNo($batchConcernId);
-        $paymentStatus = ($amountReceived >= $totalPrice && $totalPrice > 0) ? 'paid' : ($amountReceived > 0 ? 'partial' : 'pending');
 
         DB::beginTransaction();
         try {
-            DB::query(
-                "INSERT INTO cutting_wastage_sales (
-                    concern_id, sale_no, cutting_id, buyer_name, buyer_phone, buyer_company,
-                    wastage_category, wastage_weight, selling_rate, total_price, amount_received,
-                    sale_date, payment_status, notes, created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                [
-                    $batchConcernId,
-                    $saleNo,
-                    $cuttingId,
-                    $buyerName,
-                    $cleanPhone,
-                    $buyerCompany,
-                    $wastageCategory,
-                    $wastageWeight,
-                    $sellingRate,
-                    $totalPrice,
-                    $amountReceived,
-                    $saleDate,
-                    $paymentStatus,
-                    $notes,
-                    Auth::id()
-                ]
-            );
-            $saleId = (int)DB::lastInsertId();
+            $recordedSaleNos = [];
+            $remainingPrice = round($totalPrice, 2);
+            $remainingReceived = round($amountReceived, 2);
+            $lastIndex = count($batchRows) - 1;
 
-            // Update sold_wastage_qty in cutting_logs
-            DB::query(
-                "UPDATE cutting_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
-                [$wastageWeight, $cuttingId]
-            );
+            foreach ($batchRows as $idx => $entry) {
+                $cutting = $entry['cutting'];
+                $rowWeight = $entry['weight'];
+                $rowCid = (int)$cutting['concern_id'];
+                $rowCuttingId = (int)$cutting['id'];
 
-            // Log to Finance Cash Transactions if amount received > 0
-            if ($amountReceived > 0) {
-                $cashAccount = DB::fetch("SELECT id FROM cash_accounts WHERE concern_id = ? LIMIT 1", [$batchConcernId]);
-                if ($cashAccount) {
-                    DB::query(
-                        "INSERT INTO cash_transactions (
-                            concern_id, account_id, txn_date, type, amount, ref_module, ref_id, description, created_by, created_at
-                        ) VALUES (?, ?, ?, 'in', ?, 'scrap_sales', ?, ?, ?, NOW())",
-                        [
-                            $batchConcernId,
-                            $cashAccount['id'],
-                            $saleDate,
-                            $amountReceived,
-                            $saleId,
-                            "Cutting Scrap Sale [{$saleNo}] from Buyer {$buyerName}",
-                            Auth::id()
-                        ]
-                    );
+                if ($idx === $lastIndex) {
+                    $rowPrice = round($remainingPrice, 2);
+                    $rowReceived = round($remainingReceived, 2);
+                } else {
+                    $ratio = $rowWeight / $wastageWeight;
+                    $rowPrice = round($totalPrice * $ratio, 2);
+                    $rowReceived = round($amountReceived * $ratio, 2);
+                    $remainingPrice -= $rowPrice;
+                    $remainingReceived -= $rowReceived;
                 }
+
+                $saleNo = $this->generateWastageSaleNo($rowCid);
+                $paymentStatus = ($rowReceived >= $rowPrice && $rowPrice > 0) ? 'paid' : ($rowReceived > 0 ? 'partial' : 'pending');
+
+                DB::query(
+                    "INSERT INTO cutting_wastage_sales (
+                        concern_id, sale_no, cutting_id, buyer_name, buyer_phone, buyer_company,
+                        wastage_category, wastage_weight, selling_rate, total_price, amount_received,
+                        sale_date, payment_status, notes, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    [
+                        $rowCid,
+                        $saleNo,
+                        $rowCuttingId,
+                        $buyerName,
+                        $cleanPhone,
+                        $buyerCompany,
+                        $wastageCategory,
+                        $rowWeight,
+                        $sellingRate,
+                        $rowPrice,
+                        $rowReceived,
+                        $saleDate,
+                        $paymentStatus,
+                        $notes,
+                        Auth::id()
+                    ]
+                );
+                $saleId = (int)DB::lastInsertId();
+
+                DB::query(
+                    "UPDATE cutting_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
+                    [$rowWeight, $rowCuttingId]
+                );
+
+                if ($rowReceived > 0) {
+                    $cashAccount = DB::fetch("SELECT id FROM cash_accounts WHERE concern_id = ? LIMIT 1", [$rowCid]);
+                    if ($cashAccount) {
+                        DB::query(
+                            "INSERT INTO cash_transactions (
+                                concern_id, account_id, txn_date, type, amount, ref_module, ref_id, description, created_by, created_at
+                            ) VALUES (?, ?, ?, 'in', ?, 'scrap_sales', ?, ?, ?, NOW())",
+                            [
+                                $rowCid,
+                                $cashAccount['id'],
+                                $saleDate,
+                                $rowReceived,
+                                $saleId,
+                                "Cutting Scrap Sale [{$saleNo}] from Buyer {$buyerName}",
+                                Auth::id()
+                            ]
+                        );
+                    }
+                }
+
+                AuditLog::log('CREATE', 'cutting_wastage_sales', $saleId, null, [
+                    'sale_no'        => $saleNo,
+                    'cutting_id'     => $rowCuttingId,
+                    'buyer_name'     => $buyerName,
+                    'wastage_weight' => $rowWeight,
+                    'total_price'    => $rowPrice,
+                ]);
+                $recordedSaleNos[] = $saleNo;
             }
 
-            AuditLog::log('CREATE', 'cutting_wastage_sales', $saleId, null, [
-                'sale_no'        => $saleNo,
-                'cutting_id'     => $cuttingId,
-                'buyer_name'     => $buyerName,
-                'wastage_weight' => $wastageWeight,
-                'total_price'    => $totalPrice,
-            ]);
-
             DB::commit();
-            $this->flash('success', "Scrap Sale '{$saleNo}' recorded successfully! Sold {$wastageWeight} kg for ₹" . number_format($totalPrice, 2) . ".");
+            $saleLabel = implode(', ', $recordedSaleNos);
+            $this->flash('success', "Scrap Sale '{$saleLabel}' recorded successfully! Sold {$wastageWeight} kg for ₹" . number_format($totalPrice, 2) . ".");
         } catch (Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Failed to record scrap sale: ' . $e->getMessage());

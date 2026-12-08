@@ -1050,34 +1050,45 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
 
             <div class="modal-body p-4">
                 
-                <!-- Batch Selection Dropdown matching Image 3 -->
+                <!-- Multi-Batch Checkbox Selection -->
                 <div class="mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-semibold text-dark mb-0">Select Cutting Batch <span class="text-danger">*</span></label>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5" id="modalBatchCountPill">1 batch</span>
+                        <label class="form-label small fw-semibold text-dark mb-0">Select Cutting Batches <span class="text-danger">*</span></label>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5" id="modalBatchCountPill"><?= count($availableWastages) ?> available</span>
                     </div>
-                    <select name="cutting_id" id="modalSelectCuttingBatch" class="form-select" required>
-                        <option value="">-- Choose Cutting Batch with Available Scrap --</option>
-                        <?php foreach ($availableWastages as $aw): 
-                            $bNo = $aw['batch_no'] ?: $aw['log_no'];
-                            $avail = (float)$aw['available_wastage_qty'];
-                            $rate = (float)$aw['fabric_rate_per_kg'];
-                        ?>
-                            <option value="<?= $aw['id'] ?>" 
-                                    data-batch-no="<?= htmlspecialchars($bNo) ?>"
-                                    data-name="<?= htmlspecialchars($aw['cutting_name']) ?>"
-                                    data-program="<?= htmlspecialchars($aw['program_no'] ?? '-') ?>"
-                                    data-supplier="<?= htmlspecialchars($aw['supplier_display']) ?>"
-                                    data-total="<?= number_format($aw['wastage_qty'], 2) ?>"
-                                    data-sold="<?= number_format($aw['sold_wastage_qty'], 2) ?>"
-                                    data-avail="<?= number_format($avail, 2, '.', '') ?>"
-                                    data-rate="<?= number_format($rate, 2, '.', '') ?>">
-                                [<?= htmlspecialchars($bNo) ?>] <?= htmlspecialchars($aw['cutting_name']) ?> • Avail: <?= number_format($avail, 2) ?> kg
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-
-                    <?php if (empty($availableWastages)): ?>
+                    <?php if (!empty($availableWastages)): ?>
+                        <div id="modalBatchCheckboxList" class="border rounded-3 p-2 bg-white" style="max-height: 175px; overflow-y: auto;">
+                            <?php foreach ($availableWastages as $aw):
+                                $bNo = $aw['batch_no'] ?: $aw['log_no'];
+                                $avail = (float)$aw['available_wastage_qty'];
+                                $rate = (float)$aw['fabric_rate_per_kg'];
+                            ?>
+                                <label class="d-flex align-items-center justify-content-between gap-2 px-2 py-1.5 rounded-2 mb-1 border bg-light bg-opacity-50" style="cursor: pointer;">
+                                    <span class="d-flex align-items-center gap-2">
+                                        <input type="checkbox"
+                                               name="cutting_ids[]"
+                                               value="<?= (int)$aw['id'] ?>"
+                                               class="form-check-input mt-0 sell-wastage-batch-checkbox"
+                                               data-batch-no="<?= htmlspecialchars($bNo) ?>"
+                                               data-name="<?= htmlspecialchars($aw['cutting_name']) ?>"
+                                               data-program="<?= htmlspecialchars($aw['program_no'] ?? '-') ?>"
+                                               data-supplier="<?= htmlspecialchars($aw['supplier_display']) ?>"
+                                               data-total="<?= number_format((float)$aw['wastage_qty'], 2, '.', '') ?>"
+                                               data-sold="<?= number_format((float)$aw['sold_wastage_qty'], 2, '.', '') ?>"
+                                               data-avail="<?= number_format($avail, 2, '.', '') ?>"
+                                               data-rate="<?= number_format($rate, 2, '.', '') ?>">
+                                        <span class="small fw-semibold text-dark">
+                                            [<?= htmlspecialchars($bNo) ?>] <?= htmlspecialchars($aw['cutting_name']) ?>
+                                        </span>
+                                    </span>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">
+                                        Avail: <?= number_format($avail, 2) ?> kg
+                                    </span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <small class="text-muted d-block mt-1" id="modalBatchSelectError" style="font-size: 0.72rem;">Check one or more batches to auto-calculate total wastage weight.</small>
+                    <?php else: ?>
                         <div class="alert alert-info py-2 px-3 small mt-2 mb-0 rounded-3">
                             <i class="bi bi-info-circle me-1"></i> No cutting batches currently have available scrap to sell. Record a cutting batch with wastage first.
                         </div>
@@ -1161,12 +1172,15 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
 
                     <!-- Wastage Weight (kg) -->
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-dark mb-1">Wastage Weight (kg) <span class="text-danger">*</span></label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-0">Wastage Weight (kg) <span class="text-danger">*</span></label>
+                            <span class="badge bg-secondary-subtle text-secondary border px-1.5 py-0.5" style="font-size: 0.68rem;">Auto-Calculated (Locked)</span>
+                        </div>
                         <div class="input-group input-group-sm">
-                            <input type="number" step="0.01" min="0.01" name="wastage_weight" id="inputSaleWeight" class="form-control fw-bold" placeholder="0.00" required>
+                            <input type="number" step="0.01" min="0.01" name="wastage_weight" id="inputSaleWeight" class="form-control fw-bold bg-light" placeholder="0.00" readonly required>
                             <span class="input-group-text bg-light text-muted">kg</span>
                         </div>
-                        <small class="text-muted" style="font-size: 0.72rem;">Weight being sold to scrap buyer</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">Total available weight from selected batches (cannot be edited)</small>
                     </div>
 
                     <!-- Selling Rate & Total Sale Price Row -->
@@ -1229,7 +1243,10 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const modalSelect = document.getElementById('modalSelectCuttingBatch');
+    const batchCheckboxes = Array.from(document.querySelectorAll('.sell-wastage-batch-checkbox'));
+    const sellWastageForm = document.querySelector('#modalSellWastage form');
+    const modalBatchCountPill = document.getElementById('modalBatchCountPill');
+    const modalBatchSelectError = document.getElementById('modalBatchSelectError');
     const modalSelectedChip = document.getElementById('modalSelectedChip');
     const chipText = document.getElementById('chipText');
     const btnRemoveSelectedChip = document.getElementById('btnRemoveSelectedChip');
@@ -1258,10 +1275,12 @@ document.addEventListener('DOMContentLoaded', function() {
         saleCalcFootnote.textContent = 'Enter a selling rate or total sale price to calculate.';
     }
 
-    // Handle batch selection
-    modalSelect.addEventListener('change', function() {
-        const opt = this.selectedOptions[0];
-        if (!opt || !opt.value) {
+    function syncSelectedBatches() {
+        const selected = batchCheckboxes.filter(cb => cb.checked);
+        if (selected.length === 0) {
+            if (modalBatchCountPill) {
+                modalBatchCountPill.textContent = `${batchCheckboxes.length} available`;
+            }
             modalSelectedChip.classList.add('d-none');
             modalBatchInfoBox.classList.add('d-none');
             inputSaleWeight.value = '';
@@ -1271,40 +1290,81 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        const bNo = opt.dataset.batchNo;
-        const name = opt.dataset.name;
-        const prog = opt.dataset.program;
-        const supplier = opt.dataset.supplier;
-        const total = parseFloat(opt.dataset.total || 0);
-        const sold = parseFloat(opt.dataset.sold || 0);
-        const avail = parseFloat(opt.dataset.avail || 0);
-        const rate = parseFloat(opt.dataset.rate || 0);
+        let totalCut = 0;
+        let totalSold = 0;
+        let totalAvail = 0;
+        let weightedRateSum = 0;
+        const batchLabels = [];
+        const suppliers = new Set();
 
-        maxAvailWeight = avail;
+        selected.forEach(cb => {
+            const avail = parseFloat(cb.dataset.avail || 0);
+            const rate = parseFloat(cb.dataset.rate || 0);
+            totalCut += parseFloat(cb.dataset.total || 0);
+            totalSold += parseFloat(cb.dataset.sold || 0);
+            totalAvail += avail;
+            weightedRateSum += avail * rate;
+            batchLabels.push(cb.dataset.batchNo);
+            if (cb.dataset.supplier) suppliers.add(cb.dataset.supplier);
+        });
 
-        // Populate chip
-        chipText.textContent = `Selected (1): ${bNo} (${avail.toFixed(2)} kg)`;
+        const avgRate = totalAvail > 0 ? (weightedRateSum / totalAvail) : 0;
+        maxAvailWeight = totalAvail;
+
+        if (modalBatchCountPill) {
+            modalBatchCountPill.textContent = `${selected.length} batch${selected.length === 1 ? '' : 'es'} selected`;
+        }
+        if (modalBatchSelectError) {
+            modalBatchSelectError.classList.remove('text-danger', 'fw-semibold');
+            modalBatchSelectError.classList.add('text-muted');
+            modalBatchSelectError.textContent = 'Check one or more batches to auto-calculate total wastage weight.';
+        }
+
+        chipText.textContent = `Selected (${selected.length}): ${batchLabels.join(', ')} (${totalAvail.toFixed(2)} kg)`;
         modalSelectedChip.classList.remove('d-none');
 
-        // Populate info box
-        infoBatchTitle.textContent = `${bNo} - ${name} (${prog})`;
-        infoBatchSupplier.textContent = `Supplier: ${supplier}`;
-        infoTotalCutWastage.textContent = `${total.toFixed(2)} kg`;
-        infoAlreadySold.textContent = `${sold.toFixed(2)} kg`;
-        infoAvailToSell.textContent = `${avail.toFixed(2)} kg`;
-        infoFabricCost.textContent = `₹${rate.toFixed(2)}/kg`;
+        if (selected.length === 1) {
+            const cb = selected[0];
+            infoBatchTitle.textContent = `${cb.dataset.batchNo} - ${cb.dataset.name} (${cb.dataset.program})`;
+        } else {
+            infoBatchTitle.textContent = `${selected.length} Cutting Batches Selected (${batchLabels.join(', ')})`;
+        }
+        infoBatchSupplier.textContent = `Supplier: ${Array.from(suppliers).join(', ') || '-'}`;
+        infoTotalCutWastage.textContent = `${totalCut.toFixed(2)} kg`;
+        infoAlreadySold.textContent = `${totalSold.toFixed(2)} kg`;
+        infoAvailToSell.textContent = `${totalAvail.toFixed(2)} kg`;
+        infoFabricCost.textContent = `₹${avgRate.toFixed(2)}/kg`;
         modalBatchInfoBox.classList.remove('d-none');
 
-        // Defaults
-        inputSaleWeight.value = avail.toFixed(2);
-        inputSaleWeight.max = avail;
-        pricingMode = null;
-        clearSalePricing();
+        inputSaleWeight.value = totalAvail.toFixed(2);
+        inputSaleWeight.max = totalAvail;
+        if (pricingMode) {
+            recalcSalePricing(pricingMode);
+        } else {
+            clearSalePricing();
+        }
+    }
+
+    batchCheckboxes.forEach(cb => {
+        cb.addEventListener('change', syncSelectedBatches);
     });
 
+    if (sellWastageForm) {
+        sellWastageForm.addEventListener('submit', function(e) {
+            if (!batchCheckboxes.some(cb => cb.checked)) {
+                e.preventDefault();
+                if (modalBatchSelectError) {
+                    modalBatchSelectError.classList.remove('text-muted');
+                    modalBatchSelectError.classList.add('text-danger', 'fw-semibold');
+                    modalBatchSelectError.textContent = 'Please select at least one Cutting Batch.';
+                }
+            }
+        });
+    }
+
     btnRemoveSelectedChip.addEventListener('click', function() {
-        modalSelect.value = '';
-        modalSelect.dispatchEvent(new Event('change'));
+        batchCheckboxes.forEach(cb => { cb.checked = false; });
+        syncSelectedBatches();
     });
 
     // Bidirectional pricing calculations matching Image 3
@@ -1346,9 +1406,11 @@ document.addEventListener('DOMContentLoaded', function() {
     // Direct trigger from batch row "Sell Scrap" button
     document.querySelectorAll('.btn-sell-scrap').forEach(btn => {
         btn.addEventListener('click', function() {
-            const batchId = this.dataset.batchId;
-            modalSelect.value = batchId;
-            modalSelect.dispatchEvent(new Event('change'));
+            const batchId = String(this.dataset.batchId || '');
+            batchCheckboxes.forEach(cb => {
+                cb.checked = (cb.value === batchId);
+            });
+            syncSelectedBatches();
             const modal = new bootstrap.Modal(document.getElementById('modalSellWastage'));
             modal.show();
         });
