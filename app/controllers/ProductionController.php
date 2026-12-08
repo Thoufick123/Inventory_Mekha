@@ -4260,17 +4260,22 @@ class ProductionController extends Controller {
 
         DB::beginTransaction();
         try {
+            DB::query("DELETE FROM cash_transactions WHERE ref_module = 'scrap_sales' AND ref_id = ?", [$id]);
             DB::query("DELETE FROM cutting_wastage_sales WHERE id = ?", [$id]);
-            // Restore sold wastage weight back to available scrap in cutting_logs
+            // Completely remove the deleted scrap weight from the batch so it is not restored as available
             if (!empty($sale['cutting_id']) && !empty($sale['wastage_weight'])) {
-                DB::query("UPDATE cutting_logs SET sold_wastage_qty = GREATEST(0, COALESCE(sold_wastage_qty, 0) - ?) WHERE id = ?", [
-                    (float)$sale['wastage_weight'],
-                    (int)$sale['cutting_id']
-                ]);
+                $deletedWt = (float)$sale['wastage_weight'];
+                DB::query(
+                    "UPDATE cutting_logs
+                     SET wastage_qty = GREATEST(0, COALESCE(wastage_qty, 0) - ?),
+                         sold_wastage_qty = GREATEST(0, COALESCE(sold_wastage_qty, 0) - ?)
+                     WHERE id = ?",
+                    [$deletedWt, $deletedWt, (int)$sale['cutting_id']]
+                );
             }
             AuditLog::log('DELETE', 'cutting_wastage_sales', $id, $sale, null);
             DB::commit();
-            $this->flash('success', "Scrap Sale '{$sale['sale_no']}' deleted successfully and scrap weight restored to batch.");
+            $this->flash('success', "Scrap Sale '{$sale['sale_no']}' deleted completely.");
         } catch (Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Failed to delete scrap sale: ' . $e->getMessage());
