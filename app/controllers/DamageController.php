@@ -213,10 +213,12 @@ class DamageController extends Controller {
         );
         $outwardSql = "SELECT o.id, o.outward_no, o.destination_concern_id, o.status, o.created_at,
                               c.name AS destination_name,
-                              COALESCE(SUM(oi.qty), 0) AS total_qty
+                              COALESCE(SUM(oi.qty), 0) AS total_qty,
+                              GROUP_CONCAT(DISTINCT NULLIF(TRIM(v.product_code), '') ORDER BY oi.id SEPARATOR ', ') AS scanned_codes
                        FROM outwards o
                        LEFT JOIN concerns c ON c.id = o.destination_concern_id
                        LEFT JOIN outward_items oi ON oi.outward_id = o.id
+                       LEFT JOIN variants v ON v.id = oi.variant_id
                        WHERE o.damage_transfer = 1";
         $outwardParams = [];
         if ($cid) {
