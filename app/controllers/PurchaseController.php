@@ -1294,6 +1294,87 @@ class PurchaseController extends Controller
         ]);
     }
 
+    /**
+     * Build a normalized catalog/variant draft payload for newly added Product Adding finished goods.
+     */
+    private function buildProductAddingCatalogDraft(
+        int $concernId,
+        array $f,
+        string $productName,
+        float $mrp,
+        float $sellingPrice
+    ): array {
+        $categoryId = (int) ($f['category_id'] ?? 0);
+        $subcategoryId = (int) ($f['subcategory_id'] ?? 0) ?: null;
+        $subSubcategoryId = (int) ($f['sub_sub_category_id'] ?? 0) ?: null;
+        $categoryTypedName = trim((string) ($f['category_name'] ?? ($f['category'] ?? '')));
+        $subcategoryTypedName = trim((string) ($f['subcategory_name'] ?? ''));
+        $subSubcategoryTypedName = trim((string) ($f['sub_subcategory_name'] ?? ''));
+        $size = trim((string) ($f['size'] ?? ($f['variant'] ?? '')));
+        $color = trim((string) ($f['color'] ?? ''));
+        $hsnCode = strtoupper(trim((string) ($f['hsn'] ?? '')));
+        $catalogGstRate = 0.0;
+        if ($hsnCode !== '') {
+            $hsnRate = \App\Services\HsnLookupService::getGstRate($hsnCode, $concernId);
+            if ($hsnRate !== null) {
+                $catalogGstRate = $hsnRate;
+            } else {
+                $submittedRate = (float) ($f['catalog_gst_rate'] ?? ($f['gst_rate'] ?? 0));
+                $catalogGstRate = ($submittedRate >= 0 && $submittedRate <= 100) ? $submittedRate : 0.0;
+            }
+        }
+        $styleCode = strtoupper(trim((string) ($f['style_code'] ?? '')));
+        $styleName = trim((string) ($f['catalog_style_name'] ?? $productName));
+        $variantName = trim((string) ($f['variant_name'] ?? $productName));
+        if ($variantName === '') {
+            $variantName = $styleName;
+        }
+
+        $reservedFields = [
+            'product', 'item_name', 'sku', 'item_code', 'product_code', 'variant_id', 'catalog_id',
+            'bill_item_id', 'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'size', 'variant',
+            'color', 'style_code', 'category_id', 'subcategory_id', 'sub_sub_category_id',
+            'category_name', 'subcategory_name', 'sub_subcategory_name', 'catalog_gst_rate',
+            'tax_mode', 'gst', 'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst',
+            'mrp', 'selling_price', 'purchase_cost', 'weight', 'catalog_style_name', 'variant_name',
+            'purchase_date', 'expiry_date', 'variants',
+        ];
+        $customAttributes = [];
+        foreach ($f as $key => $value) {
+            if (in_array((string) $key, $reservedFields, true) || !is_scalar($value)) {
+                continue;
+            }
+            $value = trim((string) $value);
+            if ($value !== '') {
+                $customAttributes[(string) $key] = $value;
+            }
+        }
+
+        return [
+            'style_code' => $styleCode,
+            'style_name' => $styleName,
+            'variant_name' => $variantName,
+            'product_code' => trim((string) ($f['sku'] ?? ($f['item_code'] ?? ''))),
+            'weight' => (float) ($f['weight'] ?? 0),
+            'category_id' => $categoryId,
+            'subcategory_id' => $subcategoryId,
+            'sub_sub_category_id' => $subSubcategoryId,
+            'category_name' => $categoryTypedName,
+            'subcategory_name' => $subcategoryTypedName,
+            'sub_subcategory_name' => $subSubcategoryTypedName,
+            'size' => $size,
+            'color' => $color,
+            'hsn_code' => $hsnCode,
+            'gst_rate' => $catalogGstRate,
+            'mrp' => $mrp,
+            'selling_price' => $sellingPrice,
+            'creation_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['purchase_date']) ? (string) $f['purchase_date'] : null),
+            'expiry_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['expiry_date']) ? (string) $f['expiry_date'] : null),
+            'allow_empty_creation_date' => true,
+            'custom_attributes' => $customAttributes,
+        ];
+    }
+
     public function storeBill(): void
     {
         $this->validateCsrf();
@@ -2710,19 +2791,22 @@ class PurchaseController extends Controller
                         continue;
                     }
                     $purchaseItemId = (int) ($variantRow['bill_item_id'] ?? 0);
-                    if (
-                        $purchaseItemId <= 0 ||
-                        !isset($existingFinishedItemsById[$purchaseItemId]) ||
-                        isset($submittedFinishedItemIds[$purchaseItemId])
-                    ) {
-                        $this->flash('error', 'A finished-goods row no longer matches an item on this bill. Reload the edit page and try again.');
-                        $this->redirect($editBillUrl);
-                        return;
+                    if ($purchaseItemId > 0) {
+                        if (
+                            !isset($existingFinishedItemsById[$purchaseItemId]) ||
+                            isset($submittedFinishedItemIds[$purchaseItemId])
+                        ) {
+                            $this->flash('error', 'A finished-goods row no longer matches an item on this bill. Reload the edit page and try again.');
+                            $this->redirect($editBillUrl);
+                            return;
+                        }
+                        $submittedFinishedItemIds[$purchaseItemId] = true;
+                        $existingFinishedItem = $existingFinishedItemsById[$purchaseItemId];
+                    } else {
+                        $existingFinishedItem = null;
                     }
 
-                    $submittedFinishedItemIds[$purchaseItemId] = true;
-                    $existingFinishedItem = $existingFinishedItemsById[$purchaseItemId];
-                    if (($existingFinishedItem['inward_status'] ?? '') === 'completed') {
+                    if ($existingFinishedItem && ($existingFinishedItem['inward_status'] ?? '') === 'completed') {
                         // Preserve already-stocked item completely untouched
                         $expandedItem = [
                             'bill_item_id' => $purchaseItemId,
@@ -2751,22 +2835,28 @@ class PurchaseController extends Controller
                     }
                     $variantName = trim((string) ($variantRow['variant_name'] ?? ''));
                     $expandedItem = array_merge($finishedItem, $variantRow);
-                    $expandedItem['product'] = $variantName;
-                    $expandedItem['item_name'] = $variantName;
-                    $expandedItem['sku'] = (string) ($existingFinishedItem['item_code'] ?? '');
+                    $expandedItem['bill_item_id'] = $purchaseItemId > 0 ? $purchaseItemId : null;
+                    $expandedItem['product'] = $variantName !== '' ? $variantName : trim((string) ($finishedItem['catalog_style_name'] ?? 'Finished Garment'));
+                    $expandedItem['item_name'] = $expandedItem['product'];
+                    $expandedItem['sku'] = $existingFinishedItem ? (string) ($existingFinishedItem['item_code'] ?? '') : trim((string) ($variantRow['sku'] ?? ''));
                     $expandedItem['quantity'] = $variantRow['quantity'] ?? 0;
-                    if (trim((string) ($expandedItem['size'] ?? '')) === '') {
-                        $expandedItem['size'] = (string) ($existingFinishedItem['specification'] ?? '');
+                    if ($existingFinishedItem) {
+                        if (trim((string) ($expandedItem['size'] ?? '')) === '') {
+                            $expandedItem['size'] = (string) ($existingFinishedItem['specification'] ?? '');
+                        }
+                        if (trim((string) ($expandedItem['color'] ?? '')) === '') {
+                            $expandedItem['color'] = (string) ($existingFinishedItem['color'] ?? '');
+                        }
+                        $expandedItem['variant_id'] = !empty($existingFinishedItem['variant_id'])
+                            ? (int) $existingFinishedItem['variant_id']
+                            : null;
+                        $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
+                            ? (int) $existingFinishedItem['catalog_id']
+                            : null;
+                    } else {
+                        $expandedItem['variant_id'] = null;
+                        $expandedItem['catalog_id'] = null;
                     }
-                    if (trim((string) ($expandedItem['color'] ?? '')) === '') {
-                        $expandedItem['color'] = (string) ($existingFinishedItem['color'] ?? '');
-                    }
-                    $expandedItem['variant_id'] = !empty($existingFinishedItem['variant_id'])
-                        ? (int) $existingFinishedItem['variant_id']
-                        : null;
-                    $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
-                        ? (int) $existingFinishedItem['catalog_id']
-                        : null;
                     $expandedFinishedItems[] = $expandedItem;
                 }
             }
@@ -2815,12 +2905,37 @@ class PurchaseController extends Controller
                     $totalAmount += $itemBase;
                     $totalTax += $itemTax;
 
+                    $finishedItemName = trim($f['product'] ?? ($f['item_name'] ?? 'Finished Garment'));
+                    $finishedMrp = (float) ($f['mrp'] ?? 0);
+                    $finishedSellingPrice = (float) ($f['selling_price'] ?? 0);
+                    $finishedPurchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0;
+                    $finishedCatalogDraft = null;
+                    if ($isProductAddingEdit && empty($f['bill_item_id']) && empty($f['variant_id'])) {
+                        $finishedCatalogDraft = $this->buildProductAddingCatalogDraft($cid, $f, $finishedItemName, $finishedMrp, $finishedSellingPrice);
+                        if ($finishedCatalogDraft['gst_rate'] > 0 && $fallback <= 0) {
+                            $fallback = $finishedCatalogDraft['gst_rate'];
+                            $gstType = 'Both (CGST and SGST)';
+                            $taxType = 'Percentage';
+                            $sgstVal = $fallback / 2;
+                            $cgstVal = $fallback / 2;
+                            $calc = $this->calculateLineTax($qty, $price, $taxMode, $gstType, $taxType, $sgstVal, $cgstVal, $igstVal, $fallback);
+                            $totalAmount -= $itemBase;
+                            $totalTax -= $itemTax;
+                            $itemBase = $calc['itemBase'];
+                            $itemTax = $calc['itemTax'];
+                            $gstRate = $calc['gstRate'];
+                            $totalAmount += $itemBase;
+                            $totalTax += $itemTax;
+                        }
+                    }
+
                     $itemsToInsert[] = [
                         'bill_item_id' => !empty($f['bill_item_id']) ? (int) $f['bill_item_id'] : null,
                         'section_type' => 'finished_goods',
                         'variant_id' => !empty($f['variant_id']) ? (int) $f['variant_id'] : null,
                         'catalog_id' => !empty($f['catalog_id']) ? (int) $f['catalog_id'] : null,
-                        'item_name' => trim($f['product'] ?? ($f['item_name'] ?? 'Finished Garment')),
+                        'catalog_draft' => $finishedCatalogDraft,
+                        'item_name' => $finishedItemName,
                         'item_code' => trim($f['sku'] ?? ($f['item_code'] ?? '')),
                         'hsn_code' => trim($f['hsn'] ?? ''),
                         'specification' => trim($f['variant'] ?? ($f['size'] ?? '')),
@@ -2841,9 +2956,9 @@ class PurchaseController extends Controller
                         'photo_path' => null,
                         'category_name' => trim($f['category'] ?? 'Apparel Finished Goods'),
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
-                        'mrp' => (float) ($f['mrp'] ?? 0),
-                        'selling_price' => (float) ($f['selling_price'] ?? 0),
-                        'purchase_cost' => isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0,
+                        'mrp' => $finishedMrp,
+                        'selling_price' => $finishedSellingPrice,
+                        'purchase_cost' => $finishedPurchaseCost,
                         'purchase_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['purchase_date']) ? (string) $f['purchase_date'] : null),
                         'expiry_date' => \App\Services\VariantService::normalizeOptionalDate(isset($f['expiry_date']) ? (string) $f['expiry_date'] : null),
                     ];
@@ -2953,8 +3068,25 @@ class PurchaseController extends Controller
             // Re-insert items
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
             $insertedReplacementItems = [];
+            $editCatalogCache = [];
 
             foreach ($itemsToInsert as $item) {
+                if (!empty($item['catalog_draft']) && is_array($item['catalog_draft'])) {
+                    $mappedProduct = $this->createProductAddingCatalogVariant(
+                        $cid,
+                        $item['catalog_draft'],
+                        (!empty($item['purchase_cost']) && (float) $item['purchase_cost'] > 0)
+                            ? (float) $item['purchase_cost']
+                            : (float) $item['unit_price'],
+                        $editCatalogCache
+                    );
+                    $item['catalog_id'] = $mappedProduct['catalog_id'];
+                    $item['variant_id'] = $mappedProduct['variant_id'];
+                    $item['item_code'] = $mappedProduct['product_code'];
+                    $item['category_name'] = $mappedProduct['category_name'];
+                    unset($item['catalog_draft']);
+                }
+
                 $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
                 if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] > 0) {
                     DB::query(
@@ -2966,7 +3098,7 @@ class PurchaseController extends Controller
                 $itemKey = ($item['section_type'] ?? '') . '|' . (int) ($item['variant_id'] ?? 0) . '|' . trim((string) ($item['item_code'] ?? '')) . '|' . trim((string) ($item['item_name'] ?? ''));
                 $itemInwardStatus = ($itemBillItemId > 0 && isset($completedItemIds[$itemBillItemId])) || isset($completedItemKeys[$itemKey])
                     ? 'completed'
-                    : $inwardStatus;
+                    : ($isProductAddingEdit && ($item['section_type'] ?? '') === 'finished_goods' && $itemBillItemId <= 0 ? 'pending' : $inwardStatus);
 
                 if ($isProductAddingEdit && ($item['section_type'] ?? '') === 'finished_goods' && $variantIdForCost > 0 && $itemInwardStatus !== 'completed') {
                     $itemPurchaseDate = $item['purchase_date'] ?? null;
