@@ -3332,9 +3332,17 @@ function getProductAddingScopedRows(rows) {
     });
 }
 
+function getProductAddingScopedAttributeRows() {
+    const concernId = getProductAddingConcernId();
+    return (Array.isArray(productAddingAttributes) ? productAddingAttributes : []).filter(row => {
+        const rowConcernId = parseInt(row.concern_id, 10) || 0;
+        return !concernId || !rowConcernId || rowConcernId === 1 || rowConcernId === concernId;
+    });
+}
+
 function getProductAddingAttributeValues(type, categoryId = '', subcategoryId = '', subSubcategoryId = '') {
     const values = [];
-    getProductAddingScopedRows(productAddingAttributes).forEach(attribute => {
+    getProductAddingScopedAttributeRows().forEach(attribute => {
         if (String(attribute.attribute_type || '').toLowerCase() !== type) return;
         if (categoryId) {
             const attributeCategoryId = String(attribute.category_id || '');
@@ -3421,7 +3429,7 @@ function getProductAddingMatrixAttributeTypes() {
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
         'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
     ];
-    return [...new Set(getProductAddingScopedRows(productAddingAttributes)
+    return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
         .filter(type => type && !reservedTypes.includes(type)))];
 }
@@ -3434,7 +3442,7 @@ function getProductAddingOtherAttributeTypes() {
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
         'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
     ];
-    return [...new Set(getProductAddingScopedRows(productAddingAttributes)
+    return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
         .filter(type => type && type !== 'size' && type !== 'color' && !reservedTypes.includes(type)))];
 }
