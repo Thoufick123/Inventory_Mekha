@@ -255,12 +255,20 @@ class CloudinaryService {
 
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->file($tmpPath);
+        $allowedImageMimes = [
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/avif',
+            'image/heif',
+            'image/heic',
+        ];
         $validMimeTypes = [
-            'jpg' => ['image/jpeg'],
-            'jpeg' => ['image/jpeg'],
-            'png' => ['image/png'],
-            'webp' => ['image/webp'],
-            'avif' => ['image/avif', 'image/heif', 'application/octet-stream'],
+            'jpg' => $allowedImageMimes,
+            'jpeg' => $allowedImageMimes,
+            'png' => $allowedImageMimes,
+            'webp' => $allowedImageMimes,
+            'avif' => array_merge($allowedImageMimes, ['application/octet-stream']),
         ];
         if (!isset($validMimeTypes[$extension]) || !in_array($mimeType, $validMimeTypes[$extension], true)) {
             throw new \RuntimeException('Images must be JPG, PNG, WEBP, or AVIF files.');

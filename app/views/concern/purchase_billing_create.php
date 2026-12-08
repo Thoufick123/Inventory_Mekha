@@ -7454,12 +7454,13 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!attachmentsInput) return true;
 
         const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf'];
+        const allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heif', 'image/heic'];
         const allowedMimeTypes = {
-            jpg: ['image/jpeg'],
-            jpeg: ['image/jpeg'],
-            png: ['image/png'],
-            webp: ['image/webp'],
-            avif: ['image/avif', 'image/heif'],
+            jpg: allowedImageMimes,
+            jpeg: allowedImageMimes,
+            png: allowedImageMimes,
+            webp: allowedImageMimes,
+            avif: allowedImageMimes,
             pdf: ['application/pdf', 'application/x-pdf']
         };
         const selectedFiles = Array.from(attachmentsInput.files || []);

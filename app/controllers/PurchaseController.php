@@ -76,12 +76,20 @@ class PurchaseController extends Controller
             }
         }
 
+        $allowedImageMimes = [
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/avif',
+            'image/heif',
+            'image/heic',
+        ];
         $extensionsToMimeTypes = [
-            'jpg' => ['image/jpeg'],
-            'jpeg' => ['image/jpeg'],
-            'png' => ['image/png'],
-            'webp' => ['image/webp'],
-            'avif' => ['image/avif', 'image/heif', 'application/octet-stream'],
+            'jpg' => $allowedImageMimes,
+            'jpeg' => $allowedImageMimes,
+            'png' => $allowedImageMimes,
+            'webp' => $allowedImageMimes,
+            'avif' => array_merge($allowedImageMimes, ['application/octet-stream']),
             'pdf' => ['application/pdf', 'application/x-pdf'],
         ];
         $filesToUpload = [];
@@ -110,7 +118,7 @@ class PurchaseController extends Controller
                 !isset($extensionsToMimeTypes[$extension]) ||
                 !in_array($mimeType, $extensionsToMimeTypes[$extension], true)
             ) {
-                throw new \RuntimeException('Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.');
+                throw new \RuntimeException("Attachment '{$originalName}' must be a JPG, PNG, WEBP, AVIF, or PDF file.");
             }
 
             $filesToUpload[] = [
