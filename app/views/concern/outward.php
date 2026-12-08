@@ -81,7 +81,7 @@
                     <tr>
                         <th class="ps-3 py-3" style="min-width: 170px;">OUTWARD #</th>
                         <th style="min-width: 160px;">PRODUCT</th>
-                        <th style="min-width: 160px;">PRODUCT CODE</th>
+                        <th style="min-width: 140px;">OUTWARD TYPE</th>
                         <th style="min-width: 170px;">DESTINATION WAREHOUSE</th>
                         <th style="min-width: 130px;">TOTAL PIECES</th>
                         <th style="min-width: 170px;">INWARD / PENDING</th>
@@ -116,16 +116,29 @@
                                     </div>
                                 </td>
 
-                                <!-- 3. PRODUCT CODE -->
+                                <!-- 3. OUTWARD TYPE -->
                                 <td>
-                                    <?php $displayCode = !empty($o['variant_id']) ? (string)(int)$o['variant_id'] : (string)($o['product_code'] ?? ''); ?>
-                                    <?php if ($displayCode !== ''): ?>
-                                        <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.78rem;">
-                                            <?= htmlspecialchars($displayCode) ?>
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="text-muted small">—</span>
-                                    <?php endif; ?>
+                                    <?php
+                                    $outTypeLabel = 'Normal Outward';
+                                    $outTypeClass = 'bg-primary-subtle text-primary border-primary-subtle';
+                                    $rawTransferType = strtolower(trim((string)($o['transfer_type'] ?? '')));
+                                    if (!empty($o['damage_transfer'])) {
+                                        $outTypeLabel = 'Damage Outward';
+                                        $outTypeClass = 'bg-danger-subtle text-danger border-danger-subtle';
+                                    } elseif ($rawTransferType === 'cutting' || !empty($o['cutting_log_id'])) {
+                                        $outTypeLabel = 'Cutting Outward';
+                                        $outTypeClass = 'bg-warning-subtle text-warning-emphasis border-warning-subtle';
+                                    } elseif (!empty($o['sales_invoice_id']) || !empty($o['sales_invoice_no'])) {
+                                        $outTypeLabel = 'Bill Wise';
+                                        $outTypeClass = 'bg-success-subtle text-success border-success-subtle';
+                                    } elseif ($rawTransferType === 'asset') {
+                                        $outTypeLabel = 'Asset Outward';
+                                        $outTypeClass = 'bg-info-subtle text-info-emphasis border-info-subtle';
+                                    }
+                                    ?>
+                                    <span class="badge border <?= $outTypeClass ?>" style="font-size: 0.75rem;">
+                                        <?= htmlspecialchars($outTypeLabel) ?>
+                                    </span>
                                 </td>
 
                                 <!-- 4. DESTINATION WAREHOUSE / TARGET -->
@@ -1164,7 +1177,7 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                         const priceVal = parseFloat(it.price || it.unit_price || 0);
                                         const mrpVal = parseFloat(it.mrp || 0);
                                         const costVal = parseFloat(it.cost_price || 0);
-                                        const variantCode = it.variant_id ? String(it.variant_id).padStart(3, '0') : (it.product_code || '-');
+                                        const variantCode = it.product_code || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-');
                                         return `
                                         <tr>
                                             <td>
