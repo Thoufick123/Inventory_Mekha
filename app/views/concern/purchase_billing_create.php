@@ -1205,6 +1205,36 @@ if ($isEdit && !empty($existingItems)) {
                                 </table>
                             </div>
                         </div>
+
+                        <!-- Other Garment Supplies Metrics Summary -->
+                        <div class="p-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-none" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+                            <div>
+                                <div class="fw-bold text-success mb-0"><i class="bi bi-calculator me-1"></i> Supplies Metrics Summary</div>
+                                <small class="text-muted">Totals are calculated from the garment supplies in this purchase.</small>
+                            </div>
+                            <div class="d-flex flex-wrap gap-4 text-center">
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total Items</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricOtherItems">0 Items</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total Qty</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricOtherQty">0</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Subtotal</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricOtherSubtotal">₹0.00</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Tax</small>
+                                    <span class="fw-bold text-primary fs-6" id="metricOtherTax">₹0.00</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total incl. Tax</small>
+                                    <span class="fw-bold text-success fs-5" id="metricOtherTotalInclTax">₹0.00</span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- ============================================== -->
@@ -1256,6 +1286,40 @@ if ($isEdit && !empty($existingItems)) {
                                         <tr><td colspan="8" class="text-center py-3 text-muted">Add finished goods to see inventory details.</td></tr>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+
+                        <!-- Finished Goods Metrics Summary -->
+                        <div class="p-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-none" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
+                            <div>
+                                <div class="fw-bold mb-0" style="color: #6d28d9;"><i class="bi bi-calculator me-1"></i> Finished Goods Metrics Summary</div>
+                                <small class="text-muted">Totals are calculated from the finished goods in this purchase.</small>
+                            </div>
+                            <div class="d-flex flex-wrap gap-4 text-center">
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Styles / Variants</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricFgStyles">0 Styles</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total Qty</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricFgQty">0 pcs</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total Weight</small>
+                                    <span class="fw-bold text-primary fs-6" id="metricFgWeight">0.00 kg</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Subtotal</small>
+                                    <span class="fw-bold text-dark fs-6" id="metricFgSubtotal">₹0.00</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Tax</small>
+                                    <span class="fw-bold text-primary fs-6" id="metricFgTax">₹0.00</span>
+                                </div>
+                                <div>
+                                    <small class="text-muted text-uppercase d-block fw-semibold">Total incl. Tax</small>
+                                    <span class="fw-bold text-success fs-5" id="metricFgTotalInclTax">₹0.00</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -6025,11 +6089,22 @@ function syncOtherTable() {
         document.getElementById('noSuppliesPlaceholder').classList.remove('d-none');
         tbody.innerHTML = '<tr><td colspan="10" class="text-center py-3 text-muted">Add garment supplies to see their purchase details.</td></tr>';
         document.getElementById('overviewOtherVal').textContent = '₹0.00';
+        const metricOtherItems = document.getElementById('metricOtherItems');
+        const metricOtherQty = document.getElementById('metricOtherQty');
+        const metricOtherSubtotal = document.getElementById('metricOtherSubtotal');
+        const metricOtherTax = document.getElementById('metricOtherTax');
+        const metricOtherTotalInclTax = document.getElementById('metricOtherTotalInclTax');
+        if (metricOtherItems) metricOtherItems.textContent = '0 Items';
+        if (metricOtherQty) metricOtherQty.textContent = '0';
+        if (metricOtherSubtotal) metricOtherSubtotal.textContent = '₹0.00';
+        if (metricOtherTax) metricOtherTax.textContent = '₹0.00';
+        if (metricOtherTotalInclTax) metricOtherTotalInclTax.textContent = '₹0.00';
         recalcOverallSummary();
         return;
     }
 
     document.getElementById('noSuppliesPlaceholder').classList.add('d-none');
+    let totalOtherQty = 0;
     let totalOtherBase = 0;
     let totalOtherTax = 0;
 
@@ -6041,6 +6116,7 @@ function syncOtherTable() {
         const price = parseFloat(card.querySelector('.other-input-price')?.value) || 0;
 
         const taxInfo = calculateItemTax(card, 'other', qty, price);
+        totalOtherQty += qty;
         totalOtherBase += taxInfo.base;
         totalOtherTax += taxInfo.tax;
 
@@ -6060,7 +6136,19 @@ function syncOtherTable() {
         tbody.appendChild(tr);
     });
 
-    document.getElementById('overviewOtherVal').textContent = '₹' + (totalOtherBase + totalOtherTax).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const otherGrandTotal = totalOtherBase + totalOtherTax;
+    const fmtInr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('overviewOtherVal').textContent = fmtInr(otherGrandTotal);
+    const metricOtherItems = document.getElementById('metricOtherItems');
+    const metricOtherQty = document.getElementById('metricOtherQty');
+    const metricOtherSubtotal = document.getElementById('metricOtherSubtotal');
+    const metricOtherTax = document.getElementById('metricOtherTax');
+    const metricOtherTotalInclTax = document.getElementById('metricOtherTotalInclTax');
+    if (metricOtherItems) metricOtherItems.textContent = cards.length + (cards.length === 1 ? ' Item' : ' Items');
+    if (metricOtherQty) metricOtherQty.textContent = Number.isInteger(totalOtherQty) ? String(totalOtherQty) : totalOtherQty.toFixed(2);
+    if (metricOtherSubtotal) metricOtherSubtotal.textContent = fmtInr(totalOtherBase);
+    if (metricOtherTax) metricOtherTax.textContent = fmtInr(totalOtherTax);
+    if (metricOtherTotalInclTax) metricOtherTotalInclTax.textContent = fmtInr(otherGrandTotal);
     recalcOverallSummary();
 }
 
@@ -6210,11 +6298,25 @@ function syncFinishedTable() {
         document.getElementById('noFinishedPlaceholder').classList.remove('d-none');
         tbody.innerHTML = '<tr><td colspan="8" class="text-center py-3 text-muted">Add finished goods to see inventory details.</td></tr>';
         document.getElementById('overviewFinishedVal').textContent = '₹0.00';
+        const metricFgStyles = document.getElementById('metricFgStyles');
+        const metricFgQty = document.getElementById('metricFgQty');
+        const metricFgWeight = document.getElementById('metricFgWeight');
+        const metricFgSubtotal = document.getElementById('metricFgSubtotal');
+        const metricFgTax = document.getElementById('metricFgTax');
+        const metricFgTotalInclTax = document.getElementById('metricFgTotalInclTax');
+        if (metricFgStyles) metricFgStyles.textContent = '0 Styles';
+        if (metricFgQty) metricFgQty.textContent = '0 pcs';
+        if (metricFgWeight) metricFgWeight.textContent = '0.00 kg';
+        if (metricFgSubtotal) metricFgSubtotal.textContent = '₹0.00';
+        if (metricFgTax) metricFgTax.textContent = '₹0.00';
+        if (metricFgTotalInclTax) metricFgTotalInclTax.textContent = '₹0.00';
         recalcOverallSummary();
         return;
     }
 
     document.getElementById('noFinishedPlaceholder').classList.add('d-none');
+    let totalFinishedQty = 0;
+    let totalFinishedWeight = 0;
     let totalFinishedBase = 0;
     let totalFinishedTax = 0;
 
@@ -6225,6 +6327,7 @@ function syncFinishedTable() {
                 product: row.querySelector('.fg-variant-name')?.value || '-',
                 hsn: row.querySelector('.fg-variant-hsn')?.value || '-',
                 qty: parseInt(row.querySelector('.fg-variant-qty')?.value, 10) || 0,
+                weight: parseFloat(row.querySelector('.fg-variant-weight')?.value) || 0,
                 cost: parseFloat(row.querySelector('.fg-variant-selling')?.value) || 0,
                 gstRateField: row.querySelector('.fg-variant-gst-rate')
             }))
@@ -6232,6 +6335,7 @@ function syncFinishedTable() {
                 product: card.querySelector('.fg-input-product')?.value || '-',
                 hsn: card.querySelector('.fg-input-hsn')?.value || '-',
                 qty: parseInt(card.querySelector('.fg-input-qty')?.value, 10) || 0,
+                weight: 0,
                 cost: parseFloat(card.querySelector('.fg-input-cost')?.value) || 0,
                 gstRateField: null
             }];
@@ -6244,6 +6348,8 @@ function syncFinishedTable() {
                 line.cost,
                 line.gstRateField ? line.gstRateField.value : undefined
             );
+            totalFinishedQty += line.qty;
+            totalFinishedWeight += (line.qty * (line.weight || 0));
             totalFinishedBase += taxInfo.base;
             totalFinishedTax += taxInfo.tax;
             const tr = document.createElement('tr');
@@ -6261,7 +6367,25 @@ function syncFinishedTable() {
         });
     });
 
-    document.getElementById('overviewFinishedVal').textContent = '₹' + (totalFinishedBase + totalFinishedTax).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fgGrandTotal = totalFinishedBase + totalFinishedTax;
+    const fmtInr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('overviewFinishedVal').textContent = fmtInr(fgGrandTotal);
+    const metricFgStyles = document.getElementById('metricFgStyles');
+    const metricFgQty = document.getElementById('metricFgQty');
+    const metricFgWeight = document.getElementById('metricFgWeight');
+    const metricFgSubtotal = document.getElementById('metricFgSubtotal');
+    const metricFgTax = document.getElementById('metricFgTax');
+    const metricFgTotalInclTax = document.getElementById('metricFgTotalInclTax');
+    if (metricFgStyles) {
+        const styleLbl = cards.length + (cards.length === 1 ? ' Style' : ' Styles');
+        const varLbl = lineCount + (lineCount === 1 ? ' Variant' : ' Variants');
+        metricFgStyles.textContent = isProductAddingForm ? `${styleLbl} · ${varLbl}` : styleLbl;
+    }
+    if (metricFgQty) metricFgQty.textContent = `${totalFinishedQty} pcs`;
+    if (metricFgWeight) metricFgWeight.textContent = `${totalFinishedWeight.toFixed(2)} kg`;
+    if (metricFgSubtotal) metricFgSubtotal.textContent = fmtInr(totalFinishedBase);
+    if (metricFgTax) metricFgTax.textContent = fmtInr(totalFinishedTax);
+    if (metricFgTotalInclTax) metricFgTotalInclTax.textContent = fmtInr(fgGrandTotal);
     recalcOverallSummary();
 }
 
