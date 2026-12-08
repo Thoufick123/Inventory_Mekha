@@ -406,8 +406,8 @@ $router->get('/api/programs/roll-lookup', [ProductionController::class, 'apiRoll
 $router->get('/api/programs/details', [ProductionController::class, 'apiProgramDetails'], 'catalog_program', 'view');
 
 // APIs for 3-Tier Hierarchy & HSN Lookups
-$router->get('/api/categories/subcategories', [ProductionController::class, 'getSubcategoriesAjax'], 'catalog_program', 'view');
-$router->get('/api/categories/subsubcategories', [ProductionController::class, 'getSubSubcategoriesAjax'], 'catalog_program', 'view');
+$router->get('/api/categories/subcategories', [ProductionController::class, 'getSubcategoriesAjax']);
+$router->get('/api/categories/subsubcategories', [ProductionController::class, 'getSubSubcategoriesAjax']);
 $router->post('/api/programs/hierarchy/create', [ProductAddingController::class, 'storeHierarchyAjax'], 'catalog_program', 'add');
 $router->post('/api/programs/hierarchy/create-edit', [ProductAddingController::class, 'storeHierarchyAjax'], 'catalog_program', 'edit');
 $router->post('/api/attributes/quick-add', [ProductionController::class, 'quickAddAttributeAjax'], 'catalog_program', 'add');
