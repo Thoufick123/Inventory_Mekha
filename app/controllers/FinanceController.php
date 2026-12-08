@@ -220,24 +220,30 @@ class FinanceController extends Controller {
 
         DB::beginTransaction();
         try {
-            $prefix = 'WH-EXP-' . date('Ymd') . '-';
-            $expNo = $prefix . rand(1000, 9999);
+            $expNo = \App\Services\DocumentNumberService::generate('EXPENSE', $cid, 'WH-EXP');
 
-            // Ensure category exists in expense_categories table
+            // Ensure category exists in expense_categories table and capture FK ID
+            $expenseCategoryId = null;
             if (!empty($category)) {
-                $catExists = DB::fetch("SELECT id FROM expense_categories WHERE LOWER(name) = LOWER(?)", [$category]);
-                if (!$catExists) {
+                $catExists = DB::fetch(
+                    "SELECT id FROM expense_categories WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
+                    [$cid, $category]
+                );
+                if ($catExists) {
+                    $expenseCategoryId = (int)$catExists['id'];
+                } else {
                     DB::query(
                         "INSERT INTO expense_categories (concern_id, name, status, created_at) VALUES (?, ?, 'active', NOW())",
                         [$cid, $category]
                     );
+                    $expenseCategoryId = (int)DB::lastInsertId();
                 }
             }
 
             DB::query(
-                "INSERT INTO expenses (concern_id, expense_no, expense_date, category, item_particulars, paid_to, amount, payment_mode, status, account_id, description, created_by, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                [$cid, $expNo, $expDate, $category, $particulars, $paidTo, $amount, $payMode, $status, $accountId, $desc, Auth::id()]
+                "INSERT INTO expenses (concern_id, expense_no, expense_date, category, expense_category_id, item_particulars, paid_to, amount, payment_mode, status, account_id, description, created_by, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                [$cid, $expNo, $expDate, $category, $expenseCategoryId, $particulars, $paidTo, $amount, $payMode, $status, $accountId, $desc, Auth::id()]
             );
             $expId = (int)DB::lastInsertId();
 
@@ -331,17 +337,24 @@ class FinanceController extends Controller {
 
         DB::beginTransaction();
         try {
-            // Ensure category exists
+            // Ensure category exists and capture FK ID
+            $expenseCategoryId = null;
             if (!empty($category)) {
-                $catExists = DB::fetch("SELECT id FROM expense_categories WHERE LOWER(name) = LOWER(?)", [$category]);
-                if (!$catExists) {
+                $catExists = DB::fetch(
+                    "SELECT id FROM expense_categories WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
+                    [$concernId, $category]
+                );
+                if ($catExists) {
+                    $expenseCategoryId = (int)$catExists['id'];
+                } else {
                     DB::query("INSERT INTO expense_categories (concern_id, name, status, created_at) VALUES (?, ?, 'active', NOW())", [$concernId, $category]);
+                    $expenseCategoryId = (int)DB::lastInsertId();
                 }
             }
 
             DB::query(
-                "UPDATE expenses SET concern_id = ?, expense_date = ?, category = ?, item_particulars = ?, paid_to = ?, amount = ?, payment_mode = ?, status = ?, account_id = ?, description = ? WHERE id = ?",
-                [$concernId, $expDate, $category, $particulars, $paidTo, $amount, $payMode, $status, $accountId ?: null, $desc, $id]
+                "UPDATE expenses SET concern_id = ?, expense_date = ?, category = ?, expense_category_id = ?, item_particulars = ?, paid_to = ?, amount = ?, payment_mode = ?, status = ?, account_id = ?, description = ? WHERE id = ?",
+                [$concernId, $expDate, $category, $expenseCategoryId, $particulars, $paidTo, $amount, $payMode, $status, $accountId ?: null, $desc, $id]
             );
 
             // Reconcile linked cash transaction in Cash Flow

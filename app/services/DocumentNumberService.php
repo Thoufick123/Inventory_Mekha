@@ -15,7 +15,8 @@ class DocumentNumberService {
      * Ensure the sequence tracking table exists.
      */
     public static function initTable(): void {
-        if (self::$tableChecked || DB::pdo()->inTransaction()) {
+        if (self::$tableChecked || \App\Core\SchemaGuard::isReady('doc_sequences') || DB::pdo()->inTransaction()) {
+            self::$tableChecked = true;
             return;
         }
 
@@ -28,9 +29,9 @@ class DocumentNumberService {
             `prefix` VARCHAR(20) NOT NULL,
             `current_seq` INT NOT NULL DEFAULT 0,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY `uq_concern_doc_year` (`concern_id`, `doc_type`, `doc_year`),
-            INDEX `idx_ds_concern` (`concern_id`)
+            UNIQUE KEY `uq_concern_doc_year` (`concern_id`, `doc_type`, `doc_year`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        \App\Core\SchemaGuard::markReady('doc_sequences');
     }
 
     /**

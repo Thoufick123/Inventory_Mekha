@@ -1,18 +1,22 @@
--- GRM Inventory (Invento ERP) - Complete Application Schema (2026-12-04)
-
+﻿-- Invento ERP Canonical Schema (Synced with Live invento_db + Phases 2, 5, 6 Migrations)
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
--- MariaDB dump 10.19  Distrib 10.4.32-MariaDB, for Win64 (AMD64)
---
--- ------------------------------------------------------
-
-
---
--- Table structure for table `assets`
---
-
-CREATE TABLE IF NOT EXISTS `assets` (
+/*M!999999\- enable the sandbox mode */ 
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_categories` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_asset_categories_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `assets` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `asset_code` varchar(50) NOT NULL,
@@ -28,23 +32,12 @@ CREATE TABLE IF NOT EXISTS `assets` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `asset_code` (`asset_code`),
   KEY `idx_asset_concern` (`concern_id`),
-  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `asset_categories` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `name` varchar(100) NOT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_asset_categories_name` (`name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `audit_log`
---
-
-CREATE TABLE IF NOT EXISTS `audit_log` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `audit_log` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) DEFAULT NULL,
   `user_id` int(11) DEFAULT NULL,
@@ -59,18 +52,13 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   `ip_address` varchar(50) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_audit_concern` (`concern_id`),
-  KEY `idx_audit_user` (`user_id`),
-  KEY `idx_audit_action` (`action`),
   KEY `idx_al_concern_date` (`concern_id`,`created_at`),
   KEY `idx_al_entity` (`table_name`,`row_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `batch_items`
---
-
-CREATE TABLE IF NOT EXISTS `batch_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `batch_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `batch_id` int(11) NOT NULL,
@@ -91,16 +79,14 @@ CREATE TABLE IF NOT EXISTS `batch_items` (
   KEY `batch_id` (`batch_id`),
   KEY `variant_id` (`variant_id`),
   KEY `concern_id` (`concern_id`),
-  CONSTRAINT `fk_batch_items_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_batch_items_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_batch_items_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_batch_items_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_batch_items_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `batch_qc_links`
---
-
-CREATE TABLE IF NOT EXISTS `batch_qc_links` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `batch_qc_links` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `batch_id` int(11) NOT NULL,
   `qc_inspection_id` int(11) NOT NULL,
@@ -112,12 +98,10 @@ CREATE TABLE IF NOT EXISTS `batch_qc_links` (
   CONSTRAINT `fk_bql_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_bql_qc` FOREIGN KEY (`qc_inspection_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `batches`
---
-
-CREATE TABLE IF NOT EXISTS `batches` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `batches` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `production_unit_id` int(11) DEFAULT NULL,
@@ -148,17 +132,21 @@ CREATE TABLE IF NOT EXISTS `batches` (
   `approved_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bt_concern_batch_no` (`concern_id`,`batch_no`),
   KEY `idx_bt_concern` (`concern_id`),
   KEY `fk_bt_var` (`variant_id`),
+  KEY `idx_bt_concern_status_created` (`concern_id`,`status`,`created_at`),
+  KEY `idx_bt_qc_batch` (`qc_batch_id`),
+  KEY `idx_bt_program_id` (`program_id`),
+  KEY `idx_bt_outward_id` (`outward_id`),
+  KEY `idx_bt_warehouse_id` (`warehouse_id`),
   CONSTRAINT `fk_bt_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_bt_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `brands`
---
-
-CREATE TABLE IF NOT EXISTS `brands` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `brands` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
@@ -168,12 +156,10 @@ CREATE TABLE IF NOT EXISTS `brands` (
   KEY `idx_brand_concern` (`concern_id`),
   CONSTRAINT `fk_brand_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cash_accounts`
---
-
-CREATE TABLE IF NOT EXISTS `cash_accounts` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cash_accounts` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
@@ -186,12 +172,10 @@ CREATE TABLE IF NOT EXISTS `cash_accounts` (
   KEY `idx_ca_concern` (`concern_id`),
   CONSTRAINT `fk_ca_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cash_transactions`
---
-
-CREATE TABLE IF NOT EXISTS `cash_transactions` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cash_transactions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `account_id` int(11) NOT NULL,
@@ -206,15 +190,49 @@ CREATE TABLE IF NOT EXISTS `cash_transactions` (
   PRIMARY KEY (`id`),
   KEY `idx_ctx_concern` (`concern_id`),
   KEY `fk_ctx_acc` (`account_id`),
+  KEY `idx_ctx_concern_date` (`concern_id`,`txn_date`,`id`),
+  KEY `idx_ctx_ref` (`ref_module`,`ref_id`),
   CONSTRAINT `fk_ctx_acc` FOREIGN KEY (`account_id`) REFERENCES `cash_accounts` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_ctx_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cashier_shifts`
---
-
-CREATE TABLE IF NOT EXISTS `cashier_shifts` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cashier_coin_denominations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `denomination_value` decimal(10,2) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ccd_concern_active` (`concern_id`,`is_active`,`denomination_value`),
+  KEY `fk_ccd_user` (`created_by`),
+  CONSTRAINT `fk_ccd_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ccd_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cashier_shift_denominations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `shift_id` int(11) NOT NULL,
+  `phase` enum('OPEN','CLOSE') NOT NULL,
+  `denomination_kind` enum('NOTE','COIN','CUSTOM_COIN','COINS_LUMP') NOT NULL DEFAULT 'NOTE',
+  `denomination_label` varchar(50) NOT NULL,
+  `denomination_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `count_qty` int(11) NOT NULL DEFAULT 0,
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_csd_shift_phase_kind_label` (`shift_id`,`phase`,`denomination_kind`,`denomination_label`),
+  CONSTRAINT `fk_csd_shift` FOREIGN KEY (`shift_id`) REFERENCES `cashier_shifts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cashier_shifts` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
@@ -233,55 +251,17 @@ CREATE TABLE IF NOT EXISTS `cashier_shifts` (
   `opened_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `closed_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cs_concern_shift_no` (`concern_id`,`shift_no`),
   KEY `idx_cs_concern` (`concern_id`),
   KEY `idx_cs_user` (`user_id`),
+  KEY `idx_cs_concern_status` (`concern_id`,`status`,`id`),
   CONSTRAINT `fk_cs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_cs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cashier_coin_denominations`
---
-
-CREATE TABLE IF NOT EXISTS `cashier_coin_denominations` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `denomination_value` decimal(10,2) NOT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_ccd_concern_active` (`concern_id`,`is_active`,`denomination_value`),
-  CONSTRAINT `fk_ccd_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_ccd_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cashier_shift_denominations`
---
-
-CREATE TABLE IF NOT EXISTS `cashier_shift_denominations` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `shift_id` int(11) NOT NULL,
-  `phase` enum('OPEN','CLOSE') NOT NULL,
-  `denomination_kind` enum('NOTE','COIN','CUSTOM_COIN','COINS_LUMP') NOT NULL DEFAULT 'NOTE',
-  `denomination_label` varchar(50) NOT NULL,
-  `denomination_value` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `count_qty` int(11) NOT NULL DEFAULT 0,
-  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_csd_shift_phase_kind_label` (`shift_id`,`phase`,`denomination_kind`,`denomination_label`),
-  KEY `idx_csd_shift_phase` (`shift_id`,`phase`),
-  CONSTRAINT `fk_csd_shift` FOREIGN KEY (`shift_id`) REFERENCES `cashier_shifts` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `catalog_mappings`
---
-
-CREATE TABLE IF NOT EXISTS `catalog_mappings` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `catalog_mappings` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `purchase_bill_item_id` int(11) NOT NULL,
@@ -305,12 +285,10 @@ CREATE TABLE IF NOT EXISTS `catalog_mappings` (
   CONSTRAINT `fk_cmap_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_cmap_pbi` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `catalogs`
---
-
-CREATE TABLE IF NOT EXISTS `catalogs` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `catalogs` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `code` varchar(50) DEFAULT NULL,
@@ -336,12 +314,10 @@ CREATE TABLE IF NOT EXISTS `catalogs` (
   KEY `idx_catlg_concern` (`concern_id`),
   CONSTRAINT `fk_catlg_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `categories`
---
-
-CREATE TABLE IF NOT EXISTS `categories` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `categories` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
@@ -355,12 +331,193 @@ CREATE TABLE IF NOT EXISTS `categories` (
   KEY `idx_cat_concern` (`concern_id`),
   CONSTRAINT `fk_cat_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `damages`
---
-
-CREATE TABLE IF NOT EXISTS `damages` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `concern_modules` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `module_id` int(11) NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_concern_module` (`concern_id`,`module_id`),
+  KEY `fk_cm_module` (`module_id`),
+  CONSTRAINT `fk_cm_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cm_module` FOREIGN KEY (`module_id`) REFERENCES `modules` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `concerns` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `code` varchar(50) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `address` text DEFAULT NULL,
+  `gstin` varchar(30) DEFAULT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `email` varchar(100) DEFAULT NULL,
+  `logo` varchar(500) DEFAULT NULL,
+  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `customer_requests` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `request_no` varchar(50) NOT NULL,
+  `customer_id` int(11) NOT NULL,
+  `variant_id` int(11) NOT NULL,
+  `requested_qty` decimal(12,2) NOT NULL,
+  `expected_date` date DEFAULT NULL,
+  `status` enum('pending','approved','allocated','rejected') NOT NULL DEFAULT 'pending',
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cr_concern` (`concern_id`),
+  KEY `fk_cr_cust` (`customer_id`),
+  KEY `fk_cr_var` (`variant_id`),
+  CONSTRAINT `fk_cr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cr_cust` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`),
+  CONSTRAINT `fk_cr_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `customers` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `code` varchar(50) DEFAULT NULL,
+  `name` varchar(150) NOT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `email` varchar(100) DEFAULT NULL,
+  `gstin` varchar(30) DEFAULT NULL,
+  `address` text DEFAULT NULL,
+  `city` varchar(100) DEFAULT NULL,
+  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cust_concern` (`concern_id`),
+  KEY `idx_cust_concern_phone` (`concern_id`,`phone`),
+  KEY `idx_cust_phone` (`phone`),
+  CONSTRAINT `fk_cust_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_items` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `cutting_id` int(11) NOT NULL,
+  `program_roll_id` int(11) DEFAULT NULL,
+  `variant_id` int(11) DEFAULT NULL,
+  `size` varchar(50) DEFAULT NULL,
+  `product_code` varchar(100) DEFAULT NULL,
+  `variant_name` varchar(255) DEFAULT NULL,
+  `cut_pieces` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ci_cutting` (`cutting_id`),
+  KEY `idx_ci_roll` (`program_roll_id`),
+  KEY `idx_ci_variant` (`variant_id`),
+  CONSTRAINT `fk_ci_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_logs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `log_no` varchar(50) NOT NULL,
+  `batch_no` varchar(50) DEFAULT NULL,
+  `lot_no` varchar(50) DEFAULT NULL,
+  `cutting_name` varchar(255) DEFAULT NULL,
+  `status` enum('in_progress','planned','completed') DEFAULT 'in_progress',
+  `cutting_master_id` int(11) DEFAULT NULL,
+  `program_id` int(11) DEFAULT NULL,
+  `raw_variant_id` int(11) DEFAULT NULL,
+  `consumed_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_roll_weight` decimal(12,2) DEFAULT 0.00,
+  `total_roll_price` decimal(12,2) DEFAULT 0.00,
+  `fabric_rate_per_kg` decimal(12,2) DEFAULT 0.00,
+  `cut_pieces` int(11) NOT NULL DEFAULT 0,
+  `wastage_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `wastage_cost` decimal(12,2) DEFAULT 0.00,
+  `wastage_percent` decimal(5,2) DEFAULT 0.00,
+  `used_weight` decimal(12,2) DEFAULT 0.00,
+  `fabric_cost_per_piece` decimal(12,2) DEFAULT 0.00,
+  `wastage_unit` varchar(20) NOT NULL DEFAULT 'kg',
+  `sold_wastage_qty` decimal(12,2) DEFAULT 0.00,
+  `outward_id` int(11) DEFAULT NULL,
+  `destination_concern_id` int(11) DEFAULT NULL,
+  `outward_status` varchar(40) DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `inward_source_outward_id` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cut_concern_log_no` (`concern_id`,`log_no`),
+  KEY `idx_cut_concern` (`concern_id`),
+  KEY `fk_cut_prog` (`program_id`),
+  KEY `fk_cut_var` (`raw_variant_id`),
+  KEY `idx_cut_concern_status_created` (`concern_id`,`status`,`created_at`),
+  KEY `idx_cut_inw_src_outward` (`inward_source_outward_id`),
+  KEY `idx_cut_concern_batch_no` (`concern_id`,`batch_no`),
+  CONSTRAINT `fk_cut_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cut_prog` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_cut_var` FOREIGN KEY (`raw_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_masters` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `employee_code` varchar(50) DEFAULT NULL,
+  `status` enum('active','inactive') DEFAULT 'active',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cm_concern` (`concern_id`),
+  CONSTRAINT `fk_cutm_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_wastage_sales` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `sale_no` varchar(50) NOT NULL,
+  `cutting_id` int(11) NOT NULL,
+  `buyer_name` varchar(150) NOT NULL,
+  `buyer_phone` varchar(20) NOT NULL,
+  `buyer_company` varchar(200) DEFAULT NULL,
+  `wastage_category` varchar(100) NOT NULL,
+  `wastage_weight` decimal(12,2) NOT NULL,
+  `selling_rate` decimal(12,2) NOT NULL,
+  `total_price` decimal(12,2) NOT NULL,
+  `amount_received` decimal(12,2) DEFAULT 0.00,
+  `sale_date` date NOT NULL,
+  `payment_status` enum('paid','partial','pending') DEFAULT 'paid',
+  `notes` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cws_concern` (`concern_id`),
+  KEY `idx_cws_cutting` (`cutting_id`),
+  CONSTRAINT `fk_cws_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cws_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `damages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `source_scope` enum('CONCERN','SHOP','WAREHOUSE') NOT NULL DEFAULT 'CONCERN',
@@ -400,210 +557,15 @@ CREATE TABLE IF NOT EXISTS `damages` (
   KEY `idx_damages_repl_variant` (`replacement_variant_id`),
   KEY `idx_damages_created_by` (`created_by`),
   CONSTRAINT `fk_damages_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_damages_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_damages_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_damages_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_damages_repl_variant` FOREIGN KEY (`replacement_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_damages_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_damages_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `concern_modules`
---
-
-CREATE TABLE IF NOT EXISTS `concern_modules` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `module_id` int(11) NOT NULL,
-  `enabled` tinyint(1) NOT NULL DEFAULT 1,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_concern_module` (`concern_id`,`module_id`),
-  KEY `fk_cm_module` (`module_id`),
-  CONSTRAINT `fk_cm_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_cm_module` FOREIGN KEY (`module_id`) REFERENCES `modules` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `concerns`
---
-
-CREATE TABLE IF NOT EXISTS `concerns` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `code` varchar(50) NOT NULL,
-  `name` varchar(150) NOT NULL,
-  `address` text DEFAULT NULL,
-  `gstin` varchar(30) DEFAULT NULL,
-  `phone` varchar(30) DEFAULT NULL,
-  `email` varchar(100) DEFAULT NULL,
-  `logo` varchar(500) DEFAULT NULL,
-  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `code` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `customer_requests`
---
-
-CREATE TABLE IF NOT EXISTS `customer_requests` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `request_no` varchar(50) NOT NULL,
-  `customer_id` int(11) NOT NULL,
-  `variant_id` int(11) NOT NULL,
-  `requested_qty` decimal(12,2) NOT NULL,
-  `expected_date` date DEFAULT NULL,
-  `status` enum('pending','approved','allocated','rejected') NOT NULL DEFAULT 'pending',
-  `notes` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_cr_concern` (`concern_id`),
-  KEY `fk_cr_cust` (`customer_id`),
-  KEY `fk_cr_var` (`variant_id`),
-  CONSTRAINT `fk_cr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_cr_cust` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`),
-  CONSTRAINT `fk_cr_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `customers`
---
-
-CREATE TABLE IF NOT EXISTS `customers` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `code` varchar(50) DEFAULT NULL,
-  `name` varchar(150) NOT NULL,
-  `phone` varchar(30) DEFAULT NULL,
-  `email` varchar(100) DEFAULT NULL,
-  `gstin` varchar(30) DEFAULT NULL,
-  `address` text DEFAULT NULL,
-  `city` varchar(100) DEFAULT NULL,
-  `status` enum('active','inactive') NOT NULL DEFAULT 'active',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_cust_concern` (`concern_id`),
-  CONSTRAINT `fk_cust_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cutting_items`
---
-
-CREATE TABLE IF NOT EXISTS `cutting_items` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `cutting_id` int(11) NOT NULL,
-  `program_roll_id` int(11) DEFAULT NULL,
-  `variant_id` int(11) DEFAULT NULL,
-  `size` varchar(50) DEFAULT NULL,
-  `product_code` varchar(100) DEFAULT NULL,
-  `variant_name` varchar(255) DEFAULT NULL,
-  `cut_pieces` int(11) NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_ci_cutting` (`cutting_id`),
-  KEY `idx_ci_roll` (`program_roll_id`),
-  KEY `idx_ci_variant` (`variant_id`),
-  CONSTRAINT `fk_ci_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cutting_logs`
---
-
-CREATE TABLE IF NOT EXISTS `cutting_logs` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `log_no` varchar(50) NOT NULL,
-  `batch_no` varchar(50) DEFAULT NULL,
-  `lot_no` varchar(50) DEFAULT NULL,
-  `cutting_name` varchar(255) DEFAULT NULL,
-  `status` enum('in_progress','planned','completed') DEFAULT 'in_progress',
-  `cutting_master_id` int(11) DEFAULT NULL,
-  `program_id` int(11) DEFAULT NULL,
-  `raw_variant_id` int(11) DEFAULT NULL,
-  `consumed_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `total_roll_weight` decimal(12,2) DEFAULT 0.00,
-  `total_roll_price` decimal(12,2) DEFAULT 0.00,
-  `fabric_rate_per_kg` decimal(12,2) DEFAULT 0.00,
-  `cut_pieces` int(11) NOT NULL DEFAULT 0,
-  `wastage_qty` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `wastage_cost` decimal(12,2) DEFAULT 0.00,
-  `wastage_percent` decimal(5,2) DEFAULT 0.00,
-  `used_weight` decimal(12,2) DEFAULT 0.00,
-  `fabric_cost_per_piece` decimal(12,2) DEFAULT 0.00,
-  `wastage_unit` varchar(20) NOT NULL DEFAULT 'kg',
-  `sold_wastage_qty` decimal(12,2) DEFAULT 0.00,
-  `outward_id` int(11) DEFAULT NULL,
-  `destination_concern_id` int(11) DEFAULT NULL,
-  `outward_status` varchar(40) DEFAULT NULL,
-  `notes` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  `inward_source_outward_id` int(11) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_cut_concern` (`concern_id`),
-  KEY `fk_cut_prog` (`program_id`),
-  KEY `fk_cut_var` (`raw_variant_id`),
-  CONSTRAINT `fk_cut_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_cut_prog` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_cut_var` FOREIGN KEY (`raw_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cutting_masters`
---
-
-CREATE TABLE IF NOT EXISTS `cutting_masters` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `name` varchar(150) NOT NULL,
-  `phone` varchar(30) DEFAULT NULL,
-  `employee_code` varchar(50) DEFAULT NULL,
-  `status` enum('active','inactive') DEFAULT 'active',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_cm_concern` (`concern_id`),
-  CONSTRAINT `fk_cutm_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `cutting_wastage_sales`
---
-
-CREATE TABLE IF NOT EXISTS `cutting_wastage_sales` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `sale_no` varchar(50) NOT NULL,
-  `cutting_id` int(11) NOT NULL,
-  `buyer_name` varchar(150) NOT NULL,
-  `buyer_phone` varchar(20) NOT NULL,
-  `buyer_company` varchar(200) DEFAULT NULL,
-  `wastage_category` varchar(100) NOT NULL,
-  `wastage_weight` decimal(12,2) NOT NULL,
-  `selling_rate` decimal(12,2) NOT NULL,
-  `total_price` decimal(12,2) NOT NULL,
-  `amount_received` decimal(12,2) DEFAULT 0.00,
-  `sale_date` date NOT NULL,
-  `payment_status` enum('paid','partial','pending') DEFAULT 'paid',
-  `notes` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_cws_concern` (`concern_id`),
-  KEY `idx_cws_cutting` (`cutting_id`),
-  CONSTRAINT `fk_cws_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_cws_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `dispatches`
---
-
-CREATE TABLE IF NOT EXISTS `dispatches` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `dispatches` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `dispatch_no` varchar(50) NOT NULL,
@@ -622,12 +584,10 @@ CREATE TABLE IF NOT EXISTS `dispatches` (
   CONSTRAINT `fk_disp_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_disp_outw` FOREIGN KEY (`outward_id`) REFERENCES `outwards` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `doc_sequences`
---
-
-CREATE TABLE IF NOT EXISTS `doc_sequences` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `doc_sequences` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `doc_type` varchar(50) NOT NULL,
@@ -636,15 +596,12 @@ CREATE TABLE IF NOT EXISTS `doc_sequences` (
   `current_seq` int(11) NOT NULL DEFAULT 0,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_concern_doc_year` (`concern_id`,`doc_type`,`doc_year`),
-  KEY `idx_ds_concern` (`concern_id`)
+  UNIQUE KEY `uq_concern_doc_year` (`concern_id`,`doc_type`,`doc_year`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `doc_series`
---
-
-CREATE TABLE IF NOT EXISTS `doc_series` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `doc_series` (
   `concern_id` int(11) NOT NULL,
   `doc_type` varchar(50) NOT NULL,
   `prefix` varchar(20) NOT NULL,
@@ -652,32 +609,28 @@ CREATE TABLE IF NOT EXISTS `doc_series` (
   PRIMARY KEY (`concern_id`,`doc_type`),
   CONSTRAINT `fk_ds_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `expense_categories`
---
-
-CREATE TABLE IF NOT EXISTS `expense_categories` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `expense_categories` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_concern_exp_cat` (`concern_id`,`name`),
-  KEY `idx_exp_cat_concern` (`concern_id`)
+  UNIQUE KEY `uk_concern_exp_cat` (`concern_id`,`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `expenses`
---
-
-CREATE TABLE IF NOT EXISTS `expenses` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `expenses` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `expense_no` varchar(50) NOT NULL,
   `expense_date` date NOT NULL,
   `category` varchar(100) NOT NULL,
+  `expense_category_id` int(11) DEFAULT NULL,
   `paid_to` varchar(255) DEFAULT NULL,
   `item_particulars` varchar(255) DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL,
@@ -688,15 +641,17 @@ CREATE TABLE IF NOT EXISTS `expenses` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_exp_concern_expense_no` (`concern_id`,`expense_no`),
   KEY `idx_exp_concern` (`concern_id`),
+  KEY `idx_exp_concern_date` (`concern_id`,`expense_date`,`id`),
+  KEY `idx_exp_category_id` (`expense_category_id`),
+  CONSTRAINT `fk_exp_category` FOREIGN KEY (`expense_category_id`) REFERENCES `expense_categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_exp_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `fabric_roll_spec_overrides`
---
-
-CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fabric_roll_spec_overrides` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `source_color` varchar(100) NOT NULL,
@@ -718,15 +673,12 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_spec_overrides` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_frso_source` (`concern_id`,`source_color`,`source_design_name`,`source_purchase_date`,`source_spec_qty`,`source_spec_weight`),
-  KEY `idx_frso_concern` (`concern_id`),
   CONSTRAINT `fk_frso_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `fabric_roll_specs`
---
-
-CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fabric_roll_specs` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `color` varchar(100) NOT NULL,
@@ -747,15 +699,12 @@ CREATE TABLE IF NOT EXISTS `fabric_roll_specs` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_concern_color_design_qty_wt` (`concern_id`,`color`,`design_name`,`purchase_date`,`spec_qty`,`spec_weight`),
-  KEY `idx_frs_concern` (`concern_id`),
   CONSTRAINT `fk_frs_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `hsn_masters`
---
-
-CREATE TABLE IF NOT EXISTS `hsn_masters` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `hsn_masters` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) DEFAULT NULL,
   `code_type` enum('HSN','SAC') NOT NULL DEFAULT 'HSN',
@@ -767,17 +716,33 @@ CREATE TABLE IF NOT EXISTS `hsn_masters` (
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_hsn_concern` (`concern_id`),
   KEY `idx_hsn_code` (`hsn_code`),
   KEY `idx_hsn_active_type` (`is_active`,`code_type`),
   KEY `idx_hsn_lookup` (`concern_id`,`code_type`,`hsn_code`,`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `inward_items`
---
-
-CREATE TABLE IF NOT EXISTS `inward_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `inward_asset_items` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `inward_id` int(11) NOT NULL,
+  `outward_asset_item_id` int(11) NOT NULL,
+  `asset_id` int(11) NOT NULL,
+  `received_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_iai_outward_asset_item` (`outward_asset_item_id`),
+  KEY `idx_iai_asset` (`asset_id`),
+  KEY `idx_iai_concern` (`concern_id`),
+  KEY `fk_iai_inward` (`inward_id`),
+  CONSTRAINT `fk_iai_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`),
+  CONSTRAINT `fk_iai_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_iai_outward_asset_item` FOREIGN KEY (`outward_asset_item_id`) REFERENCES `outward_asset_items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `inward_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `inward_id` int(11) NOT NULL,
@@ -795,12 +760,10 @@ CREATE TABLE IF NOT EXISTS `inward_items` (
   CONSTRAINT `fk_ini_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_ini_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `inwards`
---
-
-CREATE TABLE IF NOT EXISTS `inwards` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `inwards` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `production_unit_id` int(11) DEFAULT NULL,
@@ -822,19 +785,20 @@ CREATE TABLE IF NOT EXISTS `inwards` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_inw_concern_inward_no` (`concern_id`,`inward_no`),
   KEY `idx_inw_concern` (`concern_id`),
   KEY `fk_inw_pb` (`purchase_bill_id`),
   KEY `fk_inw_sup` (`supplier_id`),
+  KEY `idx_inw_outward_concern` (`outward_id`,`concern_id`,`id`),
+  KEY `idx_inw_concern_date` (`concern_id`,`inward_date`,`id`),
   CONSTRAINT `fk_inw_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_inw_pb` FOREIGN KEY (`purchase_bill_id`) REFERENCES `purchase_bills` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_inw_sup` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `label_jobs`
---
-
-CREATE TABLE IF NOT EXISTS `label_jobs` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `label_jobs` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `label_type` varchar(50) NOT NULL DEFAULT 'production',
@@ -850,15 +814,15 @@ CREATE TABLE IF NOT EXISTS `label_jobs` (
   PRIMARY KEY (`id`),
   KEY `idx_label_concern` (`concern_id`),
   KEY `fk_lj_variant` (`variant_id`),
+  KEY `idx_label_type_ref` (`label_type`,`ref_id`),
+  KEY `idx_label_concern_created` (`concern_id`,`created_at`,`id`),
   CONSTRAINT `fk_lj_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_lj_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `modules`
---
-
-CREATE TABLE IF NOT EXISTS `modules` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `modules` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `code` varchar(50) NOT NULL,
   `name` varchar(100) NOT NULL,
@@ -869,12 +833,27 @@ CREATE TABLE IF NOT EXISTS `modules` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `outward_items`
---
-
-CREATE TABLE IF NOT EXISTS `outward_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `outward_asset_items` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `outward_id` int(11) NOT NULL,
+  `asset_id` int(11) NOT NULL,
+  `asset_source_concern_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_oai_outward_asset` (`outward_id`,`asset_id`),
+  KEY `idx_oai_asset` (`asset_id`),
+  KEY `idx_oai_concern` (`concern_id`),
+  CONSTRAINT `fk_oai_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`),
+  CONSTRAINT `fk_oai_outward` FOREIGN KEY (`outward_id`) REFERENCES `outwards` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `outward_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `outward_id` int(11) NOT NULL,
@@ -889,12 +868,10 @@ CREATE TABLE IF NOT EXISTS `outward_items` (
   CONSTRAINT `fk_owi_outw` FOREIGN KEY (`outward_id`) REFERENCES `outwards` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_owi_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `outwards`
---
-
-CREATE TABLE IF NOT EXISTS `outwards` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `outwards` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `production_unit_id` int(11) DEFAULT NULL,
@@ -925,46 +902,22 @@ CREATE TABLE IF NOT EXISTS `outwards` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_outw_concern_outward_no` (`concern_id`,`outward_no`),
   KEY `idx_outw_concern` (`concern_id`),
   KEY `fk_outw_si` (`sales_invoice_id`),
   KEY `fk_outw_cust` (`customer_id`),
+  KEY `idx_outw_dest_concern` (`destination_concern_id`,`id`),
+  KEY `idx_outw_concern_date` (`concern_id`,`outward_date`,`id`),
+  KEY `idx_outw_cutting_id` (`cutting_id`),
+  KEY `idx_outw_warehouse_id` (`warehouse_id`),
   CONSTRAINT `fk_outw_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_outw_cust` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`),
   CONSTRAINT `fk_outw_si` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `outward_asset_items` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `outward_id` int(11) NOT NULL,
-  `asset_id` int(11) NOT NULL,
-  `asset_source_concern_id` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_oai_outward_asset` (`outward_id`,`asset_id`),
-  KEY `idx_oai_asset` (`asset_id`),
-  KEY `idx_oai_concern` (`concern_id`),
-  CONSTRAINT `fk_oai_outward` FOREIGN KEY (`outward_id`) REFERENCES `outwards` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_oai_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `inward_asset_items` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `inward_id` int(11) NOT NULL,
-  `outward_asset_item_id` int(11) NOT NULL,
-  `asset_id` int(11) NOT NULL,
-  `received_at` datetime NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_iai_outward_asset_item` (`outward_asset_item_id`),
-  KEY `idx_iai_asset` (`asset_id`),
-  KEY `idx_iai_concern` (`concern_id`),
-  CONSTRAINT `fk_iai_inward` FOREIGN KEY (`inward_id`) REFERENCES `inwards` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_iai_outward_asset_item` FOREIGN KEY (`outward_asset_item_id`) REFERENCES `outward_asset_items` (`id`),
-  CONSTRAINT `fk_iai_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `pos_coupons` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pos_coupons` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `code` varchar(50) NOT NULL,
@@ -983,16 +936,13 @@ CREATE TABLE IF NOT EXISTS `pos_coupons` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_coupon_concern_code` (`concern_id`, `code`),
-  KEY `idx_coupon_concern` (`concern_id`),
+  UNIQUE KEY `uk_coupon_concern_code` (`concern_id`,`code`),
   KEY `idx_coupon_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `pos_customer_channels`
---
-
-CREATE TABLE IF NOT EXISTS `pos_customer_channels` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pos_customer_channels` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `channel_key` varchar(64) NOT NULL,
@@ -1002,15 +952,12 @@ CREATE TABLE IF NOT EXISTS `pos_customer_channels` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_pcc_concern_key` (`concern_id`,`channel_key`),
-  KEY `idx_pcc_concern` (`concern_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Table structure for table `product_attributes`
---
-
-CREATE TABLE IF NOT EXISTS `product_attributes` (
+  UNIQUE KEY `uk_pcc_concern_key` (`concern_id`,`channel_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `product_attributes` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `category_id` int(11) DEFAULT NULL,
@@ -1024,12 +971,10 @@ CREATE TABLE IF NOT EXISTS `product_attributes` (
   PRIMARY KEY (`id`),
   KEY `idx_pattr_concern` (`concern_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_outward_batches`
---
-
-CREATE TABLE IF NOT EXISTS `production_outward_batches` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_outward_batches` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL DEFAULT 1,
   `outward_id` int(11) NOT NULL,
@@ -1042,12 +987,10 @@ CREATE TABLE IF NOT EXISTS `production_outward_batches` (
   KEY `idx_pob_outward` (`outward_id`),
   KEY `idx_pob_batch` (`batch_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_programs`
---
-
-CREATE TABLE IF NOT EXISTS `production_programs` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_programs` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `program_no` varchar(50) NOT NULL,
@@ -1062,19 +1005,19 @@ CREATE TABLE IF NOT EXISTS `production_programs` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pp_concern_program_no` (`concern_id`,`program_no`),
   KEY `idx_prog_concern` (`concern_id`),
   KEY `fk_prog_cat` (`catalog_id`),
   KEY `fk_prog_var` (`target_variant_id`),
+  KEY `idx_pp_concern_status_created` (`concern_id`,`status`,`created_at`),
   CONSTRAINT `fk_prog_cat` FOREIGN KEY (`catalog_id`) REFERENCES `catalogs` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_prog_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_prog_var` FOREIGN KEY (`target_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_return_exchange_items`
---
-
-CREATE TABLE IF NOT EXISTS `production_return_exchange_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_return_exchange_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `return_id` int(11) NOT NULL,
   `direction` enum('IN','OUT') NOT NULL,
@@ -1094,16 +1037,14 @@ CREATE TABLE IF NOT EXISTS `production_return_exchange_items` (
   KEY `idx_prei_variant` (`variant_id`),
   KEY `idx_prei_direction` (`direction`),
   KEY `idx_prei_invoice_item` (`sales_invoice_item_id`),
+  CONSTRAINT `fk_prei_invoice_item` FOREIGN KEY (`sales_invoice_item_id`) REFERENCES `sales_invoice_items` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_prei_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_prei_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_prei_invoice_item` FOREIGN KEY (`sales_invoice_item_id`) REFERENCES `sales_invoice_items` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_prei_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_return_items`
---
-
-CREATE TABLE IF NOT EXISTS `production_return_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_return_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `return_id` int(11) NOT NULL,
   `variant_id` int(11) NOT NULL,
@@ -1117,14 +1058,12 @@ CREATE TABLE IF NOT EXISTS `production_return_items` (
   KEY `idx_pri_return` (`return_id`),
   KEY `idx_pri_variant` (`variant_id`),
   CONSTRAINT `fk_pri_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_pri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_pri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_returns`
---
-
-CREATE TABLE IF NOT EXISTS `production_returns` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_returns` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `return_no` varchar(50) NOT NULL,
@@ -1158,15 +1097,13 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   KEY `idx_pr_exchange_return` (`exchange_of_return_id`),
   CONSTRAINT `fk_pr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pr_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_pr_invoice` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_pr_exchange_return` FOREIGN KEY (`exchange_of_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_pr_exchange_return` FOREIGN KEY (`exchange_of_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_pr_invoice` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_stock_request_audits`
---
-
-CREATE TABLE IF NOT EXISTS `production_stock_request_audits` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_stock_request_audits` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `request_id` int(11) NOT NULL,
   `action` varchar(50) NOT NULL,
@@ -1179,16 +1116,14 @@ CREATE TABLE IF NOT EXISTS `production_stock_request_audits` (
   KEY `idx_psra_request` (`request_id`),
   KEY `idx_psra_item` (`item_id`),
   KEY `idx_psra_actor` (`actor_id`),
-  CONSTRAINT `fk_psra_request` FOREIGN KEY (`request_id`) REFERENCES `production_stock_requests` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_psra_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_psra_item` FOREIGN KEY (`item_id`) REFERENCES `production_stock_request_items` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_psra_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_psra_request` FOREIGN KEY (`request_id`) REFERENCES `production_stock_requests` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_stock_request_items`
---
-
-CREATE TABLE IF NOT EXISTS `production_stock_request_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_stock_request_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `request_id` int(11) NOT NULL,
   `variant_id` int(11) NOT NULL,
@@ -1203,14 +1138,12 @@ CREATE TABLE IF NOT EXISTS `production_stock_request_items` (
   KEY `idx_psri_request` (`request_id`),
   KEY `idx_psri_variant` (`variant_id`),
   CONSTRAINT `fk_psri_request` FOREIGN KEY (`request_id`) REFERENCES `production_stock_requests` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_psri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_psri_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_stock_requests`
---
-
-CREATE TABLE IF NOT EXISTS `production_stock_requests` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_stock_requests` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `source_concern_id` int(11) DEFAULT NULL,
@@ -1253,15 +1186,13 @@ CREATE TABLE IF NOT EXISTS `production_stock_requests` (
   KEY `idx_psr_source_concern` (`source_concern_id`),
   KEY `idx_psr_dest_concern` (`destination_concern_id`),
   CONSTRAINT `fk_psr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_psr_source_concern` FOREIGN KEY (`source_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_psr_dest_concern` FOREIGN KEY (`destination_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_psr_dest_concern` FOREIGN KEY (`destination_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_psr_source_concern` FOREIGN KEY (`source_concern_id`) REFERENCES `concerns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `production_units`
---
-
-CREATE TABLE IF NOT EXISTS `production_units` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `production_units` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL DEFAULT 1,
   `code` varchar(50) NOT NULL,
@@ -1277,12 +1208,10 @@ CREATE TABLE IF NOT EXISTS `production_units` (
   KEY `idx_pu_concern` (`concern_id`),
   CONSTRAINT `production_units_ibfk_1` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `program_rolls`
---
-
-CREATE TABLE IF NOT EXISTS `program_rolls` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `program_rolls` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `program_id` int(11) NOT NULL,
@@ -1309,12 +1238,10 @@ CREATE TABLE IF NOT EXISTS `program_rolls` (
   CONSTRAINT `fk_prgroll_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_prgroll_program` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_bill_items`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_bill_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_bill_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `purchase_bill_id` int(11) NOT NULL,
@@ -1359,16 +1286,16 @@ CREATE TABLE IF NOT EXISTS `purchase_bill_items` (
   KEY `idx_pbi_catalog` (`catalog_id`),
   KEY `fk_pbi_bill` (`purchase_bill_id`),
   KEY `fk_pbi_variant` (`variant_id`),
+  KEY `idx_pbi_concern_sec_inward` (`concern_id`,`section_type`,`inward_status`),
+  KEY `idx_pbi_sec_inward` (`section_type`,`inward_status`),
   CONSTRAINT `fk_pbi_bill` FOREIGN KEY (`purchase_bill_id`) REFERENCES `purchase_bills` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pbi_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pbi_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_bills`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_bills` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_bills` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `bill_no` varchar(50) NOT NULL,
@@ -1395,18 +1322,50 @@ CREATE TABLE IF NOT EXISTS `purchase_bills` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `inward_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pb_concern_bill_no` (`concern_id`,`bill_no`),
   KEY `idx_pb_concern` (`concern_id`),
-  KEY `idx_pb_exchange_damage` (`exchange_damage_id`),
   KEY `fk_pb_supplier` (`supplier_id`),
+  KEY `idx_pb_exchange_damage` (`exchange_damage_id`),
+  KEY `idx_pb_concern_bill_date` (`concern_id`,`bill_date`,`id`),
+  KEY `idx_pb_concern_net` (`concern_id`,`net_amount`),
+  KEY `idx_pb_concern_payment_status` (`concern_id`,`payment_status`),
+  KEY `idx_pb_concern_src_inward` (`concern_id`,`source_module`,`inward_status`),
   CONSTRAINT `fk_pb_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pb_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_damage_quarantine`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_damage_exchanges` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `damage_id` int(11) NOT NULL,
+  `concern_id` int(11) NOT NULL,
+  `replacement_bill_id` int(11) DEFAULT NULL,
+  `replacement_purchase_bill_item_id` int(11) NOT NULL,
+  `item_type` varchar(30) NOT NULL,
+  `replacement_item_name` varchar(255) NOT NULL,
+  `replacement_item_code` varchar(100) DEFAULT NULL,
+  `replacement_qty` decimal(12,2) NOT NULL,
+  `replacement_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `replacement_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `roll_source_color` varchar(100) DEFAULT NULL,
+  `roll_source_design_name` varchar(150) DEFAULT NULL,
+  `roll_source_purchase_date` date DEFAULT NULL,
+  `roll_source_spec_qty` decimal(12,2) DEFAULT NULL,
+  `roll_source_spec_weight` decimal(12,2) DEFAULT NULL,
+  `exchange_notes` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pde_damage` (`damage_id`),
+  KEY `idx_pde_replacement_item` (`concern_id`,`replacement_purchase_bill_item_id`),
+  CONSTRAINT `fk_pde_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pde_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_damage_quarantine` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `damage_no` varchar(50) NOT NULL,
@@ -1435,36 +1394,10 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine` (
   KEY `idx_pdq_variant` (`variant_id`),
   CONSTRAINT `fk_pdq_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `purchase_damage_exchanges` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `damage_id` int(11) NOT NULL,
-  `concern_id` int(11) NOT NULL,
-  `replacement_bill_id` int(11) DEFAULT NULL,
-  `replacement_purchase_bill_item_id` int(11) DEFAULT NULL,
-  `item_type` varchar(30) NOT NULL,
-  `replacement_item_name` varchar(255) NOT NULL,
-  `replacement_item_code` varchar(100) DEFAULT NULL,
-  `replacement_qty` decimal(12,2) NOT NULL,
-  `replacement_weight` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `replacement_unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `roll_source_color` varchar(100) DEFAULT NULL,
-  `roll_source_design_name` varchar(150) DEFAULT NULL,
-  `roll_source_purchase_date` date DEFAULT NULL,
-  `roll_source_spec_qty` decimal(12,2) DEFAULT NULL,
-  `roll_source_spec_weight` decimal(12,2) DEFAULT NULL,
-  `exchange_notes` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_pde_damage` (`damage_id`),
-  KEY `idx_pde_replacement_bill` (`concern_id`,`replacement_bill_id`),
-  KEY `idx_pde_replacement_item` (`concern_id`,`replacement_purchase_bill_item_id`),
-  CONSTRAINT `fk_pde_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_pde_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_damage_quarantine_photos` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `damage_id` int(11) NOT NULL,
   `unit_number` int(11) NOT NULL,
@@ -1474,12 +1407,10 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_quarantine_photos` (
   UNIQUE KEY `uq_pdqp_damage_unit` (`damage_id`,`unit_number`),
   CONSTRAINT `fk_pdqp_damage` FOREIGN KEY (`damage_id`) REFERENCES `purchase_damage_quarantine` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_damage_reasons`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_damage_reasons` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_damage_reasons` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `reason` varchar(255) NOT NULL,
@@ -1489,12 +1420,10 @@ CREATE TABLE IF NOT EXISTS `purchase_damage_reasons` (
   UNIQUE KEY `uq_pdr_concern_reason` (`concern_id`,`reason`),
   CONSTRAINT `fk_pdr_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_damages`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_damages` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_damages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `damage_no` varchar(50) NOT NULL,
@@ -1507,6 +1436,7 @@ CREATE TABLE IF NOT EXISTS `purchase_damages` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pd_concern_damage_no` (`concern_id`,`damage_no`),
   KEY `idx_pd_concern` (`concern_id`),
   KEY `fk_pd_supplier` (`supplier_id`),
   KEY `fk_pd_variant` (`variant_id`),
@@ -1514,12 +1444,29 @@ CREATE TABLE IF NOT EXISTS `purchase_damages` (
   CONSTRAINT `fk_pd_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`),
   CONSTRAINT `fk_pd_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_stock_item_overrides`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_stock_edit_history` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `concern_id` int(11) NOT NULL,
+  `purchase_bill_item_id` int(11) NOT NULL,
+  `section_type` varchar(30) NOT NULL,
+  `reason` varchar(1000) NOT NULL,
+  `before_data` longtext DEFAULT NULL,
+  `after_data` longtext DEFAULT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ps_edit_history_item` (`concern_id`,`purchase_bill_item_id`,`created_at`),
+  KEY `fk_ps_edit_history_item` (`purchase_bill_item_id`),
+  CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `purchase_stock_item_overrides` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `purchase_bill_item_id` int(11) NOT NULL,
@@ -1550,32 +1497,10 @@ CREATE TABLE IF NOT EXISTS `purchase_stock_item_overrides` (
   CONSTRAINT `fk_psio_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_psio_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `purchase_stock_edit_history`
---
-
-CREATE TABLE IF NOT EXISTS `purchase_stock_edit_history` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
-  `purchase_bill_item_id` int(11) NOT NULL,
-  `section_type` varchar(30) NOT NULL,
-  `reason` varchar(1000) NOT NULL,
-  `before_data` longtext DEFAULT NULL,
-  `after_data` longtext DEFAULT NULL,
-  `user_id` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_ps_edit_history_item` (`concern_id`,`purchase_bill_item_id`,`created_at`),
-  CONSTRAINT `fk_ps_edit_history_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_ps_edit_history_item` FOREIGN KEY (`purchase_bill_item_id`) REFERENCES `purchase_bill_items` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `qc_inspection_items`
---
-
-CREATE TABLE IF NOT EXISTS `qc_inspection_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `qc_inspection_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `qc_id` int(11) NOT NULL,
   `catalog_id` int(11) DEFAULT NULL,
@@ -1597,17 +1522,15 @@ CREATE TABLE IF NOT EXISTS `qc_inspection_items` (
   KEY `variant_id` (`variant_id`),
   KEY `idx_qii_catalog` (`catalog_id`),
   KEY `idx_qii_stitching_item` (`stitching_item_id`),
-  CONSTRAINT `fk_qii_qc` FOREIGN KEY (`qc_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_qii_catalog` FOREIGN KEY (`catalog_id`) REFERENCES `catalogs` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_qii_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_qii_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_qii_qc` FOREIGN KEY (`qc_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_qii_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_qii_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `qc_inspections`
---
-
-CREATE TABLE IF NOT EXISTS `qc_inspections` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `qc_inspections` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `qc_no` varchar(50) NOT NULL,
@@ -1627,17 +1550,20 @@ CREATE TABLE IF NOT EXISTS `qc_inspections` (
   `inspector_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_qc_concern_qc_no` (`concern_id`,`qc_no`),
   KEY `idx_qc_concern` (`concern_id`),
   KEY `fk_qc_var` (`variant_id`),
+  KEY `idx_qc_concern_status_created` (`concern_id`,`status`,`created_at`),
+  KEY `idx_qc_program_id` (`program_id`),
+  KEY `idx_qc_stitching_batch` (`stitching_batch_id`),
+  KEY `idx_qc_cutting_batch` (`cutting_batch_id`),
   CONSTRAINT `fk_qc_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_qc_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `qc_piece_items`
---
-
-CREATE TABLE IF NOT EXISTS `qc_piece_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `qc_piece_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `qc_id` int(11) NOT NULL,
   `qc_item_id` int(11) DEFAULT NULL,
@@ -1662,15 +1588,13 @@ CREATE TABLE IF NOT EXISTS `qc_piece_items` (
   KEY `idx_qpi_stitching_item` (`stitching_item_id`),
   CONSTRAINT `fk_qpi_qc` FOREIGN KEY (`qc_id`) REFERENCES `qc_inspections` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_qpi_qc_item` FOREIGN KEY (`qc_item_id`) REFERENCES `qc_inspection_items` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_qpi_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_qpi_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_qpi_stitching_item` FOREIGN KEY (`stitching_item_id`) REFERENCES `stitching_items` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_qpi_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `return_exchange_items`
---
-
-CREATE TABLE IF NOT EXISTS `return_exchange_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `return_exchange_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `return_id` int(11) NOT NULL,
   `direction` enum('IN','OUT') NOT NULL,
@@ -1688,12 +1612,10 @@ CREATE TABLE IF NOT EXISTS `return_exchange_items` (
   KEY `idx_rei_variant` (`variant_id`),
   KEY `idx_rei_direction` (`direction`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `returns_exchanges`
---
-
-CREATE TABLE IF NOT EXISTS `returns_exchanges` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `returns_exchanges` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `return_no` varchar(50) NOT NULL,
@@ -1709,23 +1631,23 @@ CREATE TABLE IF NOT EXISTS `returns_exchanges` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_re_concern_return_no` (`concern_id`,`return_no`),
   KEY `idx_re_concern` (`concern_id`),
   KEY `fk_re_cust` (`customer_id`),
   KEY `fk_re_si` (`sales_invoice_id`),
   KEY `fk_re_ret_var` (`returned_variant_id`),
   KEY `fk_re_exc_var` (`exchange_variant_id`),
+  KEY `idx_re_concern_date` (`concern_id`,`return_date`,`id`),
   CONSTRAINT `fk_re_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_re_cust` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`),
   CONSTRAINT `fk_re_exc_var` FOREIGN KEY (`exchange_variant_id`) REFERENCES `variants` (`id`),
   CONSTRAINT `fk_re_ret_var` FOREIGN KEY (`returned_variant_id`) REFERENCES `variants` (`id`),
   CONSTRAINT `fk_re_si` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `role_permissions`
---
-
-CREATE TABLE IF NOT EXISTS `role_permissions` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `role_permissions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `role_id` int(11) NOT NULL,
   `module_id` int(11) NOT NULL,
@@ -1740,12 +1662,10 @@ CREATE TABLE IF NOT EXISTS `role_permissions` (
   CONSTRAINT `fk_rp_module` FOREIGN KEY (`module_id`) REFERENCES `modules` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_rp_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `roles`
---
-
-CREATE TABLE IF NOT EXISTS `roles` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `roles` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
@@ -1756,12 +1676,10 @@ CREATE TABLE IF NOT EXISTS `roles` (
   KEY `fk_roles_concern` (`concern_id`),
   CONSTRAINT `fk_roles_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `sales_invoice_items`
---
-
-CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sales_invoice_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `sales_invoice_id` int(11) NOT NULL,
@@ -1786,12 +1704,10 @@ CREATE TABLE IF NOT EXISTS `sales_invoice_items` (
   CONSTRAINT `fk_sii_inv` FOREIGN KEY (`sales_invoice_id`) REFERENCES `sales_invoices` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_sii_var` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `sales_invoices`
---
-
-CREATE TABLE IF NOT EXISTS `sales_invoices` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sales_invoices` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `invoice_no` varchar(50) NOT NULL,
@@ -1823,18 +1739,33 @@ CREATE TABLE IF NOT EXISTS `sales_invoices` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_si_concern_invoice_no` (`concern_id`,`invoice_no`),
   KEY `idx_si_concern` (`concern_id`),
   KEY `idx_si_voided_at` (`voided_at`),
   KEY `fk_si_cust` (`customer_id`),
+  KEY `idx_si_concern_void_date_id` (`concern_id`,`voided_at`,`invoice_date`,`id`),
+  KEY `idx_si_concern_void_net` (`concern_id`,`voided_at`,`net_amount`),
+  KEY `idx_si_concern_payment_status` (`concern_id`,`payment_status`),
+  KEY `idx_si_applied_coupon` (`applied_coupon_id`),
   CONSTRAINT `fk_si_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_si_cust` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `staff`
---
-
-CREATE TABLE IF NOT EXISTS `staff` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `settings` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `setting_group` varchar(50) NOT NULL,
+  `setting_key` varchar(100) NOT NULL,
+  `setting_value` longtext DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_settings_group_key` (`setting_group`,`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `staff` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `user_id` int(11) DEFAULT NULL,
@@ -1859,12 +1790,10 @@ CREATE TABLE IF NOT EXISTS `staff` (
   CONSTRAINT `fk_staff_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_staff_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stitching_items`
---
-
-CREATE TABLE IF NOT EXISTS `stitching_items` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stitching_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `stitching_id` int(11) NOT NULL,
   `cutting_item_id` int(11) DEFAULT NULL,
@@ -1889,12 +1818,10 @@ CREATE TABLE IF NOT EXISTS `stitching_items` (
   KEY `idx_si_variant` (`variant_id`),
   CONSTRAINT `fk_si_stitching` FOREIGN KEY (`stitching_id`) REFERENCES `stitching_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stitching_logs`
---
-
-CREATE TABLE IF NOT EXISTS `stitching_logs` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stitching_logs` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `log_no` varchar(50) NOT NULL,
@@ -1920,19 +1847,20 @@ CREATE TABLE IF NOT EXISTS `stitching_logs` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_stitch_concern_log_no` (`concern_id`,`log_no`),
   KEY `idx_stitch_concern` (`concern_id`),
   KEY `fk_stitch_prog` (`program_id`),
   KEY `fk_stitch_var` (`produced_variant_id`),
+  KEY `idx_stitch_concern_status_created` (`concern_id`,`status`,`created_at`),
+  KEY `idx_stitch_cutting_id` (`cutting_id`),
   CONSTRAINT `fk_stitch_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_stitch_prog` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_stitch_var` FOREIGN KEY (`produced_variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stitching_masters`
---
-
-CREATE TABLE IF NOT EXISTS `stitching_masters` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stitching_masters` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `name` varchar(150) NOT NULL,
@@ -1944,12 +1872,10 @@ CREATE TABLE IF NOT EXISTS `stitching_masters` (
   KEY `idx_sm_concern` (`concern_id`),
   CONSTRAINT `fk_sm_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stitching_wastage_sales`
---
-
-CREATE TABLE IF NOT EXISTS `stitching_wastage_sales` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stitching_wastage_sales` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `sale_no` varchar(50) NOT NULL,
@@ -1974,12 +1900,10 @@ CREATE TABLE IF NOT EXISTS `stitching_wastage_sales` (
   CONSTRAINT `fk_sws_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_sws_stitching` FOREIGN KEY (`stitching_id`) REFERENCES `stitching_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stock_ledger`
---
-
-CREATE TABLE IF NOT EXISTS `stock_ledger` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stock_ledger` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `variant_id` int(11) NOT NULL,
@@ -1995,37 +1919,34 @@ CREATE TABLE IF NOT EXISTS `stock_ledger` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_ledger_concern` (`concern_id`),
   KEY `idx_ledger_variant` (`variant_id`),
   KEY `idx_sl_concern_var_date` (`concern_id`,`variant_id`,`created_at`),
   KEY `idx_sl_ref` (`ref_module`,`ref_id`),
+  KEY `idx_sl_concern_created_id` (`concern_id`,`created_at`,`id`),
   CONSTRAINT `fk_sl_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_sl_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
+  CONSTRAINT `fk_sl_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_sl_qty_non_negative` CHECK (`qty_in` >= 0 and `qty_out` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `stocks`
---
-
-CREATE TABLE IF NOT EXISTS `stocks` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stocks` (
   `concern_id` int(11) NOT NULL,
   `variant_id` int(11) NOT NULL,
   `location` varchar(50) NOT NULL DEFAULT 'Main Store',
   `qty` decimal(12,2) NOT NULL DEFAULT 0.00,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`concern_id`,`variant_id`,`location`),
-  KEY `idx_stocks_concern` (`concern_id`),
   KEY `fk_stk_variant` (`variant_id`),
   KEY `idx_stocks_concern_loc_qty` (`concern_id`,`location`,`qty`),
   CONSTRAINT `fk_stk_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_stk_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
+  CONSTRAINT `fk_stk_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_stocks_qty_non_negative` CHECK (`qty` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `sub_subcategories`
---
-
-CREATE TABLE IF NOT EXISTS `sub_subcategories` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sub_subcategories` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `subcategory_id` int(11) NOT NULL,
@@ -2040,12 +1961,10 @@ CREATE TABLE IF NOT EXISTS `sub_subcategories` (
   CONSTRAINT `fk_subsubcat_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_subsubcat_subcat` FOREIGN KEY (`subcategory_id`) REFERENCES `subcategories` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `subcategories`
---
-
-CREATE TABLE IF NOT EXISTS `subcategories` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcategories` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `category_id` int(11) NOT NULL,
@@ -2060,12 +1979,10 @@ CREATE TABLE IF NOT EXISTS `subcategories` (
   CONSTRAINT `fk_subcat_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_subcat_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `suppliers`
---
-
-CREATE TABLE IF NOT EXISTS `suppliers` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `suppliers` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `code` varchar(50) DEFAULT NULL,
@@ -2084,29 +2001,24 @@ CREATE TABLE IF NOT EXISTS `suppliers` (
   KEY `idx_sup_concern` (`concern_id`),
   CONSTRAINT `fk_sup_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `user_concerns`
---
-
-CREATE TABLE IF NOT EXISTS `user_concerns` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_concerns` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
   `concern_id` int(11) NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_concern` (`user_id`,`concern_id`),
-  KEY `idx_uc_user` (`user_id`),
   KEY `idx_uc_concern` (`concern_id`),
   CONSTRAINT `fk_uc_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_uc_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `user_permissions`
---
-
-CREATE TABLE IF NOT EXISTS `user_permissions` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_permissions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
   `concern_id` int(11) DEFAULT NULL,
@@ -2119,35 +2031,15 @@ CREATE TABLE IF NOT EXISTS `user_permissions` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_concern_module` (`user_id`,`concern_id`,`module_id`),
-  KEY `idx_up_user` (`user_id`),
   KEY `idx_up_module` (`module_id`),
   KEY `idx_up_concern` (`concern_id`),
   CONSTRAINT `fk_up_module` FOREIGN KEY (`module_id`) REFERENCES `modules` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_up_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `variant_attribute_values`
---
-
-CREATE TABLE IF NOT EXISTS `variant_attribute_values` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `variant_id` int(11) NOT NULL,
-  `attribute_key` varchar(100) NOT NULL,
-  `attribute_value` varchar(255) NOT NULL DEFAULT '',
-  `is_custom` tinyint(1) NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_vav_variant_key` (`variant_id`,`attribute_key`),
-  KEY `idx_vav_key_val` (`attribute_key`,`attribute_value`),
-  CONSTRAINT `fk_vav_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `users`
---
-
-CREATE TABLE IF NOT EXISTS `users` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `users` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) DEFAULT NULL,
   `role_id` int(11) NOT NULL,
@@ -2161,18 +2053,31 @@ CREATE TABLE IF NOT EXISTS `users` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`),
-  KEY `idx_users_employee_id` (`employee_id`),
   KEY `fk_users_concern` (`concern_id`),
   KEY `fk_users_role` (`role_id`),
+  KEY `idx_users_employee_id` (`employee_id`),
   CONSTRAINT `fk_users_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `variants`
---
-
-CREATE TABLE IF NOT EXISTS `variants` (
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `variant_attribute_values` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `variant_id` int(11) NOT NULL,
+  `attribute_key` varchar(100) NOT NULL,
+  `attribute_value` varchar(255) NOT NULL DEFAULT '',
+  `is_custom` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vav_variant_key` (`variant_id`,`attribute_key`),
+  KEY `idx_vav_key_val` (`attribute_key`,`attribute_value`),
+  CONSTRAINT `fk_vav_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `variants` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
   `catalog_id` int(11) DEFAULT NULL,
@@ -2200,31 +2105,17 @@ CREATE TABLE IF NOT EXISTS `variants` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_concern_product_code` (`concern_id`,`product_code`),
-  KEY `idx_var_concern` (`concern_id`),
   KEY `idx_var_catalog` (`catalog_id`),
   KEY `fk_var_cat` (`category_id`),
   KEY `fk_var_subcat` (`subcategory_id`),
   KEY `fk_var_brand` (`brand_id`),
   KEY `idx_var_subsubcat` (`sub_sub_category_id`),
+  KEY `idx_var_concern_status_created` (`concern_id`,`status`,`created_at`),
   CONSTRAINT `fk_var_brand` FOREIGN KEY (`brand_id`) REFERENCES `brands` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_var_cat` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_var_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_var_subcat` FOREIGN KEY (`subcategory_id`) REFERENCES `subcategories` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Table structure for table `settings`
---
-
-CREATE TABLE IF NOT EXISTS `settings` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `setting_group` varchar(50) NOT NULL,
-  `setting_key` varchar(100) NOT NULL,
-  `setting_value` longtext DEFAULT NULL,
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_settings_group_key` (`setting_group`,`setting_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
+/*!40101 SET character_set_client = @saved_cs_client */;
 SET FOREIGN_KEY_CHECKS = 1;
 
