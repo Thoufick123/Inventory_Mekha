@@ -257,8 +257,7 @@ class OutwardController extends Controller {
                 ) oat ON oat.outward_id = o.id
                 LEFT JOIN production_programs p ON b.program_id = p.id
                 LEFT JOIN production_units pu ON o.production_unit_id = pu.id
-                WHERE 1=1
-                  AND COALESCE(o.damage_transfer, 0) = 0";
+                WHERE 1=1";
         $params = [];
 
         // Outward records belong to the source concern; destinations only receive them in Inward.
@@ -273,7 +272,7 @@ class OutwardController extends Controller {
             array_push($params, $term, $term, $term, $term, $term, $term, $term, $term, $term);
             $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) {$baseFrom}", $params);
         } else {
-            $simpleWhere = "WHERE COALESCE(o.damage_transfer, 0) = 0";
+            $simpleWhere = "WHERE 1=1";
             $simpleParams = [];
             if ($selectedConcernId) {
                 $simpleWhere .= " AND o.concern_id = ?";

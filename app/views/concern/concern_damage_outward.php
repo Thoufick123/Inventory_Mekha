@@ -160,11 +160,12 @@
             <div class="card-header bg-white"><h6 class="mb-0 fw-bold">Recent Damage Outward Manifests</h6></div>
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0">
-                    <thead class="table-light"><tr><th>Manifest</th><th>Destination</th><th class="text-end">Pieces</th><th>Status</th><th>Date</th><th class="text-end">QR</th></tr></thead>
+                    <thead class="table-light"><tr><th>Manifest</th><th>Scanned Code</th><th>Destination</th><th class="text-end">Pieces</th><th>Status</th><th>Date</th><th class="text-end">QR</th></tr></thead>
                     <tbody>
                         <?php foreach ($outwards as $outward): ?>
                             <tr>
                                 <td class="font-monospace fw-semibold"><?= htmlspecialchars($outward['outward_no']) ?></td>
+                                <td class="font-monospace small"><?= htmlspecialchars(!empty($outward['scanned_codes']) ? $outward['scanned_codes'] : '-') ?></td>
                                 <td><?= htmlspecialchars($outward['destination_name'] ?? 'Unknown concern') ?></td>
                                 <td class="text-end"><?= number_format((float)$outward['total_qty'], 0) ?></td>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars(strtoupper((string)$outward['status'])) ?></span></td>
