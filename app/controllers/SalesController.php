@@ -2207,6 +2207,8 @@ class SalesController extends Controller {
         }
 
         \App\Services\CouponService::ensureSchema();
+        $maxAttempts = 3;
+        for ($txAttempt = 1; $txAttempt <= $maxAttempts; $txAttempt++) {
         DB::beginTransaction();
         try {
             $existingInvoice = null;
@@ -2614,7 +2616,25 @@ class SalesController extends Controller {
                 );
             }
 
-            // Deduct across eligible locations in priority order, without leaving any sold quantity in stocks.
+            // Lock all candidate stock rows in deterministic (concern_id, variant_id, location) order first,
+            // then deduct across eligible locations in priority order.
+            ksort($requestedQtyByVariant, SORT_NUMERIC);
+            if (!empty($requestedQtyByVariant)) {
+                $vLockIds = array_map('intval', array_keys($requestedQtyByVariant));
+                $vLockPh = implode(',', array_fill(0, count($vLockIds), '?'));
+                DB::fetchAll(
+                    "SELECT concern_id, variant_id, location
+                     FROM stocks
+                     WHERE concern_id = ? AND variant_id IN ({$vLockPh}) AND qty > 0
+                       AND location NOT LIKE '%:DAMAGED%'
+                       AND location NOT LIKE '%:QUARANTINE%'
+                       AND location NOT LIKE '%:RESERVED%'
+                       AND location NOT LIKE '%IN_TRANSIT%'
+                     ORDER BY concern_id ASC, variant_id ASC, location ASC
+                     FOR UPDATE",
+                    array_merge([$cid], $vLockIds)
+                );
+            }
             foreach ($requestedQtyByVariant as $variantId => $requestedQty) {
                 $remainingQty = (float)$requestedQty;
                 $stockRows = DB::fetchAll(
@@ -2697,10 +2717,18 @@ class SalesController extends Controller {
                     : "Sale Completed! Invoice #{$invoiceNo} generated for ₹" . number_format($netPayable, 2) . "."
             );
             $this->redirect("/m/billing/create?print_id={$invoiceId}");
+            return;
         } catch (\Throwable $e) {
             DB::rollBack();
+            if ($txAttempt < $maxAttempts && DB::isDeadlockException($e)) {
+                $delayMs = (40 * (1 << ($txAttempt - 1))) + random_int(5, 25);
+                usleep($delayMs * 1000);
+                continue;
+            }
             $this->flash('error', "POS Transaction failed: " . $e->getMessage());
             $this->redirect($terminalPath);
+            return;
+        }
         }
     }
 
@@ -2750,6 +2778,13 @@ class SalesController extends Controller {
             }
             $netByLocation[$key]['net_out'] += (float)$row['qty_out'] - (float)$row['qty_in'];
         }
+
+        uasort($netByLocation, static function (array $a, array $b): int {
+            if ($a['variant_id'] !== $b['variant_id']) {
+                return $a['variant_id'] <=> $b['variant_id'];
+            }
+            return strcmp($a['location'], $b['location']);
+        });
 
         foreach ($netByLocation as $movement) {
             if ($movement['net_out'] < -0.00001) {
@@ -4138,7 +4173,7 @@ class SalesController extends Controller {
 
         DB::beginTransaction();
         try {
-            $returnNo = 'RET-' . date('Ymd') . '-' . rand(100, 999);
+            $returnNo = \App\Services\DocumentNumberService::generate('RETURN', $cid, 'RET');
 
             DB::query(
                 "INSERT INTO returns_exchanges (concern_id, return_no, type, customer_id, return_date, returned_variant_id, returned_qty, exchange_variant_id, exchange_qty, reason, created_by, created_at)

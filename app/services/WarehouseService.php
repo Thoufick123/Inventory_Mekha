@@ -159,7 +159,7 @@ class WarehouseService {
         $inwardType = $isProductionBatch ? 'production' : 'purchase';
 
         $grnNumber = Inward::generateGrnNumber($destConcernId);
-        $inwardNo = 'INW-' . date('Ymd') . '-' . str_pad((string)rand(100, 999), 4, '0', STR_PAD_LEFT);
+        $inwardNo = DocumentNumberService::generate('INWARD', $destConcernId, 'INW');
 
         DB::query("
             INSERT INTO inwards (concern_id, outward_id, inward_no, grn_number, inward_type, production_unit_id, from_concern_id, inward_date, vehicle_number, location, status, created_by)

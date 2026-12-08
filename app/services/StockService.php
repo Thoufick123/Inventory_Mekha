@@ -139,12 +139,9 @@ class StockService {
         $location = trim($location) ?: 'Main Store';
         self::ensureLedgerValuationSchema();
 
-        $hasActiveTx = DB::pdo()->inTransaction();
-        if (!$hasActiveTx) {
-            DB::beginTransaction();
-        }
-
-        try {
+        return DB::transaction(static function () use (
+            $concernId, $variantId, $location, $qtyIn, $qtyOut, $refModule, $refId, $note, $userId
+        ): float {
             // 1. Verify variant belongs to concern
             $var = DB::fetch(
                 "SELECT id, name, product_code, cost_price, price, mrp FROM variants WHERE id = ? AND concern_id = ?",
@@ -204,16 +201,52 @@ class StockService {
             // Audit
             AuditLog::log('STOCK_MOVE', 'stocks', $variantId, ['old_qty' => $currentQty, 'location' => $location], ['new_qty' => $newQty, 'location' => $location, 'ref_module' => $refModule, 'ref_id' => $refId]);
 
-            if (!$hasActiveTx) {
-                DB::commit();
-            }
-
             return $newQty;
-        } catch (\Throwable $e) {
-            if (!$hasActiveTx) {
-                DB::rollBack();
+        });
+    }
+
+    /**
+     * Acquire FOR UPDATE locks on multiple stocks rows in deterministic
+     * (concern_id, variant_id, location) order to prevent multi-row deadlocks.
+     *
+     * @param array<int, array{concern_id:int, variant_id:int, location:string}> $targets
+     */
+    public static function lockRows(array $targets): void {
+        if (empty($targets)) {
+            return;
+        }
+        $unique = [];
+        foreach ($targets as $t) {
+            $cid = (int)($t['concern_id'] ?? 0);
+            $vid = (int)($t['variant_id'] ?? 0);
+            $loc = trim((string)($t['location'] ?? '')) ?: 'Main Store';
+            if ($cid <= 0 || $vid <= 0) {
+                continue;
             }
-            throw $e;
+            $unique["{$cid}\0{$vid}\0{$loc}"] = [
+                'concern_id' => $cid,
+                'variant_id' => $vid,
+                'location'   => $loc,
+            ];
+        }
+        if (empty($unique)) {
+            return;
+        }
+        $ordered = array_values($unique);
+        usort($ordered, static function (array $a, array $b): int {
+            if ($a['concern_id'] !== $b['concern_id']) {
+                return $a['concern_id'] <=> $b['concern_id'];
+            }
+            if ($a['variant_id'] !== $b['variant_id']) {
+                return $a['variant_id'] <=> $b['variant_id'];
+            }
+            return strcmp($a['location'], $b['location']);
+        });
+        foreach ($ordered as $row) {
+            DB::fetch(
+                "SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ? FOR UPDATE",
+                [$row['concern_id'], $row['variant_id'], $row['location']]
+            );
         }
     }
 
@@ -305,14 +338,35 @@ class StockService {
         }
 
         $userId = $userId ?? Auth::id();
-        $hasActiveTx = DB::pdo()->inTransaction();
-        if (!$hasActiveTx) {
-            DB::beginTransaction();
-        }
 
-        $results = [];
+        return DB::transaction(static function () use ($concernId, $lines, $refModule, $refId, $note, $userId): array {
+            $lockTargets = [];
+            foreach ($lines as $index => $line) {
+                $variantId = (int)($line['variant_id'] ?? 0);
+                $fromLocation = trim((string)($line['from_location'] ?? ''));
+                $toLocation = trim((string)($line['to_location'] ?? ''));
+                $qty = (float)($line['qty'] ?? 0);
 
-        try {
+                if ($variantId <= 0) {
+                    throw new Exception("Batch transfer line #{$index}: Invalid variant ID.");
+                }
+                if ($qty <= 0) {
+                    continue;
+                }
+                if ($fromLocation === '' || $toLocation === '') {
+                    throw new Exception("Batch transfer line #{$index}: Both from_location and to_location are required.");
+                }
+                if ($fromLocation === $toLocation) {
+                    throw new Exception("Batch transfer line #{$index}: Cannot transfer to the same location ('{$fromLocation}').");
+                }
+                $lockTargets[] = ['concern_id' => $concernId, 'variant_id' => $variantId, 'location' => $fromLocation];
+                $lockTargets[] = ['concern_id' => $concernId, 'variant_id' => $variantId, 'location' => $toLocation];
+            }
+
+            // Lock all involved stock rows in deterministic (concern_id, variant_id, location) order first
+            self::lockRows($lockTargets);
+
+            $results = [];
             foreach ($lines as $index => $line) {
                 $variantId = (int)($line['variant_id'] ?? 0);
                 $fromLocation = trim((string)($line['from_location'] ?? ''));
@@ -320,17 +374,8 @@ class StockService {
                 $qty = (float)($line['qty'] ?? 0);
                 $lineNote = trim((string)($line['note'] ?? $note ?? ''));
 
-                if ($variantId <= 0) {
-                    throw new Exception("Batch transfer line #{$index}: Invalid variant ID.");
-                }
                 if ($qty <= 0) {
-                    continue; // Skip zero quantity lines
-                }
-                if ($fromLocation === '' || $toLocation === '') {
-                    throw new Exception("Batch transfer line #{$index}: Both from_location and to_location are required.");
-                }
-                if ($fromLocation === $toLocation) {
-                    throw new Exception("Batch transfer line #{$index}: Cannot transfer to the same location ('{$fromLocation}').");
+                    continue;
                 }
 
                 // 1. Debit from source location
@@ -369,17 +414,8 @@ class StockService {
                 ];
             }
 
-            if (!$hasActiveTx) {
-                DB::commit();
-            }
-
             return $results;
-        } catch (\Throwable $e) {
-            if (!$hasActiveTx) {
-                DB::rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     /**

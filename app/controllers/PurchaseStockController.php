@@ -686,7 +686,7 @@ class PurchaseStockController extends Controller {
             $taxAmount = $gstRate > 0 ? round($totalPrice * ($gstRate / 100), 2) : 0.00;
             $gstType = $gstRate > 0 ? 'GST' : 'Exempted';
             $netAmount = $totalPrice + $taxAmount;
-            $billNo = 'STK-' . date('Ymd') . '-' . str_pad((string)random_int(100, 9999), 4, '0', STR_PAD_LEFT);
+            $billNo = \App\Services\DocumentNumberService::generate('PO_DIRECT', $concernId, 'STK');
             DB::query(
                 "INSERT INTO purchase_bills (concern_id, supplier_id, bill_no, bill_date, total_amount, tax_amount, net_amount, payment_status, inward_status, notes, created_by)
                  VALUES (?, ?, ?, CURDATE(), ?, ?, ?, 'Paid', 'completed', 'Direct Purchase Stock Entry', ?)",

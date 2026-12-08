@@ -463,7 +463,7 @@ class InwardController extends Controller {
                 }
             }
 
-            $inwardNo = 'INW-AST-' . date('Ymd') . '-' . str_pad((string)$outwardId, 5, '0', STR_PAD_LEFT);
+            $inwardNo = \App\Services\DocumentNumberService::generate('INWARD_ASSET', $destinationConcernId, 'INW-AST');
             DB::query(
                 "INSERT INTO inwards
                     (concern_id, outward_id, from_concern_id, inward_type, inward_no, inward_date,
@@ -1029,7 +1029,7 @@ class InwardController extends Controller {
 
         DB::beginTransaction();
         try {
-            $newLogNo = 'CUT-IN-' . date('Ymd') . '-' . str_pad((string)random_int(100, 9999), 4, '0', STR_PAD_LEFT);
+            $newLogNo = \App\Services\DocumentNumberService::generate('CUT_INWARD', $destCid, 'CUT-IN');
             $newBatchNo = $srcCutting['batch_no'] ?: $newLogNo;
             $dupBatch = DB::fetch("SELECT id FROM cutting_logs WHERE concern_id = ? AND batch_no = ? LIMIT 1", [$destCid, $newBatchNo]);
             if ($dupBatch) {
@@ -1087,7 +1087,7 @@ class InwardController extends Controller {
                 );
             }
 
-            $inwardNo = 'INW-CUT-' . date('Ymd') . '-' . str_pad((string)random_int(100, 9999), 4, '0', STR_PAD_LEFT);
+            $inwardNo = \App\Services\DocumentNumberService::generate('INWARD_CUT', $destCid, 'INW-CUT');
             DB::query(
                 "INSERT INTO inwards (concern_id, outward_id, from_concern_id, inward_type, inward_no, inward_date, status, remarks, created_by, created_at)
                  VALUES (?, ?, ?, 'transfer', ?, CURDATE(), 'VERIFIED', ?, ?, NOW())",

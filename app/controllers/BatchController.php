@@ -493,12 +493,9 @@ class BatchController extends Controller {
             return;
         }
 
-        // Generate batch number BAT-YYYYMMDD-XXXX
-        $today = date('Ymd');
-        $countToday = (int)DB::fetchValue("SELECT COUNT(*) FROM batches WHERE batch_no LIKE ?", ["BAT-{$today}-%"]);
-        $seq = str_pad((string)($countToday + 1), 4, '0', STR_PAD_LEFT);
-        $batchNo = "BAT-{$today}-{$seq}";
-        $billNo  = "BILL-{$today}-{$seq}";
+        // Generate atomic sequence-locked batch and bill numbers
+        $batchNo = \App\Services\DocumentNumberService::generate('BATCH', $cid, 'BAT');
+        $billNo  = \App\Services\DocumentNumberService::generate('BATCH_BILL', $cid, 'BILL');
 
         // Lookup program & production unit
         $progId = (int)DB::fetchValue("SELECT id FROM production_programs WHERE program_no = ? LIMIT 1", [$programNo]);

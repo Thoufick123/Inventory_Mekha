@@ -53,6 +53,56 @@ class DB {
         return false;
     }
 
+    /**
+     * Determine whether an exception (or its cause chain) is an InnoDB deadlock
+     * (SQLSTATE 40001 / MariaDB driver error 1213).
+     */
+    public static function isDeadlockException(\Throwable $e): bool {
+        for ($cur = $e; $cur !== null; $cur = $cur->getPrevious()) {
+            if ($cur instanceof PDOException) {
+                $sqlState = (string)($cur->errorInfo[0] ?? $cur->getCode());
+                $driverCode = (int)($cur->errorInfo[1] ?? 0);
+                if ($sqlState === '40001' || $driverCode === 1213) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Execute a unit of work inside a database transaction with bounded
+     * full-transaction retries on InnoDB deadlocks (SQLSTATE 40001 / 1213).
+     *
+     * If a transaction is already active, runs $callback directly so any deadlock
+     * propagates to the outermost transaction boundary for full retry.
+     */
+    public static function transaction(callable $callback, int $maxAttempts = 3, int $baseBackoffMs = 40) {
+        $pdo = self::connect();
+        if ($pdo->inTransaction()) {
+            return $callback();
+        }
+
+        $maxAttempts = max(1, $maxAttempts);
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            self::beginTransaction();
+            try {
+                $result = $callback();
+                self::commit();
+                return $result;
+            } catch (\Throwable $e) {
+                self::rollBack();
+                if ($attempt < $maxAttempts && self::isDeadlockException($e)) {
+                    $delayMs = ($baseBackoffMs * (1 << ($attempt - 1))) + random_int(5, 25);
+                    usleep($delayMs * 1000);
+                    continue;
+                }
+                throw $e;
+            }
+        }
+        throw new \RuntimeException('Transaction retry loop exited unexpectedly.');
+    }
+
     public static function query(string $sql, array $params = []): \PDOStatement {
         $stmt = self::connect()->prepare($sql);
         $stmt->execute($params);

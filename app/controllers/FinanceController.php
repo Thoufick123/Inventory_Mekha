@@ -1361,7 +1361,7 @@ class FinanceController extends Controller {
         $denomTotal = round($denomTotal, 2);
         $denoms['total'] = $denomTotal;
 
-        $shiftNo = 'SHF-' . date('Ymd') . '-' . rand(100, 999);
+        $shiftNo = \App\Services\DocumentNumberService::generate('SHIFT', $cid, 'SHF');
         $variance = ($denomTotal > 0) ? round($denomTotal - $startingFloat, 2) : 0.00;
         $varianceReason = trim($_POST['variance_reason'] ?? '');
         if ($variance != 0 && !empty($varianceReason)) {

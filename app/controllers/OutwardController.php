@@ -14,16 +14,10 @@ use App\Services\AssetTransferSchema;
 use Exception;
 
 class OutwardController extends Controller {
-    public static function nextOutwardNo(): string
+    public static function nextOutwardNo(?int $concernId = null): string
     {
-        $maxId = (int) (DB::fetchValue('SELECT COALESCE(MAX(id), 0) FROM outwards') ?: 0);
-        $nextSeq = $maxId + 1;
-        do {
-            $candidate = 'out-' . str_pad((string)$nextSeq, 2, '0', STR_PAD_LEFT);
-            $exists = (bool) DB::fetchValue('SELECT id FROM outwards WHERE outward_no = ? LIMIT 1', [$candidate]);
-            $nextSeq++;
-        } while ($exists);
-        return $candidate;
+        $cid = $concernId ?: (int)(Auth::concernId() ?: 0);
+        return \App\Services\DocumentNumberService::generate('OUTWARD', $cid, 'OUT');
     }
     private static bool $schemaEnsured = false;
 
@@ -770,6 +764,7 @@ class OutwardController extends Controller {
             }
 
             $allVariantIds = array_unique(array_merge(array_keys($finishedGoodsByVariant), array_keys($batchLines)));
+            sort($allVariantIds, SORT_NUMERIC);
             $availableByVariant = [];
             foreach ($allVariantIds as $variantId) {
                 if (!DB::fetchValue(

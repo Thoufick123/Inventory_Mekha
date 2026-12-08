@@ -1304,8 +1304,7 @@ class ProductionController extends Controller {
         }
 
         if (empty($programCode)) {
-            $progCount = (int)DB::fetchValue("SELECT COUNT(*) FROM production_programs" . ($cid ? " WHERE concern_id = ?" : ""), $cid ? [$cid] : []) + 1;
-            $programCode = sprintf("PRG-%s-%04d", date('Ymd'), $progCount);
+            $programCode = \App\Services\DocumentNumberService::generate('PROGRAM', (int)($cid ?: 0), 'PRG');
         }
 
         // 2. Timeline Validations
@@ -2858,22 +2857,8 @@ class ProductionController extends Controller {
 
         DB::beginTransaction();
         try {
-            $maxSeq = (int)DB::fetchValue(
-                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(outward_no, '-', -1) AS UNSIGNED)), 0)
-                 FROM outwards
-                 WHERE concern_id = ? AND outward_no REGEXP '^OUT-CUT-[0-9]{1,5}$'",
-                [$sourceCid]
-            );
-            $nextSeq = $maxSeq + 1;
-            do {
-                $seqStr = str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
-                $outwardNo = 'OUT-CUT-' . $seqStr;
-                $gatePassNo = 'GP-CUT-' . $seqStr;
-                $existsOut = DB::fetch("SELECT id FROM outwards WHERE outward_no = ? LIMIT 1", [$outwardNo]);
-                if ($existsOut) {
-                    $nextSeq++;
-                }
-            } while ($existsOut);
+            $outwardNo = \App\Services\DocumentNumberService::generate('OUTWARD_CUT', (int)$sourceCid, 'OUT-CUT');
+            $gatePassNo = str_replace('OUT-CUT-', 'GP-CUT-', $outwardNo);
             $batchNo = $cutting['batch_no'] ?: $cutting['log_no'];
 
             DB::query(
@@ -6486,10 +6471,7 @@ class ProductionController extends Controller {
             if ($existingBatch) {
                 DB::query("UPDATE batches SET batch_qty = batch_qty + ? WHERE id = ?", [$qty, $existingBatch['id']]);
             } else {
-                $today = date('Ymd');
-                $countToday = (int)DB::fetchValue("SELECT COUNT(*) FROM batches WHERE batch_no LIKE ?", ["BAT-{$today}-%"]);
-                $bSeq = str_pad((string)($countToday + 1), 4, '0', STR_PAD_LEFT);
-                $batNo = "BAT-{$today}-{$bSeq}";
+                $batNo = \App\Services\DocumentNumberService::generate('BATCH', (int)$cid, 'BAT');
 
                 DB::query("
                     INSERT INTO batches (
@@ -7062,8 +7044,7 @@ class ProductionController extends Controller {
         }
 
         // Sequential QC number: QC #X
-        $qcCount = (int)DB::fetchValue("SELECT COUNT(*) FROM qc_inspections WHERE (concern_id = ? OR concern_id IS NULL)", [$cid]);
-        $qcNo = 'QC #' . ($qcCount + 1);
+        $qcNo = \App\Services\DocumentNumberService::generate('QC', (int)($cid ?: 0), 'QC');
 
         $totInspected = 0;
         $totPassed = 0;
