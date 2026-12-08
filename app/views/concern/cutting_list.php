@@ -964,10 +964,10 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
                         <label class="form-label small fw-semibold text-secondary">Wastage Category <span class="text-danger">*</span></label>
                         <select name="wastage_category" id="edit_wastage_category" class="form-select" required>
                             <option value="Cutting End-Bits (Short length ends & trims)">Cutting End-Bits (Short length ends & trims)</option>
-                            <option value="Selvedge Trims & Border Edges">Selvedge Trims & Border Edges</option>
-                            <option value="Damaged Roll Cut-Offs">Damaged Roll Cut-Offs</option>
-                            <option value="Pattern Clippings & Shavings">Pattern Clippings & Shavings</option>
-                            <option value="Mixed Fabric Scrap">Mixed Fabric Scrap</option>
+                            <option value="Fabric Selvage & Edge Trimmings">Fabric Selvage & Edge Trimmings</option>
+                            <option value="Chindi / Small Fabric Rags">Chindi / Small Fabric Rags</option>
+                            <option value="Defective Fabric Scraps">Defective Fabric Scraps</option>
+                            <option value="Mixed Cutting Lay Waste">Mixed Cutting Lay Waste</option>
                         </select>
                     </div>
                 </div>
@@ -1533,7 +1533,15 @@ function openEditScrapSaleModal(s) {
     document.getElementById('edit_buyer_name').value = s.buyer_name || '';
     document.getElementById('edit_buyer_phone').value = s.buyer_phone || '';
     document.getElementById('edit_buyer_company').value = s.buyer_company || '';
-    document.getElementById('edit_wastage_category').value = s.wastage_category || 'Cutting End-Bits (Short length ends & trims)';
+    const editCategorySelect = document.getElementById('edit_wastage_category');
+    const savedCategory = s.wastage_category || 'Cutting End-Bits (Short length ends & trims)';
+    if (savedCategory && !Array.from(editCategorySelect.options).some(opt => opt.value === savedCategory)) {
+        const legacyOpt = document.createElement('option');
+        legacyOpt.value = savedCategory;
+        legacyOpt.textContent = savedCategory;
+        editCategorySelect.appendChild(legacyOpt);
+    }
+    editCategorySelect.value = savedCategory;
     document.getElementById('edit_wastage_weight').value = parseFloat(s.wastage_weight || 0).toFixed(2);
     document.getElementById('edit_selling_rate').value = parseFloat(s.selling_rate || 0).toFixed(2);
     document.getElementById('edit_total_price').value = parseFloat(s.total_price || 0).toFixed(2);
