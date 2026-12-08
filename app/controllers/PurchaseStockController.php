@@ -6,6 +6,7 @@ use App\Core\Auth;
 use App\Core\DB;
 use App\Core\ModuleGuard;
 use App\Services\AuditLog;
+use App\Services\PurchaseBillSourceService;
 use App\Services\PurchaseDamageService;
 use App\Services\PurchaseStockItemOverrideService;
 use App\Services\RollRegistryService;
@@ -65,6 +66,7 @@ class PurchaseStockController extends Controller {
         };
 
         // 1. Fetch Fabric Rolls (Individual batches)
+        PurchaseBillSourceService::ensureBrandSchema();
         $rollsWhere = $buildWhere('rolls');
         $rolls = DB::fetchAll(
             "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.supplier_invoice_no, COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') AS inward_status, pb.payment_status,

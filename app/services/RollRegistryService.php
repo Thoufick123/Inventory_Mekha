@@ -1067,6 +1067,7 @@ class RollRegistryService {
      */
     public static function getConsolidatedStock(?int $concernId = null, string $search = ''): array {
         self::initTable();
+        PurchaseBillSourceService::ensureBrandSchema();
         $hasStockOverrides = (int)DB::fetchValue(
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
@@ -1141,6 +1142,7 @@ class RollRegistryService {
                     fro.edit_reason AS override_edit_reason,
                     latest_item.id AS last_item_id,
                     {$latestItemName} AS last_item_name,
+                    latest_item.brand_name AS last_item_brand_name,
                     latest_item.item_code AS last_item_code,
                     {$latestItemColor} AS last_item_color,
                     {$latestItemPattern} AS last_item_pattern,

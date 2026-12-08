@@ -73,6 +73,24 @@ class PurchaseBillSourceService
         }
         self::$schemaChecked = true;
         \App\Core\SchemaGuard::markReady('purchase_bill_source');
+        self::ensureBrandSchema();
+    }
+
+    public static function ensureBrandSchema(): void
+    {
+        if (\App\Core\SchemaGuard::isReady('purchase_bill_item_brand_v1') || DB::pdo()->inTransaction()) {
+            return;
+        }
+
+        $pbiColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM purchase_bill_items'), 'Field');
+        if (!in_array('brand_name', $pbiColumns, true)) {
+            DB::query('ALTER TABLE purchase_bill_items ADD COLUMN brand_name VARCHAR(100) NULL DEFAULT NULL AFTER item_name');
+        }
+        $labelColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM label_jobs'), 'Field');
+        if (!in_array('brand_name', $labelColumns, true)) {
+            DB::query('ALTER TABLE label_jobs ADD COLUMN brand_name VARCHAR(100) NULL DEFAULT NULL AFTER item_code');
+        }
+        \App\Core\SchemaGuard::markReady('purchase_bill_item_brand_v1');
     }
 
     public static function attachInvoiceSyncStatus(array $bills, ?int $concernId = null): array

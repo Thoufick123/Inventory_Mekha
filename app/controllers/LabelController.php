@@ -100,6 +100,7 @@ class LabelController extends Controller {
      * Display the 3-Section Label Generation Hub
      */
     public function index(): void {
+        PurchaseBillSourceService::ensureBrandSchema();
         PurchaseStockItemOverrideService::initTable();
         $cid = Auth::concernId();
         $variantModel = new Variant();
@@ -192,7 +193,7 @@ class LabelController extends Controller {
                          COALESCE(NULLIF(fg_catalog.sub_category_code, ''), sc.code) AS sub_category_code,
                          COALESCE(NULLIF(fg_catalog.sub_sub_category_code, ''), fg_subsub.code) AS sub_sub_category_code,
                          fg_subsub.name AS sub_subcategory_name,
-                         b.name AS brand_name
+                         COALESCE(NULLIF(TRIM(b.name), ''), NULLIF(TRIM(pbi.brand_name), '')) AS brand_name
                   FROM purchase_bill_items pbi
                   JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                   LEFT JOIN suppliers s ON pb.supplier_id = s.id
@@ -665,17 +666,20 @@ class LabelController extends Controller {
             return;
         }
 
+        $requestedBrandId = null;
         if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
             $existingBrand = DB::fetch(
                 "SELECT id, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
                 [(int)$bill['concern_id'], $requestedBrandName]
             );
             if ($existingBrand) {
+                $requestedBrandId = (int)$existingBrand['id'];
                 if (($existingBrand['status'] ?? 'active') !== 'active') {
-                    DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, (int)$existingBrand['id']]);
+                    DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
                 }
             } else {
                 DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [(int)$bill['concern_id'], $requestedBrandName]);
+                $requestedBrandId = (int)DB::lastInsertId();
             }
         }
 
@@ -922,9 +926,23 @@ class LabelController extends Controller {
                         (float)$labelJob['label_mrp']
                     );
                 }
+                if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
+                    if (!empty($labelJob['item_id'])) {
+                        DB::query(
+                            "UPDATE purchase_bill_items SET brand_name = ? WHERE id = ? AND concern_id = ?",
+                            [$requestedBrandName, (int)$labelJob['item_id'], (int)$labelJob['concern_id']]
+                        );
+                    }
+                    if ($requestedBrandId !== null && !empty($labelJob['variant_id'])) {
+                        DB::query(
+                            "UPDATE variants SET brand_id = ? WHERE id = ? AND concern_id = ?",
+                            [$requestedBrandId, (int)$labelJob['variant_id'], (int)$labelJob['concern_id']]
+                        );
+                    }
+                }
                 DB::query(
-                    "INSERT INTO label_jobs (concern_id, label_type, source_module, ref_id, variant_id, item_title, item_code, qr_payload, qty, printed_by, created_at)
-                     VALUES (?, ?, 'product_adding', ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    "INSERT INTO label_jobs (concern_id, label_type, source_module, ref_id, variant_id, item_title, item_code, brand_name, qr_payload, qty, printed_by, created_at)
+                     VALUES (?, ?, 'product_adding', ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
                     [
                         $labelJob['concern_id'],
                         $labelJob['label_type'],
@@ -932,6 +950,7 @@ class LabelController extends Controller {
                         $labelJob['variant_id'],
                         $labelJob['item_title'],
                         $labelJob['item_code'],
+                        $requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100 ? $requestedBrandName : null,
                         $labelJob['qr_payload'],
                         $labelJob['qty'],
                         Auth::id(),
@@ -1043,6 +1062,7 @@ class LabelController extends Controller {
 
     private function renderGeneratedLabels(bool $previewOnly, ?int $previewConcernId = null): void
     {
+        PurchaseBillSourceService::ensureBrandSchema();
         if (!$previewOnly) {
             PurchaseStockItemOverrideService::initTable();
         }
@@ -1117,6 +1137,17 @@ class LabelController extends Controller {
 
             $item = PurchaseStockItemOverrideService::applyToItems([$item], !$previewOnly)[0];
             $cid = $cid ?: (int)$item['concern_id'];
+            $requestedBrandName = trim((string)($_POST['brand_name'] ?? ''));
+            if (!$previewOnly && $requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
+                DB::query(
+                    "UPDATE purchase_bill_items SET brand_name = ? WHERE id = ? AND concern_id = ?",
+                    [$requestedBrandName, (int)$item['id'], $cid]
+                );
+                $item['brand_name'] = $requestedBrandName;
+            }
+            $resolvedRawBrandName = $requestedBrandName !== ''
+                ? $requestedBrandName
+                : (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
             $isRoll = ($item['section_type'] === 'rolls');
             $designVal = trim($item['pattern'] ?: ($item['specification'] ?: ($isRoll ? 'PLAIN' : 'STANDARD')));
             $priceVal = (float)($item['unit_price'] ?: ($item['mrp'] ?: 0));
@@ -1190,7 +1221,7 @@ class LabelController extends Controller {
                 'section_badge'  => $isRoll ? 'RAW MATERIAL' : 'PURCHASE TRIM',
                 'item_title'     => $isRoll ? $fabricName : $headerTitle,
                 'item_code'      => $tagCode,
-                'brand_name'     => $concernName,
+                'brand_name'     => $resolvedRawBrandName,
                 'category_name'  => $isRoll ? 'Fabric Rolls' : 'Garment Other Things',
                 'cost_or_ref'    => 'Bill: ' . $item['bill_no'],
                 'bill_id'        => (int)$item['purchase_bill_id'],
@@ -1213,7 +1244,8 @@ class LabelController extends Controller {
                         COALESCE(v.label_price_snapshot, v.price) AS variant_price,
                         COALESCE(v.label_mrp_snapshot, v.mrp) AS variant_mrp,
                         v.attributes AS variant_attributes, v.category_id, v.subcategory_id,
-                        c.name AS category_name, sc.name AS subcategory_name, b.name AS brand_name
+                        c.name AS category_name, sc.name AS subcategory_name,
+                        COALESCE(NULLIF(TRIM(b.name), ''), NULLIF(TRIM(pbi.brand_name), '')) AS brand_name
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                  LEFT JOIN suppliers s ON pb.supplier_id = s.id
@@ -1310,6 +1342,10 @@ class LabelController extends Controller {
                 $fgExtraDetails['Purchase Date'] = date('M Y', strtotime($singleFgPurchaseDate));
             }
 
+            $requestedFgBrandName = trim((string)($_POST['brand_name'] ?? ''));
+            $resolvedFgBrandName = $requestedFgBrandName !== ''
+                ? $requestedFgBrandName
+                : (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
             $labelData = [
                 'concern_name'   => $concernName,
                 'ref_no'         => $item['bill_no'] ?: ('PO-' . $item['purchase_bill_id']),
@@ -1332,7 +1368,7 @@ class LabelController extends Controller {
                 'section_badge'  => 'READY-MADE GARMENT',
                 'item_title'     => $prodName,
                 'item_code'      => $tagCode,
-                'brand_name'     => $concernName,
+                'brand_name'     => $resolvedFgBrandName,
                 'category_name'  => $item['category_name'] ?: 'Apparel',
                 'cost_or_ref'    => 'Vendor Bill: ' . $item['bill_no'],
                 'bill_id'        => (int)$item['purchase_bill_id'],
@@ -1367,13 +1403,15 @@ class LabelController extends Controller {
                     array_unshift($mappedVariantParams, (int)$item['purchase_bill_id']);
                 }
                 $mappedVariants = DB::fetchAll(
-                    "SELECT id, product_code, name, size,
+                    "SELECT variants.id, variants.product_code, variants.name, variants.size,
                             {$mappedPriceSql} AS price,
-                            COALESCE(label_mrp_snapshot, mrp) AS mrp,
-                            attributes
+                            COALESCE(variants.label_mrp_snapshot, variants.mrp) AS mrp,
+                            variants.attributes,
+                            b.name AS brand_name
                      FROM variants
-                     WHERE concern_id = ? AND catalog_id = ? AND status = 'active'
-                     ORDER BY id ASC",
+                     LEFT JOIN brands b ON variants.brand_id = b.id
+                     WHERE variants.concern_id = ? AND variants.catalog_id = ? AND variants.status = 'active'
+                     ORDER BY variants.id ASC",
                     $mappedVariantParams
                 );
                 if (
@@ -1456,6 +1494,9 @@ class LabelController extends Controller {
                         $variantLabel['tag_code'] = $variantTagCode;
                         $variantLabel['item_code'] = $variantTagCode;
                         $variantLabel['qr_payload'] = $variantTagCode;
+                        $variantLabel['brand_name'] = $requestedFgBrandName !== ''
+                            ? $requestedFgBrandName
+                            : (trim((string)($mappedVariant['brand_name'] ?? '')) ?: $resolvedFgBrandName);
                         $variantLabel['extra_details'] = ($labelData['extra_details'] ?? []) + $variantAttributes;
                         $includedVariantIds[(int) $mappedVariant['id']] = true;
                         for ($copy = 0; $copy < $copyCount; $copy++) {
@@ -2061,7 +2102,7 @@ class LabelController extends Controller {
                 'section_badge'  => 'CATALOG VARIANT',
                 'item_title'     => $v['name'],
                 'item_code'      => $tagCode,
-                'brand_name'     => $concernName,
+                'brand_name'     => trim((string)($v['brand_name'] ?? '')) ?: $concernName,
                 'category_name'  => $v['category_name'] ?? 'Apparel',
                 'cost_or_ref'    => 'Catalog',
                 'stock_tab'      => 'finished_goods',

@@ -202,11 +202,6 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <i class="bi bi-table text-primary fs-6"></i>
                     <h6 class="mb-0 fw-bold text-dark">Purchase Billing Items (<?= count($items) ?> Items)</h6>
                 </div>
-                <?php if (\App\Core\Auth::can('purchase_billing', 'export')): ?>
-                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/download_items?id=' . $bill['id']) ?>" class="btn btn-outline-success btn-sm py-1 px-2 d-flex align-items-center gap-1 shadow-sm">
-                    <i class="bi bi-file-earmark-spreadsheet"></i> Download Items (CSV)
-                </a>
-                <?php endif; ?>
             </div>
             <div class="table-responsive">
                 <table class="table table-sm table-hover table-bordered align-middle mb-0 small">
@@ -275,11 +270,6 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <i class="bi bi-layers text-primary fs-5"></i>
                     <h6 class="mb-0 fw-bold text-dark">Fabric Rolls Inventory & Details Table (<?= count($rolls) ?> Rolls)</h6>
                 </div>
-                <?php if (\App\Core\Auth::can('purchase_billing', 'export')): ?>
-                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/download_items?id=' . $bill['id']) ?>" class="btn btn-outline-success btn-sm py-1 px-3 d-flex align-items-center gap-1 shadow-sm">
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Items (CSV)
-                </a>
-                <?php endif; ?>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle mb-0 text-center small">
@@ -357,11 +347,6 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <i class="bi bi-box-seam text-success fs-5"></i>
                     <h6 class="mb-0 fw-bold text-dark">Other Garment Supplies Details Table (<?= count($other) ?> Items)</h6>
                 </div>
-                <?php if (\App\Core\Auth::can('purchase_billing', 'export')): ?>
-                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/download_items?id=' . $bill['id']) ?>" class="btn btn-outline-success btn-sm py-1 px-3 d-flex align-items-center gap-1 shadow-sm">
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Items (CSV)
-                </a>
-                <?php endif; ?>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle mb-0 text-center small">
@@ -421,11 +406,6 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <i class="bi bi-tag text-purple fs-5" style="color:#8b5cf6;"></i>
                     <h6 class="mb-0 fw-bold text-dark">Finished Goods Inventory & Details Table (<?= count($finished) ?> Styles)</h6>
                 </div>
-                <?php if (\App\Core\Auth::can('purchase_billing', 'export')): ?>
-                <a href="<?= \App\Core\Controller::url('/m/purchase_billing/download_items?id=' . $bill['id']) ?>" class="btn btn-outline-success btn-sm py-1 px-3 d-flex align-items-center gap-1 shadow-sm">
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Items (CSV)
-                </a>
-                <?php endif; ?>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle mb-0 text-center small">
