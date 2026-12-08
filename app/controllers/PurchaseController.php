@@ -76,12 +76,20 @@ class PurchaseController extends Controller
             }
         }
 
+        $allowedImageMimes = [
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/avif',
+            'image/heif',
+            'image/heic',
+        ];
         $extensionsToMimeTypes = [
-            'jpg' => ['image/jpeg'],
-            'jpeg' => ['image/jpeg'],
-            'png' => ['image/png'],
-            'webp' => ['image/webp'],
-            'avif' => ['image/avif', 'image/heif', 'application/octet-stream'],
+            'jpg' => $allowedImageMimes,
+            'jpeg' => $allowedImageMimes,
+            'png' => $allowedImageMimes,
+            'webp' => $allowedImageMimes,
+            'avif' => array_merge($allowedImageMimes, ['application/octet-stream']),
             'pdf' => ['application/pdf', 'application/x-pdf'],
         ];
         $filesToUpload = [];
@@ -110,7 +118,7 @@ class PurchaseController extends Controller
                 !isset($extensionsToMimeTypes[$extension]) ||
                 !in_array($mimeType, $extensionsToMimeTypes[$extension], true)
             ) {
-                throw new \RuntimeException('Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.');
+                throw new \RuntimeException("Attachment '{$originalName}' must be a JPG, PNG, WEBP, AVIF, or PDF file.");
             }
 
             $filesToUpload[] = [
@@ -901,6 +909,7 @@ class PurchaseController extends Controller
         $itemSql .= ' ORDER BY pbi.id ASC';
 
         $items = DB::fetchAll($itemSql, $itemParams);
+        $items = \App\Services\PurchaseStockItemOverrideService::applyToItems($items, false);
 
         $isProductAddingBill = ($bill['source_module'] ?? 'purchase_billing') === 'product_adding';
         $this->render('concern/purchase_billing_view', [
@@ -968,6 +977,7 @@ class PurchaseController extends Controller
         $itemSql .= ' ORDER BY pbi.id ASC';
 
         $items = DB::fetchAll($itemSql, $itemParams);
+        $items = \App\Services\PurchaseStockItemOverrideService::applyToItems($items, false);
 
         $cleanBillNo = preg_replace('/[^A-Za-z0-9_\-]/', '_', $bill['bill_no']);
         $cleanConcern = preg_replace('/[^A-Za-z0-9_\-]/', '_', $concernName);
@@ -1049,6 +1059,15 @@ class PurchaseController extends Controller
 
             $qty = (float) ($item['qty'] ?? 1);
             $weight = (float) ($item['net_weight'] ?? 0);
+            if ($weight <= 0 && (float) ($item['gross_weight'] ?? 0) > 0) {
+                $weight = (float) $item['gross_weight'];
+            }
+            if ($weight <= 0 && (float) ($item['weight_per_roll'] ?? 0) > 0) {
+                $weight = (float) $item['weight_per_roll'] * max(1.0, $qty);
+            }
+            if ($weight <= 0 && (float) ($item['variant_weight'] ?? 0) > 0) {
+                $weight = (float) $item['variant_weight'] * max(1.0, $qty);
+            }
             $unitPrice = (float) ($item['unit_price'] ?? 0);
             $baseVal = (float) ($item['total_price'] ?? 0);
             $taxVal = (float) ($item['tax_amount'] ?? 0);
