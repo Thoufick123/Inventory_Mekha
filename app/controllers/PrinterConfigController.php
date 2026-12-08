@@ -8,12 +8,24 @@ use App\Core\ModuleGuard;
 use App\Services\StickerPrinterConfigService;
 
 class PrinterConfigController extends Controller {
-    public function index(bool $isAdminScope = true): void {
+    private function enforceAccess(bool $isAdminScope): void {
         if ($isAdminScope) {
             ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
+            return;
         }
+        ModuleGuard::enforceAny([
+            'label_generation',
+            'product_adding',
+            'purchase_billing',
+            'purchase_stocks',
+            'stocks',
+            'qc_stocks',
+            'stitching_wastage',
+        ], 'view');
+    }
+
+    public function index(bool $isAdminScope = true): void {
+        $this->enforceAccess($isAdminScope);
 
         $versionsMeta = StickerPrinterConfigService::getVersionsMeta();
         $activeVersion = $versionsMeta['active_version'];
@@ -36,11 +48,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function save(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
         $label = trim((string)($_POST['version_label'] ?? ''));
@@ -54,11 +62,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function activate(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? 'v1');
         $activated = StickerPrinterConfigService::activateVersion($version);
@@ -68,11 +72,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function reset(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
         StickerPrinterConfigService::resetVersion($version);
@@ -82,11 +82,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function addVersion(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $label = trim((string)($_POST['version_label'] ?? ''));
         $created = StickerPrinterConfigService::addVersion($label !== '' ? $label : null);
@@ -96,11 +92,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function deleteVersion(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? '');
         try {
@@ -114,11 +106,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function testPrint(bool $isAdminScope = true): void {
-        if ($isAdminScope) {
-            ModuleGuard::enforceSuperAdmin();
-        } else {
-            ModuleGuard::enforce('label_generation', 'view');
-        }
+        $this->enforceAccess($isAdminScope);
 
         $config = StickerPrinterConfigService::getConfig();
         $pageDims = StickerPrinterConfigService::getComputedPageDimensions($config);

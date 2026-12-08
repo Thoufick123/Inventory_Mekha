@@ -36,6 +36,40 @@ class ModuleGuard {
         }
     }
 
+    /**
+     * Enforce that the user has access to at least one of the given modules.
+     */
+    public static function enforceAny(array $moduleCodes, string $action = 'view'): void {
+        if (!Auth::check()) {
+            $_SESSION['flash_error'] = 'Please sign in to access this page.';
+            header('Location: ' . self::url('/login'));
+            exit;
+        }
+
+        if (Auth::isSuperAdmin()) {
+            return;
+        }
+
+        $requiredAction = strtolower($action) === 'view' ? 'view|add|edit|delete' : $action;
+        $hasAnyEnabledModule = false;
+        foreach ($moduleCodes as $moduleCode) {
+            if (!Auth::hasModule($moduleCode)) {
+                continue;
+            }
+            $hasAnyEnabledModule = true;
+            if (Auth::can($moduleCode, $requiredAction)) {
+                return;
+            }
+        }
+
+        http_response_code(403);
+        $message = $hasAnyEnabledModule
+            ? "You do not have permission to '{$action}' printer configuration."
+            : "No label-enabled module is enabled for your organization.";
+        self::render403($message);
+        exit;
+    }
+
     public static function enforceSuperAdmin(): void {
         if (!Auth::check()) {
             header('Location: ' . self::url('/login'));
