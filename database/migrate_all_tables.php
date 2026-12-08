@@ -1558,6 +1558,10 @@ $tableExists = static function (string $table): bool {
 };
 
 if ($tableExists('concern_damages')) {
+    $hasDamagePhotoUrl = (bool)DB::fetch(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'concern_damages' AND COLUMN_NAME = 'damage_photo_url' LIMIT 1"
+    );
+    $damagePhotoExpr = $hasDamagePhotoUrl ? '`damage_photo_url`' : 'NULL';
     DB::query("INSERT IGNORE INTO `damages` (
         `concern_id`, `source_scope`, `damage_no`, `variant_id`, `qty`, `location`, `reason`,
         `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
@@ -1566,7 +1570,7 @@ if ($tableExists('concern_damages')) {
     )
     SELECT `concern_id`, 'CONCERN', `damage_no`, `variant_id`, `qty`, `location`, `reason`,
            `severity`, `status`, `resolution_action`, `resolution_reason`, `resolution_notes`, `loss_amount`,
-           `damage_photo_url`, `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
+           {$damagePhotoExpr}, `photo_url`, `replacement_variant_id`, `replacement_qr_code`, `replacement_inwarded_at`,
            `resolved_by`, `resolved_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`
     FROM `concern_damages`");
     DB::query("DROP TABLE `concern_damages`");
