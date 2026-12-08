@@ -309,7 +309,8 @@ class CatalogMappingController extends Controller
             'stockAlertConcernId' => $stockAlertConcernId,
             'lowStockAlertThreshold' => $lowStockAlertThreshold,
             'canEditLowStockAlert' => $canEditLowStockAlert,
-            'expiryAlertDays' => StockExpiryAlertService::alertDays(),
+            'canEditExpiryAlert' => $canEditLowStockAlert,
+            'expiryAlertDays' => StockExpiryAlertService::alertDays($stockAlertConcernId > 0 ? $stockAlertConcernId : ($cid ?: null)),
             'allConcerns' => $stockAlertConcerns,
         ]);
     }
@@ -441,11 +442,7 @@ class CatalogMappingController extends Controller
 
     public function updateExpiryAlertDays(): void
     {
-        if (!Auth::isSuperAdmin()) {
-            $this->flash('error', 'Only a Super Admin can change the global expiry alert window.');
-            $this->redirect('/production/catalog-mapping');
-            return;
-        }
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
 
         $token = $_POST['csrf_token'] ?? null;
         if (!Auth::verifyCsrfToken(is_string($token) ? $token : null)) {
@@ -454,17 +451,32 @@ class CatalogMappingController extends Controller
             return;
         }
 
+        $concernId = Auth::concernId();
+        $redirectUrl = '/production/catalog-mapping';
+        if (Auth::isSuperAdmin()) {
+            $requestedConcernId = $_POST['concern_id'] ?? null;
+            $parsedConcernId = is_scalar($requestedConcernId) ? (int)$requestedConcernId : 0;
+            $concernId = $parsedConcernId > 0 ? $parsedConcernId : null;
+            if ($concernId !== null) {
+                $redirectUrl .= '?stock_alert_concern_id=' . $concernId;
+            }
+        } elseif (!$concernId || $concernId <= 0) {
+            $this->flash('error', 'Select a concern before updating the expiry alert window.');
+            $this->redirect($redirectUrl);
+            return;
+        }
+
         $rawDays = $_POST['expiry_alert_days'] ?? null;
         $days = is_scalar($rawDays) ? filter_var((string)$rawDays, FILTER_VALIDATE_INT) : false;
         if ($days === false || $days < 0 || $days > 3650) {
             $this->flash('error', 'Expiry alert days must be a whole number between 0 and 3650.');
-            $this->redirect('/production/catalog-mapping');
+            $this->redirect($redirectUrl);
             return;
         }
 
-        StockExpiryAlertService::saveAlertDays($days);
-        $this->flash('success', 'Global expiry alert window saved.');
-        $this->redirect('/production/catalog-mapping');
+        StockExpiryAlertService::saveAlertDays($days, $concernId);
+        $this->flash('success', $concernId ? 'Concern expiry alert window saved.' : 'Global expiry alert window saved.');
+        $this->redirect($redirectUrl);
     }
 
     public function updateLowStockAlertThreshold(): void

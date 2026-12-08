@@ -10,14 +10,21 @@ class StockExpiryAlertService
 {
     private const SETTINGS_GROUP = 'inventory_alerts';
     private const SETTINGS_KEY = 'expiry_alert_days';
+    private const CONCERN_KEY_PREFIX = 'expiry_alert_days_';
     private const DEFAULT_ALERT_DAYS = 30;
     private const MAX_ALERT_DAYS = 3650;
 
-    public static function alertDays(): int
+    public static function alertDays(?int $concernId = null): int
     {
         $settings = SettingsService::getGroup(self::SETTINGS_GROUP);
-        $days = filter_var($settings[self::SETTINGS_KEY] ?? null, FILTER_VALIDATE_INT);
+        if ($concernId !== null && $concernId > 0) {
+            $concernDays = filter_var($settings[self::CONCERN_KEY_PREFIX . $concernId] ?? null, FILTER_VALIDATE_INT);
+            if ($concernDays !== false && $concernDays >= 0 && $concernDays <= self::MAX_ALERT_DAYS) {
+                return $concernDays;
+            }
+        }
 
+        $days = filter_var($settings[self::SETTINGS_KEY] ?? null, FILTER_VALIDATE_INT);
         if ($days === false || $days < 0 || $days > self::MAX_ALERT_DAYS) {
             return self::DEFAULT_ALERT_DAYS;
         }
@@ -25,14 +32,18 @@ class StockExpiryAlertService
         return $days;
     }
 
-    public static function saveAlertDays(int $days): void
+    public static function saveAlertDays(int $days, ?int $concernId = null): void
     {
         if ($days < 0 || $days > self::MAX_ALERT_DAYS) {
             throw new \InvalidArgumentException('Expiry alert days must be between 0 and 3650.');
         }
 
+        $key = ($concernId !== null && $concernId > 0)
+            ? self::CONCERN_KEY_PREFIX . $concernId
+            : self::SETTINGS_KEY;
+
         SettingsService::setMany(self::SETTINGS_GROUP, [
-            self::SETTINGS_KEY => (string)$days,
+            $key => (string)$days,
         ]);
     }
 

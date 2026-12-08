@@ -4060,6 +4060,7 @@ function buildProductAddingFields(id) {
                         <input id="fgQuickExpiryDate_${id}" type="date" class="form-control form-control-sm" data-quick-fill-field="expiry_date">
                     </div>
                 </div>
+                <div class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none fg-quick-fill-error" id="fgQuickFillError_${id}" role="alert"></div>
             </div>
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
                 <button type="button" class="btn btn-primary btn-sm px-3 ${isEditMode ? 'd-none' : ''}" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
@@ -4336,15 +4337,51 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
     refreshProductAddingHierarchyDatalists(category.value || '', subcategory.value || '');
 }
 
+function setQuickFillInlineError(fgId, message, fieldSelectors = []) {
+    const panel = document.querySelector(`#finishedCard_${fgId} .fg-quick-fill-panel`);
+    const errorEl = document.getElementById(`fgQuickFillError_${fgId}`);
+    if (panel) {
+        panel.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    }
+    if (!errorEl) return;
+
+    if (!message) {
+        errorEl.textContent = '';
+        errorEl.classList.add('d-none');
+        return;
+    }
+
+    errorEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>${escapeHtml(message)}`;
+    errorEl.classList.remove('d-none');
+    if (panel && fieldSelectors.length > 0) {
+        let firstEl = null;
+        fieldSelectors.forEach(sel => {
+            const el = panel.querySelector(sel);
+            if (el) {
+                el.classList.add('is-invalid');
+                if (!firstEl) firstEl = el;
+            }
+        });
+        if (firstEl) {
+            firstEl.focus();
+        }
+    }
+}
+
 function applyProductAddingQuickFill(fgId) {
+    setQuickFillInlineError(fgId, '');
     const tbody = document.getElementById('fgVariantTableBody_' + fgId);
     const allRows = [...(tbody?.querySelectorAll('.fg-variant-row') || [])].filter(row => row.dataset.isStocked !== '1');
     const newlyCreatedRows = allRows.filter(row => row.dataset.quickFillTarget === 'new');
     const rows = newlyCreatedRows.length > 0 ? newlyCreatedRows : allRows;
     const panel = document.querySelector(`#finishedCard_${fgId} .fg-quick-fill-panel`);
     if (!rows.length || !panel) {
-        alert('No unstocked variant rows available to apply Quick Fill.');
+        setQuickFillInlineError(fgId, 'No unstocked variant rows available to apply Quick Fill.');
         return;
+    }
+    if (!panel.dataset.inlineClearBound) {
+        panel.dataset.inlineClearBound = '1';
+        panel.addEventListener('input', () => setQuickFillInlineError(fgId, ''));
     }
     const field = name => panel.querySelector(`[data-quick-fill-field="${name}"]`)?.value.trim() || '';
     const quickProductName = field('product_name');
@@ -4361,12 +4398,12 @@ function applyProductAddingQuickFill(fgId) {
         const quantity = parseInt(quantityValue, 10);
         const autoBalance = panel.querySelector('[data-quick-fill-auto-balance]')?.checked;
         if (!Number.isInteger(quantity) || quantity < 1) {
-            alert('Enter a whole-number quantity greater than zero.');
+            setQuickFillInlineError(fgId, 'Enter a whole-number quantity greater than zero.', ['[data-quick-fill-field="quantity"]']);
             return;
         }
         if (autoBalance) {
             if (quantity < rows.length) {
-                alert(`Auto-Balance needs a total quantity of at least ${rows.length} for these variant rows.`);
+                setQuickFillInlineError(fgId, `Auto-Balance needs a total quantity of at least ${rows.length} for these variant rows.`, ['[data-quick-fill-field="quantity"]']);
                 return;
             }
             const baseQuantity = Math.floor(quantity / rows.length);
@@ -4378,11 +4415,11 @@ function applyProductAddingQuickFill(fgId) {
     }
 
     if (weightValue !== '' && (!Number.isFinite(Number(weightValue)) || Number(weightValue) < 0)) {
-        alert('Enter a valid non-negative weight.');
+        setQuickFillInlineError(fgId, 'Enter a valid non-negative weight.', ['[data-quick-fill-field="weight"]']);
         return;
     }
     if (purchaseCostValue !== '' && (!Number.isFinite(Number(purchaseCostValue)) || Number(purchaseCostValue) < 0)) {
-        alert('Enter a valid non-negative purchase cost.');
+        setQuickFillInlineError(fgId, 'Enter a valid non-negative purchase cost.', ['[data-quick-fill-field="purchase_cost"]']);
         return;
     }
     const hasPricingInput = sellingValue !== '' || mrpValue !== '' || purchaseCostValue !== '';
@@ -4396,7 +4433,11 @@ function applyProductAddingQuickFill(fgId) {
                 || (purchaseCost > 0 && (purchaseCost >= selling || purchaseCost >= mrp));
         });
         if (invalidPricing) {
-            alert('Every variant must satisfy Purchase Cost < Selling Price < MRP.');
+            setQuickFillInlineError(fgId, 'Every variant must satisfy Purchase Cost < Selling Price < MRP.', [
+                '[data-quick-fill-field="purchase_cost"]',
+                '[data-quick-fill-field="selling"]',
+                '[data-quick-fill-field="mrp"]'
+            ]);
             return;
         }
     }
@@ -4408,7 +4449,7 @@ function applyProductAddingQuickFill(fgId) {
     const subcategoryVal = quickSubEl?.value.trim() || '';
     const subSubcategoryVal = quickSubSubEl?.value.trim() || '';
     if (subSubcategoryVal && !subcategoryVal) {
-        alert('Enter a subcategory before entering a sub-subcategory.');
+        setQuickFillInlineError(fgId, 'Enter a subcategory before entering a sub-subcategory.', ['[data-quick-fill-hierarchy="subcategory"]']);
         return;
     }
     if (!validateProductAddingHierarchyField(quickCatEl, 'category', '', '', true).valid) return;

@@ -374,7 +374,7 @@ class StockController extends Controller {
                 $lowStockAlertProducts[] = $stock;
             }
         }
-        $expiryAlertDays = StockExpiryAlertService::alertDays();
+        $expiryAlertDays = StockExpiryAlertService::alertDays($cid ?: null);
         $expiryAlertProducts = StockExpiryAlertService::getExpiringProducts($cid, $expiryAlertDays);
         $expiryAlertByStockKey = [];
         foreach ($expiryAlertProducts as $expiryProduct) {
@@ -1782,7 +1782,7 @@ class StockController extends Controller {
         $rows = [];
         $totalUnits = 0.0;
         if ($alertType === 'expiry') {
-            $alertDays = StockExpiryAlertService::alertDays();
+            $alertDays = StockExpiryAlertService::alertDays($cid ?: null);
             $products = StockExpiryAlertService::getExpiringProducts($cid, $alertDays);
             $headers = ['Variant ID', 'Alert Type', 'Concern', 'Product Code', 'Product', 'Category', 'Subcategory', 'Size', 'Current Stock', 'Expiry Date', 'Days to Expiry'];
             foreach ($products as $product) {

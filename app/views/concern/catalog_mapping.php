@@ -37,15 +37,28 @@
         </div>
     <?php endif; ?>
 
-    <?php if (!empty($isSuperAdmin)): ?>
+    <?php if (!empty($canEditExpiryAlert)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <h6 class="mb-1 fw-bold text-dark"><i class="bi bi-calendar2-week text-warning me-2"></i>Stock Expiry Alerts</h6>
-                    <small class="text-muted">This global value applies to every concern. Highlight stocked products expiring within this many days; expired products are included, and 0 means expired or expiring today.</small>
+                    <small class="text-muted">Highlight stocked products expiring within this many days; expired products are included, and 0 means expired or expiring today. <?= !empty($isSuperAdmin) ? 'Set per concern or leave on All Concerns for the global default.' : 'Saved separately for your concern.' ?></small>
                 </div>
-                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-expiry-alert-days') ?>" class="d-flex align-items-end gap-2">
+                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-expiry-alert-days') ?>" class="d-flex flex-wrap align-items-end gap-2">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <?php if (!empty($isSuperAdmin)): ?>
+                        <div>
+                            <label for="expiryAlertConcernId" class="form-label small fw-semibold mb-1">Concern</label>
+                            <select name="concern_id" id="expiryAlertConcernId" class="form-select form-select-sm" style="width: 210px;" onchange="const url = new URL(window.location.href); if (this.value && this.value !== '0') { url.searchParams.set('stock_alert_concern_id', this.value); } else { url.searchParams.delete('stock_alert_concern_id'); } window.location.assign(url.toString());">
+                                <option value="0" <?= empty($stockAlertConcernId) ? 'selected' : '' ?>>All Concerns (Global Default)</option>
+                                <?php foreach ($stockAlertConcerns as $concern): ?>
+                                    <option value="<?= (int)$concern['id'] ?>" <?= ((int)$concern['id'] === (int)$stockAlertConcernId ? 'selected' : '') ?>>
+                                        <?= htmlspecialchars($concern['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($concern['code'], ENT_QUOTES, 'UTF-8') ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
                     <div>
                         <label for="expiryAlertDays" class="form-label small fw-semibold mb-1">Warning window</label>
                         <div class="input-group input-group-sm">
