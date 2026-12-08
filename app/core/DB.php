@@ -38,8 +38,36 @@ class DB {
         return self::connect();
     }
 
+    public static function reconnect(): PDO {
+        self::$instance = null;
+        return self::connect();
+    }
+
+    private static function isConnectionLostException(\Throwable $e): bool {
+        for ($cur = $e; $cur !== null; $cur = $cur->getPrevious()) {
+            if ($cur instanceof PDOException) {
+                $driverCode = (int)($cur->errorInfo[1] ?? 0);
+                if (in_array($driverCode, [2006, 2013], true)) {
+                    return true;
+                }
+                $msg = strtolower($cur->getMessage());
+                if (str_contains($msg, 'server has gone away') || str_contains($msg, 'lost connection to mysql server')) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static function beginTransaction(): bool {
-        return self::connect()->beginTransaction();
+        try {
+            return self::connect()->beginTransaction();
+        } catch (\Throwable $e) {
+            if (self::isConnectionLostException($e)) {
+                return self::reconnect()->beginTransaction();
+            }
+            throw $e;
+        }
     }
 
     public static function commit(): bool {
@@ -104,9 +132,18 @@ class DB {
     }
 
     public static function query(string $sql, array $params = []): \PDOStatement {
-        $stmt = self::connect()->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
+        try {
+            $stmt = self::connect()->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        } catch (\Throwable $e) {
+            if (self::isConnectionLostException($e) && !self::connect()->inTransaction()) {
+                $stmt = self::reconnect()->prepare($sql);
+                $stmt->execute($params);
+                return $stmt;
+            }
+            throw $e;
+        }
     }
 
     public static function fetchAll(string $sql, array $params = []): array {

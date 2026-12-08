@@ -57,7 +57,7 @@ class CloudinaryService {
      * @param string $folder Destination folder in Cloudinary (e.g. 'invento/rolls')
      * @return array|null Returns Cloudinary response array with 'secure_url' on success, or null on failure
      */
-    public static function uploadFile(string $filePath, string $originalName = '', string $folder = 'invento'): ?array {
+    private static function buildUploadCurlHandle(string $filePath, string $originalName, string $folder) {
         if (!file_exists($filePath) || !is_readable($filePath)) {
             return null;
         }
@@ -130,10 +130,20 @@ class CloudinaryService {
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => $postFields,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
             CURLOPT_SSL_VERIFYPEER => true,
         ]);
+
+        return $ch;
+    }
+
+    public static function uploadFile(string $filePath, string $originalName = '', string $folder = 'invento'): ?array {
+        $ch = self::buildUploadCurlHandle($filePath, $originalName, $folder);
+        if (!$ch) {
+            return null;
+        }
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -152,6 +162,63 @@ class CloudinaryService {
         }
 
         return null;
+    }
+
+    public static function uploadFilesBatch(array $files, string $folder = 'invento'): array {
+        $results = [];
+        if (empty($files)) {
+            return $results;
+        }
+        if (count($files) === 1 || !function_exists('curl_multi_init')) {
+            foreach ($files as $idx => $f) {
+                $results[$idx] = self::uploadFile((string)($f['tmp_name'] ?? ''), (string)($f['name'] ?? ''), $folder);
+            }
+            return $results;
+        }
+
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($files as $idx => $f) {
+            $results[$idx] = null;
+            $ch = self::buildUploadCurlHandle((string)($f['tmp_name'] ?? ''), (string)($f['name'] ?? ''), $folder);
+            if ($ch) {
+                $handles[$idx] = $ch;
+                curl_multi_add_handle($mh, $ch);
+            }
+        }
+
+        if (empty($handles)) {
+            curl_multi_close($mh);
+            return $results;
+        }
+
+        $running = null;
+        do {
+            $status = curl_multi_exec($mh, $running);
+            if ($running && curl_multi_select($mh, 0.5) === -1) {
+                usleep(10000);
+            }
+        } while ($running > 0 && $status === CURLM_OK);
+
+        foreach ($handles as $idx => $ch) {
+            $response = curl_multi_getcontent($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr  = curl_error($ch);
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+
+            if ($curlErr || $httpCode < 200 || $httpCode >= 300) {
+                error_log("Cloudinary Batch Upload Error [HTTP {$httpCode}]: {$curlErr} | Response: {$response}");
+                continue;
+            }
+            $data = json_decode((string)$response, true);
+            if (is_array($data) && !empty($data['secure_url'])) {
+                $results[$idx] = $data;
+            }
+        }
+
+        curl_multi_close($mh);
+        return $results;
     }
 
     /**
@@ -229,6 +296,35 @@ class CloudinaryService {
         }
 
         return null;
+    }
+
+    /**
+     * Save multiple uploaded files concurrently via Cloudinary (with local fallback).
+     */
+    public static function saveUploadedFilesBatch(array $files, string $subfolder = 'rolls', array $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf']): array {
+        $valid = [];
+        foreach ($files as $idx => $file) {
+            if (empty($file['tmp_name']) || empty($file['name']) || ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+                continue;
+            }
+            $ext = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
+            if (!empty($allowedExts) && !in_array($ext, $allowedExts, true)) {
+                continue;
+            }
+            $valid[$idx] = $file;
+        }
+
+        $saved = [];
+        $cloudResults = self::isConfigured() ? self::uploadFilesBatch($valid, "invento/{$subfolder}") : [];
+        foreach ($valid as $idx => $file) {
+            if (!empty($cloudResults[$idx]['secure_url'])) {
+                $saved[$idx] = $cloudResults[$idx]['secure_url'];
+                continue;
+            }
+            $saved[$idx] = self::saveUploadedFile($file, $subfolder, $allowedExts);
+        }
+
+        return $saved;
     }
 
     public static function uploadImageToCloudinary(?array $file, string $folder): ?string {

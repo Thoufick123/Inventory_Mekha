@@ -7497,8 +7497,47 @@ document.addEventListener('DOMContentLoaded', function() {
         return true;
     };
 
+    const compressAttachmentImage = function (file) {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf' || ext === 'avif' || file.size <= 350 * 1024 || typeof createImageBitmap !== 'function') {
+            return Promise.resolve(file);
+        }
+        return createImageBitmap(file).then(function (bitmap) {
+            const maxDim = 1920;
+            let width = bitmap.width;
+            let height = bitmap.height;
+            if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.max(1, Math.round(width * ratio));
+                height = Math.max(1, Math.round(height * ratio));
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                bitmap.close?.();
+                return file;
+            }
+            ctx.drawImage(bitmap, 0, 0, width, height);
+            bitmap.close?.();
+            return new Promise(function (resolve) {
+                canvas.toBlob(function (blob) {
+                    if (!blob || blob.size >= file.size) {
+                        resolve(file);
+                        return;
+                    }
+                    const baseName = file.name.replace(/\.[^.]+$/, '') || 'attachment';
+                    resolve(new File([blob], baseName + '.webp', { type: 'image/webp', lastModified: Date.now() }));
+                }, 'image/webp', 0.82);
+            });
+        }).catch(function () {
+            return file;
+        });
+    };
+
     if (attachmentsInput) {
-        attachmentsInput.addEventListener('change', function () {
+        attachmentsInput.addEventListener('change', async function () {
             const isValid = validateAttachments(true);
             if (!isValid && Array.from(attachmentsInput.files || []).length > 0) {
                 if (attachmentsPreview) {
@@ -7506,6 +7545,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     attachmentsPreview.classList.add('d-none');
                 }
                 return;
+            }
+            const selected = Array.from(attachmentsInput.files || []);
+            if (selected.length > 0 && typeof DataTransfer !== 'undefined') {
+                const optimized = await Promise.all(selected.map(compressAttachmentImage));
+                const dt = new DataTransfer();
+                optimized.forEach(function (f) { dt.items.add(f); });
+                attachmentsInput.files = dt.files;
+                validateAttachments(false);
             }
             renderAttachmentsPreview();
         });

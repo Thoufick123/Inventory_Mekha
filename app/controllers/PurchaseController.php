@@ -131,8 +131,9 @@ class PurchaseController extends Controller
             return $existingPaths;
         }
 
-        foreach ($filesToUpload as $file) {
-            $storedPath = CloudinaryService::saveUploadedFile($file, 'bills', ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf']);
+        $storedPaths = CloudinaryService::saveUploadedFilesBatch($filesToUpload, 'bills', ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf']);
+        foreach ($filesToUpload as $index => $file) {
+            $storedPath = $storedPaths[$index] ?? null;
             if (empty($storedPath)) {
                 throw new \RuntimeException('An attachment could not be stored. The purchase bill was not saved.');
             }
