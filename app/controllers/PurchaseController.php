@@ -1303,7 +1303,7 @@ class PurchaseController extends Controller
             ? '/m/product_adding'
             : '/m/purchase_billing';
         $createRedirect = $isProductAddingInvoice
-            ? '/m/product_adding'
+            ? '/m/product_adding/create'
             : '/m/purchase_billing/create';
         $cid = Auth::concernId() ?: (int) ($_POST['concern_id'] ?? 0);
         $supplierId = (int) ($_POST['supplier_id'] ?? 0);

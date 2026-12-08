@@ -155,6 +155,67 @@ class CatalogMappingController extends Controller
     /**
      * Main View: 3-Tier Category Hierarchy, Product Attributes & HSN Master
      */
+    private function fetchResolvedHsnCodes(?int $cid): array
+    {
+        $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
+                          COALESCE(con.name, 'Global') AS concern_name
+                   FROM hsn_masters hm
+                   LEFT JOIN concerns con ON con.id = hm.concern_id
+                   WHERE hm.code_type = 'HSN'";
+        $hsnParams = [];
+        if ($cid) {
+            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
+            $hsnParams[] = $cid;
+        }
+        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL ASC, hm.id DESC';
+        $rawRows = DB::fetchAll($hsnSql, $hsnParams);
+
+        if (!$cid) {
+            return array_values(array_filter($rawRows, static fn(array $row): bool => (int)($row['is_active'] ?? 0) === 1));
+        }
+
+        // Concern-specific rows (including inactive overrides) supersede Global rows for the same HSN code.
+        $resolvedByCode = [];
+        foreach ($rawRows as $row) {
+            $codeKey = strtoupper(trim((string)($row['hsn_code'] ?? '')));
+            if ($codeKey === '' || isset($resolvedByCode[$codeKey])) {
+                continue;
+            }
+            $resolvedByCode[$codeKey] = $row;
+        }
+
+        return array_values(array_filter($resolvedByCode, static fn(array $row): bool => (int)($row['is_active'] ?? 0) === 1));
+    }
+
+    private function upsertConcernHsnOverride(
+        int $concernId,
+        string $hsnCode,
+        ?string $description,
+        ?string $category,
+        ?float $gstRate,
+        int $isActive
+    ): void {
+        $existing = DB::fetch(
+            "SELECT id FROM hsn_masters WHERE concern_id = ? AND code_type = 'HSN' AND hsn_code = ? LIMIT 1",
+            [$concernId, $hsnCode]
+        );
+        if ($existing) {
+            DB::query(
+                "UPDATE hsn_masters
+                 SET description = ?, category = ?, gst_rate = ?, is_active = ?
+                 WHERE id = ?",
+                [$description, $category, $gstRate, $isActive, (int)$existing['id']]
+            );
+            return;
+        }
+
+        DB::query(
+            "INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, is_active)
+             VALUES (?, 'HSN', ?, ?, ?, ?, NULL, ?)",
+            [$concernId, $hsnCode, $description, $category, $gstRate, $isActive]
+        );
+    }
+
     public function index(): void
     {
         $this->ensureSchema();
@@ -222,18 +283,7 @@ class CatalogMappingController extends Controller
             $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
 
-        $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
-                          COALESCE(con.name, 'Global') AS concern_name
-                   FROM hsn_masters hm
-                   LEFT JOIN concerns con ON con.id = hm.concern_id
-                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
-        $hsnParams = [];
-        if ($cid) {
-            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
-            $hsnParams[] = $cid;
-        }
-        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL DESC, hm.concern_id ASC';
-        $hsnCodes = DB::fetchAll($hsnSql, $hsnParams);
+        $hsnCodes = $this->fetchResolvedHsnCodes($cid ?: null);
 
         $hsnCategories = array_values(array_filter(array_unique(array_column($hsnCodes, 'category'))));
         sort($hsnCategories);
@@ -363,18 +413,7 @@ class CatalogMappingController extends Controller
             ];
         }
 
-        $hsnSql = "SELECT hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate,
-                          hm.rate_note, COALESCE(con.name, 'Global') AS concern_name
-                   FROM hsn_masters hm
-                   LEFT JOIN concerns con ON con.id = hm.concern_id
-                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
-        $hsnParams = [];
-        if ($cid) {
-            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
-            $hsnParams[] = $cid;
-        }
-        $hsnSql .= ' ORDER BY hm.hsn_code ASC';
-        foreach (DB::fetchAll($hsnSql, $hsnParams) as $hsn) {
+        foreach ($this->fetchResolvedHsnCodes($cid ?: null) as $hsn) {
             $rows[] = [
                 'HSN', $hsn['concern_name'], $hsn['category'] ?? '', '', '', $hsn['hsn_code'],
                 $hsn['code_type'], '', '', $hsn['gst_rate'], trim((string)($hsn['description'] ?? '') . ' ' . (string)($hsn['rate_note'] ?? '')),
@@ -1986,14 +2025,17 @@ class CatalogMappingController extends Controller
         }
 
         // Access check for concern-scoped users
+        $isGlobalRowEditByConcern = false;
+        $userCid = Auth::concernId();
         if (!Auth::isSuperAdmin()) {
-            $userCid = Auth::concernId();
             if ($hsn['concern_id'] === null) {
-                $this->flash('error', 'Only Super Admin can edit Global HSN codes.');
-                $this->redirect($returnUrl);
-                return;
-            }
-            if ((int) $hsn['concern_id'] !== (int) $userCid) {
+                if (!$userCid) {
+                    $this->flash('error', 'Select a concern before editing HSN codes.');
+                    $this->redirect($returnUrl);
+                    return;
+                }
+                $isGlobalRowEditByConcern = true;
+            } elseif ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to edit HSN codes belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -2031,6 +2073,31 @@ class CatalogMappingController extends Controller
         }
 
         try {
+            if ($isGlobalRowEditByConcern && $userCid) {
+                $oldCode = (string) $hsn['hsn_code'];
+                $this->upsertConcernHsnOverride(
+                    (int) $userCid,
+                    $hsnCode,
+                    $description ?: null,
+                    $category ?: null,
+                    $gstRate,
+                    $isActive
+                );
+                if ($oldCode !== $hsnCode) {
+                    $this->upsertConcernHsnOverride(
+                        (int) $userCid,
+                        $oldCode,
+                        $hsn['description'] ?: null,
+                        $hsn['category'] ?: null,
+                        $hsn['gst_rate'] !== null ? (float) $hsn['gst_rate'] : null,
+                        0
+                    );
+                }
+                $this->flash('success', "{$codeType} Code '{$hsnCode}' updated for your concern.");
+                $this->redirect($returnUrl);
+                return;
+            }
+
             // Check duplicate code if code, type or scope changed
             $dupSql = 'SELECT id FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND id != ? AND '
                 . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
@@ -2091,14 +2158,17 @@ class CatalogMappingController extends Controller
             return;
         }
 
+        $isGlobalRowDeleteByConcern = false;
+        $userCid = Auth::concernId();
         if (!Auth::isSuperAdmin()) {
-            $userCid = Auth::concernId();
             if ($hsn['concern_id'] === null) {
-                $this->flash('error', 'Only Super Admin can delete Global HSN codes.');
-                $this->redirect($returnUrl);
-                return;
-            }
-            if ((int) $hsn['concern_id'] !== (int) $userCid) {
+                if (!$userCid) {
+                    $this->flash('error', 'Select a concern before removing HSN codes.');
+                    $this->redirect($returnUrl);
+                    return;
+                }
+                $isGlobalRowDeleteByConcern = true;
+            } elseif ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to delete HSN code belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -2107,6 +2177,19 @@ class CatalogMappingController extends Controller
 
         try {
             $code = $hsn['hsn_code'];
+            if ($isGlobalRowDeleteByConcern && $userCid) {
+                $this->upsertConcernHsnOverride(
+                    (int) $userCid,
+                    (string) $code,
+                    $hsn['description'] ?: null,
+                    $hsn['category'] ?: null,
+                    $hsn['gst_rate'] !== null ? (float) $hsn['gst_rate'] : null,
+                    0
+                );
+                $this->flash('success', "HSN Code '{$code}' removed for your concern.");
+                $this->redirect($returnUrl);
+                return;
+            }
             $catalogCount = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE hsn_code = ?', [$code]);
             $categoryCount = (int) DB::fetchValue('SELECT COUNT(*) FROM categories WHERE default_hsn = ?', [$code]);
 

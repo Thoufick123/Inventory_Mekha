@@ -875,8 +875,8 @@ if ($isEdit && !empty($existingItems)) {
                     <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
-                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
-                        <div class="invalid-feedback">Please choose at least one tax invoice / bill attachment file.</div>
+                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
+                        <div class="invalid-feedback" id="billAttachmentsError">Please choose at least one tax invoice / bill attachment file (JPG, PNG, WEBP, or PDF).</div>
                         <div id="billAttachmentsPreview" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
                         <?php if (!empty($existingAttachments)): ?>
                             <div class="mt-2 small">
@@ -2787,6 +2787,24 @@ function openRollPhotoModal(event, rollId) {
     return true;
 }
 
+function setRollPhotoInlineError(rollId, message) {
+    const trigger = document.getElementById(`rollPhotoTrigger_${rollId}`);
+    const errorEl = document.getElementById(`rollPhotoError_${rollId}`);
+    if (message) {
+        if (trigger) trigger.classList.add('border-danger', 'text-danger');
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.classList.remove('d-none');
+        }
+    } else {
+        if (trigger) trigger.classList.remove('border-danger', 'text-danger');
+        if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.classList.add('d-none');
+        }
+    }
+}
+
 function previewRollPhoto(input, rollId) {
     const card = document.getElementById(`rollCard_${rollId}`);
     if (!card) return;
@@ -2794,6 +2812,28 @@ function previewRollPhoto(input, rollId) {
     const file = input.files && input.files[0];
 
     if (file) {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+        const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowedExts.includes(ext) || (file.type && !allowedMimes.includes(file.type.toLowerCase()))) {
+            input.value = '';
+            delete card.dataset.photoUrl;
+            delete card.dataset.photoName;
+            resetRollPhotoPreview(rollId);
+            setRollPhotoInlineError(rollId, 'Only JPG, PNG, or WEBP images allowed.');
+            syncRollsTable();
+            return;
+        }
+        if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+            input.value = '';
+            delete card.dataset.photoUrl;
+            delete card.dataset.photoName;
+            resetRollPhotoPreview(rollId);
+            setRollPhotoInlineError(rollId, 'Image must be 5 MB or less.');
+            syncRollsTable();
+            return;
+        }
+        setRollPhotoInlineError(rollId, '');
         const reader = new FileReader();
         reader.onload = function(e) {
             const dataUrl = e.target.result;
@@ -2806,6 +2846,7 @@ function previewRollPhoto(input, rollId) {
         };
         reader.readAsDataURL(file);
     } else {
+        setRollPhotoInlineError(rollId, '');
         delete card.dataset.photoUrl;
         delete card.dataset.photoName;
         resetRollPhotoPreview(rollId);
@@ -5552,12 +5593,13 @@ function addRollRow() {
             <input type="date" name="rolls[${rollCounter}][expiry_date]" class="form-control form-control-sm px-1 roll-input-expiry-date" title="Optional Expiry Date">
         </td>` : ''}
         <td class="px-1 roll-photo-td">
-            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp,.avif" onchange="previewRollPhoto(this, ${rollCounter})">
+            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp" onchange="previewRollPhoto(this, ${rollCounter})">
             <label for="rollPhotoInput_${rollCounter}" id="rollPhotoTrigger_${rollCounter}" class="roll-photo-upload-btn" title="Upload roll photo">
                 <i class="bi bi-cloud-arrow-up"></i>
                 <span>Upload</span>
             </label>
             <div class="roll-photo-preview-inline d-none" id="photoPreview_${rollCounter}"></div>
+            <div class="text-danger small mt-1 d-none roll-photo-error" id="rollPhotoError_${rollCounter}" style="font-size:0.68rem;line-height:1.2;"></div>
         </td>
         <td class="text-center px-1">
             <button type="button" class="btn btn-outline-danger btn-sm roll-delete-btn" title="Delete Roll" onclick="removeRollRow(${rollCounter})">
@@ -7235,32 +7277,61 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     };
 
-    const validateAttachments = function () {
-        if (!attachmentsInput) return;
+    const validateAttachments = function (showInline = false) {
+        if (!attachmentsInput) return true;
 
-        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf'];
+        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+        const allowedMimeTypes = {
+            jpg: ['image/jpeg'],
+            jpeg: ['image/jpeg'],
+            png: ['image/png'],
+            webp: ['image/webp'],
+            pdf: ['application/pdf', 'application/x-pdf']
+        };
         const selectedFiles = Array.from(attachmentsInput.files || []);
         if (selectedFiles.length === 0 && !hasExistingAttachments) {
-            attachmentsInput.setCustomValidity('Please upload at least one tax invoice / bill attachment file.');
-            return;
+            const msg = 'Please upload at least one tax invoice / bill attachment file.';
+            attachmentsInput.setCustomValidity(msg);
+            if (showInline) {
+                showFieldError(attachmentsInput);
+            }
+            return false;
         }
         const invalidType = selectedFiles.some(function (file) {
-            return !allowedExtensions.includes(file.name.split('.').pop().toLowerCase());
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (!allowedExtensions.includes(ext)) return true;
+            if (file.type && !allowedMimeTypes[ext].includes(file.type.toLowerCase())) return true;
+            return false;
         });
         const oversizedFile = selectedFiles.some(function (file) {
-            return file.size > 5 * 1024 * 1024;
+            return file.size <= 0 || file.size > 5 * 1024 * 1024;
         });
 
-        attachmentsInput.setCustomValidity(
-            invalidType
-                ? 'Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.'
-                : (oversizedFile ? 'Each attachment must be no larger than 5 MB.' : '')
-        );
+        const msg = invalidType
+            ? 'Attachments must be JPG, PNG, WEBP, or PDF files.'
+            : (oversizedFile ? 'Each attachment must be no larger than 5 MB.' : '');
+
+        attachmentsInput.setCustomValidity(msg);
+        if (msg) {
+            if (showInline) {
+                showFieldError(attachmentsInput);
+            }
+            return false;
+        }
+        clearFieldError(attachmentsInput);
+        return true;
     };
 
     if (attachmentsInput) {
         attachmentsInput.addEventListener('change', function () {
-            validateAttachments();
+            const isValid = validateAttachments(true);
+            if (!isValid && Array.from(attachmentsInput.files || []).length > 0) {
+                if (attachmentsPreview) {
+                    attachmentsPreview.innerHTML = '';
+                    attachmentsPreview.classList.add('d-none');
+                }
+                return;
+            }
             renderAttachmentsPreview();
         });
     }

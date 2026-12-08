@@ -390,18 +390,18 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="pe-3 text-end text-nowrap">
                                             <?php
-                                            $canEditHsn = \App\Core\Auth::isSuperAdmin() || (\App\Core\Auth::can($hierarchyModule, 'edit') && $hsn['concern_id'] !== null);
-                                            $canDeleteHsn = \App\Core\Auth::isSuperAdmin() || (\App\Core\Auth::can($hierarchyModule, 'delete') && $hsn['concern_id'] !== null);
+                                            $canEditHsn = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'edit');
+                                            $canDeleteHsn = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'delete');
                                             ?>
                                             <div class="btn-group btn-group-sm">
                                                 <?php if ($canEditHsn): ?>
-                                                <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0.5" title="Edit HSN Code"
+                                                <button type="button" class="btn btn-outline-primary btn-sm px-2 py-1" title="Edit HSN Code"
                                                         onclick='openEditHsnModal(<?= json_encode($hsn, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                     <i class="bi bi-pencil-square"></i>
                                                 </button>
                                                 <?php endif; ?>
                                                 <?php if ($canDeleteHsn): ?>
-                                                <button type="button" class="btn btn-outline-danger btn-sm px-2 py-0.5" title="Delete HSN Code"
+                                                <button type="button" class="btn btn-outline-danger btn-sm px-2 py-1" title="Delete HSN Code"
                                                         onclick="confirmDeleteHsn(<?= (int) $hsn['id'] ?>, '<?= htmlspecialchars($hsn['hsn_code'], ENT_QUOTES) ?>', '<?= htmlspecialchars($hsn['description'] ?? '', ENT_QUOTES) ?>')">
                                                     <i class="bi bi-trash3"></i>
                                                 </button>
