@@ -373,7 +373,11 @@ class OutwardController extends Controller {
 
         // Show QC-inwarded production batches with any remaining Main Store stock.
         $availableBatches = DB::fetchAll("
-            SELECT b.*,
+            SELECT b.id, b.concern_id, b.production_unit_id, b.batch_no, b.variant_id, b.program_id,
+                   b.qc_batch_id, b.batch_qty, b.total_boxes, b.warehouse_id, b.warehouse_name,
+                   b.packed_by_name, b.rework_included, b.taxable_value, b.gst_amount, b.total_amount,
+                   b.bill_no, b.outward_id, b.fabric_details, b.mfg_date, b.exp_date, b.status,
+                   b.approved_by, b.approved_at, b.created_at,
                    COALESCE(v.name, p.program_name, 'Finished Production Batch') AS product_name,
                    v.product_code, v.size, p.program_no, qi.qc_no,
                    COALESCE((

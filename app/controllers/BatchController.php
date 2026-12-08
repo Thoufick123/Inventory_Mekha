@@ -149,7 +149,11 @@ class BatchController extends Controller {
         $totalBatches = (int)DB::fetchValue("SELECT COUNT(*) {$baseFrom}", $params);
         $totalPages = max(1, (int)ceil($totalBatches / $perPage));
 
-        $sql = "SELECT b.*,
+        $sql = "SELECT b.id, b.concern_id, b.production_unit_id, b.batch_no, b.variant_id, b.program_id,
+                       b.qc_batch_id, b.batch_qty, b.total_boxes, b.warehouse_id, b.warehouse_name,
+                       b.packed_by_name, b.rework_included, b.taxable_value, b.gst_amount, b.total_amount,
+                       b.bill_no, b.outward_id, b.fabric_details, b.mfg_date, b.exp_date, b.status,
+                       b.approved_by, b.approved_at, b.created_at,
                        v.name AS variant_name, v.product_code, v.size, v.weight_unit, v.price, v.mrp,
                        p.program_no, p.program_name,
                        pu.name AS production_unit_name, pu.code AS production_unit_code,

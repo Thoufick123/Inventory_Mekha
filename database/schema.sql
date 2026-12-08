@@ -1,4 +1,4 @@
-﻿-- Invento ERP Canonical Schema (Synced with Live invento_db + Phases 2, 5, 6 Migrations)
+-- Invento ERP Canonical Schema (Synced with Live invento_db + Phases 2, 5, 6 Migrations)
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 

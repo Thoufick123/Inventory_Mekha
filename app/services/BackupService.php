@@ -635,13 +635,26 @@ class BackupService
             throw new RuntimeException('Unable to open the SQL dump file for writing.');
         }
 
+        // Stream rows unbuffered so large tables do not exhaust PHP memory.
+        $prevBuffered = null;
+        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+            try {
+                $prevBuffered = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+            } catch (Throwable $ignored) {
+                $prevBuffered = null;
+            }
+        }
+
         try {
             fwrite($stream, "-- Inventory Mekha database backup\nSET FOREIGN_KEY_CHECKS=0;\n");
             $tables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_NUM);
             foreach ($tables as $tableRow) {
                 $tableName = (string)$tableRow[0];
                 $identifier = '`' . str_replace('`', '``', $tableName) . '`';
-                $createRow = $pdo->query("SHOW CREATE TABLE {$identifier}")->fetch(PDO::FETCH_ASSOC);
+                $createStmt = $pdo->query("SHOW CREATE TABLE {$identifier}");
+                $createRow = $createStmt->fetch(PDO::FETCH_ASSOC);
+                $createStmt->closeCursor();
                 $createSql = $createRow['Create Table'] ?? null;
                 if (!is_string($createSql) || $createSql === '') {
                     throw new RuntimeException('Unable to read the schema for table ' . $tableName . '.');
@@ -655,6 +668,7 @@ class BackupService
                     $columns[] = '`' . str_replace('`', '``', (string)$meta['name']) . '`';
                 }
                 if ($columns === []) {
+                    $statement->closeCursor();
                     continue;
                 }
                 $columnSql = implode(', ', $columns);
@@ -662,12 +676,15 @@ class BackupService
                     $values = array_map(static fn($value): string => self::quoteSqlValue($pdo, $value), $row);
                     fwrite($stream, 'INSERT INTO ' . $identifier . ' (' . $columnSql . ') VALUES (' . implode(', ', $values) . ");\n");
                 }
+                $statement->closeCursor();
             }
             $views = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'VIEW'")->fetchAll(PDO::FETCH_NUM);
             foreach ($views as $viewRow) {
                 $viewName = (string)$viewRow[0];
                 $identifier = '`' . str_replace('`', '``', $viewName) . '`';
-                $viewDefinition = $pdo->query("SHOW CREATE VIEW {$identifier}")->fetch(PDO::FETCH_ASSOC);
+                $viewStmt = $pdo->query("SHOW CREATE VIEW {$identifier}");
+                $viewDefinition = $viewStmt->fetch(PDO::FETCH_ASSOC);
+                $viewStmt->closeCursor();
                 $createSql = $viewDefinition['Create View'] ?? null;
                 if (!is_string($createSql) || $createSql === '') {
                     throw new RuntimeException('Unable to read the definition for view ' . $viewName . '.');
@@ -680,6 +697,12 @@ class BackupService
                 throw new RuntimeException('Unable to flush the SQL dump file.');
             }
         } finally {
+            if ($prevBuffered !== null && defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+                try {
+                    $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, (bool)$prevBuffered);
+                } catch (Throwable $ignored) {
+                }
+            }
             fclose($stream);
         }
     }
