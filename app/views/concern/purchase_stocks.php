@@ -244,7 +244,7 @@
                                     $labelPrice = (float)($cr['last_item_unit_price'] ?: ($cr['last_item_mrp'] ?: 0));
                                     $labelHeader = '';
                                     $labelRef = $cr['last_bill_no'] ?: ('PO-' . ($cr['last_item_bill_id'] ?? ''));
-                                    $labelConcern = \App\Core\Auth::concern()['name'] ?? 'GRM Inventory';
+                                    $labelConcern = trim((string)($cr['last_item_brand_name'] ?? '')) ?: (\App\Core\Auth::concern()['name'] ?? 'GRM Inventory');
                                     $qrPayload = \App\Services\QrService::generateTagCode(
                                         $cr['last_item_name'] ?: 'Fabric',
                                         $cr['last_item_color'] ?? '',
@@ -763,7 +763,7 @@
                                         (string)$g['id']
                                     );
                                     $labelPrice = '₹' . number_format($uPrice, 2);
-                                    $labelConcern = $g['concern_name'] ?: 'GRM Inventory';
+                                    $labelConcern = trim((string)($g['brand_name'] ?? '')) ?: ($g['concern_name'] ?: 'GRM Inventory');
                                     $labelRef = $g['bill_no'] ?: ('PO-' . $g['purchase_bill_id']);
                                 ?>
                                     <tr>
