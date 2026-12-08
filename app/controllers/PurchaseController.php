@@ -1003,8 +1003,6 @@ class PurchaseController extends Controller
             'Item Code / Roll No',
             'Item / Product Name',
             'HSN Code',
-            'Color / Shade',
-            'Design / Pattern',
             'Quantity',
             'Unit',
             'Weight (kg)',
@@ -1018,6 +1016,7 @@ class PurchaseController extends Controller
         ];
         fputcsv($out, $itemCsvHeaders);
 
+        $secCounters = ['rolls' => 0, 'garment_other' => 0, 'finished_goods' => 0];
         $totalBase = 0.0;
         $totalTax = 0.0;
         $totalNet = 0.0;
@@ -1025,12 +1024,27 @@ class PurchaseController extends Controller
         $totalWt = 0.0;
 
         foreach ($items as $idx => $item) {
-            $sectionLabel = match ($item['section_type'] ?? '') {
+            $secType = (string) ($item['section_type'] ?? '');
+            $secCounters[$secType] = ($secCounters[$secType] ?? 0) + 1;
+            $sectionLabel = match ($secType) {
                 'rolls' => 'Fabric Rolls',
                 'garment_other' => 'Other Garment Supplies',
                 'finished_goods' => 'Finished Goods',
-                default => ucfirst(str_replace('_', ' ', $item['section_type'] ?? 'General'))
+                default => ucfirst(str_replace('_', ' ', $secType ?: 'General'))
             };
+
+            $rawCode = trim((string) ($item['item_code'] ?? ''));
+            if ($secType === 'rolls') {
+                $dispCode = ($rawCode !== '' && !preg_match('/^roll/i', $rawCode))
+                    ? ('Roll #' . $rawCode)
+                    : ($rawCode ?: 'Roll #' . $secCounters['rolls']);
+            } elseif ($secType === 'garment_other') {
+                $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
+            } elseif ($secType === 'finished_goods') {
+                $dispCode = $rawCode !== '' ? $rawCode : ('Finished Good #' . $secCounters['finished_goods']);
+            } else {
+                $dispCode = $rawCode ?: '-';
+            }
 
             $qty = (float) ($item['qty'] ?? 1);
             $weight = (float) ($item['net_weight'] ?? 0);
@@ -1049,11 +1063,9 @@ class PurchaseController extends Controller
             fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
                 $idx + 1,
                 $sectionLabel,
-                $item['item_code'] ?: '-',
+                $dispCode,
                 $item['item_name'] ?: '-',
                 $item['hsn_code'] ?: '-',
-                $item['color'] ?: ($item['specification'] ?: '-'),
-                $item['pattern'] ?: '-',
                 $qty,
                 $item['unit'] ?: 'Pcs',
                 number_format($weight, 3, '.', ''),
@@ -1071,8 +1083,6 @@ class PurchaseController extends Controller
         fputcsv($out, []);
         fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
             'TOTAL',
-            '',
-            '',
             '',
             '',
             '',
