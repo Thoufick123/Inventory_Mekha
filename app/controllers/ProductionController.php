@@ -2660,6 +2660,11 @@ class ProductionController extends Controller {
                            WHERE stitched.cutting_id = cl.id
                              AND stitched.status = 'completed'
                        ) AS has_completed_stitching,
+                       EXISTS (
+                           SELECT 1
+                           FROM stitching_logs sl_any
+                           WHERE sl_any.cutting_id = cl.id
+                       ) AS has_any_stitching,
                        (SELECT COUNT(*) FROM cutting_items WHERE cutting_id = cl.id) AS variant_count,
                        (SELECT COALESCE(SUM(cut_pieces), 0) FROM cutting_items WHERE cutting_id = cl.id) AS total_cut_pieces_sum,
                        (SELECT COUNT(DISTINCT program_roll_id) FROM cutting_items WHERE cutting_id = cl.id) AS rolls_used_count
@@ -2832,6 +2837,16 @@ class ProductionController extends Controller {
             );
             if (!$completedStitching) {
                 $this->flash('error', 'A received cutting batch can be outwarded only after its stitching process is completed.');
+                $this->redirect('/production/cutting?tab=outward');
+                return;
+            }
+        } else {
+            $alreadyStitched = DB::fetchValue(
+                "SELECT id FROM stitching_logs WHERE cutting_id = ? LIMIT 1",
+                [$cuttingId]
+            );
+            if ($alreadyStitched) {
+                $this->flash('error', 'This cutting batch has already been used in Stitching and cannot be outwarded from Cutting.');
                 $this->redirect('/production/cutting?tab=outward');
                 return;
             }

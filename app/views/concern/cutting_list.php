@@ -37,7 +37,10 @@
     $eligibleOutwardBatches = array_values(array_filter(
         $batches ?? [],
         static fn($b) => empty($b['outward_id'])
-            && (empty($b['inward_source_outward_id']) || !empty($b['has_completed_stitching']))
+            && (
+                (!empty($b['inward_source_outward_id']) && !empty($b['has_completed_stitching']))
+                || (empty($b['inward_source_outward_id']) && empty($b['has_any_stitching']))
+            )
     ));
     $outwardedBatches = array_values(array_filter(
         $batches ?? [],
