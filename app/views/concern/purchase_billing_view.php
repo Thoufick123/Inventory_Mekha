@@ -608,6 +608,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                         <tbody>
                             <?php
                             $printIdx = 1;
+                            $secCounters = ['rolls' => 0, 'garment_other' => 0, 'finished_goods' => 0];
                             $printBaseTotal = 0.0;
                             $printTaxTotal = 0.0;
                             $printNetTotal = 0.0;
@@ -668,9 +669,14 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 $printIgstTotal += $igstTax;
 
                                 // Item Code display
+                                $secCounters[$secType] = ($secCounters[$secType] ?? 0) + 1;
                                 $rawCode = trim($it['item_code'] ?? '');
                                 if ($secType === 'rolls') {
-                                    $dispCode = (!empty($rawCode) && !preg_match('/^roll/i', $rawCode)) ? ('Roll #' . $rawCode) : ($rawCode ?: 'Roll #' . $printIdx);
+                                    $dispCode = (!empty($rawCode) && !preg_match('/^roll/i', $rawCode)) ? ('Roll #' . $rawCode) : ($rawCode ?: 'Roll #' . $secCounters['rolls']);
+                                } elseif ($secType === 'garment_other') {
+                                    $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
+                                } elseif ($secType === 'finished_goods') {
+                                    $dispCode = $rawCode !== '' ? $rawCode : ('Finished Good #' . $secCounters['finished_goods']);
                                 } else {
                                     $dispCode = $rawCode ?: '-';
                                 }
