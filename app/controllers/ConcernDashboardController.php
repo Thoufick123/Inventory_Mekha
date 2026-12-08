@@ -101,17 +101,17 @@ class ConcernDashboardController extends Controller {
         );
 
         $dailySalesRows = DB::fetchAll(
-            "SELECT DATE(invoice_date) AS dt, COALESCE(SUM(net_amount), 0) AS total
+            "SELECT invoice_date AS dt, COALESCE(SUM(net_amount), 0) AS total
              FROM sales_invoices
              WHERE voided_at IS NULL AND invoice_date >= ? {$cidWhereSales}
-             GROUP BY DATE(invoice_date)",
+             GROUP BY invoice_date",
             array_merge([$sinceDate], $cidParams)
         );
         $dailyPurchaseRows = DB::fetchAll(
-            "SELECT DATE(bill_date) AS dt, COALESCE(SUM(net_amount), 0) AS total
+            "SELECT bill_date AS dt, COALESCE(SUM(net_amount), 0) AS total
              FROM purchase_bills
              WHERE bill_date >= ? {$cidWhereSales}
-             GROUP BY DATE(bill_date)",
+             GROUP BY bill_date",
             array_merge([$sinceDate], $cidParams)
         );
 
@@ -184,7 +184,8 @@ class ConcernDashboardController extends Controller {
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT sl.*, v.name AS variant_name, v.product_code, v.price, u.name AS user_name, con.name AS concern_name
+        $sql = "SELECT sl.id, sl.created_at, sl.ref_module, sl.qty_in, sl.qty_out,
+                       v.name AS variant_name, v.product_code, u.name AS user_name, con.name AS concern_name
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
                 LEFT JOIN concerns con ON sl.concern_id = con.id
@@ -198,9 +199,9 @@ class ConcernDashboardController extends Controller {
         }
 
         if (!empty($range['start_date']) && !empty($range['end_date'])) {
-            $sql .= " AND DATE(sl.created_at) >= ? AND DATE(sl.created_at) <= ?";
-            $params[] = $range['start_date'];
-            $params[] = $range['end_date'];
+            $sql .= " AND sl.created_at >= ? AND sl.created_at <= ?";
+            $params[] = $range['start_date'] . ' 00:00:00';
+            $params[] = $range['end_date'] . ' 23:59:59';
         }
 
         $sql .= " ORDER BY sl.id DESC";

@@ -232,56 +232,26 @@ class OutwardController extends Controller {
         $perPage      = max(5, (int)($_GET['per_page'] ?? 10));
         $offset       = ($page - 1) * $perPage;
 
-        $sql = "SELECT o.*, si.invoice_no AS sales_invoice_no,
-                       con.name AS source_concern_name, con.code AS source_concern_code,
-                       dest_con.name AS dest_concern_name, dest_con.code AS dest_concern_code,
-                       c.name AS customer_name,
-                       COALESCE(pob.cartons_count, o.total_boxes, b.total_boxes, 1) AS cartons_count,
-                       COALESCE(
-                           NULLIF((SELECT SUM(qty) FROM outward_items oi WHERE oi.outward_id = o.id), 0),
-                           NULLIF(pob.pieces_count, 0),
-                           NULLIF(b.batch_qty, 0),
-                           oat.asset_count,
-                           490
-                       ) AS pieces_count,
-                       b.batch_no,
-                       b.id AS linked_batch_id,
-                       COALESCE(oat.asset_names, v.name, p.program_name, 'KIDS - BABY - DRESS') AS product_name,
-                       v.id AS variant_id,
-                       COALESCE(oat.asset_codes, NULLIF(v.product_code, ''), CAST(v.id AS CHAR)) AS product_code, v.size,
-                       COALESCE(oat.asset_count, 0) AS asset_count,
-                       COALESCE((
-                           SELECT SUM(COALESCE(ii.accepted_qty, ii.qty, 0))
-                           FROM inward_items ii
-                           JOIN inwards i ON i.id = ii.inward_id
-                           WHERE i.outward_id = o.id
-                       ), 0) AS inward_accepted_qty,
-                       COALESCE((
-                           SELECT SUM(COALESCE(ii.rejected_qty, 0))
-                           FROM inward_items ii
-                           JOIN inwards i ON i.id = ii.inward_id
-                           WHERE i.outward_id = o.id
-                       ), 0) AS inward_rejected_qty,
-                       COALESCE((
-                           SELECT COUNT(*)
-                           FROM inward_asset_items iai
-                           JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
-                           WHERE oai.outward_id = o.id
-                       ), 0) AS inward_asset_count,
-                       p.program_no,
-                       pu.name AS production_unit_name, pu.code AS production_unit_code,
-                       COALESCE(NULLIF(o.vehicle_number, ''), '-') AS display_vehicle,
-                       COALESCE(o.dispatched_by_name, 'System Administrator') AS display_dispatched_by,
-                       COALESCE(o.warehouse_name, b.warehouse_name, 'wareouse (WH-01)') AS display_warehouse_name,
-                       COALESCE(o.dispatched_at, o.created_at) AS display_dispatched_at
+        $baseFrom = "
                 FROM outwards o
                 LEFT JOIN concerns con ON o.concern_id = con.id
                 LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
                 LEFT JOIN customers c ON o.customer_id = c.id
                 LEFT JOIN sales_invoices si ON si.id = o.sales_invoice_id
-                LEFT JOIN production_outward_batches pob ON pob.outward_id = o.id
+                LEFT JOIN (
+                    SELECT outward_id, MIN(batch_id) AS batch_id, SUM(cartons_count) AS cartons_count, SUM(pieces_count) AS pieces_count
+                    FROM production_outward_batches
+                    GROUP BY outward_id
+                ) pob ON pob.outward_id = o.id
                 LEFT JOIN batches b ON pob.batch_id = b.id
-                LEFT JOIN variants v ON (b.variant_id = v.id OR (SELECT oi.variant_id FROM outward_items oi WHERE oi.outward_id = o.id LIMIT 1) = v.id)
+                LEFT JOIN (
+                    SELECT oi.outward_id,
+                           MIN(oi.variant_id) AS first_variant_id,
+                           SUM(oi.qty) AS total_item_qty
+                    FROM outward_items oi
+                    GROUP BY oi.outward_id
+                ) ois ON ois.outward_id = o.id
+                LEFT JOIN variants v ON v.id = COALESCE(b.variant_id, ois.first_variant_id)
                 LEFT JOIN (
                     SELECT oai.outward_id,
                            COUNT(*) AS asset_count,
@@ -299,30 +269,103 @@ class OutwardController extends Controller {
 
         // Outward records belong to the source concern; destinations only receive them in Inward.
         if ($selectedConcernId) {
-            $sql .= " AND o.concern_id = ?";
+            $baseFrom .= " AND o.concern_id = ?";
             $params[] = $selectedConcernId;
         }
 
         if ($search !== '') {
-            $sql .= " AND (o.outward_no LIKE ? OR b.batch_no LIKE ? OR v.name LIKE ? OR oat.asset_names LIKE ? OR oat.asset_codes LIKE ? OR o.vehicle_number LIKE ? OR o.warehouse_name LIKE ? OR dest_con.name LIKE ? OR c.name LIKE ?)";
+            $baseFrom .= " AND (o.outward_no LIKE ? OR b.batch_no LIKE ? OR v.name LIKE ? OR oat.asset_names LIKE ? OR oat.asset_codes LIKE ? OR o.vehicle_number LIKE ? OR o.warehouse_name LIKE ? OR dest_con.name LIKE ? OR c.name LIKE ?)";
             $term = "%{$search}%";
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
+            array_push($params, $term, $term, $term, $term, $term, $term, $term, $term, $term);
+            $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) {$baseFrom}", $params);
+        } else {
+            $simpleWhere = "WHERE COALESCE(o.damage_transfer, 0) = 0";
+            $simpleParams = [];
+            if ($selectedConcernId) {
+                $simpleWhere .= " AND o.concern_id = ?";
+                $simpleParams[] = $selectedConcernId;
+            }
+            $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) FROM outwards o {$simpleWhere}", $simpleParams);
         }
 
-        $countSql = "SELECT COUNT(*) FROM (" . $sql . ") AS cnt_tbl";
-        $totalRecords = (int)DB::fetchValue($countSql, $params);
         $totalPages = max(1, (int)ceil($totalRecords / $perPage));
 
-        $sql .= " ORDER BY o.id DESC LIMIT {$perPage} OFFSET {$offset}";
+        $sql = "SELECT o.*, si.invoice_no AS sales_invoice_no,
+                       con.name AS source_concern_name, con.code AS source_concern_code,
+                       dest_con.name AS dest_concern_name, dest_con.code AS dest_concern_code,
+                       c.name AS customer_name,
+                       COALESCE(pob.cartons_count, o.total_boxes, b.total_boxes, 1) AS cartons_count,
+                       COALESCE(
+                           NULLIF(ois.total_item_qty, 0),
+                           NULLIF(pob.pieces_count, 0),
+                           NULLIF(b.batch_qty, 0),
+                           oat.asset_count,
+                           490
+                       ) AS pieces_count,
+                       b.batch_no,
+                       b.id AS linked_batch_id,
+                       COALESCE(oat.asset_names, v.name, p.program_name, 'KIDS - BABY - DRESS') AS product_name,
+                       v.id AS variant_id,
+                       COALESCE(oat.asset_codes, NULLIF(v.product_code, ''), CAST(v.id AS CHAR)) AS product_code, v.size,
+                       COALESCE(oat.asset_count, 0) AS asset_count,
+                       0 AS inward_accepted_qty,
+                       0 AS inward_rejected_qty,
+                       0 AS inward_asset_count,
+                       p.program_no,
+                       pu.name AS production_unit_name, pu.code AS production_unit_code,
+                       COALESCE(NULLIF(o.vehicle_number, ''), '-') AS display_vehicle,
+                       COALESCE(o.dispatched_by_name, 'System Administrator') AS display_dispatched_by,
+                       COALESCE(o.warehouse_name, b.warehouse_name, 'wareouse (WH-01)') AS display_warehouse_name,
+                       COALESCE(o.dispatched_at, o.created_at) AS display_dispatched_at
+                {$baseFrom}
+                ORDER BY o.id DESC LIMIT {$perPage} OFFSET {$offset}";
         $outwards = DB::fetchAll($sql, $params);
+
+        if (!empty($outwards)) {
+            $outwardIds = array_map(static fn(array $r): int => (int)$r['id'], $outwards);
+            $phIds = implode(',', array_fill(0, count($outwardIds), '?'));
+
+            $inwardSums = [];
+            foreach (DB::fetchAll(
+                "SELECT i.outward_id,
+                        COALESCE(SUM(COALESCE(ii.accepted_qty, ii.qty, 0)), 0) AS accepted_qty,
+                        COALESCE(SUM(COALESCE(ii.rejected_qty, 0)), 0) AS rejected_qty
+                 FROM inwards i
+                 JOIN inward_items ii ON ii.inward_id = i.id
+                 WHERE i.outward_id IN ({$phIds})
+                 GROUP BY i.outward_id",
+                $outwardIds
+            ) as $row) {
+                $inwardSums[(int)$row['outward_id']] = [
+                    'accepted' => (float)$row['accepted_qty'],
+                    'rejected' => (float)$row['rejected_qty'],
+                ];
+            }
+
+            $inwardAssetCounts = [];
+            foreach (DB::fetchAll(
+                "SELECT oai.outward_id, COUNT(*) AS cnt
+                 FROM inward_asset_items iai
+                 JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
+                 WHERE oai.outward_id IN ({$phIds})
+                 GROUP BY oai.outward_id",
+                $outwardIds
+            ) as $row) {
+                $inwardAssetCounts[(int)$row['outward_id']] = (int)$row['cnt'];
+            }
+
+            foreach ($outwards as &$ow) {
+                $oid = (int)$ow['id'];
+                if (isset($inwardSums[$oid])) {
+                    $ow['inward_accepted_qty'] = $inwardSums[$oid]['accepted'];
+                    $ow['inward_rejected_qty'] = $inwardSums[$oid]['rejected'];
+                }
+                if (isset($inwardAssetCounts[$oid])) {
+                    $ow['inward_asset_count'] = $inwardAssetCounts[$oid];
+                }
+            }
+            unset($ow);
+        }
 
         // All created concerns for multi-concern transfers, dispatching & filtering
         $allConcerns = DB::fetchAll("SELECT id, name, code, address, status FROM concerns ORDER BY id ASC");

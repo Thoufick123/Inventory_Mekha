@@ -107,54 +107,56 @@ class BatchController extends Controller {
         $perPage         = max(5, (int)($_GET['per_page'] ?? 10));
         $offset          = ($page - 1) * $perPage;
 
-        $sql = "SELECT b.*, 
-                       v.name AS variant_name, v.product_code, v.size, v.weight_unit, v.price, v.mrp,
-                       p.program_no, p.program_name,
-                       pu.name AS production_unit_name, pu.code AS production_unit_code,
-                       u.name AS approver_name,
-                       o.outward_no, o.gate_pass_no, dest_con.name AS dest_concern_name
+        $baseFrom = "
                 FROM batches b
                 LEFT JOIN variants v ON b.variant_id = v.id
                 LEFT JOIN production_programs p ON b.program_id = p.id
                 LEFT JOIN production_units pu ON b.production_unit_id = pu.id
                 LEFT JOIN users u ON b.approved_by = u.id
-                LEFT JOIN outwards o ON (b.outward_id = o.id OR (SELECT pob.outward_id FROM production_outward_batches pob WHERE pob.batch_id = b.id LIMIT 1) = o.id)
+                LEFT JOIN (
+                    SELECT batch_id, MIN(outward_id) AS outward_id
+                    FROM production_outward_batches
+                    GROUP BY batch_id
+                ) pob_one ON pob_one.batch_id = b.id
+                LEFT JOIN outwards o ON o.id = COALESCE(b.outward_id, pob_one.outward_id)
                 LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
                 WHERE 1=1";
         $params = [];
 
         if ($cid) {
-            $sql .= " AND (b.concern_id = ? OR b.concern_id IS NULL)";
+            $baseFrom .= " AND (b.concern_id = ? OR b.concern_id IS NULL)";
             $params[] = $cid;
         }
 
         if ($statusFilter !== '') {
-            $sql .= " AND UPPER(b.status) = ?";
+            $baseFrom .= " AND b.status = ?";
             $params[] = strtoupper($statusFilter);
         }
 
         if ($warehouseFilter !== '') {
-            $sql .= " AND (b.warehouse_name LIKE ? OR b.warehouse_id = ?)";
+            $baseFrom .= " AND (b.warehouse_name LIKE ? OR b.warehouse_id = ?)";
             $params[] = "%{$warehouseFilter}%";
             $params[] = (int)$warehouseFilter;
         }
 
         if ($search !== '') {
-            $sql .= " AND (b.batch_no LIKE ? OR p.program_no LIKE ? OR v.name LIKE ? OR b.warehouse_name LIKE ? OR o.outward_no LIKE ?)";
+            $baseFrom .= " AND (b.batch_no LIKE ? OR p.program_no LIKE ? OR v.name LIKE ? OR b.warehouse_name LIKE ? OR o.outward_no LIKE ?)";
             $term = "%{$search}%";
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
-            $params[] = $term;
+            array_push($params, $term, $term, $term, $term, $term);
         }
 
         // Count total for pagination
-        $countSql = "SELECT COUNT(*) FROM (" . $sql . ") AS cnt_tbl";
-        $totalBatches = (int)DB::fetchValue($countSql, $params);
+        $totalBatches = (int)DB::fetchValue("SELECT COUNT(*) {$baseFrom}", $params);
         $totalPages = max(1, (int)ceil($totalBatches / $perPage));
 
-        $sql .= " ORDER BY b.id DESC LIMIT {$perPage} OFFSET {$offset}";
+        $sql = "SELECT b.*,
+                       v.name AS variant_name, v.product_code, v.size, v.weight_unit, v.price, v.mrp,
+                       p.program_no, p.program_name,
+                       pu.name AS production_unit_name, pu.code AS production_unit_code,
+                       u.name AS approver_name,
+                       o.outward_no, o.gate_pass_no, dest_con.name AS dest_concern_name
+                {$baseFrom}
+                ORDER BY b.id DESC LIMIT {$perPage} OFFSET {$offset}";
         $batches = DB::fetchAll($sql, $params);
 
         // Warehouses list for filter dropdown
@@ -238,20 +240,31 @@ class BatchController extends Controller {
             return;
         }
 
-        // Compute total remaining pieces for each QC inspection so dropdown displays correct rem pcs
+        // Batch-compute remaining pieces across all QC inspections in 1 query
+        $qcPackedMap = [];
+        if (!empty($qcList)) {
+            $qcIds = array_map(static fn(array $q): int => (int)$q['id'], $qcList);
+            $phQc = implode(',', array_fill(0, count($qcIds), '?'));
+            $packedRows = DB::fetchAll(
+                "SELECT qc_batch_id, COALESCE(SUM(batch_qty), 0) AS packed_qty
+                 FROM batches
+                 WHERE qc_batch_id IN ({$phQc}) AND (concern_id = ? OR concern_id IS NULL)
+                 GROUP BY qc_batch_id",
+                array_merge($qcIds, [$cid])
+            );
+            foreach ($packedRows as $pr) {
+                $qcPackedMap[(int)$pr['qc_batch_id']] = (float)$pr['packed_qty'];
+            }
+        }
         foreach ($qcList as &$item) {
             $itemTotal = (float)($item['passed_qty'] ?? 0);
-            $itemPacked = (float)DB::fetchValue("
-                SELECT COALESCE(SUM(batch_qty), 0) 
-                FROM batches 
-                WHERE qc_batch_id = ? AND (concern_id = ? OR concern_id IS NULL)
-            ", [$item['id'], $cid]);
+            $itemPacked = $qcPackedMap[(int)$item['id']] ?? 0.0;
             $item['passed_rem'] = max(0, (int)($itemTotal - $itemPacked));
         }
         unset($item);
 
         $totalPassed = (float)($selectedQc['passed_qty'] ?? 0);
-        $packed = (float)DB::fetchValue("
+        $packed = $qcPackedMap[(int)$selectedQc['id']] ?? (float)DB::fetchValue("
             SELECT COALESCE(SUM(batch_qty), 0) 
             FROM batches 
             WHERE qc_batch_id = ? AND (concern_id = ? OR concern_id IS NULL)
@@ -302,26 +315,39 @@ class BatchController extends Controller {
             }
         }
 
+        // Pre-aggregate already packed quantities per variant in 2 batched queries
+        $packedByItemVariant = [];
+        foreach (DB::fetchAll(
+            "SELECT bi.variant_id, COALESCE(SUM(bi.qty), 0) AS packed_qty
+             FROM batch_items bi
+             JOIN batches b ON bi.batch_id = b.id
+             WHERE b.qc_batch_id = ? AND (b.concern_id = ? OR b.concern_id IS NULL)
+             GROUP BY bi.variant_id",
+            [$selectedQc['id'], $cid]
+        ) as $row) {
+            $packedByItemVariant[(int)$row['variant_id']] = (float)$row['packed_qty'];
+        }
+
+        $packedLegacyVariant = [];
+        foreach (DB::fetchAll(
+            "SELECT b.variant_id, COALESCE(SUM(b.batch_qty), 0) AS packed_qty
+             FROM batches b
+             WHERE b.qc_batch_id = ? AND (b.concern_id = ? OR b.concern_id IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM batch_items bi2 WHERE bi2.batch_id = b.id)
+             GROUP BY b.variant_id",
+            [$selectedQc['id'], $cid]
+        ) as $row) {
+            $packedLegacyVariant[(int)$row['variant_id']] = (float)$row['packed_qty'];
+        }
+
         $variantItems = [];
         foreach ($rawItems as $ri) {
             $vid = (int)($ri['variant_id'] ?? 0);
             $varTotalPassed = (float)($ri['passed_qty'] ?? 0);
 
-            // Calculate already packed for this variant under this QC inspection
-            $alreadyPacked = (float)DB::fetchValue("
-                SELECT COALESCE(SUM(bi.qty), 0)
-                FROM batch_items bi
-                JOIN batches b ON bi.batch_id = b.id
-                WHERE b.qc_batch_id = ? AND bi.variant_id = ? AND (b.concern_id = ? OR b.concern_id IS NULL)
-            ", [$selectedQc['id'], $vid, $cid]);
-
+            $alreadyPacked = $packedByItemVariant[$vid] ?? 0.0;
             if ($alreadyPacked <= 0) {
-                $alreadyPacked = (float)DB::fetchValue("
-                    SELECT COALESCE(SUM(b.batch_qty), 0)
-                    FROM batches b
-                    WHERE b.qc_batch_id = ? AND b.variant_id = ? AND (b.concern_id = ? OR b.concern_id IS NULL)
-                      AND b.id NOT IN (SELECT DISTINCT batch_id FROM batch_items)
-                ", [$selectedQc['id'], $vid, $cid]);
+                $alreadyPacked = $packedLegacyVariant[$vid] ?? 0.0;
             }
 
             $varPassedAvail = max(0, (int)($varTotalPassed - $alreadyPacked));

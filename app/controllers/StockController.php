@@ -2016,9 +2016,9 @@ class StockController extends Controller {
             $params[] = $cid;
         }
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(s.updated_at) BETWEEN ? AND ?";
-            $params[] = $dateScope['start_date'];
-            $params[] = $dateScope['end_date'];
+            $where[] = "s.updated_at >= ? AND s.updated_at <= ?";
+            $params[] = $dateScope['start_date'] . ' 00:00:00';
+            $params[] = $dateScope['end_date'] . ' 23:59:59';
         }
         \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'v.size', 'v.attributes', 'c.name', 'sub.name', 'ssc.name', 's.location']);
         \App\Services\ExportService::applyExactFilter($where, $params, 'category_id', 'COALESCE(v.category_id, cat.category_id)', true);
@@ -2163,22 +2163,13 @@ class StockController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT sl.*, v.name AS variant_name, v.product_code, v.weight_unit, u.name AS user_name,
-                       con.name AS concern_name, con.code AS concern_code,
-                       COALESCE(stk.current_stock, 0) AS current_stock
+        $sql = "SELECT sl.id, sl.variant_id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note, sl.created_at,
+                       v.name AS variant_name, v.product_code, v.weight_unit, u.name AS user_name,
+                       con.name AS concern_name, con.code AS concern_code
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
                 LEFT JOIN concerns con ON sl.concern_id = con.id
-                LEFT JOIN users u ON sl.created_by = u.id
-                LEFT JOIN (
-                    SELECT concern_id, variant_id, COALESCE(SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END), 0) AS current_stock
-                    FROM stocks
-                    WHERE location NOT LIKE '%:DAMAGED%'
-                      AND location NOT LIKE '%:QUARANTINE%'
-                      AND location NOT LIKE '%:RESERVED%'
-                      AND location NOT LIKE '%IN_TRANSIT%'
-                    GROUP BY concern_id, variant_id
-                ) stk ON stk.concern_id = sl.concern_id AND stk.variant_id = sl.variant_id";
+                LEFT JOIN users u ON sl.created_by = u.id";
 
         $params = [];
         $where = [
@@ -2192,9 +2183,9 @@ class StockController extends Controller {
             $params[] = $cid;
         }
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(sl.created_at) BETWEEN ? AND ?";
-            $params[] = $dateScope['start_date'];
-            $params[] = $dateScope['end_date'];
+            $where[] = "sl.created_at >= ? AND sl.created_at <= ?";
+            $params[] = $dateScope['start_date'] . ' 00:00:00';
+            $params[] = $dateScope['end_date'] . ' 23:59:59';
         }
         \App\Services\ExportService::applySearchFilter($where, $params, ['v.name', 'v.product_code', 'sl.ref_module', 'sl.notes', 'sl.location']);
         \App\Services\ExportService::applyExactFilter($where, $params, 'location', 'sl.location');

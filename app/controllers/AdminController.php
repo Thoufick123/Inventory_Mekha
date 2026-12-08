@@ -234,34 +234,68 @@ class AdminController extends Controller {
         );
         
         $concerns = DB::fetchAll(
-            "SELECT c.*, 
-                    (SELECT COUNT(*) 
-                     FROM concern_modules cm 
-                     JOIN modules m ON cm.module_id = m.id 
-                     WHERE cm.concern_id = c.id 
-                       AND cm.enabled = 1 
-                       AND m.code != 'concern_dashboard' 
-                       AND m.is_super_admin_only = 0 
-                       AND m.code != 'cash') AS active_modules_count,
-                    (SELECT COUNT(*) FROM users u WHERE u.concern_id = c.id) AS users_count
-             FROM concerns c 
+            "SELECT c.id, c.code, c.name, c.gstin, c.status,
+                    COALESCE(cm_agg.active_modules_count, 0) AS active_modules_count,
+                    COALESCE(u_agg.users_count, 0) AS users_count
+             FROM concerns c
+             LEFT JOIN (
+                 SELECT cm.concern_id, COUNT(*) AS active_modules_count
+                 FROM concern_modules cm
+                 JOIN modules m ON cm.module_id = m.id
+                 WHERE cm.enabled = 1
+                   AND m.code != 'concern_dashboard'
+                   AND m.is_super_admin_only = 0
+                   AND m.code != 'cash'
+                 GROUP BY cm.concern_id
+             ) cm_agg ON cm_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT u.concern_id, COUNT(*) AS users_count
+                 FROM users u
+                 WHERE u.concern_id IS NOT NULL
+                 GROUP BY u.concern_id
+             ) u_agg ON u_agg.concern_id = c.id
              ORDER BY c.id DESC"
         );
 
         $concernChartData = DB::fetchAll(
             "SELECT c.id, c.code, c.name,
-                    (SELECT COUNT(*) FROM variants v WHERE v.concern_id = c.id) AS total_variants,
-                    (SELECT COALESCE(SUM(s.qty), 0) FROM stocks s WHERE s.concern_id = c.id) AS total_stock_qty,
-                    (SELECT COALESCE(SUM(s.qty * v.price), 0) FROM stocks s JOIN variants v ON s.variant_id = v.id WHERE s.concern_id = c.id) AS stock_valuation,
-                    (SELECT COALESCE(SUM(net_amount), 0) FROM sales_invoices si WHERE si.concern_id = c.id AND si.voided_at IS NULL) AS total_sales,
-                    (SELECT COALESCE(SUM(net_amount), 0) FROM purchase_bills pb WHERE pb.concern_id = c.id) AS total_purchases
+                    COALESCE(v_agg.total_variants, 0) AS total_variants,
+                    COALESCE(s_agg.total_stock_qty, 0) AS total_stock_qty,
+                    COALESCE(s_agg.stock_valuation, 0) AS stock_valuation,
+                    COALESCE(si_agg.total_sales, 0) AS total_sales,
+                    COALESCE(pb_agg.total_purchases, 0) AS total_purchases
              FROM concerns c
+             LEFT JOIN (
+                 SELECT concern_id, COUNT(*) AS total_variants
+                 FROM variants
+                 GROUP BY concern_id
+             ) v_agg ON v_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT s.concern_id,
+                        COALESCE(SUM(s.qty), 0) AS total_stock_qty,
+                        COALESCE(SUM(s.qty * v.price), 0) AS stock_valuation
+                 FROM stocks s
+                 JOIN variants v ON s.variant_id = v.id
+                 GROUP BY s.concern_id
+             ) s_agg ON s_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT concern_id, COALESCE(SUM(net_amount), 0) AS total_sales
+                 FROM sales_invoices
+                 WHERE voided_at IS NULL
+                 GROUP BY concern_id
+             ) si_agg ON si_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT concern_id, COALESCE(SUM(net_amount), 0) AS total_purchases
+                 FROM purchase_bills
+                 GROUP BY concern_id
+             ) pb_agg ON pb_agg.concern_id = c.id
              WHERE c.status = 'active'
              ORDER BY c.id ASC"
         );
 
         $recentAudits = DB::fetchAll(
-            "SELECT a.*, u.name AS user_name, c.name AS concern_name 
+            "SELECT a.id, a.concern_id, a.user_id, a.action, a.table_name, a.row_id, a.created_at,
+                    u.name AS user_name, c.name AS concern_name
              FROM audit_log a
              LEFT JOIN users u ON a.user_id = u.id
              LEFT JOIN concerns c ON a.concern_id = c.id
@@ -284,18 +318,32 @@ class AdminController extends Controller {
     public function concerns(): void {
         $this->ensureSchema();
         $concerns = DB::fetchAll(
-            "SELECT c.*, 
-                    (SELECT COUNT(*) 
-                     FROM concern_modules cm 
-                     JOIN modules m ON cm.module_id = m.id 
-                     WHERE cm.concern_id = c.id 
-                       AND cm.enabled = 1 
-                       AND m.code != 'concern_dashboard' 
-                       AND m.is_super_admin_only = 0 
-                       AND m.code != 'cash') AS active_modules_count,
-                    (SELECT COUNT(*) FROM users u WHERE u.concern_id = c.id) AS users_count,
-                    (SELECT COUNT(*) FROM variants v WHERE v.concern_id = c.id) AS variants_count
-             FROM concerns c 
+            "SELECT c.id, c.code, c.name, c.email, c.phone, c.address, c.gstin, c.logo_url, c.status, c.created_at,
+                    COALESCE(cm_agg.active_modules_count, 0) AS active_modules_count,
+                    COALESCE(u_agg.users_count, 0) AS users_count,
+                    COALESCE(v_agg.variants_count, 0) AS variants_count
+             FROM concerns c
+             LEFT JOIN (
+                 SELECT cm.concern_id, COUNT(*) AS active_modules_count
+                 FROM concern_modules cm
+                 JOIN modules m ON cm.module_id = m.id
+                 WHERE cm.enabled = 1
+                   AND m.code != 'concern_dashboard'
+                   AND m.is_super_admin_only = 0
+                   AND m.code != 'cash'
+                 GROUP BY cm.concern_id
+             ) cm_agg ON cm_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT u.concern_id, COUNT(*) AS users_count
+                 FROM users u
+                 WHERE u.concern_id IS NOT NULL
+                 GROUP BY u.concern_id
+             ) u_agg ON u_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT v.concern_id, COUNT(*) AS variants_count
+                 FROM variants v
+                 GROUP BY v.concern_id
+             ) v_agg ON v_agg.concern_id = c.id
              ORDER BY c.id DESC"
         );
 
@@ -1371,23 +1419,25 @@ class AdminController extends Controller {
 
         $salesDateFilter = "";
         $purchaseDateFilter = "";
+        $salesDateParams = [];
+        $purchaseDateParams = [];
 
         if (!empty($range['start_date']) && !empty($range['end_date'])) {
-            $startDateEsc = addslashes($range['start_date']);
-            $endDateEsc = addslashes($range['end_date']);
-            $salesDateFilter = " AND si.invoice_date >= '{$startDateEsc}' AND si.invoice_date <= '{$endDateEsc}'";
-            $purchaseDateFilter = " AND pb.bill_date >= '{$startDateEsc}' AND pb.bill_date <= '{$endDateEsc}'";
+            $salesDateFilter = " AND si.invoice_date >= ? AND si.invoice_date <= ?";
+            $salesDateParams = [$range['start_date'], $range['end_date']];
+            $purchaseDateFilter = " AND pb.bill_date >= ? AND pb.bill_date <= ?";
+            $purchaseDateParams = [$range['start_date'], $range['end_date']];
         }
 
         $concernWhere = "";
-        $params = [];
+        $concernParams = [];
         $targetConcern = null;
         $selectedConcernsList = [];
 
         if (!empty($selectedConcernIds)) {
             $placeholders = implode(',', array_fill(0, count($selectedConcernIds), '?'));
             $concernWhere = " WHERE c.id IN ({$placeholders}) ";
-            $params = $selectedConcernIds;
+            $concernParams = $selectedConcernIds;
 
             if (count($selectedConcernIds) === 1) {
                 $targetConcern = DB::fetch("SELECT name, code FROM concerns WHERE id = ?", [$selectedConcernIds[0]]);
@@ -1396,17 +1446,43 @@ class AdminController extends Controller {
             }
         }
 
+        $statsParams = array_merge($salesDateParams, $purchaseDateParams, $concernParams);
         $stats = DB::fetchAll(
             "SELECT c.id, c.code, c.name,
-                    (SELECT COUNT(*) FROM variants v WHERE v.concern_id = c.id) AS total_variants,
-                    (SELECT COALESCE(SUM(s.qty), 0) FROM stocks s WHERE s.concern_id = c.id) AS total_stock_qty,
-                    (SELECT COALESCE(SUM(s.qty * v.price), 0) FROM stocks s JOIN variants v ON s.variant_id = v.id WHERE s.concern_id = c.id) AS stock_valuation,
-                    (SELECT COALESCE(SUM(net_amount), 0) FROM sales_invoices si WHERE si.concern_id = c.id AND si.voided_at IS NULL {$salesDateFilter}) AS total_sales,
-                    (SELECT COALESCE(SUM(net_amount), 0) FROM purchase_bills pb WHERE pb.concern_id = c.id {$purchaseDateFilter}) AS total_purchases
+                    COALESCE(v_agg.total_variants, 0) AS total_variants,
+                    COALESCE(s_agg.total_stock_qty, 0) AS total_stock_qty,
+                    COALESCE(s_agg.stock_valuation, 0) AS stock_valuation,
+                    COALESCE(si_agg.total_sales, 0) AS total_sales,
+                    COALESCE(pb_agg.total_purchases, 0) AS total_purchases
              FROM concerns c
+             LEFT JOIN (
+                 SELECT concern_id, COUNT(*) AS total_variants
+                 FROM variants
+                 GROUP BY concern_id
+             ) v_agg ON v_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT s.concern_id,
+                        COALESCE(SUM(s.qty), 0) AS total_stock_qty,
+                        COALESCE(SUM(s.qty * v.price), 0) AS stock_valuation
+                 FROM stocks s
+                 JOIN variants v ON s.variant_id = v.id
+                 GROUP BY s.concern_id
+             ) s_agg ON s_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT si.concern_id, COALESCE(SUM(si.net_amount), 0) AS total_sales
+                 FROM sales_invoices si
+                 WHERE si.voided_at IS NULL {$salesDateFilter}
+                 GROUP BY si.concern_id
+             ) si_agg ON si_agg.concern_id = c.id
+             LEFT JOIN (
+                 SELECT pb.concern_id, COALESCE(SUM(pb.net_amount), 0) AS total_purchases
+                 FROM purchase_bills pb
+                 WHERE 1=1 {$purchaseDateFilter}
+                 GROUP BY pb.concern_id
+             ) pb_agg ON pb_agg.concern_id = c.id
              {$concernWhere}
              ORDER BY c.id ASC",
-            $params
+            $statsParams
         );
 
         $headers = [

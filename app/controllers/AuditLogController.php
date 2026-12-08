@@ -51,16 +51,24 @@ class AuditLogController extends Controller
         }
 
         $logs = DB::fetchAll(
-            "SELECT al.*,
+            "SELECT al.id, al.concern_id, al.user_id, al.action, al.table_name, al.row_id,
+                    al.old_json, al.new_json, al.ip_address, al.created_at,
                     u.name AS user_name, u.email AS user_email, r.name AS role_name,
                     con.name AS concern_name, con.code AS concern_code
-             FROM audit_log al
+             FROM (
+                 SELECT al.id
+                 FROM audit_log al
+                 LEFT JOIN users u ON al.user_id = u.id
+                 LEFT JOIN concerns con ON al.concern_id = con.id
+                 {$whereSql}
+                 ORDER BY al.id DESC
+                 LIMIT {$perPage} OFFSET {$offset}
+             ) page_al
+             JOIN audit_log al ON al.id = page_al.id
              LEFT JOIN users u ON al.user_id = u.id
              LEFT JOIN roles r ON u.role_id = r.id
              LEFT JOIN concerns con ON al.concern_id = con.id
-             {$whereSql}
-             ORDER BY al.id DESC
-             LIMIT {$perPage} OFFSET {$offset}",
+             ORDER BY al.id DESC",
             $params
         );
 
@@ -73,7 +81,7 @@ class AuditLogController extends Controller
         $stats = DB::fetch(
             "SELECT COUNT(*) AS total_logs,
                     SUM(CASE WHEN al.action IN ('LOGIN','LOGOUT','LOGIN_FAILED','CONCERN_SWITCH') THEN 1 ELSE 0 END) AS access_events,
-                    SUM(CASE WHEN DATE(al.created_at) = CURDATE() THEN 1 ELSE 0 END) AS today_actions,
+                    SUM(CASE WHEN al.created_at >= CURDATE() AND al.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY) THEN 1 ELSE 0 END) AS today_actions,
                     COUNT(DISTINCT al.user_id) AS active_users
              FROM audit_log al
              {$kpiWhereSql}",

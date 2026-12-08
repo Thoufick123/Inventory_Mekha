@@ -32,7 +32,15 @@ class SalesController extends Controller {
             $cid = Auth::superAdminSelectedConcernId();
         }
 
-        $sql = "SELECT c.*, con.name AS concern_name, con.code AS concern_code,
+        $invWhere = "si.voided_at IS NULL";
+        $params = [];
+        if ($cid) {
+            $invWhere .= " AND si.concern_id = ?";
+            $params[] = $cid;
+        }
+
+        $sql = "SELECT c.id, c.concern_id, c.code, c.name, c.phone, c.email, c.gstin, c.address, c.city, c.status, c.created_at,
+                       con.name AS concern_name, con.code AS concern_code,
                        COALESCE(inv_stats.orders_count, 0) AS orders_count,
                        COALESCE(inv_stats.total_spend, 0.00) AS total_spend,
                        COALESCE(inv_stats.total_pcs, 0) AS total_pcs,
@@ -50,10 +58,9 @@ class SalesController extends Controller {
                         SUBSTRING_INDEX(GROUP_CONCAT(si.invoice_no ORDER BY si.id DESC SEPARATOR '|||'), '|||', 1) AS last_invoice_no
                     FROM sales_invoices si
                     LEFT JOIN sales_invoice_items sii ON sii.sales_invoice_id = si.id
-                    WHERE si.voided_at IS NULL
+                    WHERE {$invWhere}
                     GROUP BY si.customer_id
                 ) inv_stats ON inv_stats.customer_id = c.id";
-        $params = [];
         if ($cid) {
             $sql .= " WHERE c.concern_id = ?";
             $params[] = $cid;
@@ -831,7 +838,7 @@ class SalesController extends Controller {
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
         $totalInvoices = (int)DB::fetchValue(
-            "SELECT COUNT(DISTINCT si.id)
+            "SELECT COUNT(*)
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id{$whereSql}",
             $params
@@ -843,47 +850,80 @@ class SalesController extends Controller {
         $page = min(max(1, $requestedPage), $totalPages);
         $offset = ($page - 1) * $pageSize;
         $invoices = DB::fetchAll(
-            "SELECT si.id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method, si.payment_status, si.is_direct_bill,
-            si.voided_at,
-            si.billing_company_name,
-            COALESCE(si.billing_company_name, c.name) AS customer_name,
-            COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
-            (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count,
-            (
-                EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
-                OR EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
-                OR EXISTS(
-                    SELECT 1
-                    FROM returns_exchanges re
-                    LEFT JOIN production_returns linked_pr
-                      ON linked_pr.return_no = re.return_no
-                     AND linked_pr.concern_id = re.concern_id
-                    WHERE re.sales_invoice_id = si.id
-                      AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
-                )
-            ) AS mutation_blocked,
-            CASE
-                WHEN EXISTS(SELECT 1 FROM outwards o WHERE o.sales_invoice_id = si.id)
-                    THEN 'Locked: linked to an outward record'
-                WHEN EXISTS(SELECT 1 FROM production_returns pr WHERE pr.sales_invoice_id = si.id AND pr.status <> 'CANCELLED')
-                  OR EXISTS(
-                      SELECT 1
-                      FROM returns_exchanges re
-                      LEFT JOIN production_returns linked_pr
-                        ON linked_pr.return_no = re.return_no
-                       AND linked_pr.concern_id = re.concern_id
-                      WHERE re.sales_invoice_id = si.id
-                        AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')
-                  )
-                    THEN 'Locked: linked to return / exchange activity'
-                ELSE ''
-            END AS mutation_block_reason
+            "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
+                    si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id{$whereSql}
              ORDER BY si.id DESC
              LIMIT {$pageSize} OFFSET {$offset}",
             $params
         );
+
+        if (!empty($invoices)) {
+            $pageIds = array_map(static fn(array $inv): int => (int)$inv['id'], $invoices);
+            $phIds = implode(',', array_fill(0, count($pageIds), '?'));
+
+            $itemCounts = [];
+            foreach (DB::fetchAll(
+                "SELECT sales_invoice_id, COUNT(*) AS cnt
+                 FROM sales_invoice_items
+                 WHERE sales_invoice_id IN ({$phIds})
+                 GROUP BY sales_invoice_id",
+                $pageIds
+            ) as $row) {
+                $itemCounts[(int)$row['sales_invoice_id']] = (int)$row['cnt'];
+            }
+
+            $outwardLocked = [];
+            foreach (DB::fetchAll(
+                "SELECT DISTINCT sales_invoice_id
+                 FROM outwards
+                 WHERE sales_invoice_id IN ({$phIds})",
+                $pageIds
+            ) as $row) {
+                $outwardLocked[(int)$row['sales_invoice_id']] = true;
+            }
+
+            $returnLocked = [];
+            foreach (DB::fetchAll(
+                "SELECT DISTINCT sales_invoice_id
+                 FROM production_returns
+                 WHERE sales_invoice_id IN ({$phIds}) AND status <> 'CANCELLED'",
+                $pageIds
+            ) as $row) {
+                $returnLocked[(int)$row['sales_invoice_id']] = true;
+            }
+            foreach (DB::fetchAll(
+                "SELECT DISTINCT re.sales_invoice_id
+                 FROM returns_exchanges re
+                 LEFT JOIN production_returns linked_pr
+                   ON linked_pr.return_no = re.return_no
+                  AND linked_pr.concern_id = re.concern_id
+                 WHERE re.sales_invoice_id IN ({$phIds})
+                   AND (linked_pr.id IS NULL OR linked_pr.status <> 'CANCELLED')",
+                $pageIds
+            ) as $row) {
+                $returnLocked[(int)$row['sales_invoice_id']] = true;
+            }
+
+            foreach ($invoices as &$inv) {
+                $iid = (int)$inv['id'];
+                $inv['items_count'] = $itemCounts[$iid] ?? 0;
+                if (!empty($outwardLocked[$iid])) {
+                    $inv['mutation_blocked'] = 1;
+                    $inv['mutation_block_reason'] = 'Locked: linked to an outward record';
+                } elseif (!empty($returnLocked[$iid])) {
+                    $inv['mutation_blocked'] = 1;
+                    $inv['mutation_block_reason'] = 'Locked: linked to return / exchange activity';
+                } else {
+                    $inv['mutation_blocked'] = 0;
+                    $inv['mutation_block_reason'] = '';
+                }
+            }
+            unset($inv);
+        }
         $categorySql = "SELECT DISTINCT cat.id, cat.name
                         FROM categories cat
                         JOIN variants v ON v.category_id = cat.id AND v.concern_id = cat.concern_id
@@ -1771,23 +1811,110 @@ class SalesController extends Controller {
         $searchQuery = !empty($cleanPhone) ? $cleanPhone : $phone;
         $cid = Auth::concernId() ?: Auth::superAdminSelectedConcernId();
 
-        $sql = "SELECT c.id, c.concern_id, c.code, c.name, c.phone, c.email, c.gstin, c.address, c.city,
-                       (SELECT COUNT(*) FROM sales_invoices si WHERE si.voided_at IS NULL AND (si.customer_id = c.id OR (c.phone != '' AND si.customer_id IN (SELECT c2.id FROM customers c2 WHERE c2.phone = c.phone)))) AS order_count,
-                       (SELECT COALESCE(SUM(si.net_amount), 0) FROM sales_invoices si WHERE si.voided_at IS NULL AND (si.customer_id = c.id OR (c.phone != '' AND si.customer_id IN (SELECT c2.id FROM customers c2 WHERE c2.phone = c.phone)))) AS total_spent,
-                       (SELECT MAX(si.invoice_date) FROM sales_invoices si WHERE si.voided_at IS NULL AND (si.customer_id = c.id OR (c.phone != '' AND si.customer_id IN (SELECT c2.id FROM customers c2 WHERE c2.phone = c.phone)))) AS last_order_date
+        $sql = "SELECT c.id, c.concern_id, c.code, c.name, c.phone, c.email, c.gstin, c.address, c.city
                 FROM customers c
                 WHERE (c.phone = ? OR c.phone LIKE ? OR c.name LIKE ?)";
         $params = [$searchQuery, $searchQuery . '%', '%' . $phone . '%'];
         if ($cid) {
-            $sql .= " ORDER BY (c.concern_id = ?) DESC, (c.phone = ?) DESC, order_count DESC, c.id DESC LIMIT 5";
+            $sql .= " ORDER BY (c.concern_id = ?) DESC, (c.phone = ?) DESC, c.id DESC LIMIT 50";
             $params[] = $cid;
             $params[] = $searchQuery;
         } else {
-            $sql .= " ORDER BY (c.phone = ?) DESC, order_count DESC, c.id DESC LIMIT 5";
+            $sql .= " ORDER BY (c.phone = ?) DESC, c.id DESC LIMIT 50";
             $params[] = $searchQuery;
         }
 
-        $list = DB::fetchAll($sql, $params);
+        $candidates = DB::fetchAll($sql, $params);
+        $list = [];
+        if (!empty($candidates)) {
+            $candIds = [];
+            $candPhones = [];
+            foreach ($candidates as $cand) {
+                $candIds[(int)$cand['id']] = (int)$cand['id'];
+                $ph = trim((string)($cand['phone'] ?? ''));
+                if ($ph !== '') {
+                    $candPhones[$ph] = $ph;
+                }
+            }
+
+            $aggWhere = [];
+            $aggParams = [];
+            if (!empty($candIds)) {
+                $phIds = implode(',', array_fill(0, count($candIds), '?'));
+                $aggWhere[] = "si.customer_id IN ({$phIds})";
+                array_push($aggParams, ...array_values($candIds));
+            }
+            if (!empty($candPhones)) {
+                $phPhones = implode(',', array_fill(0, count($candPhones), '?'));
+                $aggWhere[] = "c2.phone IN ({$phPhones})";
+                array_push($aggParams, ...array_values($candPhones));
+            }
+
+            $byId = [];
+            $byPhone = [];
+            if (!empty($aggWhere)) {
+                $aggRows = DB::fetchAll(
+                    "SELECT si.customer_id, c2.phone,
+                            COUNT(*) AS order_count,
+                            COALESCE(SUM(si.net_amount), 0) AS total_spent,
+                            MAX(si.invoice_date) AS last_order_date
+                     FROM sales_invoices si
+                     JOIN customers c2 ON c2.id = si.customer_id
+                     WHERE si.voided_at IS NULL
+                       AND (" . implode(' OR ', $aggWhere) . ")
+                     GROUP BY si.customer_id, c2.phone",
+                    $aggParams
+                );
+                foreach ($aggRows as $ar) {
+                    $cnt = (int)$ar['order_count'];
+                    $amt = (float)$ar['total_spent'];
+                    $dt = $ar['last_order_date'] ?: null;
+                    $custKey = (int)$ar['customer_id'];
+                    $byId[$custKey] = [
+                        'order_count' => ($byId[$custKey]['order_count'] ?? 0) + $cnt,
+                        'total_spent' => ($byId[$custKey]['total_spent'] ?? 0.0) + $amt,
+                        'last_order_date' => (!empty($byId[$custKey]['last_order_date']) && $dt !== null)
+                            ? max($byId[$custKey]['last_order_date'], $dt)
+                            : ($dt ?? ($byId[$custKey]['last_order_date'] ?? null)),
+                    ];
+                    $phKey = trim((string)($ar['phone'] ?? ''));
+                    if ($phKey !== '') {
+                        $byPhone[$phKey] = [
+                            'order_count' => ($byPhone[$phKey]['order_count'] ?? 0) + $cnt,
+                            'total_spent' => ($byPhone[$phKey]['total_spent'] ?? 0.0) + $amt,
+                            'last_order_date' => (!empty($byPhone[$phKey]['last_order_date']) && $dt !== null)
+                                ? max($byPhone[$phKey]['last_order_date'], $dt)
+                                : ($dt ?? ($byPhone[$phKey]['last_order_date'] ?? null)),
+                        ];
+                    }
+                }
+            }
+
+            foreach ($candidates as &$cand) {
+                $phKey = trim((string)($cand['phone'] ?? ''));
+                $stats = ($phKey !== '' && isset($byPhone[$phKey]))
+                    ? $byPhone[$phKey]
+                    : ($byId[(int)$cand['id']] ?? ['order_count' => 0, 'total_spent' => 0.0, 'last_order_date' => null]);
+                $cand['order_count'] = $stats['order_count'];
+                $cand['total_spent'] = $stats['total_spent'];
+                $cand['last_order_date'] = $stats['last_order_date'];
+            }
+            unset($cand);
+
+            usort($candidates, static function (array $a, array $b) use ($cid, $searchQuery): int {
+                if ($cid) {
+                    $aCid = ((int)$a['concern_id'] === (int)$cid) ? 1 : 0;
+                    $bCid = ((int)$b['concern_id'] === (int)$cid) ? 1 : 0;
+                    if ($aCid !== $bCid) return $bCid <=> $aCid;
+                }
+                $aExact = ((string)$a['phone'] === $searchQuery) ? 1 : 0;
+                $bExact = ((string)$b['phone'] === $searchQuery) ? 1 : 0;
+                if ($aExact !== $bExact) return $bExact <=> $aExact;
+                if ($a['order_count'] !== $b['order_count']) return $b['order_count'] <=> $a['order_count'];
+                return (int)$b['id'] <=> (int)$a['id'];
+            });
+            $list = array_slice($candidates, 0, 5);
+        }
         if (!empty($list)) {
             $formattedList = array_map(function($c) {
                 return [
