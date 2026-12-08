@@ -401,7 +401,7 @@ class PurchaseStockController extends Controller {
                 return;
             }
 
-            RollRegistryService::syncSpecs($concernId);
+            RollRegistryService::ensureSpecsPopulated($concernId);
             $rows = RollRegistryService::getConsolidatedStock($concernId);
             $matched = null;
             foreach ($rows as $row) {

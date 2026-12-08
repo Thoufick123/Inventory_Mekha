@@ -2012,8 +2012,8 @@ class PurchaseController extends Controller
 
             DB::commit();
 
-            // Synchronize and consolidate fabric roll specifications & accumulated stock
-            RollRegistryService::syncSpecs($cid);
+            // Incrementally synchronize fabric roll specifications for this bill's roll items
+            RollRegistryService::syncForBill($cid, $billId);
 
             $hasRolls = false;
             $hasOther = false;
@@ -3096,7 +3096,7 @@ class PurchaseController extends Controller
 
             DB::commit();
 
-            // Synchronize and consolidate fabric roll specifications & accumulated stock
+            // Re-sync concern roll specs cleanly in case items were removed or renamed during edit
             RollRegistryService::syncSpecs($cid);
 
             $this->flash('success', "Purchase Bill '#{$bill['bill_no']}' updated successfully for ₹" . number_format($netAmount, 2) . ' (' . count($itemsToInsert) . ' items)!');
@@ -3393,7 +3393,7 @@ class PurchaseController extends Controller
             DB::query('DELETE FROM purchase_bills WHERE id = ?', [$id]);
             DB::commit();
 
-            // Synchronize and consolidate fabric roll specifications & accumulated stock
+            // Re-sync concern roll specs cleanly to prune specs solely backed by the deleted bill
             RollRegistryService::syncSpecs($cid);
 
             $this->flash('success', "Purchase Bill #{$bill['bill_no']} deleted successfully.");

@@ -2574,7 +2574,7 @@ class LabelController extends Controller {
                 }
 
                 if ($hasRolls) {
-                    RollRegistryService::syncSpecs($concernId);
+                    RollRegistryService::syncForBill($concernId, $billId);
                 }
                 $pendingCount = (int)DB::fetchValue(
                     "SELECT COUNT(*) FROM purchase_bill_items WHERE purchase_bill_id = ? AND inward_status = 'pending'",
@@ -2668,7 +2668,7 @@ class LabelController extends Controller {
                 }
 
                 if ($item['section_type'] === 'rolls') {
-                    RollRegistryService::syncSpecs($concernId);
+                    RollRegistryService::syncForItemIds($concernId, [(int)$item['id']]);
                     $targetTab = 'rolls';
                 } elseif ($item['section_type'] === 'garment_other') {
                     $targetTab = 'garment_other';
@@ -2814,7 +2814,7 @@ class LabelController extends Controller {
                 }
 
                 if ($hasRolls) {
-                    RollRegistryService::syncSpecs($concernId);
+                    RollRegistryService::syncForBill($concernId, $billId);
                 }
                 if ($sectionFilter === null) {
                     if ($hasFinishedGoods && !$hasRolls && !$hasOtherItems) {
@@ -3141,7 +3141,7 @@ class LabelController extends Controller {
             );
 
             if ($sectionType === 'rolls') {
-                RollRegistryService::syncSpecs((int)$item['concern_id']);
+                RollRegistryService::syncForItemIds((int)$item['concern_id'], [$itemId]);
             }
 
             DB::commit();
