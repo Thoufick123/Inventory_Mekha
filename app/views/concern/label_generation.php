@@ -298,7 +298,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                         </div>
                                         <div class="input-group">
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('roll_qty', -1)" aria-label="Decrease label quantity"><i class="bi bi-dash-lg"></i></button>
-                                            <input type="number" name="qty" id="roll_qty" class="form-control text-center" min="1" max="500" value="1" required>
+                                            <input type="number" name="qty" id="roll_qty" class="form-control text-center" min="1" max="5000" value="1" required>
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('roll_qty', 1)" aria-label="Increase label quantity"><i class="bi bi-plus-lg"></i></button>
                                             <span class="input-group-text bg-light">Stickers</span>
                                         </div>
@@ -521,7 +521,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                         </div>
                                         <div class="input-group">
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('other_qty', -1)" aria-label="Decrease label quantity"><i class="bi bi-dash-lg"></i></button>
-                                            <input type="number" name="qty" id="other_qty" class="form-control text-center" min="1" max="500" value="12" required>
+                                            <input type="number" name="qty" id="other_qty" class="form-control text-center" min="1" max="5000" value="12" required>
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('other_qty', 1)" aria-label="Increase label quantity"><i class="bi bi-plus-lg"></i></button>
                                             <span class="input-group-text bg-light">Stickers</span>
                                         </div>
@@ -863,7 +863,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                 </div>
                                 <div class="input-group">
                                     <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('fg_qty', -1)" aria-label="Decrease label quantity"><i class="bi bi-dash-lg"></i></button>
-                                    <input type="number" name="qty" id="fg_qty" class="form-control text-center" min="1" max="500" value="" placeholder="Enter copies count" required>
+                                    <input type="number" name="qty" id="fg_qty" class="form-control text-center" min="1" max="5000" value="" placeholder="Enter copies count" required>
                                     <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('fg_qty', 1)" aria-label="Increase label quantity"><i class="bi bi-plus-lg"></i></button>
                                     <span class="input-group-text bg-light">Price Tags</span>
                                 </div>
@@ -1216,7 +1216,7 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                         </div>
                                         <div class="input-group">
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('prod_qty', -1)" aria-label="Decrease"><i class="bi bi-dash-lg"></i></button>
-                                            <input type="number" name="qty" id="prod_qty" class="form-control text-center" min="1" max="500" value="24" required>
+                                            <input type="number" name="qty" id="prod_qty" class="form-control text-center" min="1" max="5000" value="24" required>
                                             <button type="button" class="btn btn-outline-secondary" onclick="adjustCopies('prod_qty', 1)" aria-label="Increase"><i class="bi bi-plus-lg"></i></button>
                                             <span class="input-group-text bg-light">Stickers</span>
                                         </div>
@@ -1845,7 +1845,7 @@ function matchRollQty() {
     const opt = sel.options[sel.selectedIndex];
     if (opt && opt.value) {
         const rawQty = parseFloat(opt.dataset.qty || opt.dataset.rq || '1');
-        const qty = Math.max(1, Math.min(500, Math.round(rawQty)));
+        const qty = Math.max(1, Math.min(5000, Math.round(rawQty)));
         const qtyInput = document.getElementById('roll_qty');
         if (qtyInput) {
             qtyInput.value = qty;

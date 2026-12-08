@@ -729,8 +729,8 @@ class LabelController extends Controller {
                 return;
             }
             $copies = (int)$rawCopies;
-            if ($copies < 1 || $copies > 500 || $totalCopies + $copies > 2000) {
-                $this->failProductAddingLabel($billId, 'Each line must have between 1 and 500 labels; a bulk print is limited to 2,000 labels.');
+            if ($copies < 1 || $copies > 5000 || $totalCopies + $copies > 10000) {
+                $this->failProductAddingLabel($billId, 'Each line must have between 1 and 5,000 labels; a bulk print is limited to 10,000 labels.');
                 return;
             }
 
@@ -1069,7 +1069,7 @@ class LabelController extends Controller {
 
         $previewVariantId = $previewOnly ? (int)($_POST['preview_variant_id'] ?? 0) : 0;
         $labelType  = trim($_POST['label_type'] ?? 'variant');
-        $qty        = max(1, min(500, (int)($_POST['qty'] ?? 12)));
+        $qty        = max(1, min(5000, (int)($_POST['qty'] ?? 12)));
         $multiLabels = [];
         $variantCount = 0;
         $batchNo = '';
