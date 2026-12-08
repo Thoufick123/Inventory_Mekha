@@ -906,6 +906,8 @@
                                 <th>Item / Fabric</th>
                                 <th>Color / Design</th>
                                 <th class="text-end">Qty</th>
+                                <th class="text-end">Before Qty</th>
+                                <th class="text-end">After Qty</th>
                                 <th class="text-end">Weight (kg)</th>
                                 <th>Concern</th>
                                 <th>Source / Target</th>
@@ -915,7 +917,7 @@
                         <tbody>
                             <?php if (empty($purchaseLedger)): ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">No purchase stock movements found.</td>
+                                    <td colspan="12" class="text-center py-5 text-muted">No purchase stock movements found.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($purchaseLedger as $pl): ?>
@@ -962,6 +964,8 @@
                                             <?= $isWriteOff ? '' : ($isPlus ? '+' : '-') ?><?= number_format((float)($pl['qty'] ?? 0), 2) ?>
                                             <span class="text-muted fw-normal" style="font-size: 0.72rem;"><?= htmlspecialchars($pl['unit'] ?? 'pcs') ?></span>
                                         </td>
+                                        <td class="text-end font-monospace text-muted"><?= number_format((float)($pl['qty_before'] ?? 0), 2) ?></td>
+                                        <td class="text-end font-monospace fw-semibold text-dark"><?= number_format((float)($pl['qty_after'] ?? 0), 2) ?></td>
                                         <td class="text-end font-monospace"><?= (float)($pl['weight'] ?? 0) > 0 ? number_format((float)$pl['weight'], 2) : '-' ?></td>
                                         <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($pl['concern_name'] ?: '-') ?></span></td>
                                         <td class="small"><?= htmlspecialchars($pl['party_name'] ?: '-') ?></td>
