@@ -318,7 +318,7 @@ class AdminController extends Controller {
     public function concerns(): void {
         $this->ensureSchema();
         $concerns = DB::fetchAll(
-            "SELECT c.id, c.code, c.name, c.email, c.phone, c.address, c.gstin, c.logo_url, c.status, c.created_at,
+            "SELECT c.id, c.code, c.name, c.email, c.phone, c.address, c.gstin, c.logo, c.status, c.created_at,
                     COALESCE(cm_agg.active_modules_count, 0) AS active_modules_count,
                     COALESCE(u_agg.users_count, 0) AS users_count,
                     COALESCE(v_agg.variants_count, 0) AS variants_count
