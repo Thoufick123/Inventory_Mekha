@@ -27,7 +27,7 @@ unset($grpMods);
 ?>
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-end mb-4">
-        <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm fw-semibold">
+        <a href="<?= \App\Core\Controller::url('/m/staff' . ($selectedCid ? '?concern_id=' . $selectedCid : '')) ?>" class="btn btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-2 shadow-sm fw-semibold">
             <i class="bi bi-arrow-left"></i> Back to Staff Directory
         </a>
     </div>
@@ -38,7 +38,7 @@ unset($grpMods);
             <div class="card border-0 shadow-sm rounded-4 bg-white" style="border: 1px solid #e2e8f0 !important;">
                 <div class="card-header bg-white py-3 px-4 border-bottom">
                     <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
-                        <i class="bi bi-person-fill-gear text-primary fs-5"></i> Personal Details & Credentials
+                        <i class="bi bi-person-fill-gear text-primary fs-5"></i> 1. Personal Details &amp; Login Credentials
                     </h6>
                 </div>
 
@@ -49,13 +49,13 @@ unset($grpMods);
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
-                                Employee ID <span class="text-muted">(Login ID)</span>
+                                Employee ID <span class="text-muted fw-normal">(Login ID)</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-person-badge"></i>
                                 </span>
-                                <input type="text" name="employee_id" id="staff_create_employee_id" maxlength="50" class="form-control border-start-0 font-monospace <?= !empty($fieldErrors['employee_id']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_employee_id_error" placeholder="e.g. EMP-001 (auto if blank)" value="<?= htmlspecialchars($oldInput['employee_id'] ?? ($oldInput['staff_code'] ?? '')) ?>" autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="text" name="employee_id" id="staff_create_employee_id" maxlength="50" class="form-control border-start-0 font-monospace <?= !empty($fieldErrors['employee_id']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_employee_id_error" placeholder="e.g. EMP-001 (auto if blank)" value="<?= htmlspecialchars($oldInput['employee_id'] ?? ($oldInput['staff_code'] ?? '')) ?>" autocomplete="off">
                             </div>
                             <div id="staff_create_employee_id_error" class="invalid-feedback <?= !empty($fieldErrors['employee_id']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['employee_id'] ?? '') ?></div>
                             <div class="form-text text-muted small mt-1" style="font-size: 0.72rem;">
@@ -66,24 +66,24 @@ unset($grpMods);
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Full Name <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-person"></i>
                                 </span>
-                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0 <?= !empty($fieldErrors['name']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_name_error" placeholder="" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="text" name="name" id="staff_create_name" class="form-control border-start-0 <?= !empty($fieldErrors['name']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_name_error" placeholder="Enter full name" value="<?= htmlspecialchars($oldInput['name'] ?? '') ?>" required autocomplete="off">
                             </div>
                             <div id="staff_create_name_error" class="invalid-feedback <?= !empty($fieldErrors['name']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['name'] ?? '') ?></div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary mb-1">
-                                Assign System Role <span class="text-muted">(Optional)</span>
+                                Assign System Role <span class="text-muted fw-normal">(Optional)</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-shield-check text-primary"></i>
                                 </span>
-                                <select name="role_id" id="staff_create_role_id" class="form-select border-start-0" style="border-radius: 0 8px 8px 0;" onchange="onRoleDropdownChange(this)">
-                                    <option value="">-- Select System Role (<?= count($roles) ?> Available) -- Optional</option>
+                                <select name="role_id" id="staff_create_role_id" class="form-select border-start-0" onchange="onRoleDropdownChange(this)">
+                                    <option value="">No Role — Custom (<?= count($roles) ?> available)</option>
                                     <?php foreach (array_values($roles) as $roleIdx => $r): ?>
                                         <?php 
                                             $scopeText = !empty($r['concern_code']) ? ($r['concern_code'] . ' - ' . $r['concern_name']) : 'Global (All Concerns)';
@@ -94,25 +94,25 @@ unset($grpMods);
                                                 data-name="<?= htmlspecialchars($r['name']) ?>" 
                                                 data-concern-id="<?= (int)($r['concern_id'] ?? 0) ?>"
                                                 <?= $isSelected ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($r['name']) ?> &nbsp;&bull;&nbsp; [<?= htmlspecialchars($scopeText) ?>] &nbsp;&bull;&nbsp; Role #<?= $roleDisplayNo ?>
+                                            <?= htmlspecialchars($r['name']) ?> &bull; [<?= htmlspecialchars($scopeText) ?>] &bull; Role #<?= $roleDisplayNo ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
-                                <input type="hidden" name="role_name" id="staff_role_name_hidden" value="<?php
-                                    $curRoleVal = '';
-                                    if (!empty($oldInput['role_name'])) {
-                                        $curRoleVal = $oldInput['role_name'];
-                                    } elseif (!empty($oldInput['role_id'])) {
-                                        foreach ($roles as $r) {
-                                            if ((int)$r['id'] === (int)$oldInput['role_id']) {
-                                                $curRoleVal = $r['name'];
-                                                break;
-                                            }
+                            </div>
+                            <input type="hidden" name="role_name" id="staff_role_name_hidden" value="<?php
+                                $curRoleVal = '';
+                                if (!empty($oldInput['role_name'])) {
+                                    $curRoleVal = $oldInput['role_name'];
+                                } elseif (!empty($oldInput['role_id'])) {
+                                    foreach ($roles as $r) {
+                                        if ((int)$r['id'] === (int)$oldInput['role_id']) {
+                                            $curRoleVal = $r['name'];
+                                            break;
                                         }
                                     }
-                                    echo htmlspecialchars($curRoleVal);
-                                ?>">
-                            </div>
+                                }
+                                echo htmlspecialchars($curRoleVal);
+                            ?>">
                         </div>
                     </div>
 
@@ -122,11 +122,11 @@ unset($grpMods);
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Email Address <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-envelope"></i>
                                 </span>
-                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off" style="border-radius: 0 8px 8px 0;">
+                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="staff@company.com" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off">
                             </div>
                             <div id="staff_create_email_error" class="invalid-feedback <?= !empty($fieldErrors['email']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['email'] ?? '') ?></div>
                         </div>
@@ -134,12 +134,12 @@ unset($grpMods);
                             <label class="form-label small fw-bold text-secondary mb-1">
                                 Password <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px;">
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-key"></i>
                                 </span>
-                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0 <?= !empty($fieldErrors['password']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_password_error" placeholder="" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
-                                <button class="btn btn-outline-secondary border-start-0" type="button" onclick="toggleCreatePassword(this)" style="border-radius: 0 8px 8px 0;">
+                                <input type="password" name="password" id="staff_create_password" class="form-control border-start-0 border-end-0 <?= !empty($fieldErrors['password']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_password_error" placeholder="Minimum 6 characters" value="<?= htmlspecialchars($oldInput['password'] ?? '') ?>" required autocomplete="new-password">
+                                <button class="btn btn-outline-secondary border-start-0" type="button" onclick="toggleCreatePassword(this)" aria-label="Toggle password visibility">
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
@@ -148,7 +148,7 @@ unset($grpMods);
                     </div>
 
                     <!-- ROW 3: Phone Number & Employment Status -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-3 mb-4">
                         <div class="col-md-6">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-label small fw-bold text-secondary mb-0">
@@ -156,10 +156,10 @@ unset($grpMods);
                                 </label>
                                 <span id="phone_digit_counter" class="badge bg-light text-muted border font-monospace" style="font-size: 0.72rem;">0 / 10 digits</span>
                             </div>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white border-end-0 text-muted font-semibold" style="border-radius: 8px 0 0 8px;">+91</span>
-                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace <?= !empty($fieldErrors['phone']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_phone_error" placeholder="" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
-                                <span class="input-group-text bg-white border-start-0 text-muted" style="border-radius: 0 8px 8px 0;">#</span>
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted fw-semibold">+91</span>
+                                <input type="tel" name="phone" id="staff_create_phone" maxlength="10" class="form-control border-start-0 border-end-0 font-monospace <?= !empty($fieldErrors['phone']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_phone_error" placeholder="10-digit mobile" value="<?= htmlspecialchars($oldInput['phone'] ?? '') ?>" oninput="updatePhoneCounter(this)" autocomplete="off">
+                                <span class="input-group-text bg-light border-start-0 text-muted">#</span>
                             </div>
                             <div id="staff_create_phone_error" class="invalid-feedback <?= !empty($fieldErrors['phone']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['phone'] ?? '') ?></div>
                             <div class="form-text text-muted small mt-1" style="font-size: 0.73rem;">
@@ -167,13 +167,18 @@ unset($grpMods);
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary mb-1">
+                            <label class="form-label small fw-bold text-secondary mb-1 d-block">
                                 Employment Status
                             </label>
-                            <select name="status" class="form-select" style="border-radius: 8px;">
-                                <option value="active" <?= ($oldInput['status'] ?? 'active') === 'active' ? 'selected' : '' ?>>Active (Can login & operate)</option>
-                                <option value="inactive" <?= ($oldInput['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactive (Disabled)</option>
-                            </select>
+                            <div class="input-group staff-input-group">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
+                                    <i class="bi bi-toggle-on text-success"></i>
+                                </span>
+                                <select name="status" class="form-select border-start-0">
+                                    <option value="active" <?= ($oldInput['status'] ?? 'active') === 'active' ? 'selected' : '' ?>>Active (Can login &amp; operate)</option>
+                                    <option value="inactive" <?= ($oldInput['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactive (Disabled)</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
 
@@ -182,29 +187,29 @@ unset($grpMods);
                         <input type="hidden" name="concern_id" id="staff_concern_id" value="">
                         <input type="hidden" name="designation" id="staff_create_designation" value="">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                            <label class="small fw-bold text-dark text-uppercase mb-0 d-flex align-items-center gap-1.5" style="font-size: 0.78rem; letter-spacing: 0.05em;">
-                                <i class="bi bi-buildings-fill text-primary"></i> Select Department / Operational Concern *
+                            <label class="small fw-bold text-dark text-uppercase mb-0 d-flex align-items-center gap-2" style="font-size: 0.78rem; letter-spacing: 0.04em;">
+                                <i class="bi bi-buildings-fill text-primary"></i> 2. Select Department / Operational Concern <span class="text-danger">*</span>
                             </label>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                                <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
                                     <i class="bi bi-info-circle text-primary"></i> Auto-scoped based on assigned role
                                 </span>
-                                <div class="input-group input-group-sm" style="max-width: 200px;">
-                                    <span class="input-group-text bg-white border-end-0 py-0.5 px-2 text-secondary" style="border-radius: 6px 0 0 6px;">
+                                <div class="input-group input-group-sm concern-search-group" style="width: 220px;">
+                                    <span class="input-group-text bg-white border-end-0 text-secondary">
                                         <i class="bi bi-search"></i>
                                     </span>
-                                    <input type="text" id="search_concerns_input" class="form-control form-control-sm border-start-0 py-0.5 px-2" placeholder="Search concern..." oninput="filterConcernCards(this.value)" autocomplete="off">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2" onclick="clearConcernSearch()" title="Clear search" style="border-radius: 0 6px 6px 0;">
+                                    <input type="text" id="search_concerns_input" class="form-control form-control-sm border-start-0 border-end-0" placeholder="Search concern..." oninput="filterConcernCards(this.value)" autocomplete="off">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary border-start-0 bg-white" onclick="clearConcernSearch()" title="Clear search">
                                         <i class="bi bi-x-lg" style="font-size: 0.7rem;"></i>
                                     </button>
                                 </div>
-                                <div class="btn-group btn-group-sm">
-                                    <button type="button" class="btn btn-outline-secondary btn-xs py-0.5 px-2" style="font-size: 0.72rem;" onclick="selectAllCreateConcerns(true)">Select All</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-xs py-0.5 px-2" style="font-size: 0.72rem;" onclick="selectAllCreateConcerns(false)">Deselect All</button>
+                                <div class="btn-group btn-group-sm concern-bulk-btns">
+                                    <button type="button" class="btn btn-outline-secondary px-2" style="font-size: 0.74rem;" onclick="selectAllCreateConcerns(true)">Select All</button>
+                                    <button type="button" class="btn btn-outline-secondary px-2" style="font-size: 0.74rem;" onclick="selectAllCreateConcerns(false)">Deselect All</button>
                                 </div>
                             </div>
                         </div>
-                        <p class="text-secondary small mb-2" style="font-size: 0.73rem;">
+                        <p class="text-secondary small mb-3" style="font-size: 0.75rem;">
                             Choose which business units or retail outlets this staff member can access and operate:
                         </p>
                         <div class="row g-2 mb-1" id="create_concern_checkboxes_grid">
@@ -214,11 +219,11 @@ unset($grpMods);
                                         && in_array((int)$c['id'], array_map('intval', (array)$oldInput['concern_ids']), true);
                                 ?>
                                 <div class="col-md-6" data-name="<?= htmlspecialchars($c['name']) ?>" data-code="<?= htmlspecialchars($c['code']) ?>">
-                                    <div class="p-2.5 border rounded-3 bg-white d-flex align-items-center gap-2.5 concern-check-card" id="box_cid_<?= $c['id'] ?>" style="transition: all 0.18s ease; cursor: pointer;" onclick="if(event.target.tagName !== 'INPUT') { const cb = document.getElementById('create_cid_<?= $c['id'] ?>'); if(cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } }">
-                                        <input class="form-check-input create-concern-check m-0" type="checkbox" name="concern_ids[]" value="<?= (int)$c['id'] ?>" id="create_cid_<?= $c['id'] ?>" <?= $isChecked ? 'checked' : '' ?> style="width: 17px; height: 17px; cursor: pointer;">
-                                        <label class="form-check-label flex-grow-1 cursor-pointer mb-0 small d-flex justify-content-between align-items-center" for="create_cid_<?= $c['id'] ?>" style="cursor: pointer;">
-                                            <span class="fw-bold text-dark" style="font-size: 0.85rem;"><i class="bi bi-building text-primary me-1.5"></i><?= htmlspecialchars($c['name']) ?></span>
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($c['code']) ?></span>
+                                    <div class="p-3 border rounded-3 bg-white d-flex align-items-center gap-3 concern-check-card" id="box_cid_<?= $c['id'] ?>" style="transition: all 0.18s ease; cursor: pointer;" onclick="if(event.target.tagName !== 'INPUT') { const cb = document.getElementById('create_cid_<?= $c['id'] ?>'); if(cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } }">
+                                        <input class="form-check-input create-concern-check m-0 flex-shrink-0" type="checkbox" name="concern_ids[]" value="<?= (int)$c['id'] ?>" id="create_cid_<?= $c['id'] ?>" <?= $isChecked ? 'checked' : '' ?> style="width: 18px; height: 18px; cursor: pointer;">
+                                        <label class="form-check-label flex-grow-1 mb-0 small d-flex justify-content-between align-items-center gap-2 text-truncate" for="create_cid_<?= $c['id'] ?>" style="cursor: pointer;">
+                                            <span class="fw-bold text-dark text-truncate" style="font-size: 0.86rem;"><i class="bi bi-building text-primary me-2"></i><?= htmlspecialchars($c['name']) ?></span>
+                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 font-monospace flex-shrink-0" style="font-size: 0.72rem;"><?= htmlspecialchars($c['code']) ?></span>
                                         </label>
                                     </div>
                                 </div>
@@ -294,6 +299,37 @@ unset($grpMods);
 }
 
 /* Concern Selection Card Hover & Active */
+.concern-search-group .input-group-text,
+.concern-search-group .form-control,
+.concern-search-group .btn,
+.concern-bulk-btns .btn {
+    border: 1px solid #cbd5e1 !important;
+    height: 32px;
+    font-size: 0.78rem;
+}
+.concern-search-group .form-control {
+    border-left: 0 !important;
+    border-right: 0 !important;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    box-shadow: none !important;
+}
+.concern-search-group .input-group-text {
+    border-right: 0 !important;
+}
+.concern-search-group .btn {
+    border-left: 0 !important;
+}
+.concern-search-group:focus-within .input-group-text,
+.concern-search-group:focus-within .form-control,
+.concern-search-group:focus-within .btn {
+    border-color: var(--primary) !important;
+}
+.concern-check-card {
+    padding: 11px 14px !important;
+    gap: 10px !important;
+    min-height: 48px;
+}
 .concern-check-card:hover {
     border-color: rgba(var(--primary-rgb), 0.45) !important;
     background-color: #f8fafc !important;
@@ -303,21 +339,48 @@ unset($grpMods);
     border-color: var(--primary) !important;
     background-color: var(--primary-light) !important;
 }
+.staff-input-group .input-group-text {
+    border-width: 2px;
+    border-color: var(--border);
+}
+.staff-input-group:focus-within .input-group-text,
+.staff-input-group:focus-within .form-control,
+.staff-input-group:focus-within .form-select,
+.staff-input-group:focus-within .btn-outline-secondary {
+    border-color: var(--primary);
+}
+.staff-input-group .form-control:focus,
+.staff-input-group .form-select:focus {
+    box-shadow: none;
+}
 </style>
 
-                    <!-- 6. MODULE ACCESS & CRUD PERMISSIONS MATRIX -->
+                    <!-- 3. MODULE ACCESS & CRUD PERMISSIONS MATRIX -->
                     <div class="mb-4">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                             <div>
                                 <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                                    <i class="bi bi-shield-check text-primary fs-5"></i> 6. Module Access & CRUD Permissions (View, Create, Edit, Delete)
+                                    <i class="bi bi-shield-check text-primary fs-5"></i> 3. Module Access &amp; CRUD Permissions (View, Create, Edit, Delete)
                                 </h6>
                                 <small class="text-secondary">Configure specific View, Create, Edit, and Delete operational rights across selected concern modules.</small>
                             </div>
-                            <div id="role_perm_sync_banner" class="d-none">
-                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1.5 font-monospace fw-semibold" style="font-size: 0.76rem;">
-                                    <i class="bi bi-shield-fill-check me-1"></i> Permissions auto-loaded from: <span id="sync_role_name_badge"></span>
-                                </span>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <div id="role_perm_sync_banner" class="d-none">
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2 font-monospace fw-semibold" style="font-size: 0.75rem;">
+                                        <i class="bi bi-shield-fill-check me-1"></i> Auto-loaded from: <span id="sync_role_name_badge"></span>
+                                    </span>
+                                </div>
+                                <div class="btn-group btn-group-sm d-none" id="matrix_quick_actions">
+                                    <button type="button" class="btn btn-outline-primary py-1 px-2" style="font-size: 0.74rem;" onclick="setAllMatrixPerms(true)">
+                                        <i class="bi bi-check-all me-1"></i> Grant All
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary py-1 px-2" style="font-size: 0.74rem;" onclick="setAllMatrixReadOnly()">
+                                        <i class="bi bi-eye me-1"></i> Read-Only
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger py-1 px-2" style="font-size: 0.74rem;" onclick="setAllMatrixPerms(false)">
+                                        <i class="bi bi-x-lg me-1"></i> Clear All
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -325,13 +388,13 @@ unset($grpMods);
                         <div class="mb-3" id="concern_matrix_tabs_wrapper">
                             <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                                 <span class="small fw-bold text-secondary text-uppercase d-flex align-items-center gap-1" style="font-size: 0.72rem;">
-                                    <i class="bi bi-buildings text-primary"></i> Selected Concerns (<span id="concern_selected_count_badge">1</span>) - Click a concern to configure its modules:
+                                    <i class="bi bi-buildings text-primary"></i> Selected Concerns (<span id="concern_selected_count_badge">0</span>) - Click a concern to configure its modules:
                                 </span>
-                                <span class="badge bg-white text-secondary border px-2.5 py-1" id="active_tab_module_count_badge" style="font-size: 0.74rem;">
-                                    Loading modules...
+                                <span class="badge bg-white text-secondary border px-2 py-1" id="active_tab_module_count_badge" style="font-size: 0.74rem;">
+                                    No concern selected
                                 </span>
                             </div>
-                            <ul class="nav nav-pills gap-1.5 p-1.5 bg-light rounded-3 border" id="concern_matrix_pills" role="tablist">
+                            <ul class="nav nav-pills gap-2 p-2 bg-light rounded-3 border" id="concern_matrix_pills" role="tablist">
                                 <!-- Dynamically populated concern tabs -->
                             </ul>
                         </div>
@@ -340,7 +403,7 @@ unset($grpMods);
                         <div id="dynamic_perms_inputs"></div>
 
                         <!-- Matrix Table with Separated Checkboxes -->
-                        <div class="table-responsive rounded-3 border">
+                        <div class="table-responsive rounded-3 border d-none" id="permissions_matrix_table_wrap">
                             <table class="table table-bordered table-sm align-middle mb-0 perm-matrix-table" id="createStaffMatrixTable" style="font-size: 0.82rem;">
                                 <thead class="bg-light text-secondary text-uppercase" style="font-size: 0.72rem;">
                                     <tr>
@@ -500,19 +563,26 @@ function renderConcernTabs() {
     }
 
     const pillsUl = document.getElementById('concern_matrix_pills');
+    const matrixWrap = document.getElementById('permissions_matrix_table_wrap');
+    const quickActions = document.getElementById('matrix_quick_actions');
     if (!pillsUl) return;
     pillsUl.innerHTML = '';
 
     if (cids.length === 0) {
-        pillsUl.innerHTML = '<li class="nav-item p-2 text-muted small"><i class="bi bi-info-circle me-1"></i> Please check at least one concern in Section 1 above to configure permissions.</li>';
+        pillsUl.innerHTML = '<li class="nav-item p-2 text-muted small"><i class="bi bi-info-circle me-1 text-primary"></i> Please check at least one concern in Section 2 above to configure module permissions.</li>';
         const badge = document.getElementById('active_tab_module_count_badge');
         if (badge) badge.textContent = 'No concern selected';
-        
+        if (matrixWrap) matrixWrap.classList.add('d-none');
+        if (quickActions) quickActions.classList.add('d-none');
+
         // Hide module rows and group headers when no concern is selected
         document.querySelectorAll('.matrix-mod-row').forEach(row => row.style.display = 'none');
         document.querySelectorAll('.matrix-group-header').forEach(header => header.style.display = 'none');
         return;
     }
+
+    if (matrixWrap) matrixWrap.classList.remove('d-none');
+    if (quickActions) quickActions.classList.remove('d-none');
 
     cids.forEach(cid => {
         const c = (window.allConcerns || []).find(item => parseInt(item.id) === cid);
@@ -524,7 +594,7 @@ function renderConcernTabs() {
         const li = document.createElement('li');
         li.className = 'nav-item';
         li.innerHTML = `
-            <button type="button" class="btn btn-sm ${isActive ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary bg-white text-dark'} rounded-pill px-3 py-1.5 d-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;" onclick="switchConcernTab(${cid})">
+            <button type="button" class="btn btn-sm ${isActive ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary bg-white text-dark'} rounded-pill px-3 py-1 d-flex align-items-center gap-2 fw-semibold" style="font-size: 0.78rem;" onclick="switchConcernTab(${cid})">
                 <i class="bi bi-building"></i>
                 <span>${escapeHtml(name)}</span>
                 <span class="badge ${isActive ? 'bg-white text-primary' : 'bg-light text-secondary border'} font-monospace ms-1" style="font-size: 0.68rem;">${escapeHtml(code)} &bull; ${modCount} Modules</span>
@@ -1088,6 +1158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     clearAutofill();
     setTimeout(clearAutofill, 50);
     setTimeout(clearAutofill, 200);
+    const phoneInputEl = document.getElementById('staff_create_phone');
+    if (phoneInputEl && phoneInputEl.value) {
+        updatePhoneCounter(phoneInputEl);
+    }
 
     const staffForm = document.querySelector('form[action*="/m/staff/store"]');
     if (staffForm) {

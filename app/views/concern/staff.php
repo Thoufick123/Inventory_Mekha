@@ -307,21 +307,21 @@
                     </select>
 
                     <div class="pt-2 border-top">
-                        <div class="d-flex justify-content-between align-items-center mb-1.5">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
                             <label class="small fw-bold text-dark mb-0" style="font-size: 0.76rem;">
                                 <i class="bi bi-buildings-fill text-primary me-1"></i> Authorized Concerns Access Option
                             </label>
                             <div class="btn-group btn-group-sm">
-                                <button type="button" class="btn btn-outline-secondary btn-xs py-0.5 px-1.5" style="font-size: 0.68rem;" onclick="selectAllModalConcerns(true)">Select All</button>
-                                <button type="button" class="btn btn-outline-secondary btn-xs py-0.5 px-1.5" style="font-size: 0.68rem;" onclick="selectAllModalConcerns(false)">Clear</button>
+                                <button type="button" class="btn btn-outline-secondary py-1 px-2" style="font-size: 0.68rem;" onclick="selectAllModalConcerns(true)">Select All</button>
+                                <button type="button" class="btn btn-outline-secondary py-1 px-2" style="font-size: 0.68rem;" onclick="selectAllModalConcerns(false)">Clear</button>
                             </div>
                         </div>
-                        <div class="row g-1.5" id="modal_add_concern_grid">
+                        <div class="row g-2" id="modal_add_concern_grid">
                             <?php foreach ($allConcerns as $c): ?>
                                 <?php $isPrimary = ($selectedCid == $c['id']); ?>
                                 <div class="col-md-6">
-                                    <div class="border rounded-2 p-1.5 bg-white d-flex align-items-center gap-2">
-                                        <input class="form-check-input modal-concern-check m-0" type="checkbox" name="concern_ids[]" value="<?= (int)$c['id'] ?>" id="m_add_cid_<?= $c['id'] ?>" <?= $isPrimary ? 'checked' : '' ?> style="cursor: pointer;">
+                                    <div class="border rounded-2 p-2 bg-white d-flex align-items-center gap-2">
+                                        <input class="form-check-input modal-concern-check m-0 flex-shrink-0" type="checkbox" name="concern_ids[]" value="<?= (int)$c['id'] ?>" id="m_add_cid_<?= $c['id'] ?>" <?= $isPrimary ? 'checked' : '' ?> style="cursor: pointer;">
                                         <label class="form-check-label flex-grow-1 cursor-pointer mb-0 small text-truncate" for="m_add_cid_<?= $c['id'] ?>" style="cursor: pointer; font-size: 0.75rem;">
                                             <?= htmlspecialchars($c['name']) ?>
                                             <span class="badge bg-light text-dark border font-monospace ms-1" style="font-size: 0.65rem;"><?= htmlspecialchars($c['code']) ?></span>
