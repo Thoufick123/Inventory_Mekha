@@ -39,6 +39,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                    <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -117,6 +118,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                    <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -192,6 +194,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                    <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>

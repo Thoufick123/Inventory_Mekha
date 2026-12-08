@@ -433,4 +433,96 @@ function selectAllModalConcerns(check) {
         if (cb) cb.checked = true;
     }
 }
+
+(function initModalAddStaffValidation() {
+    const modal = document.getElementById('modalAddStaff');
+    const form = modal?.querySelector('form[action*="/m/staff/store"]');
+    if (!form) return;
+    form.setAttribute('novalidate', 'novalidate');
+
+    const getOrCreateFeedback = (input) => {
+        const anchor = input.closest('.input-group') || input;
+        let fb = anchor.nextElementSibling;
+        if (!fb || !fb.classList.contains('invalid-feedback')) {
+            fb = document.createElement('div');
+            fb.className = 'invalid-feedback';
+            anchor.insertAdjacentElement('afterend', fb);
+        }
+        return fb;
+    };
+
+    const setErr = (input, msg) => {
+        if (!input) return;
+        const fb = getOrCreateFeedback(input);
+        input.classList.toggle('is-invalid', Boolean(msg));
+        fb.textContent = msg;
+        fb.classList.toggle('d-block', Boolean(msg));
+    };
+
+    const rules = [
+        {
+            el: form.querySelector('#add_staff_concern_id'),
+            check: (el) => !el.value ? 'Please choose a primary concern.' : ''
+        },
+        {
+            el: form.querySelector('input[name="name"]'),
+            check: (el) => el.value.trim().length < 2 ? 'Full name must be at least 2 characters.' : ''
+        },
+        {
+            el: form.querySelector('input[name="email"]'),
+            check: (el) => {
+                const v = el.value.trim();
+                if (!v) return 'Email address is required.';
+                return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Enter a valid email address.' : '';
+            }
+        },
+        {
+            el: form.querySelector('#add_staff_password'),
+            check: (el) => {
+                const v = el.value.trim();
+                if (!v) return 'Password is required.';
+                return v.length < 6 ? 'Password must be at least 6 characters long.' : '';
+            }
+        },
+        {
+            el: form.querySelector('input[name="phone"]'),
+            check: (el) => {
+                el.value = el.value.replace(/[^0-9]/g, '').slice(0, 10);
+                const v = el.value.trim();
+                if (!v) return 'Phone / mobile number is required.';
+                return !/^[6-9]\d{9}$/.test(v) ? 'Phone / mobile number must be 10 digits (starting with 6-9).' : '';
+            }
+        }
+    ];
+
+    let submitted = false;
+    rules.forEach(({ el, check }) => {
+        if (!el) return;
+        el.addEventListener('blur', () => {
+            el.dataset.touched = '1';
+            setErr(el, check(el));
+        });
+        el.addEventListener('input', () => {
+            if (el.dataset.touched === '1' || submitted) {
+                setErr(el, check(el));
+            }
+        });
+    });
+
+    form.addEventListener('submit', (e) => {
+        submitted = true;
+        let firstInvalid = null;
+        rules.forEach(({ el, check }) => {
+            if (!el) return;
+            const msg = check(el);
+            setErr(el, msg);
+            if (msg && !firstInvalid) firstInvalid = el;
+        });
+        if (firstInvalid) {
+            e.preventDefault();
+            e.stopPropagation();
+            firstInvalid.focus();
+        }
+    });
+})();
 </script>

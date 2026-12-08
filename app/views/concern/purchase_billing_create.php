@@ -3790,7 +3790,7 @@ function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryNa
 }
 
 function buildProductAddingVariantRow(cardId, rowIndex) {
-    refreshProductAddingHierarchyDatalists();
+log manage    refreshProductAddingHierarchyDatalists();
     const dynamicAttributeCells = getProductAddingMatrixAttributeTypes()
         .map(type => buildProductAddingVariantAttributeCell(type, cardId, rowIndex))
         .join('');
