@@ -54,6 +54,11 @@ class QrFinderService {
             return $res;
         }
 
+        // 8. Purchase Damage fallback by tag_code / item_code
+        if ($res = self::findDamage($code, $scopeCid, true)) {
+            return $res;
+        }
+
         return [
             'found'   => false,
             'code'    => $code,
@@ -176,7 +181,7 @@ class QrFinderService {
         ];
     }
 
-    private static function findDamage(string $code, ?int $scopeCid): ?array {
+    private static function findDamage(string $code, ?int $scopeCid, bool $includeTagCode = false): ?array {
         $sql = "SELECT d.*, c.name AS concern_name, c.code AS concern_code,
                        v.name AS variant_name, v.product_code, v.size
                 FROM damages d
@@ -225,14 +230,17 @@ class QrFinderService {
             ];
         }
 
+        $qWhere = $includeTagCode
+            ? "(UPPER(q.damage_no) = UPPER(?) OR UPPER(q.tag_code) = UPPER(?) OR UPPER(q.item_code) = UPPER(?))"
+            : "UPPER(q.damage_no) = UPPER(?)";
         $qSql = "SELECT q.*, c.name AS concern_name, c.code AS concern_code,
                         pde.replacement_bill_id, rpb.bill_no AS replacement_bill_no
                  FROM purchase_damage_quarantine q
                  LEFT JOIN concerns c ON c.id = q.concern_id
                  LEFT JOIN purchase_damage_exchanges pde ON pde.damage_id = q.id
                  LEFT JOIN purchase_bills rpb ON rpb.id = pde.replacement_bill_id
-                 WHERE UPPER(q.damage_no) = UPPER(?)";
-        $qParams = [$code];
+                 WHERE {$qWhere}";
+        $qParams = $includeTagCode ? [$code, $code, $code] : [$code];
         if ($scopeCid !== null) {
             $qSql .= " AND q.concern_id = ?";
             $qParams[] = $scopeCid;
@@ -432,15 +440,33 @@ class QrFinderService {
             $row = DB::fetch($prSql . " ORDER BY pr.id DESC LIMIT 1", $prParams);
         }
 
-        // Fallback: match computed roll tag QrService::generateTagCode(...) on roll items
+        // Check label_jobs saved qr_payload / item_code linked to purchase_bill_items
         if (!$row) {
-            $candSql = $baseSql . " WHERE pbi.section_type = 'roll'" . ($scopeCid !== null ? " AND pb.concern_id = ?" : "") . " ORDER BY pbi.id DESC LIMIT 300";
+            $ljSql = $baseSql . "
+                      JOIN label_jobs lj ON lj.ref_id = pbi.id
+                       AND lj.concern_id = pbi.concern_id
+                       AND lj.label_type IN ('purchase_raw', 'purchase_rolls', 'purchase_other', 'purchase_fg')
+                      WHERE (UPPER(lj.qr_payload) = UPPER(?) OR UPPER(lj.item_code) = UPPER(?))";
+            $ljParams = [$code, $code];
+            if ($scopeCid !== null) {
+                $ljSql .= " AND pb.concern_id = ?";
+                $ljParams[] = $scopeCid;
+            }
+            $row = DB::fetch($ljSql . " ORDER BY lj.id DESC, pbi.id DESC LIMIT 1", $ljParams);
+        }
+
+        // Fallback: match computed tag QrService::generateTagCode(...) on rolls & other garment items
+        if (!$row) {
+            $candSql = $baseSql . " WHERE pbi.section_type IN ('rolls', 'garment_other')" . ($scopeCid !== null ? " AND pb.concern_id = ?" : "") . " ORDER BY pbi.id DESC LIMIT 500";
             $cands = DB::fetchAll($candSql, $scopeCid !== null ? [$scopeCid] : []);
+            $cands = PurchaseStockItemOverrideService::applyToItems($cands, false);
             foreach ($cands as $cand) {
+                $candIsRoll = (($cand['section_type'] ?? '') === 'rolls');
+                $candDesign = trim((string)($cand['pattern'] ?: ($cand['specification'] ?: ($cand['design_name'] ?: ($candIsRoll ? 'PLAIN' : 'STANDARD')))));
                 $genTag = QrService::generateTagCode(
                     $cand['item_name'] ?? '',
                     $cand['color'] ?? '',
-                    $cand['design_name'] ?? '',
+                    $candDesign,
                     (string)$cand['id']
                 );
                 if (strcasecmp($genTag, $code) === 0) {
@@ -454,18 +480,21 @@ class QrFinderService {
             return null;
         }
 
+        $row = PurchaseStockItemOverrideService::applyToItems([$row], false)[0];
         $cid = (int)$row['concern_id'];
         $pbiId = (int)$row['id'];
-        $section = strtolower((string)($row['section_type'] ?? 'roll'));
+        $section = strtolower((string)($row['section_type'] ?? 'rolls'));
+        $isRollSection = in_array($section, ['roll', 'rolls'], true);
+        $resolvedDesign = trim((string)($row['pattern'] ?: ($row['specification'] ?: ($row['design_name'] ?: ($isRollSection ? 'PLAIN' : 'STANDARD')))));
         $rollTag = QrService::generateTagCode(
             $row['item_name'] ?? '',
             $row['color'] ?? '',
-            $row['design_name'] ?? '',
+            $resolvedDesign,
             (string)$pbiId
         );
 
         // If this is a finished/other garment with a linked variant, merge full variant details & flow
-        if ($section !== 'roll' && !empty($row['variant_id'])) {
+        if (!$isRollSection && !empty($row['variant_id'])) {
             $meta = self::buildVariantSnapshot((int)$row['variant_id'], $cid);
             if ($meta) {
                 $meta['code'] = (string)($row['item_code'] ?: $meta['code']);
@@ -681,8 +710,8 @@ class QrFinderService {
 
         return [
             'found'             => true,
-            'entity_type'       => $section === 'roll' ? 'FABRIC_ROLL' : 'PURCHASE_ITEM',
-            'badge_label'       => $section === 'roll' ? 'Fabric Roll (End-to-End Flow)' : 'Other Garments & Supplies',
+            'entity_type'       => $isRollSection ? 'FABRIC_ROLL' : 'PURCHASE_ITEM',
+            'badge_label'       => $isRollSection ? 'Fabric Roll (End-to-End Flow)' : 'Other Garments & Supplies',
             'status'            => strtoupper((string)($row['inward_status'] ?: 'IN_STOCK')),
             'status_tone'       => 'info',
             'code'              => (string)($row['item_code'] ?: $rollTag),
@@ -697,7 +726,7 @@ class QrFinderService {
                 'Roll / Item Tag' => $row['item_code'] ?: $rollTag,
                 'Bill No'         => $row['bill_no'] ?: '-',
                 'Supplier'        => ($row['supplier_name'] ?: '-') . ($row['supplier_phone'] ? ' (' . $row['supplier_phone'] . ')' : ''),
-                'Color / Design'  => ($row['color'] ?: '-') . ($row['design_name'] ? ' / ' . $row['design_name'] : ''),
+                'Color / Design'  => ($row['color'] ?: '-') . ($resolvedDesign !== '' ? ' / ' . $resolvedDesign : ''),
                 'Fabric / GSM / DIA' => trim(($row['fabric_type'] ?: '-') . ($row['gsm'] ? ' • ' . $row['gsm'] . ' GSM' : '') . ($row['dia'] ? ' • ' . $row['dia'] . ' DIA' : '')),
                 'Qty / Rolls'     => self::fmtQty((float)($row['qty'] ?? 0)) . ($row['rolls_count'] ? " ({$row['rolls_count']} rolls)" : ''),
                 'Net Weight'      => self::fmtQty((float)($row['net_weight'] ?? 0)) . ' kg',

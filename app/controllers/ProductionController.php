@@ -5257,7 +5257,7 @@ class ProductionController extends Controller {
         $batchNo       = trim($_POST['batch_no'] ?? '');
         $cuttingId     = (int)($_POST['cutting_id'] ?? 0);
         $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
-        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null) ?? date('Y-m-d');
+        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : 'in_progress';
         $notes         = trim($_POST['notes'] ?? '');
 
@@ -5614,8 +5614,7 @@ class ProductionController extends Controller {
 
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
         $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
-        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null)
-            ?? (!empty($batch['stitching_date']) ? (string)$batch['stitching_date'] : date('Y-m-d'));
+        $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : $batch['status'];
         $notes         = trim($_POST['notes'] ?? '');
 
