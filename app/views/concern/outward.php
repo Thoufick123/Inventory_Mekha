@@ -1177,7 +1177,10 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                         const priceVal = parseFloat(it.price || it.unit_price || 0);
                                         const mrpVal = parseFloat(it.mrp || 0);
                                         const costVal = parseFloat(it.cost_price || 0);
-                                        const variantCode = it.product_code || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-');
+                                        const rawCode = String(it.product_code || '').trim();
+                                        const variantCode = /^\d+$/.test(rawCode)
+                                            ? 'GRMV' + rawCode.padStart(3, '0')
+                                            : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
                                         return `
                                         <tr>
                                             <td>
