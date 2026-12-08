@@ -40,11 +40,11 @@
     <?php if (!empty($canEditExpiryAlert)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div style="flex: 1 1 320px; min-width: 0;">
+                <div>
                     <h6 class="mb-1 fw-bold text-dark"><i class="bi bi-calendar2-week text-warning me-2"></i>Stock Expiry Alerts</h6>
                     <small class="text-muted">Highlight stocked products expiring within this many days; expired products are included, and 0 means expired or expiring today. <?= !empty($isSuperAdmin) ? 'Set per concern or leave on All Concerns for the global default.' : 'Saved separately for your concern.' ?></small>
                 </div>
-                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-expiry-alert-days') ?>" class="d-flex flex-wrap align-items-end gap-2 flex-shrink-0">
+                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-expiry-alert-days') ?>" class="d-flex flex-wrap align-items-end gap-2">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                     <?php if (!empty($isSuperAdmin)): ?>
                         <div>
@@ -75,11 +75,11 @@
     <?php if (!empty($canEditLowStockAlert)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div style="flex: 1 1 320px; min-width: 0;">
+                <div>
                     <h6 class="mb-1 fw-bold text-dark"><i class="bi bi-exclamation-triangle text-danger me-2"></i>Low Stock Alerts</h6>
                     <small class="text-muted">Flag stock at or below this quantity. This threshold is saved separately for each concern.</small>
                 </div>
-                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-low-stock-alert-threshold') ?>" class="d-flex flex-wrap align-items-end gap-2 flex-shrink-0">
+                <form method="post" action="<?= \App\Core\Controller::url('/production/catalog-mapping/update-low-stock-alert-threshold') ?>" class="d-flex flex-wrap align-items-end gap-2">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                     <?php if (!empty($isSuperAdmin)): ?>
                         <div>

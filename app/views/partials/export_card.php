@@ -47,7 +47,7 @@ $renderInTopNav = true;
         <!-- Period Selector -->
         <div class="d-flex align-items-center gap-1">
             <label class="small text-muted mb-0 fw-semibold d-none d-lg-inline" style="font-size: 0.76rem;">Period:</label>
-            <select id="<?= $prefix ?>_period" class="form-select form-select-sm" style="width: 150px; height: 34px; padding: 0.2rem 2rem 0.2rem 0.6rem; line-height: 1.35; border-radius: 8px; font-size: 0.8rem;" onchange="toggleExportCardDates('<?= $prefix ?>')">
+            <select id="<?= $prefix ?>_period" class="form-select form-select-sm" style="width: 145px; height: 32px; border-radius: 8px; font-size: 0.8rem;" onchange="toggleExportCardDates('<?= $prefix ?>')">
                 <option value="all" <?= ($defaultPeriod === 'all') ? 'selected' : '' ?>>All Time</option>
                 <option value="single_day" <?= ($defaultPeriod === 'single_day') ? 'selected' : '' ?>>Single Day</option>
                 <option value="this_month" <?= ($defaultPeriod === 'this_month') ? 'selected' : '' ?>>This Month</option>
@@ -60,19 +60,19 @@ $renderInTopNav = true;
 
         <!-- Single Date Picker (Shown for single_day) -->
         <div id="<?= $prefix ?>_single_date_box" class="d-none align-items-center gap-1">
-            <input type="date" id="<?= $prefix ?>_single_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="width: 128px; height: 34px; padding: 0.25rem 0.5rem; border-radius: 8px; font-size: 0.78rem;">
+            <input type="date" id="<?= $prefix ?>_single_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="width: 125px; height: 32px; border-radius: 8px; font-size: 0.78rem;">
         </div>
 
         <!-- Custom Range Pickers (Shown for custom) -->
         <div id="<?= $prefix ?>_custom_date_box" class="d-none align-items-center gap-1">
-            <input type="date" id="<?= $prefix ?>_from_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>" style="width: 125px; height: 34px; padding: 0.25rem 0.5rem; border-radius: 8px; font-size: 0.78rem;">
+            <input type="date" id="<?= $prefix ?>_from_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>" style="width: 120px; height: 32px; border-radius: 8px; font-size: 0.78rem;">
             <span class="text-muted small">to</span>
-            <input type="date" id="<?= $prefix ?>_to_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="width: 125px; height: 34px; padding: 0.25rem 0.5rem; border-radius: 8px; font-size: 0.78rem;">
+            <input type="date" id="<?= $prefix ?>_to_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="width: 120px; height: 32px; border-radius: 8px; font-size: 0.78rem;">
         </div>
 
         <!-- Export Dropdown Button -->
         <div class="dropdown">
-            <button type="button" class="btn btn-primary btn-sm px-3 fw-bold d-flex align-items-center gap-1 shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px; height: 34px; border: none; font-size: 0.8rem;">
+            <button type="button" class="btn btn-primary btn-sm px-2.5 fw-bold d-flex align-items-center gap-1 shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px; height: 32px; border: none; font-size: 0.8rem;">
                 <i class="bi bi-download"></i> Export
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm py-1" style="border-radius: 10px; border: 1px solid #e2e8f0; font-size: 0.88rem; min-width: 170px;">
