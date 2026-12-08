@@ -812,17 +812,29 @@ function playScannerBeep(type = 'success') {
 function processFinishedGoodScan(code) {
     const input = document.getElementById('outwardScanInput');
     const feedback = document.getElementById('outwardScanFeedback');
-    // Match code against variants: by Product Code, ID, or partial name
+    const lowerCode = String(code || '').trim().toLowerCase();
     const selectedConcernId = getSelectedFgConcernId();
-    const match = availableVariants.find(v =>
-        parseInt(v.concern_id, 10) === selectedConcernId &&
-        parseInt(v.stock_qty || 0, 10) > 0 &&
-        (
-            (v.product_code && v.product_code.toLowerCase() === code.toLowerCase()) ||
-            (v.name && v.name.toLowerCase().includes(code.toLowerCase())) ||
-            code.toLowerCase().includes(String(v.id))
-        )
+
+    const matchesVariantCode = (v) => (
+        (v.product_code && v.product_code.toLowerCase() === lowerCode) ||
+        (v.qr_code && v.qr_code.toLowerCase() === lowerCode) ||
+        String(v.id) === lowerCode
     );
+    const matchesVariantName = (v) => (
+        v.name && v.name.toLowerCase().includes(lowerCode)
+    );
+
+    const match =
+        availableVariants.find(v =>
+            parseInt(v.concern_id, 10) === selectedConcernId &&
+            parseInt(v.stock_qty || 0, 10) > 0 &&
+            matchesVariantCode(v)
+        ) ||
+        availableVariants.find(v =>
+            parseInt(v.concern_id, 10) === selectedConcernId &&
+            parseInt(v.stock_qty || 0, 10) > 0 &&
+            matchesVariantName(v)
+        );
 
     if (match) {
         if (!addScannedVariant(match)) return;
@@ -831,7 +843,15 @@ function processFinishedGoodScan(code) {
         input.value = '';
         input.focus();
     } else {
-        feedback.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i> No available QC-passed batch or finished good matched '${code}'.</span>`;
+        const otherConcernMatch = availableVariants.find(v =>
+            parseInt(v.concern_id, 10) !== selectedConcernId &&
+            matchesVariantCode(v)
+        );
+        if (otherConcernMatch) {
+            feedback.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-shield-exclamation me-1"></i> This product belongs to another concern and cannot be scanned here.</span>`;
+        } else {
+            feedback.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i> No available QC-passed batch or finished good matched '${code}' in the selected concern.</span>`;
+        }
         playScannerBeep('error');
         input.select();
     }
@@ -842,7 +862,17 @@ function quickAddFromSelect(select) {
     if (!opt || !opt.value) return;
 
     const vId = parseInt(opt.value);
-    const match = availableVariants.find(v => parseInt(v.id) === vId);
+    const selectedConcernId = getSelectedFgConcernId();
+    const match = availableVariants.find(v =>
+        parseInt(v.id, 10) === vId &&
+        parseInt(v.concern_id, 10) === selectedConcernId
+    );
+    if (!match) {
+        document.getElementById('outwardScanFeedback').innerHTML = '<span class="text-danger fw-semibold"><i class="bi bi-shield-exclamation me-1"></i> Only products from the selected concern can be added.</span>';
+        playScannerBeep('error');
+        select.value = '';
+        return;
+    }
     if (match) {
         if (!addScannedVariant(match)) {
             select.value = '';

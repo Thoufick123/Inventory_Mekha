@@ -509,7 +509,7 @@ class OutwardController extends Controller {
         ", [$currentConcernId]);
 
         // Outward dispatch consumes Main Store stock for the variant's concern.
-        $stockVariants = DB::fetchAll("
+        $stockVariantsSql = "
             SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp,
                    COALESCE((
                        SELECT SUM(s.qty)
@@ -519,10 +519,22 @@ class OutwardController extends Controller {
                          AND s.location IN ('Main Store', 'Main Store (WH-01)')
                    ), 0) AS stock_qty
             FROM variants v
-            WHERE v.status = 'active'
+            WHERE v.status = 'active'";
+        $stockVariantsParams = [];
+        if ($cid) {
+            $stockVariantsSql .= " AND v.concern_id = ?";
+            $stockVariantsParams[] = $cid;
+        }
+        $stockVariantsSql .= "
+            HAVING stock_qty > 0
             ORDER BY v.name ASC
-            LIMIT 200
-        ");
+            LIMIT 500
+        ";
+        $stockVariants = DB::fetchAll($stockVariantsSql, $stockVariantsParams);
+        foreach ($stockVariants as &$svRow) {
+            $svRow['qr_code'] = \App\Services\QrService::formatBrandVariantCode((int)$svRow['id']) ?? '';
+        }
+        unset($svRow);
 
         // Customers list
         $customers = DB::fetchAll("SELECT id, name FROM customers WHERE status = 'active' ORDER BY name ASC");
