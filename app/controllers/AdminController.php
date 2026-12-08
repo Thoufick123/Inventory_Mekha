@@ -483,10 +483,10 @@ class AdminController extends Controller {
                 $errors[] = 'Failed to upload concern logo image.';
             } else {
                 $logoExt = strtolower(pathinfo((string)($_FILES['logo']['name'] ?? ''), PATHINFO_EXTENSION));
-                if (!in_array($logoExt, ['jpg', 'jpeg', 'png', 'webp', 'svg'], true)) {
-                    $errors[] = 'Concern logo must be a JPG, PNG, WEBP, or SVG image.';
+                if (!in_array($logoExt, ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg'], true)) {
+                    $errors[] = 'Concern logo must be a JPG, PNG, WEBP, AVIF, or SVG image.';
                 } else {
-                    $logoUrl = \App\Services\CloudinaryService::saveUploadedFile($_FILES['logo'], 'concerns', ['jpg', 'jpeg', 'png', 'webp', 'svg']);
+                    $logoUrl = \App\Services\CloudinaryService::saveUploadedFile($_FILES['logo'], 'concerns', ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg']);
                     if (!$logoUrl) {
                         $errors[] = 'Unable to store concern logo image.';
                     }
@@ -767,12 +767,12 @@ class AdminController extends Controller {
                 return;
             }
             $logoExt = strtolower(pathinfo((string)($_FILES['logo']['name'] ?? ''), PATHINFO_EXTENSION));
-            if (!in_array($logoExt, ['jpg', 'jpeg', 'png', 'webp', 'svg'], true)) {
-                $this->flash('error', 'Concern logo must be a JPG, PNG, WEBP, or SVG image.');
+            if (!in_array($logoExt, ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg'], true)) {
+                $this->flash('error', 'Concern logo must be a JPG, PNG, WEBP, AVIF, or SVG image.');
                 $this->redirect('/admin/concerns');
                 return;
             }
-            $uploadedLogo = \App\Services\CloudinaryService::saveUploadedFile($_FILES['logo'], 'concerns', ['jpg', 'jpeg', 'png', 'webp', 'svg']);
+            $uploadedLogo = \App\Services\CloudinaryService::saveUploadedFile($_FILES['logo'], 'concerns', ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg']);
             if (!$uploadedLogo) {
                 $this->flash('error', 'Unable to store concern logo image.');
                 $this->redirect('/admin/concerns');

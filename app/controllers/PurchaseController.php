@@ -81,6 +81,7 @@ class PurchaseController extends Controller
             'jpeg' => ['image/jpeg'],
             'png' => ['image/png'],
             'webp' => ['image/webp'],
+            'avif' => ['image/avif', 'image/heif', 'application/octet-stream'],
             'pdf' => ['application/pdf', 'application/x-pdf'],
         ];
         $filesToUpload = [];
@@ -109,7 +110,7 @@ class PurchaseController extends Controller
                 !isset($extensionsToMimeTypes[$extension]) ||
                 !in_array($mimeType, $extensionsToMimeTypes[$extension], true)
             ) {
-                throw new \RuntimeException('Attachments must be JPG, PNG, WEBP, or PDF files.');
+                throw new \RuntimeException('Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.');
             }
 
             $filesToUpload[] = [
@@ -123,7 +124,7 @@ class PurchaseController extends Controller
         }
 
         foreach ($filesToUpload as $file) {
-            $storedPath = CloudinaryService::saveUploadedFile($file, 'bills', ['jpg', 'jpeg', 'png', 'webp', 'pdf']);
+            $storedPath = CloudinaryService::saveUploadedFile($file, 'bills', ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf']);
             if (empty($storedPath)) {
                 throw new \RuntimeException('An attachment could not be stored. The purchase bill was not saved.');
             }
@@ -1517,7 +1518,7 @@ class PurchaseController extends Controller
                     $rollPhotoPath = !empty($r['existing_photo']) ? trim($r['existing_photo']) : null;
                     $rollFile = CloudinaryService::normalizeNestedFile($_FILES['rolls'] ?? [], $idx, 'photo');
                     if ($rollFile) {
-                        $savedPhoto = CloudinaryService::saveUploadedFile($rollFile, 'rolls', ['jpg', 'jpeg', 'png', 'webp']);
+                        $savedPhoto = CloudinaryService::saveUploadedFile($rollFile, 'rolls', ['jpg', 'jpeg', 'png', 'webp', 'avif']);
                         if ($savedPhoto) {
                             $rollPhotoPath = $savedPhoto;
                         }
@@ -2662,7 +2663,7 @@ class PurchaseController extends Controller
                     $rollPhotoPath = !empty($r['existing_photo']) ? trim($r['existing_photo']) : null;
                     $rollFile = CloudinaryService::normalizeNestedFile($_FILES['rolls'] ?? [], $idx, 'photo');
                     if ($rollFile) {
-                        $savedPhoto = CloudinaryService::saveUploadedFile($rollFile, 'rolls', ['jpg', 'jpeg', 'png', 'webp']);
+                        $savedPhoto = CloudinaryService::saveUploadedFile($rollFile, 'rolls', ['jpg', 'jpeg', 'png', 'webp', 'avif']);
                         if ($savedPhoto) {
                             $rollPhotoPath = $savedPhoto;
                         }

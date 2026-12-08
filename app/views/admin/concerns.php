@@ -229,7 +229,7 @@
 
                         <div class="mb-0">
                             <label class="form-label small fw-semibold">Concern Logo <span class="text-muted fw-normal">(Optional)</span></label>
-                            <input type="file" name="logo" id="newConcernLogo" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/svg+xml" onchange="previewConcernLogoInput(this, 'newConcernLogoPreview')">
+                            <input type="file" name="logo" id="newConcernLogo" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml" onchange="previewConcernLogoInput(this, 'newConcernLogoPreview')">
                             <div class="d-flex align-items-center gap-2 mt-2">
                                 <img id="newConcernLogoPreview" src="" alt="Logo preview" class="d-none rounded border bg-light p-1" style="width: 48px; height: 48px; object-fit: contain;">
                                 <div class="form-text mt-0">PNG, JPG, WEBP, or SVG. Stored in Cloudinary and shown on invoices &amp; logo.</div>
@@ -384,7 +384,7 @@
 
                         <div class="mb-0">
                             <label class="form-label small fw-semibold">Concern Logo <span class="text-muted fw-normal">(Optional)</span></label>
-                            <input type="file" name="logo" id="edit_concern_logo" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/svg+xml" onchange="previewConcernLogoInput(this, 'editConcernLogoPreview')">
+                            <input type="file" name="logo" id="edit_concern_logo" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml" onchange="previewConcernLogoInput(this, 'editConcernLogoPreview')">
                             <div class="d-flex align-items-center gap-2 mt-2">
                                 <img id="editConcernLogoPreview" src="" alt="Concern logo" class="d-none rounded border bg-light p-1" style="width: 48px; height: 48px; object-fit: contain;">
                                 <div class="form-text mt-0">Upload a new logo to replace the current one (stored in Cloudinary).</div>
