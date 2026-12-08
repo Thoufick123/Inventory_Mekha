@@ -554,7 +554,7 @@ function openDamageExchangeModal(button) {
                     <td data-weight="${index}">${display(number(entry.item.unit_weight) * entry.qty)}</td>
                     <td data-loss="${index}">${display(number(entry.item.unit_loss) * entry.qty)}</td>
                     <td>
-                        <input type="file" class="form-control form-control-sm" name="damage_images[${index}][]" data-images="${index}" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-label="Damage images for ${esc(entry.item.item_name)}" required>
+                        <input type="file" class="form-control form-control-sm" name="damage_images[${index}][]" data-images="${index}" accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif" multiple aria-label="Damage images for ${esc(entry.item.item_name)}" required>
                         <small class="text-muted" data-image-count="${index}">${images.length} / ${entry.qty} images selected (max 5 MB each)</small>
                     </td>
                     <td><button type="button" class="btn btn-sm btn-outline-secondary" data-remove="${index}" aria-label="Remove scanned quantity"><i class="bi bi-x-lg"></i></button></td>

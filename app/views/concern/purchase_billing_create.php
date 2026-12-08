@@ -875,7 +875,7 @@ if ($isEdit && !empty($existingItems)) {
                     <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
-                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
+                        <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
                         <div class="invalid-feedback" id="billAttachmentsError">Please choose at least one tax invoice / bill attachment file (JPG, PNG, WEBP, or PDF).</div>
                         <div id="billAttachmentsPreview" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
                         <?php if (!empty($existingAttachments)): ?>
@@ -5706,7 +5706,7 @@ function addRollRow() {
             <input type="date" name="rolls[${rollCounter}][expiry_date]" class="form-control form-control-sm px-1 roll-input-expiry-date" title="Optional Expiry Date">
         </td>` : ''}
         <td class="px-1 roll-photo-td">
-            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp" onchange="previewRollPhoto(this, ${rollCounter})">
+            <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp,.avif" onchange="previewRollPhoto(this, ${rollCounter})">
             <label for="rollPhotoInput_${rollCounter}" id="rollPhotoTrigger_${rollCounter}" class="roll-photo-upload-btn" title="Upload roll photo">
                 <i class="bi bi-cloud-arrow-up"></i>
                 <span>Upload</span>
@@ -7453,12 +7453,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const validateAttachments = function (showInline = false) {
         if (!attachmentsInput) return true;
 
-        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+        const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'pdf'];
         const allowedMimeTypes = {
             jpg: ['image/jpeg'],
             jpeg: ['image/jpeg'],
             png: ['image/png'],
             webp: ['image/webp'],
+            avif: ['image/avif', 'image/heif'],
             pdf: ['application/pdf', 'application/x-pdf']
         };
         const selectedFiles = Array.from(attachmentsInput.files || []);
@@ -7481,7 +7482,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         const msg = invalidType
-            ? 'Attachments must be JPG, PNG, WEBP, or PDF files.'
+            ? 'Attachments must be JPG, PNG, WEBP, AVIF, or PDF files.'
             : (oversizedFile ? 'Each attachment must be no larger than 5 MB.' : '');
 
         attachmentsInput.setCustomValidity(msg);

@@ -80,8 +80,13 @@ class CloudinaryService {
         $endpoint = "https://api.cloudinary.com/v1_1/{$cloudName}/auto/upload";
 
         $mime = mime_content_type($filePath) ?: 'application/octet-stream';
-        $isImage = str_starts_with(strtolower($mime), 'image/');
         $postFilename = $originalName ?: basename($filePath);
+        $ext = strtolower(pathinfo($postFilename, PATHINFO_EXTENSION));
+        $isSvg = ($ext === 'svg' || stripos($mime, 'svg') !== false);
+        $isImage = !$isSvg && (
+            str_starts_with(strtolower($mime), 'image/') ||
+            in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'], true)
+        );
         $cFile = new \CURLFile($filePath, $mime, $postFilename);
 
         $postFields = [
@@ -251,13 +256,14 @@ class CloudinaryService {
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->file($tmpPath);
         $validMimeTypes = [
-            'jpg' => 'image/jpeg',
-            'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'webp' => 'image/webp',
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'webp' => ['image/webp'],
+            'avif' => ['image/avif', 'image/heif', 'application/octet-stream'],
         ];
-        if (!isset($validMimeTypes[$extension]) || $mimeType !== $validMimeTypes[$extension]) {
-            throw new \RuntimeException('Images must be JPG, PNG, or WEBP files.');
+        if (!isset($validMimeTypes[$extension]) || !in_array($mimeType, $validMimeTypes[$extension], true)) {
+            throw new \RuntimeException('Images must be JPG, PNG, WEBP, or AVIF files.');
         }
         if (!self::isConfigured()) {
             throw new \RuntimeException(
