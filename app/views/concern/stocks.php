@@ -1513,7 +1513,7 @@ function renderStockSourceHistory(history, target) {
                 <td class="small text-center">${escapeStockHistory(invoice.hsn_code || '-')}
                     <div class="text-muted">${invoice.gst_rate !== null && invoice.gst_rate !== '' ? escapeStockHistory(invoice.gst_rate) + '%' : '-'}</div>
                 </td>
-                <td class="small text-end">${formatInr(invoice.unit_price)}</td>
+                <td class="small text-end">${formatInr(invoice.purchase_rate ?? invoice.unit_price)}</td>
                 <td class="small text-end">${formatInr(invoice.selling_price)}
                     <div class="text-muted">MRP ${formatInr(invoice.mrp)}</div>
                 </td>

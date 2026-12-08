@@ -644,10 +644,12 @@ class StockController extends Controller {
                         pbi.qty, pbi.unit, pbi.unit_price, pbi.net_weight,
                         pbi.hsn_code, pbi.gst_rate, pbi.selling_price, pbi.mrp,
                         pbi.purchase_date, pbi.expiry_date,
-                        pbi.inward_status
+                        pbi.inward_status,
+                        pbi_v.cost_price AS variant_cost_price
                  FROM purchase_bill_items pbi
                  JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
                  LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                 LEFT JOIN variants pbi_v ON pbi_v.id = pbi.variant_id
                  WHERE pbi.concern_id = ? AND pbi.section_type = 'finished_goods'
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
                    AND (
@@ -670,6 +672,22 @@ class StockController extends Controller {
                 ]
             );
             $purchaseInvoiceHistory = PurchaseStockItemOverrideService::applyToItems($purchaseInvoiceHistory, false);
+            $fallbackVariantCost = (float)($variant['cost_price'] ?? 0);
+            foreach ($purchaseInvoiceHistory as &$invRow) {
+                $rowVariantCost = (float)($invRow['variant_cost_price'] ?? 0);
+                if ($rowVariantCost <= 0) {
+                    $rowVariantCost = $fallbackVariantCost;
+                }
+                $rowUnitPrice = (float)($invRow['unit_price'] ?? 0);
+                $rowSellingPrice = (float)($invRow['selling_price'] ?? 0);
+                $invRow['purchase_rate'] = (
+                    $rowVariantCost > 0 &&
+                    ($rowUnitPrice <= 0 || ($rowSellingPrice > 0 && abs($rowUnitPrice - $rowSellingPrice) < 0.005 && abs($rowVariantCost - $rowUnitPrice) >= 0.005))
+                )
+                    ? $rowVariantCost
+                    : ($rowUnitPrice > 0 ? $rowUnitPrice : $rowVariantCost);
+            }
+            unset($invRow);
 
             $inwardHistory = DB::fetchAll(
                 "SELECT ii.id, i.id AS inward_id, i.inward_no, i.grn_number, i.inward_type,
