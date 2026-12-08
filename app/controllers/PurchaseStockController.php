@@ -1668,6 +1668,31 @@ class PurchaseStockController extends Controller {
             }));
         }
 
+        // Compute running available quantity before and after each movement chronologically
+        usort($ledger, static function (array $a, array $b): int {
+            $cmp = strcmp((string)($a['sort_ts'] ?? $a['txn_date'] ?? ''), (string)($b['sort_ts'] ?? $b['txn_date'] ?? ''));
+            return $cmp !== 0 ? $cmp : ((int)$a['sort_id'] <=> (int)$b['sort_id']);
+        });
+        $runningBalances = [];
+        foreach ($ledger as &$row) {
+            $balKey = strtolower(trim((string)($row['concern_name'] ?? '')) . '|' . trim((string)($row['item_code'] ?? '')) . '|' . trim((string)($row['item_name'] ?? '')) . '|' . trim((string)($row['color'] ?? '')) . '|' . trim((string)($row['pattern'] ?? '')));
+            $before = (float)($runningBalances[$balKey] ?? 0.0);
+            $mType = (string)($row['movement_type'] ?? 'INWARD');
+            $qty = (float)($row['qty'] ?? 0.0);
+            if (in_array($mType, ['INWARD', 'DAMAGE_REVERSED'], true)) {
+                $delta = $qty;
+            } elseif ($mType === 'DAMAGE_WRITEOFF') {
+                $delta = 0.0;
+            } else {
+                $delta = -$qty;
+            }
+            $after = $before + $delta;
+            $runningBalances[$balKey] = $after;
+            $row['qty_before'] = $before;
+            $row['qty_after'] = $after;
+        }
+        unset($row);
+
         usort($ledger, static function (array $a, array $b): int {
             $cmp = strcmp((string)($b['sort_ts'] ?? $b['txn_date'] ?? ''), (string)($a['sort_ts'] ?? $a['txn_date'] ?? ''));
             return $cmp !== 0 ? $cmp : ((int)$b['sort_id'] <=> (int)$a['sort_id']);
