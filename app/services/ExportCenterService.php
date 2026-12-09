@@ -2395,6 +2395,9 @@ class ExportCenterService {
         $seenStockKeys = [];
 
         $rows = [];
+        $extraStockCost = 0.0;
+        $extraStockSelling = 0.0;
+        $extraStockExpPl = 0.0;
         foreach ($detailRows as $row) {
             $cNameKey = strtolower(trim((string)($row['concern'] ?? '')));
             $vNameKey = strtolower(trim(explode("\n", (string)($row['product'] ?? ''))[0] ?? ''));
@@ -2407,9 +2410,17 @@ class ExportCenterService {
                 }
             }
             $rateNum = is_numeric($row['purchase_rate']) ? (float)$row['purchase_rate'] : 0.0;
+            $sellNum = is_numeric($row['selling_price']) ? (float)$row['selling_price'] : 0.0;
             $unitPlNum = is_numeric($row['unit_profit']) ? (float)$row['unit_profit'] : 0.0;
             $stockVal = round($curStock * $rateNum, 2);
+            $stockSellVal = round($curStock * $sellNum, 2);
             $stockExpPl = round($curStock * $unitPlNum, 2);
+            $extraStockCost += $stockVal;
+            $extraStockSelling += $stockSellVal;
+            $extraStockExpPl += $stockExpPl;
+            $rowTotalCost = is_numeric($row['total_cost']) ? round((float)$row['total_cost'] + $stockVal, 2) : $row['total_cost'];
+            $rowTotalSelling = round((float)$row['total_selling'] + $stockSellVal, 2);
+            $rowExpectedPl = is_numeric($row['expected_profit']) ? round((float)$row['expected_profit'] + $stockExpPl, 2) : $row['expected_profit'];
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
@@ -2424,9 +2435,9 @@ class ExportCenterService {
                 'SELLING PRICE' => $row['selling_price'],
                 'UNIT P/L' => $row['unit_profit'],
                 'MARGIN %' => $row['margin_percent'],
-                'TOTAL COST' => $row['total_cost'],
-                'TOTAL SELLING' => $row['total_selling'],
-                'EXPECTED P/L' => $row['expected_profit'],
+                'TOTAL COST' => $rowTotalCost,
+                'TOTAL SELLING' => $rowTotalSelling,
+                'EXPECTED P/L' => $rowExpectedPl,
                 'REALIZED P/L' => $row['realized_profit'],
                 'STATUS' => $row['status'],
             ]);
@@ -2440,6 +2451,12 @@ class ExportCenterService {
                 $sell = (float)$sr['price'];
                 $unitPl = round($sell - $cost, 2);
                 $margin = $sell > 0 ? round(($unitPl / $sell) * 100, 2) : 0.0;
+                $uCost = round($curStock * $cost, 2);
+                $uSell = round($curStock * $sell, 2);
+                $uExpPl = round($curStock * $unitPl, 2);
+                $extraStockCost += $uCost;
+                $extraStockSelling += $uSell;
+                $extraStockExpPl += $uExpPl;
                 $rows[] = $toRow([
                     'BATCH CODE' => 'UNSOLD STOCK',
                     'CONCERN' => $sr['concern_name'] ?? '',
@@ -2448,20 +2465,23 @@ class ExportCenterService {
                     'SUPPLIER / BUYERS' => 'In Stock (Not Sold)',
                     'GEN / SOLD' => '0 / 0',
                     'CURRENT STOCK' => $formatQty($curStock),
-                    'STOCK VALUE' => round($curStock * $cost, 2),
-                    'STOCK EXPECTED P/L' => round($curStock * $unitPl, 2),
+                    'STOCK VALUE' => $uCost,
+                    'STOCK EXPECTED P/L' => $uExpPl,
                     'PURCHASE RATE' => $cost,
                     'SELLING PRICE' => $sell,
                     'UNIT P/L' => $unitPl,
                     'MARGIN %' => $margin,
-                    'TOTAL COST' => 0,
-                    'TOTAL SELLING' => 0,
-                    'EXPECTED P/L' => 0,
+                    'TOTAL COST' => $uCost,
+                    'TOTAL SELLING' => $uSell,
+                    'EXPECTED P/L' => $uExpPl,
                     'REALIZED P/L' => 0,
                     'STATUS' => 'In Stock (Unsold)',
                 ]);
             }
         }
+        $overall['total_cost'] += $extraStockCost;
+        $overall['total_selling'] += $extraStockSelling;
+        $overall['expected_profit'] += $extraStockExpPl;
 
         $overallNetProfit = $overall['realized_profit'] - $overall['paid_expenses'];
         $missingCostLabel = $uncostedBatchCount > 0
