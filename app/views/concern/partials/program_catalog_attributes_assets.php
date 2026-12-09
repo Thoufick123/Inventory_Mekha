@@ -58,12 +58,6 @@ window.ProgramCatalogAttributes = (function() {
                     <span class="small fw-semibold text-dark">
                         <i class="bi bi-tags text-primary"></i> Size Attributes
                     </span>
-                    <div class="input-group input-group-sm" style="max-width: 240px;">
-                        <input type="text" class="form-control input-new-attr" placeholder="Add size value (e.g. 3XL)">
-                        <button type="button" class="btn btn-outline-primary btn-add-attr fw-semibold">
-                            <i class="bi bi-plus-lg"></i> Add
-                        </button>
-                    </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2 roll-attr-chips"></div>
                 <div class="small text-muted mt-1" style="font-size: 0.72rem;">
