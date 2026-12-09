@@ -938,7 +938,8 @@ class PurchaseController extends Controller
         $items = DB::fetchAll($itemSql, $itemParams);
         $items = \App\Services\PurchaseStockItemOverrideService::applyToItems($items, false);
 
-        $isProductAddingBill = ($bill['source_module'] ?? 'purchase_billing') === 'product_adding';
+        $isProductAddingBill = str_contains($_SERVER['REQUEST_URI'] ?? '', '/m/product_adding/view')
+            || ($bill['source_module'] ?? 'purchase_billing') === 'product_adding';
         $this->render('concern/purchase_billing_view', [
             'pageTitle' => ($isProductAddingBill ? 'Product Adding Bill #' : 'Purchase Bill #') . $bill['bill_no'],
             'currentModule' => $isProductAddingBill ? 'product_adding' : 'purchase_billing',

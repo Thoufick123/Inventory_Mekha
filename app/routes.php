@@ -237,6 +237,7 @@ $router->post('/m/purchase_billing/suppliers/store', [PurchaseController::class,
 $router->post('/m/purchase_billing/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'purchase_billing', 'edit');
 $router->post('/m/purchase_billing/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'purchase_billing', 'delete');
 $router->get('/m/purchase_billing/view', [PurchaseController::class, 'viewBill'], 'purchase_billing', 'view');
+$router->get('/m/product_adding/view', [PurchaseController::class, 'viewBill'], 'product_adding', 'view');
 $router->get('/m/purchase_billing/download_items', [PurchaseController::class, 'downloadItems'], 'purchase_billing', 'export');
 
 // Purchase Stocks (3 Sections: Rolls, Trims/Other Garments, Finished Goods)

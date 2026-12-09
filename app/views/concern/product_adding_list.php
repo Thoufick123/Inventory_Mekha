@@ -205,7 +205,7 @@
                                 </td>
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex align-items-center gap-1 flex-nowrap">
-                                        <a href="<?= \App\Core\Controller::url('/m/purchase_billing/view?id=' . (int)$bill['id']) ?>" class="btn btn-outline-info pa-action-btn" title="View Details">
+                                        <a href="<?= \App\Core\Controller::url('/m/product_adding/view?id=' . (int)$bill['id']) ?>" class="btn btn-outline-info pa-action-btn" title="View Details">
                                             <i class="bi bi-eye"></i>
                                         </a>
                                         <?php if (($bill['source_module'] ?? '') === 'purchase_billing'): ?>
