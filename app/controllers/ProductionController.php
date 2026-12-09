@@ -5983,11 +5983,18 @@ class ProductionController extends Controller {
         $this->validateCsrf();
         $cid = Auth::concernId();
 
-        $stitchingId     = (int)($_POST['stitching_id'] ?? 0);
+        $rawBatchIds = $_POST['stitching_ids'] ?? ($_POST['stitching_id'] ?? []);
+        if (!is_array($rawBatchIds)) $rawBatchIds = [$rawBatchIds];
+        $stitchingIds = array_values(array_unique(array_filter(array_map('intval', $rawBatchIds), static fn($v) => $v > 0)));
+        $stitchingId = $stitchingIds[0] ?? 0;
+
         $buyerName       = trim($_POST['buyer_name'] ?? '');
         $buyerPhone      = trim($_POST['buyer_phone'] ?? '');
         $buyerCompany    = trim($_POST['buyer_company'] ?? '');
-        $wastageCategory = trim($_POST['wastage_category'] ?? 'Thread & Yarn Waste');
+        $rawCats         = $_POST['wastage_categories'] ?? ($_POST['wastage_category'] ?? ['Thread & Yarn Waste']);
+        if (!is_array($rawCats)) $rawCats = [$rawCats];
+        $selectedCats    = array_values(array_unique(array_filter(array_map('trim', $rawCats), static fn($v) => $v !== '')));
+        $wastageCategory = !empty($selectedCats) ? implode(', ', $selectedCats) : 'Thread & Yarn Waste';
         $unitType        = in_array($_POST['unit_type'] ?? '', ['KG', 'Pcs']) ? $_POST['unit_type'] : 'KG';
         $quantity        = (float)($_POST['quantity'] ?? 0);
         $sellingRate     = (float)($_POST['selling_rate'] ?? 0);
@@ -6090,11 +6097,14 @@ class ProductionController extends Controller {
             );
             $saleId = (int)DB::lastInsertId();
 
-            // Update sold wastage quantity on stitching_logs
-            DB::query(
-                "UPDATE stitching_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
-                [$quantity, $stitchingId]
-            );
+            // Update sold wastage quantity on all selected stitching_logs
+            $qtyPerBatch = count($stitchingIds) > 0 ? round($quantity / count($stitchingIds), 2) : $quantity;
+            foreach ($stitchingIds as $sid) {
+                DB::query(
+                    "UPDATE stitching_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
+                    [$qtyPerBatch, $sid]
+                );
+            }
 
             // Inward cash transaction if cash account exists
             if ($amountReceived > 0) {

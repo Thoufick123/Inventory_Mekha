@@ -138,16 +138,23 @@
                                 <button class="form-select text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     -- Optional --
                                 </button>
-                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 220px; overflow-y: auto;" id="tailorDropdownMenu">
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;" id="tailorDropdownMenu">
                                     <?php if (empty($tailors)): ?>
                                         <div class="text-muted small px-2 py-1">No tailors found</div>
                                     <?php else: ?>
-                                        <?php foreach ($tailors as $t): ?>
-                                            <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2" style="cursor:pointer;">
-                                                <input type="checkbox" class="form-check-input mt-0 tailor-multi-cb" name="tailor_ids[]" value="<?= $t['id'] ?>" data-label="<?= htmlspecialchars($t['name']) ?>" <?= in_array((int)$t['id'], $selectedTailorIds, true) ? 'checked' : '' ?>>
-                                                <span class="small"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></span>
-                                            </label>
-                                        <?php endforeach; ?>
+                                        <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
+                                            <input type="text" class="form-control form-control-sm" id="tailorSearchInput" placeholder="Search master..." autocomplete="off">
+                                            <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="tailorSelectAllBtn" title="Select All">All</button>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap px-2" id="tailorClearAllBtn" title="Clear All">Clear</button>
+                                        </div>
+                                        <div id="tailorCheckboxList">
+                                            <?php foreach ($tailors as $t): ?>
+                                                <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 tailor-option-item" style="cursor:pointer;">
+                                                    <input type="checkbox" class="form-check-input mt-0 tailor-multi-cb" name="tailor_ids[]" value="<?= $t['id'] ?>" data-label="<?= htmlspecialchars($t['name']) ?>" <?= in_array((int)$t['id'], $selectedTailorIds, true) ? 'checked' : '' ?>>
+                                                    <span class="small"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></span>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -155,12 +162,30 @@
                             document.addEventListener('DOMContentLoaded', function() {
                                 const btn = document.getElementById('tailorDropdownBtn');
                                 const menu = document.getElementById('tailorDropdownMenu');
+                                const searchInput = document.getElementById('tailorSearchInput');
+                                const selectAllBtn = document.getElementById('tailorSelectAllBtn');
+                                const clearAllBtn = document.getElementById('tailorClearAllBtn');
                                 if (!btn || !menu) return;
                                 const syncBtn = () => {
                                     const checked = Array.from(menu.querySelectorAll('.tailor-multi-cb:checked')).map(cb => cb.dataset.label || '');
                                     btn.textContent = checked.length ? checked.join(', ') : '-- Optional --';
                                 };
                                 menu.addEventListener('change', syncBtn);
+                                searchInput?.addEventListener('input', function() {
+                                    const q = this.value.trim().toLowerCase();
+                                    menu.querySelectorAll('.tailor-option-item').forEach(item => {
+                                        const match = !q || item.textContent.toLowerCase().includes(q);
+                                        item.classList.toggle('d-none', !match);
+                                    });
+                                });
+                                selectAllBtn?.addEventListener('click', function() {
+                                    menu.querySelectorAll('.tailor-option-item:not(.d-none) .tailor-multi-cb').forEach(cb => { cb.checked = true; });
+                                    syncBtn();
+                                });
+                                clearAllBtn?.addEventListener('click', function() {
+                                    menu.querySelectorAll('.tailor-multi-cb').forEach(cb => { cb.checked = false; });
+                                    syncBtn();
+                                });
                                 syncBtn();
                             });
                             </script>
