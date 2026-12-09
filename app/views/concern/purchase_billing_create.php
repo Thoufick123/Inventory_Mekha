@@ -4042,9 +4042,6 @@ function buildProductAddingAttributeSelectionControls(cardId) {
             <button type="button" class="btn btn-sm btn-primary" onclick="generateProductAddingVariantRows(${cardId})">
                 <i class="bi bi-grid me-1"></i>Generate combinations
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="promptAddProductAddingAttribute(${cardId})">
-                <i class="bi bi-plus-lg me-1"></i>Add Attribute
-            </button>
             <button type="button" class="btn btn-sm btn-outline-primary" onclick="openQuickAddAttributeValueModal(${cardId})">
                 <i class="bi bi-plus-circle me-1"></i>Add Value
             </button>
@@ -5736,7 +5733,7 @@ function addRollRow() {
         <td class="px-1">
             <div class="input-group input-group-sm">
                 <input type="text" name="rolls[${rollCounter}][hsn]" class="form-control form-control-sm px-1 font-monospace roll-input-hsn" placeholder="HSN" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} autocomplete="off" oninput="onRollHsnInput(${rollCounter})" onchange="onRollHsnChange(${rollCounter})">
-                <button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${rollCounter})">+</button>
+                ${isProductAddingForm ? '' : `<button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${rollCounter})">+</button>`}
             </div>
             <small class="hsn-rate-note text-muted d-block"></small>
         </td>
@@ -6097,7 +6094,7 @@ function addOtherRow() {
         <td class="px-1">
             <div class="input-group input-group-sm">
                 <input type="text" name="garment_other[${otherCounter}][hsn]" class="form-control form-control-sm px-1 font-monospace other-input-hsn" placeholder="HSN" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} autocomplete="off" oninput="onOtherHsnInput(${otherCounter})" onchange="onOtherHsnChange(${otherCounter})">
-                <button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${otherCounter}, 'other')">+</button>
+                ${isProductAddingForm ? '' : `<button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${otherCounter}, 'other')">+</button>`}
             </div>
             <small class="hsn-rate-note text-muted d-block"></small>
         </td>
