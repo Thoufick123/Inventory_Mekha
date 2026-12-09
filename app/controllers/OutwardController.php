@@ -265,6 +265,11 @@ class OutwardController extends Controller {
             $baseFrom .= " AND o.concern_id = ?";
             $params[] = $selectedConcernId;
         }
+        $destConcernId = (int)($_GET['dest_concern_id'] ?? 0);
+        if ($destConcernId > 0) {
+            $baseFrom .= " AND o.dest_concern_id = ?";
+            $params[] = $destConcernId;
+        }
 
         if ($search !== '') {
             $baseFrom .= " AND (o.outward_no LIKE ? OR b.batch_no LIKE ? OR v.name LIKE ? OR oat.asset_names LIKE ? OR oat.asset_codes LIKE ? OR o.vehicle_number LIKE ? OR o.warehouse_name LIKE ? OR dest_con.name LIKE ? OR c.name LIKE ?)";
@@ -277,6 +282,10 @@ class OutwardController extends Controller {
             if ($selectedConcernId) {
                 $simpleWhere .= " AND o.concern_id = ?";
                 $simpleParams[] = $selectedConcernId;
+            }
+            if ($destConcernId > 0) {
+                $simpleWhere .= " AND o.dest_concern_id = ?";
+                $simpleParams[] = $destConcernId;
             }
             $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) FROM outwards o {$simpleWhere}", $simpleParams);
         }
@@ -549,6 +558,7 @@ class OutwardController extends Controller {
             'totalPages'        => $totalPages,
             'search'            => $search,
             'selectedConcernId' => $selectedConcernId,
+            'destConcernId'     => $destConcernId,
             'currentConcernId'  => $currentConcernId,
             'sourceConcerns'    => $sourceConcerns,
             'allConcerns'       => $allConcerns,

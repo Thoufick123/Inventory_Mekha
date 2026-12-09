@@ -51,20 +51,33 @@
             <form method="GET" action="<?= \App\Core\Controller::url('/production/outward') ?>" class="d-flex flex-wrap align-items-center gap-2 m-0" style="max-width: 500px;">
                 <!-- Concern Selector -->
                 <?php
-                    $isUnscopedAdmin = \App\Core\Auth::isSuperAdmin() && !\App\Core\Auth::concernId();
-                    $filterConcerns = $isUnscopedAdmin ? $allConcerns : $sourceConcerns;
+                    $loggedConcernId = (int)\App\Core\Auth::concernId();
+                    $isUnscopedAdmin = \App\Core\Auth::isSuperAdmin() && $loggedConcernId === 0;
+                    $otherConcerns = array_values(array_filter(
+                        $allConcerns,
+                        static fn($c) => (int)$c['id'] !== $loggedConcernId
+                    ));
                 ?>
                 <div style="min-width: 170px;">
-                    <select name="concern_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                        <?php if ($isUnscopedAdmin): ?>
+                    <?php if ($isUnscopedAdmin): ?>
+                        <select name="concern_id" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">🏢 All Concerns</option>
-                        <?php endif; ?>
-                        <?php foreach ($filterConcerns as $con): ?>
-                            <option value="<?= $con['id'] ?>" <?= ((int)($selectedConcernId ?? 0) === (int)$con['id']) ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                            <?php foreach ($allConcerns as $con): ?>
+                                <option value="<?= $con['id'] ?>" <?= ((int)($selectedConcernId ?? 0) === (int)$con['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php else: ?>
+                        <select name="dest_concern_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">-- All Destination Concerns --</option>
+                            <?php foreach ($otherConcerns as $con): ?>
+                                <option value="<?= $con['id'] ?>" <?= ((int)($destConcernId ?? 0) === (int)$con['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Search Input -->
@@ -235,11 +248,8 @@
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <!-- 1. Traceability / View Modal -->
-                                        <button type="button" class="btn btn-sm btn-outline-info p-1 px-2" title="Traceability Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
-                                            <i class="bi bi-link-45deg fs-6"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-dark p-1 px-1.5" title="Outward Master QR" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
-                                            <i class="bi bi-qr-code"></i>
+                                        <button type="button" class="btn btn-sm btn-outline-info p-1 px-2" title="View Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                            <i class="bi bi-eye fs-6"></i>
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-1.5" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
                                             <i class="bi bi-printer"></i>
@@ -1185,7 +1195,6 @@ function printOutwardA4(id, concernId) {
                 alert(data.error || 'Failed to load outward details for printing.');
                 return;
             }
-            const o = data.outward || {};
             const items = Array.isArray(data.items) ? data.items : [];
             let totalQty = 0;
             let totalAmt = 0;
@@ -1200,11 +1209,12 @@ function printOutwardA4(id, concernId) {
                     ? 'GRMV' + rawCode.padStart(3, '0')
                     : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
                 const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
+                const weightText = parseFloat(it.weight || 0) > 0 ? `<div style="font-size:10px;color:#666;">Wt: ${parseFloat(it.weight)} ${it.weight_unit || 'kg'}</div>` : '';
                 return `<tr>
                     <td style="text-align:center;">${idx + 1}</td>
-                    <td><strong>${it.variant_name || '-'}</strong>${hierarchy ? `<div style="font-size:11px;color:#555;">${hierarchy}</div>` : ''}</td>
+                    <td><strong>${it.variant_name || '-'}</strong>${hierarchy ? `<div style="font-size:11px;color:#555;">${hierarchy}</div>` : ''}${it.style_code ? `<div style="font-size:10px;color:#666;">Style: ${it.style_code}</div>` : ''}</td>
                     <td style="font-family:monospace;">${variantCode}</td>
-                    <td>${it.size || '-'}${it.color ? ' / ' + it.color : ''}</td>
+                    <td>${it.size || '-'}${it.color ? ' / ' + it.color : ''}${weightText}</td>
                     <td>${it.hsn_code || '-'}${it.gst_rate ? ` (${parseFloat(it.gst_rate)}%)` : ''}</td>
                     <td style="text-align:right;">₹${price.toFixed(2)}</td>
                     <td style="text-align:right;font-weight:700;">${qty} pcs</td>
@@ -1214,13 +1224,13 @@ function printOutwardA4(id, concernId) {
 
             const w = window.open('', '_blank', 'width=900,height=700');
             if (!w) { alert('Please allow pop-ups to print A4 outward sheet.'); return; }
-            w.document.write(`<!DOCTYPE html><html><head><title>Outward Dispatch ${o.outward_no || ''}</title>
+            w.document.write(`<!DOCTYPE html><html><head><title>Outward Dispatch ${data.outward_no || ''}</title>
                 <style>
                     @page { size: A4; margin: 12mm; }
                     body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 0; }
                     .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 12px; }
                     .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; font-size: 12px; }
-                    .box { border: 1px solid #ccc; padding: 8px 10px; border-radius: 4px; }
+                    .box { border: 1px solid #ccc; padding: 8px 10px; border-radius: 4px; line-height: 1.5; }
                     table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
                     th, td { border: 1px solid #ccc; padding: 6px 8px; vertical-align: top; }
                     th { background: #f3f4f6; text-align: left; font-size: 11px; text-transform: uppercase; }
@@ -1228,19 +1238,34 @@ function printOutwardA4(id, concernId) {
                     .sign-line { border-top: 1px solid #333; width: 180px; text-align: center; padding-top: 4px; }
                 </style></head><body>
                 <div class="hdr">
-                    <div><h2 style="margin:0;">OUTWARD DISPATCH CHALLAN</h2><div>${o.source_concern_name || 'Concern'}</div></div>
-                    <div style="text-align:right;"><strong>Outward No:</strong> ${o.outward_no || '-'}<br><strong>Date:</strong> ${o.dispatched_at || o.created_at || '-'}<br><strong>Status:</strong> ${(o.status || 'DISPATCHED').toUpperCase()}</div>
+                    <div>
+                        <h2 style="margin:0;">OUTWARD DISPATCH CHALLAN</h2>
+                        <div style="font-weight:600;">${data.source_concern || '-'}</div>
+                        <div style="font-size:11px;color:#555;">Unit: ${data.production_unit || '-'} &bull; Batch: ${data.batch_no || '-'}</div>
+                    </div>
+                    <div style="text-align:right;line-height:1.5;">
+                        <strong>Outward No:</strong> ${data.outward_no || '-'}<br>
+                        <strong>Date:</strong> ${data.dispatched_at || '-'}<br>
+                        <strong>Status:</strong> ${(data.status || 'DISPATCHED').toUpperCase()}
+                    </div>
                 </div>
                 <div class="meta">
-                    <div class="box"><strong>Dispatched From:</strong><br>${o.source_concern_name || '-'}</div>
-                    <div class="box"><strong>Destination:</strong><br>${data.destination_label || o.dest_concern_name || o.customer_name || o.warehouse_name || '-'}<br>${o.vehicle_number ? 'Vehicle: ' + o.vehicle_number : ''}</div>
+                    <div class="box">
+                        <strong>Dispatched From:</strong><br>
+                        ${data.source_concern || '-'}<br>
+                        <span style="color:#555;">Dispatched By: ${data.dispatched_by || '-'}</span>
+                    </div>
+                    <div class="box">
+                        <strong>Destination &amp; Transport:</strong><br>
+                        <strong>${data.destination || '-'}</strong><br>
+                        Vehicle: ${data.vehicle_number || '-'} &bull; Driver: ${data.driver_name || '-'} (${data.driver_contact || '-'})
+                    </div>
                 </div>
                 <table>
                     <thead><tr><th>#</th><th>Product &amp; Catalog</th><th>Variant ID</th><th>Size / Color</th><th>HSN / GST</th><th style="text-align:right;">Price</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
                     <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">No items</td></tr>'}</tbody>
                     <tfoot><tr><th colspan="6" style="text-align:right;">TOTAL</th><th style="text-align:right;">${totalQty} pcs</th><th style="text-align:right;">₹${totalAmt.toFixed(2)}</th></tr></tfoot>
                 </table>
-                ${o.notes ? `<div style="margin-bottom:16px;"><strong>Notes:</strong> ${o.notes}</div>` : ''}
                 <div class="signs">
                     <div class="sign-line">Prepared By</div>
                     <div class="sign-line">Dispatched / Driver</div>
