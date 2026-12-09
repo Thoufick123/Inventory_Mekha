@@ -333,7 +333,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                         $color = trim($cm[1]);
                                     }
                                     $hsn = trim((string)($s['resolved_hsn'] ?? ($variantAttributes['hsn'] ?? ($s['catalog_hsn'] ?? ''))));
-                                    $labelVariantId = (int)($s['canonical_variant_id'] ?? $s['variant_id']);
+                                    $labelVariantId = (int)$s['variant_id'];
                                     $fgCode = \App\Services\QrService::formatBrandVariantCode($labelVariantId)
                                         ?: \App\Services\QrService::generateFinishedGoodsCode($labelVariantId);
                                     $qrPayload = !empty($fgCode)

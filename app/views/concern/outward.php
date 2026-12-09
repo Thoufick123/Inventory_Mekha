@@ -881,6 +881,14 @@ function processFinishedGoodScan(code) {
     }
 }
 
+function formatFullVariantCode(rawCode, id) {
+    const clean = String(rawCode || '').trim();
+    if (/^\d+$/.test(clean)) {
+        return 'GRMV' + clean.padStart(3, '0');
+    }
+    return clean || ('GRMV' + String(id).padStart(3, '0'));
+}
+
 function quickAddFromSelect(select) {
     const opt = select.options[select.selectedIndex];
     if (!opt || !opt.value) return;
@@ -902,7 +910,7 @@ function quickAddFromSelect(select) {
             select.value = '';
             return;
         }
-        document.getElementById('outwardScanFeedback').innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i> Added: ${match.name} (${match.product_code}).</span>`;
+        document.getElementById('outwardScanFeedback').innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i> Added: ${match.name} (${formatFullVariantCode(match.product_code, match.id)}).</span>`;
         playScannerBeep('success');
     }
     select.value = '';
@@ -926,7 +934,7 @@ function addScannedVariant(v) {
             variant_id: id,
             concern_id: parseInt(v.concern_id, 10),
             name: v.name,
-            sku: v.product_code || 'SKU-' + id,
+            sku: formatFullVariantCode(v.product_code, id),
             size: v.size || 'Free',
             stock: parseInt(v.stock_qty || 0),
             qty: 1

@@ -120,7 +120,7 @@ unset($grpMods);
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
-                                Email Address <span class="text-danger">*</span>
+                                Email Address <span class="text-muted fw-normal">(Optional)</span>
                             </label>
                             <div class="input-group staff-input-group">
                                 <span class="input-group-text bg-light border-end-0 text-muted">
