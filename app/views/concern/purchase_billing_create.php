@@ -1055,8 +1055,8 @@ if ($hasPrefill && !empty($existingItems)) {
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Color <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Pattern <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '6%' : '7%' ?>;">Qty <span class="text-danger">*</span></th>
-                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Overall Weight<br><span class="fw-normal">(kg)</span> <span class="text-danger">*</span></th>
-                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Unit Price<br><span class="fw-normal">(₹)</span> <span class="text-danger">*</span></th>
+                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Overall<br>Weight <span class="fw-normal">(kg)</span> <span class="text-danger">*</span></th>
+                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Unit<br>Price <span class="fw-normal">(₹)</span> <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '9%' : '12%' ?>;">HSN</th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '13%' ?>;">GST</th>
                                         <?php if ($isProductAddingForm): ?>
