@@ -2002,7 +2002,7 @@ class PurchaseController extends Controller
                 [$cid, $supplierInvoiceNo, $sourceModule]
             );
             if ($matchedBillAtt) {
-                $attachmentPaths = $this->extractBillAttachmentPaths($matchedBillAtt);
+                $attachmentPaths = $this->getBillAttachmentPaths($matchedBillAtt);
             }
         }
         if (empty($attachmentPaths)) {

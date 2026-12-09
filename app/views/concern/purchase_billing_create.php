@@ -7327,9 +7327,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     setIfPresent('[name="bill_date"]', matchedPurchaseBill.bill_date);
                     setIfPresent('[name="payment_status"]', matchedPurchaseBill.payment_status);
                     setIfPresent('[name="payment_method"]', matchedPurchaseBill.payment_method);
-                    setIfPresent('[name="tax_mode"]', matchedPurchaseBill.tax_mode);
-                    setIfPresent('[name="gst_type"]', matchedPurchaseBill.gst_type);
+                    setIfPresent('#globalTaxMode', matchedPurchaseBill.tax_mode);
+                    setIfPresent('#globalGstType', matchedPurchaseBill.gst_type);
                     setIfPresent('[name="notes"]', matchedPurchaseBill.notes);
+                    if (typeof syncGlobalTaxControlsToAllRows === 'function') {
+                        syncGlobalTaxControlsToAllRows();
+                    }
                     if (matchedPurchaseBill.has_attachment && attachmentsInput) {
                         attachmentsInput.required = false;
                         attachmentsInput.setCustomValidity('');
