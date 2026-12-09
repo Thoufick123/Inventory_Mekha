@@ -1048,8 +1048,8 @@ if ($isEdit && !empty($existingItems)) {
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Color <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Pattern <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '6%' : '7%' ?>;">Qty <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Weight (kg) <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Price (₹) <span class="text-danger">*</span></th>
+                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Overall Weight (kg) <span class="text-danger">*</span></th>
+                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Unit Price (₹) <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '12%' ?>;">HSN</th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '13%' ?>;">GST</th>
                                         <?php if ($isProductAddingForm): ?>
