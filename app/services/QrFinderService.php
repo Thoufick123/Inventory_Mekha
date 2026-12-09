@@ -68,11 +68,12 @@ class QrFinderService {
     }
 
     private static function findAsset(string $code, ?int $scopeCid): ?array {
+        $baseCode = preg_replace('/\s*-\s*\d+\/\d+$/', '', $code) ?? $code;
         $sql = "SELECT a.*, c.name AS concern_name, c.code AS concern_code
                 FROM assets a
                 LEFT JOIN concerns c ON c.id = a.concern_id
                 WHERE UPPER(a.asset_code) = UPPER(?)";
-        $params = [$code];
+        $params = [$baseCode];
         if ($scopeCid !== null) {
             $sql .= " AND a.concern_id = ?";
             $params[] = $scopeCid;

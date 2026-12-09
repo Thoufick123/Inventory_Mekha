@@ -1243,7 +1243,46 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                         </div>
                     </div>
                 `;
+            } else if (data.is_asset_transfer && Array.isArray(data.asset_items) && data.asset_items.length > 0) {
+                itemsHtml = `
+                    <div class="col-12 mt-3">
+                        <h6 class="fw-bold text-dark mb-2"><i class="bi bi-qr-code me-1 text-primary"></i> Dispatched Asset Units (${data.asset_items.length})</h6>
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.82rem;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Unit Label Code</th>
+                                        <th>Asset Name</th>
+                                        <th>Category</th>
+                                        <th>Location</th>
+                                        <th class="text-end">Qty</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${data.asset_items.map(function(ai) {
+                                        return `
+                                        <tr>
+                                            <td><span class="badge bg-dark font-monospace">${ai.unit_code || ai.asset_code || '-'}</span></td>
+                                            <td class="fw-bold text-dark">${ai.asset_name || '-'}</td>
+                                            <td>${ai.category || 'General'}</td>
+                                            <td>${ai.location || '-'}</td>
+                                            <td class="text-end fw-bold text-success">1</td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             }
+
+            var qtySummaryHtml = data.is_asset_transfer
+                ? `<small class="text-muted d-block mb-1">Asset &amp; Total Quantity</small>
+                   <div class="fw-bold text-dark">${data.product_name || '-'}</div>
+                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count || 0} asset(s)</div>`
+                : `<small class="text-muted d-block mb-1">Product &amp; Total Quantity</small>
+                   <div class="fw-bold text-dark">${data.product_name} (${data.size})</div>
+                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count} pcs <span class="fs-6 text-muted font-normal">(${data.cartons_count} box)</span></div>`;
 
             var html = `
                 <div class="row g-3">
@@ -1257,9 +1296,7 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                     </div>
                     <div class="col-md-4">
                         <div class="p-3 bg-light rounded-3 border h-100">
-                            <small class="text-muted d-block mb-1">Product & Total Quantity</small>
-                            <div class="fw-bold text-dark">${data.product_name} (${data.size})</div>
-                            <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count} pcs <span class="fs-6 text-muted font-normal">(${data.cartons_count} box)</span></div>
+                            ${qtySummaryHtml}
                         </div>
                     </div>
                     <div class="col-md-3">
@@ -1306,14 +1343,18 @@ function openTraceabilityModal(outwardNo, id, concernId) {
             `;
             document.getElementById('traceBody').innerHTML = html;
             const qrBox = document.getElementById('outwardMasterQrBox');
-            if (qrBox && typeof QRCode !== 'undefined' && data.outward_no) {
+            if (qrBox && data.outward_no) {
                 qrBox.innerHTML = '';
-                new QRCode(qrBox, {
-                    text: String(data.outward_no),
-                    width: 72,
-                    height: 72,
-                    correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.M : 0
-                });
+                if (window.GlobalQrPrinter) {
+                    window.GlobalQrPrinter.generateQr(qrBox, String(data.outward_no), { display_px: 72 });
+                } else if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrBox, {
+                        text: String(data.outward_no),
+                        width: 72,
+                        height: 72,
+                        correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.H : 2
+                    });
+                }
             }
         })
         .catch(function(err) {

@@ -272,11 +272,45 @@ if (typeof window.triggerCardExport === 'undefined') {
                     ? 'table table-sm table-bordered font-monospace small mb-0'
                     : 'table table-sm table-bordered table-striped small mb-0';
 
-                const renderSelectedPreview = function() {
-                    const selectedIndexes = Array.from(selectedColumnIndexes).sort(function(a, b) { return a - b; });
-                    countEl.textContent = rows.length + ' record(s) matched - ' + selectedIndexes.length + ' of ' + headers.length + ' columns selected';
+                const catIdx = headers.findIndex(h => /^category$/i.test(String(h).trim()));
+                const subIdx = headers.findIndex(h => /^sub\s*category$/i.test(String(h).trim()));
+                const prodIdx = headers.findIndex(h => /^variant\s*name$/i.test(String(h).trim()));
+                const hasStockFilters = (catIdx !== -1 && prodIdx !== -1);
+                let filterCat = '';
+                let filterSub = '';
+                let filterProd = '';
 
-                    let html = '<div class="border rounded-3 p-3 mb-3"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">';
+                const renderSelectedPreview = function() {
+                    const filteredRows = hasStockFilters ? rows.filter(function(row) {
+                        if (filterCat && String(row[catIdx] ?? '') !== filterCat) return false;
+                        if (filterSub && subIdx !== -1 && String(row[subIdx] ?? '') !== filterSub) return false;
+                        if (filterProd && String(row[prodIdx] ?? '') !== filterProd) return false;
+                        return true;
+                    }) : rows;
+
+                    const selectedIndexes = Array.from(selectedColumnIndexes).sort(function(a, b) { return a - b; });
+                    countEl.textContent = filteredRows.length + ' record(s) matched - ' + selectedIndexes.length + ' of ' + headers.length + ' columns selected';
+
+                    let html = '';
+                    if (hasStockFilters) {
+                        const cats = Array.from(new Set(rows.map(r => String(r[catIdx] ?? '').trim()).filter(Boolean))).sort();
+                        const subs = subIdx !== -1 ? Array.from(new Set(rows.filter(r => !filterCat || String(r[catIdx] ?? '') === filterCat).map(r => String(r[subIdx] ?? '').trim()).filter(Boolean))).sort() : [];
+                        const prods = Array.from(new Set(rows.filter(r => (!filterCat || String(r[catIdx] ?? '') === filterCat) && (!filterSub || subIdx === -1 || String(r[subIdx] ?? '') === filterSub)).map(r => String(r[prodIdx] ?? '').trim()).filter(Boolean))).sort();
+
+                        html += '<div class="border rounded-3 p-3 mb-3 bg-light">';
+                        html += '<div class="d-flex justify-content-between align-items-center mb-2">';
+                        html += '<span class="fw-semibold small text-primary text-uppercase"><i class="bi bi-funnel me-1"></i>Filter Stocks</span>';
+                        html += '<button type="button" class="btn btn-link btn-sm p-0 text-muted text-decoration-none" id="exportCardResetFilters">Reset Filters</button></div>';
+                        html += '<div class="row g-2">';
+                        html += '<div class="col-md-4"><select class="form-select form-select-sm" id="exportCardFilterCat"><option value="">All Categories</option>' + cats.map(c => '<option value="' + escHtml(c) + '"' + (c === filterCat ? ' selected' : '') + '>' + escHtml(c) + '</option>').join('') + '</select></div>';
+                        if (subIdx !== -1) {
+                            html += '<div class="col-md-4"><select class="form-select form-select-sm" id="exportCardFilterSub"><option value="">All Sub Categories</option>' + subs.map(s => '<option value="' + escHtml(s) + '"' + (s === filterSub ? ' selected' : '') + '>' + escHtml(s) + '</option>').join('') + '</select></div>';
+                        }
+                        html += '<div class="col-md-4"><select class="form-select form-select-sm" id="exportCardFilterProd"><option value="">All Products</option>' + prods.map(p => '<option value="' + escHtml(p) + '"' + (p === filterProd ? ' selected' : '') + '>' + escHtml(p) + '</option>').join('') + '</select></div>';
+                        html += '</div></div>';
+                    }
+
+                    html += '<div class="border rounded-3 p-3 mb-3"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">';
                     html += '<span class="fw-semibold small text-dark">Choose export columns</span>';
                     html += '<div class="d-flex gap-2"><button type="button" class="btn btn-link btn-sm p-0" id="exportSelectAllColumns">Select all</button>';
                     html += '<button type="button" class="btn btn-link btn-sm p-0 text-secondary" id="exportClearAllColumns">Clear all</button></div></div>';
@@ -296,10 +330,10 @@ if (typeof window.triggerCardExport === 'undefined') {
                             html += '<th style="' + headerStyle + 'white-space:nowrap;">' + escHtml(headers[index]) + '</th>';
                         });
                         html += '</tr></thead><tbody>';
-                        if (rows.length === 0) {
+                        if (filteredRows.length === 0) {
                             html += '<tr><td colspan="' + Math.max(1, selectedIndexes.length) + '" class="text-center text-muted py-4">No records found for the selected concern/filters.</td></tr>';
                         } else {
-                            rows.forEach(function(row) {
+                            filteredRows.forEach(function(row) {
                                 html += '<tr>';
                                 selectedIndexes.forEach(function(index) {
                                     html += '<td>' + escHtml(row[index] ?? '') + '</td>';
@@ -345,6 +379,16 @@ if (typeof window.triggerCardExport === 'undefined') {
                             renderSelectedPreview();
                         });
                     }
+                    if (hasStockFilters) {
+                        const catEl = document.getElementById('exportCardFilterCat');
+                        const subEl = document.getElementById('exportCardFilterSub');
+                        const prodEl = document.getElementById('exportCardFilterProd');
+                        const resetEl = document.getElementById('exportCardResetFilters');
+                        if (catEl) catEl.addEventListener('change', function() { filterCat = this.value; filterSub = ''; filterProd = ''; renderSelectedPreview(); });
+                        if (subEl) subEl.addEventListener('change', function() { filterSub = this.value; filterProd = ''; renderSelectedPreview(); });
+                        if (prodEl) prodEl.addEventListener('change', function() { filterProd = this.value; renderSelectedPreview(); });
+                        if (resetEl) resetEl.addEventListener('click', function() { filterCat = ''; filterSub = ''; filterProd = ''; renderSelectedPreview(); });
+                    }
                 };
                 renderSelectedPreview();
 
@@ -357,6 +401,11 @@ if (typeof window.triggerCardExport === 'undefined') {
                     selectedIndexes.forEach(function(index) {
                         selectedUrl.searchParams.append('columns[]', String(index));
                     });
+                    if (hasStockFilters) {
+                        if (filterCat) selectedUrl.searchParams.set('filter_category', filterCat);
+                        if (filterSub) selectedUrl.searchParams.set('filter_subcategory', filterSub);
+                        if (filterProd) selectedUrl.searchParams.set('filter_product', filterProd);
+                    }
                     modalInstance.hide();
                     if (format === 'pdf') {
                         window.open(selectedUrl.toString(), '_blank');

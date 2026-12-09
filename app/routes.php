@@ -60,6 +60,8 @@ $router->get('/admin/assets', [AdminController::class, 'assets'], 'admin_assets'
 $router->get('/admin/assets/export', [AdminController::class, 'exportAssets'], 'admin_assets', 'view');
 $router->post('/admin/assets/store', [AdminController::class, 'storeAsset'], 'admin_assets', 'add');
 $router->post('/admin/assets/update', [AdminController::class, 'updateAsset'], 'admin_assets', 'edit');
+$router->post('/admin/assets/label-edit', [AdminController::class, 'updateAssetLabels'], 'admin_assets', 'edit');
+$router->post('/admin/assets/assign-staff', [AdminController::class, 'assignAssetStaff'], 'admin_assets', 'edit');
 $router->post('/admin/assets/delete', [AdminController::class, 'deleteAsset'], 'admin_assets', 'delete');
 $router->post('/admin/assets/category/update', [AdminController::class, 'updateAssetCategory'], 'admin_assets', 'edit');
 $router->post('/admin/assets/category/delete', [AdminController::class, 'deleteAssetCategory'], 'admin_assets', 'delete');

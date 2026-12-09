@@ -8,10 +8,10 @@ final class AssetTransferSchema {
     private static bool $ensured = false;
 
     public static function ensure(): void {
-        if (self::$ensured || \App\Core\SchemaGuard::isReady('asset_transfer_schema')) {
-            self::$ensured = true;
+        if (self::$ensured) {
             return;
         }
+        if (!\App\Core\SchemaGuard::isReady('asset_transfer_schema')) {
 
         DB::query("
             CREATE TABLE IF NOT EXISTS `outward_asset_items` (
@@ -47,7 +47,34 @@ final class AssetTransferSchema {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
 
-        self::$ensured = true;
         \App\Core\SchemaGuard::markReady('asset_transfer_schema');
+        }
+
+        if (!\App\Core\SchemaGuard::isReady('asset_transfer_qty_schema')) {
+            $oaiCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `outward_asset_items`"), 'Field');
+            if (!in_array('qty', $oaiCols, true)) {
+                DB::query("ALTER TABLE `outward_asset_items` ADD COLUMN `qty` INT NOT NULL DEFAULT 1 AFTER `asset_source_concern_id`");
+            }
+            if (!in_array('unit_codes', $oaiCols, true)) {
+                DB::query("ALTER TABLE `outward_asset_items` ADD COLUMN `unit_codes` TEXT NULL AFTER `qty`");
+            }
+            if (!in_array('is_partial', $oaiCols, true)) {
+                DB::query("ALTER TABLE `outward_asset_items` ADD COLUMN `is_partial` TINYINT(1) NOT NULL DEFAULT 0 AFTER `unit_codes`");
+            }
+            if (!in_array('destination_asset_id', $oaiCols, true)) {
+                DB::query("ALTER TABLE `outward_asset_items` ADD COLUMN `destination_asset_id` INT NULL AFTER `is_partial`");
+            }
+
+            $iaiCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `inward_asset_items`"), 'Field');
+            if (!in_array('qty', $iaiCols, true)) {
+                DB::query("ALTER TABLE `inward_asset_items` ADD COLUMN `qty` INT NOT NULL DEFAULT 1 AFTER `asset_id`");
+            }
+            if (!in_array('unit_codes', $iaiCols, true)) {
+                DB::query("ALTER TABLE `inward_asset_items` ADD COLUMN `unit_codes` TEXT NULL AFTER `qty`");
+            }
+            \App\Core\SchemaGuard::markReady('asset_transfer_qty_schema');
+        }
+
+        self::$ensured = true;
     }
 }

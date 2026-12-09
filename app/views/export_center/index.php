@@ -360,13 +360,21 @@ else:
 
                 <!-- Dedicated Stocks Filter Bar (shown only when Stocks is selected) -->
                 <div id="ecStockFiltersPanel" class="mt-3 p-3 bg-light border rounded-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                         <div class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.04em;">
                             <i class="bi bi-funnel me-1"></i>Stocks Filter Options
                         </div>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
-                            Reset Stock Filters
-                        </button>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_unsold_stock" value="1" id="toggleIncludeUnsoldStock">
+                                <label class="form-check-label small fw-semibold text-dark" for="toggleIncludeUnsoldStock" title="When ON, Profit &amp; Loss also includes unsold on-hand stock items">
+                                    Include Unsold Stock (P&amp;L)
+                                </label>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
+                                Reset Stock Filters
+                            </button>
+                        </div>
                     </div>
                     <div class="row g-2">
                         <div class="col-md-3">
@@ -437,6 +445,38 @@ else:
             </div>
             <div class="modal-body">
                 <div id="previewAlertBox" class="alert alert-warning d-none"></div>
+                <div id="previewStockFiltersBar" class="mb-3 p-2 bg-light border rounded-3 d-none">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.04em;">
+                            <i class="bi bi-funnel me-1"></i>Stocks Filter
+                        </span>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnPvResetStockFilters">
+                            Reset
+                        </button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="pvStockCategory">
+                                <option value="">All Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="pvStockSubcategory">
+                                <option value="">All Sub Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="pvStockSubSubcategory">
+                                <option value="">All Sub-Sub Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="pvStockProduct">
+                                <option value="">All Products</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
                 <div id="previewContentBody">
                     <div class="text-center py-5 text-muted" role="status" aria-live="polite">
                         <div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading dataset preview...
@@ -649,6 +689,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (sscEl && sscEl.value) params.set('stock_subcategory_id', sscEl.value);
         if (ssscEl && ssscEl.value) params.set('stock_sub_sub_category_id', ssscEl.value);
         if (spEl && spEl.value) params.set('stock_variant_id', spEl.value);
+        const unsoldEl = document.getElementById('toggleIncludeUnsoldStock');
+        if (unsoldEl && unsoldEl.checked) params.set('include_unsold_stock', '1');
 
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
@@ -785,11 +827,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    document.getElementById('btnOpenPreviewModal')?.addEventListener('click', () => {
-        if (!validateClientForm()) return;
-
-        const modalEl = document.getElementById('exportPreviewModal');
-        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    function loadPreviewData() {
         const previewBody = document.getElementById('previewContentBody');
         const previewAlert = document.getElementById('previewAlertBox');
         const previewMeta = document.getElementById('previewScopeMeta');
@@ -797,7 +835,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
         previewAlert.classList.add('d-none');
         previewBody.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Loading dataset preview...</div>';
-        modal.show();
 
         const fd = new FormData(exportForm);
         fetch(basePath + '/preview', {
@@ -954,6 +991,20 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(() => {
             previewBody.innerHTML = '<div class="alert alert-danger">Failed to load preview.</div>';
         });
+    }
+
+    document.getElementById('btnOpenPreviewModal')?.addEventListener('click', () => {
+        if (!validateClientForm()) return;
+        const modalEl = document.getElementById('exportPreviewModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const stocksChecked = !!document.querySelector('.ec-mod-cb[value="stocks"]:checked');
+        const pvBar = document.getElementById('previewStockFiltersBar');
+        if (pvBar) {
+            pvBar.classList.toggle('d-none', !stocksChecked);
+            if (stocksChecked) syncPreviewStockFiltersFromMain();
+        }
+        modal.show();
+        loadPreviewData();
     });
 
     document.getElementById('btnPreviewPrint')?.addEventListener('click', () => {
@@ -1032,7 +1083,59 @@ document.addEventListener('DOMContentLoaded', function() {
         if (stockSubSel) stockSubSel.value = '';
         if (stockSubSubSel) stockSubSubSel.value = '';
         if (stockProdSel) stockProdSel.value = '';
-        renderStockFilterDropdowns(false);
+        const pvCatSel = document.getElementById('pvStockCategory');
+    const pvSubSel = document.getElementById('pvStockSubcategory');
+    const pvSubSubSel = document.getElementById('pvStockSubSubcategory');
+    const pvProdSel = document.getElementById('pvStockProduct');
+
+    function syncPreviewStockFiltersFromMain() {
+        if (!pvCatSel) return;
+        pvCatSel.innerHTML = stockCatSel ? stockCatSel.innerHTML : '<option value="">All Categories</option>';
+        pvCatSel.value = stockCatSel ? stockCatSel.value : '';
+        pvSubSel.innerHTML = stockSubSel ? stockSubSel.innerHTML : '<option value="">All Sub Categories</option>';
+        pvSubSel.value = stockSubSel ? stockSubSel.value : '';
+        pvSubSubSel.innerHTML = stockSubSubSel ? stockSubSubSel.innerHTML : '<option value="">All Sub-Sub Categories</option>';
+        pvSubSubSel.value = stockSubSubSel ? stockSubSubSel.value : '';
+        pvProdSel.innerHTML = stockProdSel ? stockProdSel.innerHTML : '<option value="">All Products</option>';
+        pvProdSel.value = stockProdSel ? stockProdSel.value : '';
+    }
+
+    function applyPreviewStockFilterToMain(changedLevel) {
+        if (stockCatSel) stockCatSel.value = pvCatSel?.value || '';
+        if (changedLevel === 'cat') {
+            if (stockSubSel) stockSubSel.value = '';
+            if (stockSubSubSel) stockSubSubSel.value = '';
+            if (stockProdSel) stockProdSel.value = '';
+        } else {
+            if (stockSubSel) stockSubSel.value = pvSubSel?.value || '';
+            if (changedLevel === 'sub') {
+                if (stockSubSubSel) stockSubSubSel.value = '';
+                if (stockProdSel) stockProdSel.value = '';
+            } else {
+                if (stockSubSubSel) stockSubSubSel.value = pvSubSubSel?.value || '';
+                if (changedLevel === 'subsub') {
+                    if (stockProdSel) stockProdSel.value = '';
+                } else if (stockProdSel) {
+                    stockProdSel.value = pvProdSel?.value || '';
+                }
+            }
+        }
+        renderStockFilterDropdowns(changedLevel !== 'cat');
+        syncPreviewStockFiltersFromMain();
+        refreshCounts();
+        loadPreviewData();
+    }
+
+    pvCatSel?.addEventListener('change', () => applyPreviewStockFilterToMain('cat'));
+    pvSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('sub'));
+    pvSubSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('subsub'));
+    pvProdSel?.addEventListener('change', () => applyPreviewStockFilterToMain('prod'));
+    document.getElementById('btnPvResetStockFilters')?.addEventListener('click', () => {
+        if (pvCatSel) pvCatSel.value = '';
+        applyPreviewStockFilterToMain('cat');
+    });
+
+    renderStockFilterDropdowns(false);
         refreshCounts();
     });
     stockSubSel?.addEventListener('change', () => {
@@ -1047,13 +1150,66 @@ document.addEventListener('DOMContentLoaded', function() {
         refreshCounts();
     });
     stockProdSel?.addEventListener('change', refreshCounts);
+    document.getElementById('toggleIncludeUnsoldStock')?.addEventListener('change', refreshCounts);
 
     document.getElementById('btnResetStockFilters')?.addEventListener('click', () => {
         if (stockCatSel) stockCatSel.value = '';
         if (stockSubSel) stockSubSel.value = '';
         if (stockSubSubSel) stockSubSubSel.value = '';
         if (stockProdSel) stockProdSel.value = '';
-        renderStockFilterDropdowns(false);
+        const pvCatSel = document.getElementById('pvStockCategory');
+    const pvSubSel = document.getElementById('pvStockSubcategory');
+    const pvSubSubSel = document.getElementById('pvStockSubSubcategory');
+    const pvProdSel = document.getElementById('pvStockProduct');
+
+    function syncPreviewStockFiltersFromMain() {
+        if (!pvCatSel) return;
+        pvCatSel.innerHTML = stockCatSel ? stockCatSel.innerHTML : '<option value="">All Categories</option>';
+        pvCatSel.value = stockCatSel ? stockCatSel.value : '';
+        pvSubSel.innerHTML = stockSubSel ? stockSubSel.innerHTML : '<option value="">All Sub Categories</option>';
+        pvSubSel.value = stockSubSel ? stockSubSel.value : '';
+        pvSubSubSel.innerHTML = stockSubSubSel ? stockSubSubSel.innerHTML : '<option value="">All Sub-Sub Categories</option>';
+        pvSubSubSel.value = stockSubSubSel ? stockSubSubSel.value : '';
+        pvProdSel.innerHTML = stockProdSel ? stockProdSel.innerHTML : '<option value="">All Products</option>';
+        pvProdSel.value = stockProdSel ? stockProdSel.value : '';
+    }
+
+    function applyPreviewStockFilterToMain(changedLevel) {
+        if (stockCatSel) stockCatSel.value = pvCatSel?.value || '';
+        if (changedLevel === 'cat') {
+            if (stockSubSel) stockSubSel.value = '';
+            if (stockSubSubSel) stockSubSubSel.value = '';
+            if (stockProdSel) stockProdSel.value = '';
+        } else {
+            if (stockSubSel) stockSubSel.value = pvSubSel?.value || '';
+            if (changedLevel === 'sub') {
+                if (stockSubSubSel) stockSubSubSel.value = '';
+                if (stockProdSel) stockProdSel.value = '';
+            } else {
+                if (stockSubSubSel) stockSubSubSel.value = pvSubSubSel?.value || '';
+                if (changedLevel === 'subsub') {
+                    if (stockProdSel) stockProdSel.value = '';
+                } else if (stockProdSel) {
+                    stockProdSel.value = pvProdSel?.value || '';
+                }
+            }
+        }
+        renderStockFilterDropdowns(changedLevel !== 'cat');
+        syncPreviewStockFiltersFromMain();
+        refreshCounts();
+        loadPreviewData();
+    }
+
+    pvCatSel?.addEventListener('change', () => applyPreviewStockFilterToMain('cat'));
+    pvSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('sub'));
+    pvSubSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('subsub'));
+    pvProdSel?.addEventListener('change', () => applyPreviewStockFilterToMain('prod'));
+    document.getElementById('btnPvResetStockFilters')?.addEventListener('click', () => {
+        if (pvCatSel) pvCatSel.value = '';
+        applyPreviewStockFilterToMain('cat');
+    });
+
+    renderStockFilterDropdowns(false);
         refreshCounts();
     });
 
@@ -1066,6 +1222,58 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('.ec-filter-trigger').forEach(el => {
         el.addEventListener('change', refreshCounts);
+    });
+
+    const pvCatSel = document.getElementById('pvStockCategory');
+    const pvSubSel = document.getElementById('pvStockSubcategory');
+    const pvSubSubSel = document.getElementById('pvStockSubSubcategory');
+    const pvProdSel = document.getElementById('pvStockProduct');
+
+    function syncPreviewStockFiltersFromMain() {
+        if (!pvCatSel) return;
+        pvCatSel.innerHTML = stockCatSel ? stockCatSel.innerHTML : '<option value="">All Categories</option>';
+        pvCatSel.value = stockCatSel ? stockCatSel.value : '';
+        pvSubSel.innerHTML = stockSubSel ? stockSubSel.innerHTML : '<option value="">All Sub Categories</option>';
+        pvSubSel.value = stockSubSel ? stockSubSel.value : '';
+        pvSubSubSel.innerHTML = stockSubSubSel ? stockSubSubSel.innerHTML : '<option value="">All Sub-Sub Categories</option>';
+        pvSubSubSel.value = stockSubSubSel ? stockSubSubSel.value : '';
+        pvProdSel.innerHTML = stockProdSel ? stockProdSel.innerHTML : '<option value="">All Products</option>';
+        pvProdSel.value = stockProdSel ? stockProdSel.value : '';
+    }
+
+    function applyPreviewStockFilterToMain(changedLevel) {
+        if (stockCatSel) stockCatSel.value = pvCatSel?.value || '';
+        if (changedLevel === 'cat') {
+            if (stockSubSel) stockSubSel.value = '';
+            if (stockSubSubSel) stockSubSubSel.value = '';
+            if (stockProdSel) stockProdSel.value = '';
+        } else {
+            if (stockSubSel) stockSubSel.value = pvSubSel?.value || '';
+            if (changedLevel === 'sub') {
+                if (stockSubSubSel) stockSubSubSel.value = '';
+                if (stockProdSel) stockProdSel.value = '';
+            } else {
+                if (stockSubSubSel) stockSubSubSel.value = pvSubSubSel?.value || '';
+                if (changedLevel === 'subsub') {
+                    if (stockProdSel) stockProdSel.value = '';
+                } else if (stockProdSel) {
+                    stockProdSel.value = pvProdSel?.value || '';
+                }
+            }
+        }
+        renderStockFilterDropdowns(changedLevel !== 'cat');
+        syncPreviewStockFiltersFromMain();
+        refreshCounts();
+        loadPreviewData();
+    }
+
+    pvCatSel?.addEventListener('change', () => applyPreviewStockFilterToMain('cat'));
+    pvSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('sub'));
+    pvSubSubSel?.addEventListener('change', () => applyPreviewStockFilterToMain('subsub'));
+    pvProdSel?.addEventListener('change', () => applyPreviewStockFilterToMain('prod'));
+    document.getElementById('btnPvResetStockFilters')?.addEventListener('click', () => {
+        if (pvCatSel) pvCatSel.value = '';
+        applyPreviewStockFilterToMain('cat');
     });
 
     renderStockFilterDropdowns(false);
