@@ -703,8 +703,8 @@ class PurchaseController extends Controller
         $rate = $rateInput === '' ? null : (is_numeric($rateInput) ? (float) $rateInput : -1.0);
 
         if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $code) || strlen($desc) > 255 || strlen($category) > 100 || strlen($rateNote) > 500 || ($rate === null || !is_finite($rate) || $rate < 0 || $rate > 100)) {
-            echo json_encode(['success' => false, 'message' => 'Use a valid 4-, 6-, or 8-digit HSN code and GST percentage from 0 to 100.']);
-            exit;
+            $this->renderJson(['success' => false, 'message' => 'Use a valid 4-, 6-, or 8-digit HSN code and GST percentage from 0 to 100.']);
+            return;
         }
 
         try {
@@ -717,12 +717,12 @@ class PurchaseController extends Controller
             );
 
             if ($existing) {
-                echo json_encode([
+                $this->renderJson([
                     'success' => false,
                     'duplicate' => true,
                     'message' => "HSN code '{$code}' already exists in HSN Master.",
                 ]);
-                exit;
+                return;
             }
 
             DB::query(
@@ -738,7 +738,7 @@ class PurchaseController extends Controller
                 'rate_note' => $rateNote,
             ];
 
-            echo json_encode([
+            $this->renderJson([
                 'success' => true,
                 'code_type' => $saved['code_type'],
                 'hsn_code' => $saved['hsn_code'],
@@ -749,7 +749,7 @@ class PurchaseController extends Controller
                 'label' => $saved['hsn_code'] . ($saved['description'] ? ' - ' . $saved['description'] : '')
             ]);
         } catch (\Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            $this->renderJson(['success' => false, 'message' => $e->getMessage()]);
         }
         exit;
     }
