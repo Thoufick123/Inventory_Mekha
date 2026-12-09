@@ -108,6 +108,9 @@ class PrinterConfigController extends Controller {
     public function testPrint(bool $isAdminScope = true): void {
         $this->enforceAccess($isAdminScope);
 
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+
         $config = StickerPrinterConfigService::getConfig();
         $pageDims = StickerPrinterConfigService::getComputedPageDimensions($config);
 
