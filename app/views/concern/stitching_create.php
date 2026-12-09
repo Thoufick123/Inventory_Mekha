@@ -504,6 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="badge bg-light text-dark border align-self-start mb-1 text-truncate" style="max-width: 250px;">
                             <i class="bi bi-tag text-primary me-1"></i> ${escapeHtml(it.catalog_name || 'Catalog Item')}${it.catalog_code ? ` <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1" style="font-size:0.65rem;">${escapeHtml(it.catalog_code)}</span>` : ''}
                         </span>
+                        ${(it.category_name || it.subcategory_name) ? `<div class="small text-muted mb-1" style="font-size:0.72rem;"><i class="bi bi-diagram-3 me-1"></i>${escapeHtml([it.category_name, it.subcategory_name].filter(Boolean).join(' › '))}</div>` : ''}
                         <div class="fw-bold text-dark small">
                             ${escapeHtml(it.variant_name || (it.size + ' - ' + it.color))}
                         </div>

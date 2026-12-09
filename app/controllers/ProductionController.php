@@ -4459,7 +4459,10 @@ class ProductionController extends Controller {
         $buyerName = trim($_POST['buyer_name'] ?? '');
         $buyerPhone = trim($_POST['buyer_phone'] ?? '');
         $buyerCompany = trim($_POST['buyer_company'] ?? '');
-        $wastageCategory = trim($_POST['wastage_category'] ?? 'Cutting End-Bits (Short length ends & trims)');
+        $rawCutCats = $_POST['wastage_categories'] ?? ($_POST['wastage_category'] ?? ['Cutting End-Bits (Short length ends & trims)']);
+        if (!is_array($rawCutCats)) $rawCutCats = [$rawCutCats];
+        $selectedCutCats = array_values(array_unique(array_filter(array_map('trim', $rawCutCats), static fn($v) => $v !== '')));
+        $wastageCategory = !empty($selectedCutCats) ? implode(', ', $selectedCutCats) : 'Cutting End-Bits (Short length ends & trims)';
         $sellingRate = (float)($_POST['selling_rate'] ?? 0);
         $totalPrice = (float)($_POST['total_price'] ?? 0);
         $amountReceived = (float)($_POST['amount_received'] ?? 0);
@@ -5159,12 +5162,29 @@ class ProductionController extends Controller {
             $perPcWeight = $defaultPerPcWeight;
             $rowTotalWeight = round($cutQty * $perPcWeight, 2);
 
+            $hierarchyInfo = ['category_name' => '', 'subcategory_name' => ''];
+            if ($catId) {
+                $hRow = DB::fetch(
+                    "SELECT cat_t.name AS category_name, sub_t.name AS subcategory_name
+                     FROM catalogs c
+                     LEFT JOIN categories cat_t ON cat_t.id = c.category_id
+                     LEFT JOIN subcategories sub_t ON sub_t.id = c.subcategory_id
+                     WHERE c.id = ?",
+                    [$catId]
+                );
+                if ($hRow) {
+                    $hierarchyInfo['category_name'] = (string)($hRow['category_name'] ?? '');
+                    $hierarchyInfo['subcategory_name'] = (string)($hRow['subcategory_name'] ?? '');
+                }
+            }
             $items[] = [
-                'cutting_item_id' => (int)$it['id'],
-                'variant_id'      => $it['variant_id'] ? (int)$it['variant_id'] : null,
-                'catalog_id'      => $catId,
-                'catalog_name'    => $catName,
-                'catalog_code'    => $catCode,
+                'cutting_item_id'  => (int)$it['id'],
+                'variant_id'       => $it['variant_id'] ? (int)$it['variant_id'] : null,
+                'catalog_id'       => $catId,
+                'catalog_name'     => $catName,
+                'catalog_code'     => $catCode,
+                'category_name'    => $hierarchyInfo['category_name'],
+                'subcategory_name' => $hierarchyInfo['subcategory_name'],
                 'size'            => $it['size'] ?: ($it['var_size'] ?: 'Free Size'),
                 'color'           => $it['roll_color'] ?: 'Standard',
                 'product_code'        => $it['product_code'] ?: ($it['var_product_code'] ?: 'Product Code'),
@@ -5627,10 +5647,13 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5864,10 +5887,13 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
