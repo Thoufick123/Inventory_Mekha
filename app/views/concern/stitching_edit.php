@@ -339,14 +339,6 @@
                                                             <i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars($rowHLabel) ?>
                                                         </div>
                                                     <?php endif; ?>
-                                                    <?php
-                                                        $hierParts = array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]);
-                                                        if (!empty($hierParts)):
-                                                    ?>
-                                                        <div class="small text-muted mb-1" style="font-size: 0.72rem;">
-                                                            <i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars(implode(' › ', $hierParts)) ?>
-                                                        </div>
-                                                    <?php endif; ?>
                                                     <div class="fw-bold text-dark small">
                                                         <?= htmlspecialchars($it['variant_name'] ?: ($it['size'] . ' - ' . $it['color'])) ?>
                                                     </div>
