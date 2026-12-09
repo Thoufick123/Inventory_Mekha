@@ -615,6 +615,7 @@ class LabelController extends Controller {
 
         $billId = (int)($_POST['bill_id'] ?? 0);
         $requestedBrandName = trim((string)($_POST['brand_name'] ?? ''));
+        $requestedBrandNames = is_array($_POST['brand_names'] ?? null) ? $_POST['brand_names'] : [];
         $requestedLabelCounts = $_POST['label_counts'] ?? [];
         $rawItemIds = $_POST['item_ids'] ?? [];
         if (!is_array($rawItemIds)) {
@@ -838,7 +839,10 @@ class LabelController extends Controller {
                     'section_badge' => 'READY-MADE GARMENT',
                     'item_title' => $variantName,
                     'item_code' => $tagCode,
-                    'brand_name' => $requestedBrandName !== '' ? $requestedBrandName : $concernName,
+                    'brand_name' => (function () use ($requestedBrandNames, $requestedBrandName, $itemId, $concernName) {
+                        $b = trim((string)($requestedBrandNames[$itemId] ?? $requestedBrandName));
+                        return ($b !== '' && strcasecmp($b, $concernName) !== 0) ? ($b . ' (' . $concernName . ')') : ($b ?: $concernName);
+                    })(),
                     'stock_tab' => 'finished_goods',
                     'extra_details' => $variantAttributes,
                 ];
@@ -882,7 +886,10 @@ class LabelController extends Controller {
                     'section_badge' => $isRoll ? 'RAW MATERIAL' : 'PURCHASE TRIM',
                     'item_title' => $productName,
                     'item_code' => $tagCode,
-                    'brand_name' => $requestedBrandName !== '' ? $requestedBrandName : $concernName,
+                    'brand_name' => (function () use ($requestedBrandNames, $requestedBrandName, $itemId, $concernName) {
+                        $b = trim((string)($requestedBrandNames[$itemId] ?? $requestedBrandName));
+                        return ($b !== '' && strcasecmp($b, $concernName) !== 0) ? ($b . ' (' . $concernName . ')') : ($b ?: $concernName);
+                    })(),
                     'stock_tab' => $isRoll ? 'rolls' : 'garment_other',
                     'extra_details' => [],
                 ];
@@ -1137,7 +1144,8 @@ class LabelController extends Controller {
 
             $item = PurchaseStockItemOverrideService::applyToItems([$item], !$previewOnly)[0];
             $cid = $cid ?: (int)$item['concern_id'];
-            $requestedBrandName = trim((string)($_POST['brand_name'] ?? ''));
+            $requestedBrandNames = is_array($_POST['brand_names'] ?? null) ? $_POST['brand_names'] : [];
+            $requestedBrandName = trim((string)($requestedBrandNames[(int)$item['id']] ?? ($_POST['brand_name'] ?? '')));
             if (!$previewOnly && $requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
                 DB::query(
                     "UPDATE purchase_bill_items SET brand_name = ? WHERE id = ? AND concern_id = ?",
@@ -1145,9 +1153,12 @@ class LabelController extends Controller {
                 );
                 $item['brand_name'] = $requestedBrandName;
             }
-            $resolvedRawBrandName = $requestedBrandName !== ''
+            $baseRawBrand = $requestedBrandName !== ''
                 ? $requestedBrandName
-                : (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
+                : trim((string)($item['brand_name'] ?? ''));
+            $resolvedRawBrandName = ($baseRawBrand !== '' && strcasecmp($baseRawBrand, $concernName) !== 0)
+                ? ($baseRawBrand . ' (' . $concernName . ')')
+                : ($baseRawBrand ?: $concernName);
             $isRoll = ($item['section_type'] === 'rolls');
             $designVal = trim($item['pattern'] ?: ($item['specification'] ?: ($isRoll ? 'PLAIN' : 'STANDARD')));
             $priceVal = (float)($item['unit_price'] ?: ($item['mrp'] ?: 0));
@@ -1342,10 +1353,14 @@ class LabelController extends Controller {
                 $fgExtraDetails['Purchase Date'] = date('M Y', strtotime($singleFgPurchaseDate));
             }
 
-            $requestedFgBrandName = trim((string)($_POST['brand_name'] ?? ''));
-            $resolvedFgBrandName = $requestedFgBrandName !== ''
+            $requestedFgBrandNames = is_array($_POST['brand_names'] ?? null) ? $_POST['brand_names'] : [];
+            $requestedFgBrandName = trim((string)($requestedFgBrandNames[(int)$item['id']] ?? ($_POST['brand_name'] ?? '')));
+            $baseFgBrand = $requestedFgBrandName !== ''
                 ? $requestedFgBrandName
-                : (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
+                : trim((string)($item['brand_name'] ?? ''));
+            $resolvedFgBrandName = ($baseFgBrand !== '' && strcasecmp($baseFgBrand, $concernName) !== 0)
+                ? ($baseFgBrand . ' (' . $concernName . ')')
+                : ($baseFgBrand ?: $concernName);
             $labelData = [
                 'concern_name'   => $concernName,
                 'ref_no'         => $item['bill_no'] ?: ('PO-' . $item['purchase_bill_id']),

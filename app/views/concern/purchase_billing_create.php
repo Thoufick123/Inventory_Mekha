@@ -7069,11 +7069,12 @@ document.addEventListener('DOMContentLoaded', function() {
         };
         if (selectAllLinesButton) {
             selectAllLinesButton.addEventListener('click', function () {
-                bulkLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]').forEach(function (input) {
-                    if (input.dataset.inStock !== '1') {
-                        input.checked = true;
-                    }
+                const allInputs = Array.from(bulkLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]'));
+                const anyUnchecked = allInputs.some(input => !input.checked);
+                allInputs.forEach(function (input) {
+                    input.checked = anyUnchecked;
                 });
+                selectAllLinesButton.textContent = anyUnchecked ? 'Deselect all' : 'Select all';
                 updateBulkStockButton();
                 const feedback = document.getElementById('productAddingBulkLabelFeedback');
                 if (feedback) {
@@ -7929,6 +7930,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    const buildBrandOptionsHtml = function (selectedVal = '') {
+        const list = Array.isArray(cachedBrands) ? cachedBrands : [];
+        let opts = '<option value="">-- Concern Default --</option>';
+        list.forEach(function (b) {
+            const bName = String(b.name || '').trim();
+            if (!bName) return;
+            const sel = (selectedVal && selectedVal.toLowerCase() === bName.toLowerCase()) ? ' selected' : '';
+            opts += `<option value="${escapeHtml(bName)}"${sel}>${escapeHtml(bName)}</option>`;
+        });
+        return opts;
+    };
+
+    const syncRowBrandSelects = function () {
+        countRows.querySelectorAll('[data-label-brand-item-id]').forEach(function (sel) {
+            const prev = sel.value;
+            sel.innerHTML = buildBrandOptionsHtml(prev);
+        });
+    };
+
     const openLabelCountModal = function (targetForm, items) {
         pendingLabelForm = targetForm;
         countError.textContent = '';
@@ -7936,19 +7956,23 @@ document.addEventListener('DOMContentLoaded', function () {
         resetBrandEditMode();
         renderBrandList(brandInput ? brandInput.value : '');
         fetchBrandsDynamic('');
+        const defaultTopBrand = brandInput ? brandInput.value.trim() : '';
         countRows.innerHTML = `
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th>Selected line</th><th class="text-end">Copies</th></tr></thead>
+                    <thead><tr><th>Selected line &amp; Brand</th><th class="text-end">Copies</th></tr></thead>
                     <tbody>
                         ${items.map(function (item) {
                             return `
                                 <tr>
                                     <td>
                                         <div class="fw-semibold">${escapeHtml(item.name)}</div>
-                                        <div class="small text-muted">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
+                                        <div class="small text-muted mb-1">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
+                                        <select class="form-select form-select-sm" data-label-brand-item-id="${item.id}" aria-label="Brand for ${escapeHtml(item.name)}">
+                                            ${buildBrandOptionsHtml(defaultTopBrand)}
+                                        </select>
                                     </td>
-                                    <td style="width: 120px">
+                                    <td style="width: 110px">
                                         <input type="number" class="form-control form-control-sm text-end"
                                             data-label-count-item-id="${item.id}"
                                             min="1" max="5000" step="1" required
@@ -8058,19 +8082,31 @@ document.addEventListener('DOMContentLoaded', function () {
                 pendingLabelForm.appendChild(hiddenBrand);
             }
             inputs.forEach(function (input) {
+                const itemId = input.dataset.labelCountItemId;
                 const hiddenItemId = document.createElement('input');
                 hiddenItemId.type = 'hidden';
                 hiddenItemId.name = 'item_ids[]';
-                hiddenItemId.value = input.dataset.labelCountItemId;
+                hiddenItemId.value = itemId;
                 hiddenItemId.dataset.generatedLabelItemId = '1';
                 pendingLabelForm.appendChild(hiddenItemId);
 
                 const hiddenCount = document.createElement('input');
                 hiddenCount.type = 'hidden';
-                hiddenCount.name = `label_counts[${input.dataset.labelCountItemId}]`;
+                hiddenCount.name = `label_counts[${itemId}]`;
                 hiddenCount.value = input.value;
                 hiddenCount.dataset.generatedLabelCount = '1';
                 pendingLabelForm.appendChild(hiddenCount);
+
+                const brandSel = countRows.querySelector(`[data-label-brand-item-id="${itemId}"]`);
+                const itemBrandVal = (brandSel && brandSel.value.trim() !== '') ? brandSel.value.trim() : (brandInput ? brandInput.value.trim() : '');
+                if (itemBrandVal !== '') {
+                    const hiddenRowBrand = document.createElement('input');
+                    hiddenRowBrand.type = 'hidden';
+                    hiddenRowBrand.name = `brand_names[${itemId}]`;
+                    hiddenRowBrand.value = itemBrandVal;
+                    hiddenRowBrand.dataset.generatedLabelBrand = '1';
+                    pendingLabelForm.appendChild(hiddenRowBrand);
+                }
             });
 
             if (confirmCountsButton && typeof confirmCountsButton.blur === 'function') {
