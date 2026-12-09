@@ -9,7 +9,7 @@ $cfgVGap = (float)$printerCfg['vertical_gap_mm'];
 $cfgQrPx = (int)$printerCfg['qr_size_px'];
 $cfgQrW = (int)($printerCfg['qr_width_px'] ?? $cfgQrPx);
 $cfgQrH = (int)($printerCfg['qr_height_px'] ?? $cfgQrPx);
-$cfgQrGap = (int)($printerCfg['qr_text_gap_px'] ?? 4);
+$cfgQrGap = (float)($printerCfg['qr_text_gap_px'] ?? 4);
 $cfgPadMm = (float)($printerCfg['content_padding_mm'] ?? 0.8);
 $cfgCW = (float)($printerCfg['content_width_mm'] ?? 0);
 $cfgCH = (float)($printerCfg['content_height_mm'] ?? 0);
@@ -17,7 +17,7 @@ $cfgFontScale = (int)$printerCfg['font_scale'];
 $cfgHeadFontPx = round(((float)($printerCfg['heading_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
 $cfgBodyFontPx = round(((float)($printerCfg['body_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
 $cfgCodeFontPx = round(((float)($printerCfg['code_font_px'] ?? 7.5)) * $cfgFontScale / 100, 1);
-$cfgHeadGapPx = (int)($printerCfg['header_body_gap_px'] ?? 1);
+$cfgHeadGapPx = (float)($printerCfg['header_body_gap_px'] ?? 1);
 $cfgLineH = (float)($printerCfg['line_height'] ?? 1.15);
 $cfgWrapText = !isset($printerCfg['wrap_long_text']) || !empty($printerCfg['wrap_long_text']);
 $cfgShowHeader = !isset($printerCfg['show_header']) || !empty($printerCfg['show_header']);
@@ -101,6 +101,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         .label-grid.configured-mode .pa-label-header,
         .label-grid.configured-mode .label-header-bar {
             <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['header_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['header_offset_y_mm'] ?? 0) ?>mm !important;
             font-size: <?= $cfgHeadFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
             padding-bottom: 1px !important;
@@ -117,8 +120,11 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             margin: <?= $cfgHeadGapPx ?>px 0 !important;
         }
         .label-grid.configured-mode .pa-label-qr-frame {
-            padding: 1px !important;
-            <?php if (!$cfgShowQrFrame): ?>border: none !important;<?php endif; ?>
+            padding: 0 !important;
+            border: none !important;
+            position: relative !important;
+            left: <?= (float)($printerCfg['qr_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['qr_offset_y_mm'] ?? 0) ?>mm !important;
         }
         .label-grid.configured-mode .pa-label-qr-frame .label-qr-box,
         .label-grid.configured-mode .pa-label-qr-frame .label-qr-box img,
@@ -141,6 +147,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         .label-grid.configured-mode .pa-label-code-text {
             <?php if (!$cfgShowCodeUnderQr): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['code_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['code_offset_y_mm'] ?? 0) ?>mm !important;
             margin-top: 1px !important;
             font-size: <?= $cfgCodeFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
@@ -148,6 +157,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         .label-grid.configured-mode .pa-label-brand,
         .label-grid.configured-mode .concern-name-text {
             <?php if (!$cfgShowBrand): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['brand_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['brand_offset_y_mm'] ?? 0) ?>mm !important;
             font-size: <?= $cfgHeadFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
             <?php if ($cfgWrapText): ?>
@@ -160,15 +172,27 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         .label-grid.configured-mode .pa-label-product {
             <?php if (!$cfgShowProductName): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['product_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['product_offset_y_mm'] ?? 0) ?>mm !important;
         }
         .label-grid.configured-mode .pa-label-attrs {
             <?php if (!$cfgShowAttrs): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['attrs_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['attrs_offset_y_mm'] ?? 0) ?>mm !important;
         }
         .label-grid.configured-mode .pa-label-mrp {
             <?php if (!$cfgShowMrp): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['mrp_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['mrp_offset_y_mm'] ?? 0) ?>mm !important;
         }
         .label-grid.configured-mode .pa-label-disc {
             <?php if (!$cfgShowDisc): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float)($printerCfg['discount_offset_x_mm'] ?? 0) ?>mm !important;
+            top: <?= (float)($printerCfg['discount_offset_y_mm'] ?? 0) ?>mm !important;
         }
         .label-grid.configured-mode .pa-label-product,
         .label-grid.configured-mode .pa-label-attrs,
@@ -351,9 +375,8 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             flex-shrink: 0;
         }
         .pa-label-qr-frame {
-            border: 1px solid #cbd5e1;
-            border-radius: 5px;
-            padding: 2px;
+            border: none;
+            padding: 0;
             background: #ffffff;
             display: flex;
             align-items: center;
@@ -476,6 +499,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 border: 1.2px solid #000000 !important;
                 box-shadow: none !important;
                 break-inside: avoid;
+            }
+            #printerAlignmentOverlay {
+                display: none !important;
             }
             .label-grid.configured-mode .label-sticker {
                 height: <?= max(10, $cfgH - 2.5) ?>mm !important;
@@ -615,9 +641,9 @@ if (!empty($multiLabels)) {
                         <i class="bi bi-card-text"></i> Thermal Roll (1 Col)
                     </button>
                 </div>
-                <a href="<?= htmlspecialchars($printerConfigUrl) ?>" target="_blank" class="btn btn-outline-dark btn-sm" title="Configure global sticker size & alignment">
+                <button type="button" class="btn btn-outline-dark btn-sm" onclick="openPrinterAlignmentModal('<?= htmlspecialchars($printerConfigUrl, ENT_QUOTES) ?>')" title="Configure global sticker size & alignment">
                     <i class="bi bi-sliders me-1"></i> Printer Alignment
-                </a>
+                </button>
                 <button class="btn btn-primary btn-sm fw-bold px-3 shadow-sm" onclick="window.print()">
                     <i class="bi bi-printer-fill me-1"></i> Print Labels Now
                 </button>
@@ -631,7 +657,7 @@ if (!empty($multiLabels)) {
     <?php if (!$viewOnly && ($printerCfg['paper_mode'] ?? 'roll') === 'roll' && (float)$printerDims['roll_page_width_mm'] > 108): ?>
         <div class="alert alert-warning py-2 mb-0 small">
             This layout is <?= htmlspecialchars((string)$printerDims['roll_page_width_mm']) ?> mm wide, beyond the TSC TE244's approximately 108 mm printable width.
-            Set Stickers Per Row to 1 in <a href="<?= htmlspecialchars($printerConfigUrl) ?>" target="_blank">Printer Alignment</a> before printing.
+            Set Stickers Per Row to 1 in <a href="javascript:void(0)" onclick="openPrinterAlignmentModal('<?= htmlspecialchars($printerConfigUrl, ENT_QUOTES) ?>')">Printer Alignment</a> before printing.
         </div>
     <?php endif; ?>
 
@@ -765,7 +791,7 @@ if (!empty($multiLabels)) {
                         <?php endif; ?>
                         <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
-                            <div class="pa-label-disc">Discount Price: ₹<?= number_format($paSellVal, 0) ?></div>
+                            <div class="pa-label-disc">₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
                             <div class="pa-label-disc">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                         <?php endif; ?>
@@ -814,7 +840,6 @@ if (!empty($multiLabels)) {
                                     <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($labelMrpVal, 2) ?></span>
                                 </div>
                                 <div class="label-detail-row">
-                                    <span class="detail-label">Discount Price:</span>
                                     <span class="detail-val fw-bold text-success">₹<?= number_format($pVal, 2) ?></span>
                                 </div>
                             <?php else: ?>
@@ -867,7 +892,6 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($basePriceVal, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
-                                <span class="detail-label">Discount Price:</span>
                                 <span class="detail-val fw-bold text-success">₹<?= number_format($discPriceVal, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
@@ -970,7 +994,6 @@ if (!empty($multiLabels)) {
                                     <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($singleMrpVal, 2) ?></span>
                                 </div>
                                 <div class="label-detail-row">
-                                    <span class="detail-label">Discount Price:</span>
                                     <span class="detail-val fw-bold text-success">₹<?= number_format($priceVal, 2) ?></span>
                                 </div>
                             <?php else: ?>
@@ -1026,7 +1049,6 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val fw-semibold text-muted text-decoration-line-through">₹<?= number_format($sBasePrice, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
-                                <span class="detail-label">Discount Price:</span>
                                 <span class="detail-val fw-bold text-success">₹<?= number_format($sDiscPrice, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
@@ -1132,7 +1154,51 @@ function setLayout(mode) {
         btnA4?.classList.add('active');
     }
 }
+
+function openPrinterAlignmentModal(url) {
+    const overlay = document.getElementById('printerAlignmentOverlay');
+    const frame = document.getElementById('printerAlignmentFrame');
+    if (!overlay || !frame) return;
+    frame.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_modal=' + Date.now();
+    overlay.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+}
+
+function closePrinterAlignmentModal(reloadAfter) {
+    const overlay = document.getElementById('printerAlignmentOverlay');
+    const frame = document.getElementById('printerAlignmentFrame');
+    if (overlay) overlay.style.display = 'none';
+    if (frame) frame.src = 'about:blank';
+    document.body.style.overflow = '';
+    if (reloadAfter) {
+        window.location.reload();
+    }
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        const overlay = document.getElementById('printerAlignmentOverlay');
+        if (overlay && overlay.style.display === 'flex') {
+            closePrinterAlignmentModal(false);
+        }
+    }
+});
 </script>
+
+<div id="printerAlignmentOverlay" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.55); align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#fff; border-radius:12px; width:min(1260px, 96vw); height:90vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-bottom:1px solid #e2e8f0; background:#f8fafc;">
+            <strong style="font-size:14px; color:#0f172a;"><i class="bi bi-sliders me-1"></i> Sticker Printer Alignment</strong>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="closePrinterAlignmentModal(true)">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Apply &amp; Close
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closePrinterAlignmentModal(false)">Close</button>
+            </div>
+        </div>
+        <iframe id="printerAlignmentFrame" src="about:blank" style="flex:1; width:100%; border:0; background:#fff;"></iframe>
+    </div>
+</div>
 
 </body>
 </html>
