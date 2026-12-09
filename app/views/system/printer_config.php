@@ -111,16 +111,6 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                             </label>
                             <input type="text" name="version_label" class="form-control form-control-sm" maxlength="80" value="<?= htmlspecialchars((string)($editingMeta['label'] ?? strtoupper($editingVersion))) ?>" placeholder="e.g. Version 1 (Roll Sticker) or Version 2 (Finished Goods)">
                         </div>
-                        <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2 bg-light border rounded-3 px-3 py-2">
-                            <span class="small fw-bold text-secondary"><i class="bi bi-magic text-danger me-1"></i> Quick Layout Presets:</span>
-                            <div class="btn-group btn-group-sm">
-                                <button type="button" class="btn btn-outline-danger" id="preset40x20">40×20mm (2-Up Compact)</button>
-                                <button type="button" class="btn btn-outline-primary" id="preset40x40Fill">40×40mm (2-Up Large Fill)</button>
-                                <button type="button" class="btn btn-outline-dark" id="preset40x40Center">40×40mm (2-Up Centered)</button>
-                                <button type="button" class="btn btn-outline-info" id="preset42x24Single" title="Use when the loaded label stock is 42×24 mm">42×24mm (1-Up Roll)</button>
-                                <button type="button" class="btn btn-outline-success" id="preset50x22Single" title="Use when the loaded TSC stock is 50×22 mm">50×22mm (1-Up Roll)</button>
-                            </div>
-                        </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">Paper / Roll Mode</label>
                             <select name="paper_mode" id="cfgPaperMode" class="form-select form-select-sm cfg-live">
@@ -146,8 +136,6 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-bold text-secondary">Printer Label / Note (Optional)</label>
-                            <input type="text" name="printer_name_hint" class="form-control form-control-sm" value="<?= htmlspecialchars($cfg['printer_name_hint']) ?>" placeholder="e.g. Any OS Thermal / Laser Printer">
                             <div class="form-text" style="font-size:.72rem;">
                                 For roll labels, match the TSC driver media to
                                 <strong><?= htmlspecialchars((string)$pageDims['roll_page_width_mm']) ?> × <?= htmlspecialchars((string)$pageDims['roll_page_height_mm']) ?> mm</strong>
@@ -459,48 +447,6 @@ document.addEventListener('DOMContentLoaded', function() {
             grid.appendChild(card);
         }
     }
-
-    function applyPreset(vals) {
-        Object.entries(vals).forEach(([id, v]) => {
-            const el = document.getElementById(id);
-            if (el) el.value = v;
-            const slider = document.querySelector(`.cfg-slider[data-target="${id}"]`);
-            if (slider) slider.value = v;
-        });
-        updateLivePreview();
-    }
-
-    document.getElementById('preset40x20')?.addEventListener('click', () => applyPreset({
-        cfgWidth: 40, cfgHeight: 20, cfgCols: 2, cfgHGap: 2, cfgVGap: 2,
-        cfgQrW: 40, cfgQrH: 40, cfgHeadFont: 8, cfgBodyFont: 8, cfgLineH: 1.15,
-        cfgPad: 0.8, cfgVAlign: 'top', cfgContentW: 0, cfgContentH: 0
-    }));
-    document.getElementById('preset40x40Fill')?.addEventListener('click', () => applyPreset({
-        cfgWidth: 40, cfgHeight: 40, cfgCols: 2, cfgHGap: 2, cfgVGap: 2,
-        cfgQrW: 80, cfgQrH: 80, cfgHeadFont: 12, cfgBodyFont: 11, cfgLineH: 1.3,
-        cfgPad: 1.5, cfgVAlign: 'center', cfgContentW: 0, cfgContentH: 0
-    }));
-    document.getElementById('preset40x40Center')?.addEventListener('click', () => applyPreset({
-        cfgWidth: 40, cfgHeight: 40, cfgCols: 2, cfgHGap: 2, cfgVGap: 2,
-        cfgQrW: 54, cfgQrH: 54, cfgHeadFont: 9.5, cfgBodyFont: 9, cfgLineH: 1.25,
-        cfgPad: 1.5, cfgVAlign: 'center', cfgContentW: 0, cfgContentH: 0
-    }));
-    document.getElementById('preset42x24Single')?.addEventListener('click', () => applyPreset({
-        cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
-        cfgWidth: 42, cfgHeight: 24, cfgCols: 1, cfgHGap: 0, cfgVGap: 0,
-        cfgMTop: 0, cfgMRight: 0, cfgMBottom: 0, cfgMLeft: 0,
-        cfgOffX: 0, cfgOffY: 0, cfgQrW: 54, cfgQrH: 54,
-        cfgQrGap: 4, cfgPad: 1, cfgHeadFont: 9.5, cfgBodyFont: 10,
-        cfgCodeFont: 7.5, cfgHeadGap: 1, cfgLineH: 1.15,
-        cfgFont: 100, cfgContentW: 0, cfgContentH: 0, cfgVAlign: 'top'
-    }));
-    document.getElementById('preset50x22Single')?.addEventListener('click', () => applyPreset({
-        cfgPaperMode: 'roll', cfgPageSizeMode: 'custom_mm', cfgRotation: 0,
-        cfgWidth: 50, cfgHeight: 22, cfgCols: 1, cfgHGap: 0, cfgVGap: 0,
-        cfgMTop: 0, cfgMRight: 0, cfgMBottom: 0, cfgMLeft: 0,
-        cfgOffX: 0, cfgOffY: 0, cfgQrW: 56, cfgQrH: 56,
-        cfgContentW: 0, cfgContentH: 0, cfgPad: 1, cfgVAlign: 'top'
-    }));
 
     document.querySelectorAll('.cfg-slider').forEach(slider => {
         slider.addEventListener('input', () => {
