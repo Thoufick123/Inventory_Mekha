@@ -1,6 +1,6 @@
 (function () {
     const priceFieldPattern = /(price|mrp|cost|amount|balance|salary|wage|rate|subtotal|taxable|gst_amount|refund|charge|valuation|value|discount)/i;
-    const nonMoneyPattern = /(qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate)/i;
+    const nonMoneyPattern = /(qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate|offset|_mm|_px|margin|padding|font|gap|line_height)/i;
     const normalizedPriceInputs = new WeakSet();
 
     function roundRupee(amount) {
@@ -34,6 +34,7 @@
     function normalizePriceInput(input) {
         if (input.type !== 'number' && input.type !== 'text') return;
         if (normalizedPriceInputs.has(input)) return;
+        if (input.dataset.noMoneyFormat === '1' || input.closest('#printerConfigForm')) return;
         const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
         if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier)) return;
         normalizedPriceInputs.add(input);
@@ -77,6 +78,7 @@
     document.addEventListener('submit', function (event) {
         event.target.querySelectorAll('input[type="number"], input[type="text"]').forEach(function (input) {
             if (input.type !== 'number' && input.type !== 'text') return;
+            if (input.dataset.noMoneyFormat === '1' || input.closest('#printerConfigForm')) return;
             const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
             if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier) || isPercentageDiscount(input)) return;
             const numericValue = Number(input.value.replace(/,/g, '').replace(/^₹\s*/, ''));

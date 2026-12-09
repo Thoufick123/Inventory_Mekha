@@ -9,7 +9,7 @@ $vGap = (float)$cfg['vertical_gap_mm'];
 $qrW = (int)($cfg['qr_width_px'] ?? $cfg['qr_size_px']);
 $qrH = (int)($cfg['qr_height_px'] ?? $cfg['qr_size_px']);
 $qrGenSize = max(20, min($qrW, $qrH));
-$qrGap = (int)($cfg['qr_text_gap_px'] ?? 4);
+$qrGap = (float)($cfg['qr_text_gap_px'] ?? 4);
 $padMm = (float)($cfg['content_padding_mm'] ?? 0.8);
 $cW = (float)($cfg['content_width_mm'] ?? 0);
 $cH = (float)($cfg['content_height_mm'] ?? 0);
@@ -17,7 +17,7 @@ $fontScale = (int)$cfg['font_scale'];
 $headFontPx = round(((float)($cfg['heading_font_px'] ?? 8)) * $fontScale / 100, 1);
 $bodyFontPx = round(((float)($cfg['body_font_px'] ?? 8)) * $fontScale / 100, 1);
 $codeFontPx = round(((float)($cfg['code_font_px'] ?? 7.5)) * $fontScale / 100, 1);
-$headGapPx = (int)($cfg['header_body_gap_px'] ?? 1);
+$headGapPx = (float)($cfg['header_body_gap_px'] ?? 1);
 $lineHeight = (float)($cfg['line_height'] ?? 1.15);
 $wrapText = !isset($cfg['wrap_long_text']) || !empty($cfg['wrap_long_text']);
 $showHeader = !isset($cfg['show_header']) || !empty($cfg['show_header']);
@@ -106,15 +106,15 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
             top: <?= (float)$cfg['offset_y_mm'] ?>mm;
             width: <?= $cW > 0 ? ($cW . 'mm') : '100%' ?>;
             height: <?= $cH > 0 ? ($cH . 'mm') : 'auto' ?>;
-            overflow: hidden;
+            overflow: <?= ($cW > 0 || $cH > 0) ? 'hidden' : 'visible' ?>;
         }
-        .top { font-weight: 700; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: <?= $headGapPx ?>px; padding-bottom: 1px; border-bottom: 1px solid #e2e8f0; color: #475569; text-transform: uppercase; <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
+        .top { position: relative; left: <?= (float)($cfg['header_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['header_offset_y_mm'] ?? 0) ?>mm; font-weight: 700; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: <?= $headGapPx ?>px; padding-bottom: 1px; border-bottom: 1px solid #e2e8f0; color: #475569; text-transform: uppercase; <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
         .mid { display: flex; align-items: center; gap: <?= $qrGap ?>px; }
         .qr-col { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
-        .qr-frame { <?= $showQrFrame ? 'border: 1px solid #cbd5e1; padding: 1px; border-radius: 3px;' : '' ?> }
+        .qr-frame { position: relative; left: <?= (float)($cfg['qr_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['qr_offset_y_mm'] ?? 0) ?>mm; }
         .qr-box { width: <?= $qrW ?>px; height: <?= $qrH ?>px; }
         .qr-box img, .qr-box canvas { width: <?= $qrW ?>px !important; height: <?= $qrH ?>px !important; display: block; }
-        .qr-code-txt { font-family: monospace; font-weight: 700; font-size: <?= $codeFontPx ?>px; line-height: <?= $lineHeight ?>; margin-top: 1px; color: #000; }
+        .qr-code-txt { position: relative; left: <?= (float)($cfg['code_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['code_offset_y_mm'] ?? 0) ?>mm; font-family: monospace; font-weight: 700; font-size: <?= $codeFontPx ?>px; line-height: <?= $lineHeight ?>; margin-top: 1px; color: #000; }
         .info { min-width: 0; flex: 1; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
         .info-line { <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
         @media print {
@@ -170,19 +170,19 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                                 </div>
                                 <div class="info">
                                     <?php if ($showBrand): ?>
-                                        <div class="info-line" style="font-weight:800; color:#881337; font-size:<?= $headFontPx ?>px;">GRM MATERNITY</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['brand_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['brand_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#881337; font-size:<?= $headFontPx ?>px;">GRM MATERNITY</div>
                                     <?php endif; ?>
                                     <?php if ($showProd): ?>
-                                        <div class="info-line" style="font-weight:600;">COTTON ROLL</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['product_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['product_offset_y_mm'] ?? 0) ?>mm; font-weight:600;">COTTON ROLL</div>
                                     <?php endif; ?>
                                     <?php if ($showAttrs): ?>
-                                        <div class="info-line" style="font-weight:700;">PINK / M</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['attrs_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['attrs_offset_y_mm'] ?? 0) ?>mm; font-weight:700;">PINK / M</div>
                                     <?php endif; ?>
                                     <?php if ($showMrp): ?>
-                                        <div style="color:#64748b; text-decoration:line-through;">MRP: ₹700</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['mrp_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['mrp_offset_y_mm'] ?? 0) ?>mm; color:#64748b; text-decoration:line-through;">MRP: ₹700</div>
                                     <?php endif; ?>
                                     <?php if ($showDisc): ?>
-                                        <div style="font-weight:800; color:#15803d;">₹599</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['discount_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['discount_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#15803d;">₹599</div>
                                     <?php endif; ?>
                                 </div>
                             </div>
