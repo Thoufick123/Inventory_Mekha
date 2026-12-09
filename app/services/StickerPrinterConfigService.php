@@ -60,11 +60,24 @@ class StickerPrinterConfigService {
     }
 
     /**
-     * Load global sticker printer configuration from `settings` table.
+     * Load global sticker printer configuration from the active version JSON first,
+     * falling back to legacy `sticker_printer` flat settings if needed.
      */
     public static function getConfig(): array {
         $defaults = self::defaults();
         try {
+            $activeVersion = self::getActiveVersion();
+            $versionJson = DB::fetchValue(
+                "SELECT setting_value FROM settings WHERE setting_group = ? AND setting_key = ?",
+                [self::VERSIONS_GROUP, $activeVersion . '_json']
+            );
+            if (is_string($versionJson) && $versionJson !== '') {
+                $decoded = json_decode($versionJson, true);
+                if (is_array($decoded)) {
+                    return self::normalize($decoded);
+                }
+            }
+
             $rows = DB::fetchAll(
                 "SELECT setting_key, setting_value FROM settings WHERE setting_group = ?",
                 [self::SETTING_GROUP]
