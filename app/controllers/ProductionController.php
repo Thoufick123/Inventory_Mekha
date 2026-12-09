@@ -3687,16 +3687,17 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT ci.*, pr.roll_piece_tag, pr.fabric_name, pr.color,
                     cat.id AS catalog_id, cat.style_code AS catalog_style_code, cat.name AS catalog_name,
-                    COALESCE(NULLIF(cat.hierarchy_path, ''), CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, ''))) AS catalog_hierarchy,
-                    cat_t.name AS category_name, sub_t.name AS subcategory_name
+                    COALESCE(NULLIF(cat.hierarchy_path, ''), CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, ''), NULLIF(ss_t.name, ''))) AS catalog_hierarchy,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name, ss_t.name AS sub_subcategory_name
              FROM cutting_items ci
              LEFT JOIN cutting_logs cl ON ci.cutting_id = cl.id
              LEFT JOIN production_programs pp ON cl.program_id = pp.id
              LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN variants v ON ci.variant_id = v.id
              LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(pr.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pp.catalog_id, 0))
-             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(cat.category_id, 0), NULLIF(v.category_id, 0))
-             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(cat.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN sub_subcategories ss_t ON ss_t.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0), NULLIF(v.sub_sub_category_id, 0))
              WHERE ci.cutting_id = ?
              ORDER BY ci.program_roll_id ASC, " . self::sizeOrderSql('ci.size') . ", ci.id ASC",
             [$id]
@@ -3705,7 +3706,7 @@ class ProductionController extends Controller {
         $batchCatalogs = [];
         foreach ($items as $it) {
             $catIdKey = (int)($it['catalog_id'] ?? 0);
-            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]));
+            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? '')), trim((string)($it['sub_subcategory_name'] ?? ''))]));
             $dispName = trim((string)($it['catalog_name'] ?? '')) ?: $hierLabel;
             $groupKey = $catIdKey > 0 ? ('id:' . $catIdKey) : ($dispName !== '' ? ('h:' . $dispName) : '');
             if ($groupKey !== '' && !isset($batchCatalogs[$groupKey])) {
