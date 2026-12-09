@@ -2341,7 +2341,7 @@ class ExportCenterService {
         }
         $headers = array_merge($headers, [
             'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
-            'CURRENT STOCK', 'STOCK VALUE',
+            'CURRENT STOCK', 'STOCK VALUE', 'STOCK EXPECTED P/L',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
             'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
@@ -2407,7 +2407,9 @@ class ExportCenterService {
                 }
             }
             $rateNum = is_numeric($row['purchase_rate']) ? (float)$row['purchase_rate'] : 0.0;
+            $unitPlNum = is_numeric($row['unit_profit']) ? (float)$row['unit_profit'] : 0.0;
             $stockVal = round($curStock * $rateNum, 2);
+            $stockExpPl = round($curStock * $unitPlNum, 2);
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
@@ -2417,6 +2419,7 @@ class ExportCenterService {
                 'GEN / SOLD' => $formatQty($row['generated_qty']) . ' / ' . $formatQty($row['sold_qty']),
                 'CURRENT STOCK' => $formatQty($curStock),
                 'STOCK VALUE' => $stockVal,
+                'STOCK EXPECTED P/L' => $stockExpPl,
                 'PURCHASE RATE' => $row['purchase_rate'],
                 'SELLING PRICE' => $row['selling_price'],
                 'UNIT P/L' => $row['unit_profit'],
@@ -2446,6 +2449,7 @@ class ExportCenterService {
                     'GEN / SOLD' => '0 / 0',
                     'CURRENT STOCK' => $formatQty($curStock),
                     'STOCK VALUE' => round($curStock * $cost, 2),
+                    'STOCK EXPECTED P/L' => round($curStock * $unitPl, 2),
                     'PURCHASE RATE' => $cost,
                     'SELLING PRICE' => $sell,
                     'UNIT P/L' => $unitPl,
