@@ -2738,6 +2738,8 @@ function saveAndSelectHsn() {
     }
 
     const formData = new FormData();
+    const csrfVal = document.querySelector('input[name="csrf_token"]')?.value || '';
+    if (csrfVal) formData.append('csrf_token', csrfVal);
     formData.append('hsn_code', code);
     formData.append('code_type', 'HSN');
     formData.append('description', desc);
@@ -2750,6 +2752,7 @@ function saveAndSelectHsn() {
 
     fetch('<?= $hsnSaveUrl ?>', {
         method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: formData
     })
     .then(r => {
@@ -2757,6 +2760,19 @@ function saveAndSelectHsn() {
         return r.json();
     })
     .then(data => {
+        if (data.duplicate) {
+            if (window.Swal) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Duplicate HSN Code',
+                    text: data.message || 'This HSN code already exists.',
+                    confirmButtonColor: '#d97706'
+                });
+            } else {
+                showInlineHsnError(data.message || 'This HSN code already exists.');
+            }
+            return;
+        }
         if (!data.success) throw new Error(data.message || 'Unable to save HSN code.');
         applyCreatedHsn(data);
     })
