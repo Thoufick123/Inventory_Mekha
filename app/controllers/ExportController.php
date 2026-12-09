@@ -11,10 +11,11 @@ use App\Services\ExportCenterService;
 class ExportController extends Controller {
     private function parseStockFilters(array $src): array {
         return [
-            'category_id'         => (int)($src['stock_category_id'] ?? 0),
-            'subcategory_id'      => (int)($src['stock_subcategory_id'] ?? 0),
-            'sub_sub_category_id' => (int)($src['stock_sub_sub_category_id'] ?? 0),
-            'variant_id'          => (int)($src['stock_variant_id'] ?? 0),
+            'category_id'          => (int)($src['stock_category_id'] ?? 0),
+            'subcategory_id'       => (int)($src['stock_subcategory_id'] ?? 0),
+            'sub_sub_category_id'  => (int)($src['stock_sub_sub_category_id'] ?? 0),
+            'variant_id'           => (int)($src['stock_variant_id'] ?? 0),
+            'include_unsold_stock' => !empty($src['include_unsold_stock']) ? 1 : 0,
         ];
     }
 

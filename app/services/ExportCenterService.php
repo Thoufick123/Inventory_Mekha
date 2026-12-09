@@ -835,6 +835,7 @@ class ExportCenterService {
             return ['key' => $key, 'title' => $key, 'detail_level' => $detailLevel, 'is_snapshot' => false, 'grain' => 'Record', 'note' => '', 'headers' => [], 'rows' => []];
         }
         $def = $map[$key];
+        $hasStockFilter = false;
         $detailLevel = in_array(strtoupper($detailLevel), self::VALID_DETAIL_LEVELS, true) ? strtoupper($detailLevel) : 'SUMMARY';
         $isSnapshot = !empty($def['is_snapshot']);
         $snapshotNote = $isSnapshot ? ('Current live snapshot as of ' . date('d M Y, h:i A')) : '';
@@ -849,7 +850,8 @@ class ExportCenterService {
 
         switch ($key) {
             case 'purchase_billing':
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Purchase Bill (pre-aggregated items)';
                     [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
                     $headers = ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Line Items', 'Ordered Qty', 'Subtotal', 'Tax', 'Net Amount', 'Paid Amount', 'Payment Status'];
@@ -906,7 +908,8 @@ class ExportCenterService {
 
             case 'purchase_stocks':
                 [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Aggregated by Item / Design / Color';
                     $headers = ['Concern', 'Item Code', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Net Weight', 'Total Value'];
                     $rows = DB::fetchAll(
@@ -988,7 +991,8 @@ class ExportCenterService {
 
             case 'fabric_rolls':
                 RollRegistryService::initTable();
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     if ($concernIds) {
                         foreach ($concernIds as $concernId) {
                             RollRegistryService::ensureSpecsPopulated((int)$concernId);
@@ -1028,7 +1032,8 @@ class ExportCenterService {
 
             case 'catalog_mapping':
                 [$w, $p] = self::buildWhere('cat.concern_id', null, true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Snapshot grouped by Main Category';
                     $headers = ['Concern', 'Main Category', 'Code', 'HSN Code', 'GST Rate (%)', 'Subcategories', 'Sub-Subcategories', 'Status'];
                     $rows = DB::fetchAll(
@@ -1079,7 +1084,8 @@ class ExportCenterService {
 
             case 'product_adding':
                 [$w, $p] = self::buildWhere('v.concern_id', null, true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Snapshot grouped by Catalog';
                     $headers = ['Concern', 'Catalog', 'Variants Count', 'Avg Selling Price', 'Min Price', 'Max Price'];
                     $rows = DB::fetchAll(
@@ -1111,7 +1117,8 @@ class ExportCenterService {
 
             case 'catalog_program':
                 [$w, $p] = self::buildWhere('pp.concern_id', 'pp.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Production Program (pre-aggregated rolls)';
                     $headers = ['Program No', 'Program Name', 'Concern', 'Planner', 'Planned Qty', 'Rolls Count', 'Allocated Roll Qty', 'Start Date', 'Target Date', 'Status'];
                     $rows = DB::fetchAll(
@@ -1157,7 +1164,8 @@ class ExportCenterService {
 
             case 'cutting_wastage':
                 [$w, $p] = self::buildWhere('cl.concern_id', 'cl.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Cutting Log';
                     $headers = ['Log No', 'Batch No', 'Cutting Name', 'Concern', 'Master', 'Roll Wt (kg)', 'Consumed Qty', 'Cut Pcs', 'Wastage Qty', 'Sold Wastage', 'Cost/Pc', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1189,7 +1197,8 @@ class ExportCenterService {
 
             case 'cutting_outwards':
                 [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds, ['o.cutting_id IS NOT NULL']);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Cutting Outward (pre-aggregated items)';
                     $headers = ['Outward No', 'Date', 'Concern', 'Cutting Log', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
@@ -1220,7 +1229,8 @@ class ExportCenterService {
 
             case 'stitching_wastage':
                 [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Stitching Log';
                     $headers = ['Log No', 'Batch No', 'Stitching Name', 'Concern', 'Tailor', 'Cut Pcs', 'Stitched Pcs', 'Wastage Pcs', 'Sold Wastage', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1251,7 +1261,8 @@ class ExportCenterService {
 
             case 'qc_stocks':
                 [$w, $p] = self::buildWhere('qc.concern_id', 'qc.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per QC Inspection';
                     $headers = ['QC No', 'Batch No', 'Concern', 'Inspected', 'Passed', 'Rework', 'Rejected', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1278,7 +1289,8 @@ class ExportCenterService {
 
             case 'label_generation':
                 [$w, $p] = self::buildWhere('lj.concern_id', 'lj.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Label/QR Job';
                     $headers = ['Job ID', 'Concern', 'Label Type', 'Source Module', 'Item Code', 'Item Title', 'Qty', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1306,7 +1318,8 @@ class ExportCenterService {
 
             case 'inward':
                 [$w, $p] = self::buildWhere('i.concern_id', 'i.inward_date', false, $startDate, $endDate, $concernIds, 'i.production_unit_id', $unitIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Inward Receipt (pre-aggregated items)';
                     $headers = ['Inward No', 'GRN', 'Date', 'Concern', 'Type', 'Inwarded Qty', 'Accepted Qty', 'Rejected Qty', 'Remaining Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
@@ -1369,7 +1382,8 @@ class ExportCenterService {
                          LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
                          LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                          LEFT JOIN concerns c ON s.concern_id = c.id";
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Live Snapshot grouped by Concern';
                     $headers = ['Concern', 'Variant SKUs', 'On-Hand Qty', 'Stock Valuation'];
                     $rows = DB::fetchAll(
@@ -1400,7 +1414,8 @@ class ExportCenterService {
 
             case 'stock_ledger':
                 [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds, 'location', $unitIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Aggregated Movements by Reference Module';
                     $headers = ['Concern', 'Ref Module', 'Entries', 'Total Qty In', 'Total Qty Out', 'Net Change'];
                     $rows = DB::fetchAll(
@@ -1484,7 +1499,8 @@ class ExportCenterService {
 
             case 'return_exchange':
                 [$w, $p] = self::buildWhere('re.concern_id', 're.return_date', false, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Return/Exchange Header';
                     $headers = ['Return No', 'Date', 'Concern', 'Type', 'Returned Qty', 'Exchange Qty', 'Reason', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1522,7 +1538,8 @@ class ExportCenterService {
                     [],
                     ["si.is_direct_bill = $isDirect", 'si.voided_at IS NULL']
                 );
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Invoice (pre-aggregated sold qty)';
                     $headers = ['Invoice No', 'Date', 'Concern', 'Bill Type', 'Channel', 'Payment Method', 'Sold Qty', 'Subtotal', 'Discount', 'Tax', 'Net Amount', 'Paid Amount'];
                     $rows = DB::fetchAll(
@@ -1572,7 +1589,8 @@ class ExportCenterService {
                     $startDate,
                     $endDate,
                     $concernIds,
-                    'DETAILED'
+                    'DETAILED',
+                    !empty($stockFilters['include_unsold_stock'])
                 );
                 $grain = $profitLossDataset['grain'];
                 $headers = $profitLossDataset['headers'];
@@ -1594,7 +1612,8 @@ class ExportCenterService {
 
             case 'request':
                 [$w, $p] = self::buildWhere('psr.concern_id', 'psr.created_at', true, $startDate, $endDate, $concernIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Stock Request';
                     $headers = ['Request No', 'Concern', 'Type', 'Requested Qty', 'Dispatched Qty', 'In Transit', 'Received Qty', 'Shortage Qty', 'Remaining Qty', 'Status', 'Created At'];
                     $rows = DB::fetchAll(
@@ -1623,7 +1642,8 @@ class ExportCenterService {
 
             case 'outward':
                 [$w, $p] = self::buildWhere('o.concern_id', 'o.outward_date', false, $startDate, $endDate, $concernIds, 'o.production_unit_id', $unitIds);
-                if ($detailLevel === 'SUMMARY') {
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Outward Dispatch (pre-aggregated items)';
                     $headers = ['Outward No', 'Date', 'Concern', 'Transfer Type', 'Boxes', 'Dispatched Qty', 'Vehicle', 'Status'];
                     $rows = DB::fetchAll(
@@ -1777,7 +1797,8 @@ class ExportCenterService {
         string $startDate,
         string $endDate,
         array $concernIds,
-        string $detailLevel
+        string $detailLevel,
+        bool $includeUnsoldStock = false
     ): array {
         [$batchWhere, $batchParams] = self::buildWhere(
             'b.concern_id',
@@ -2320,6 +2341,7 @@ class ExportCenterService {
         }
         $headers = array_merge($headers, [
             'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
+            'CURRENT STOCK', 'STOCK VALUE',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
             'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
@@ -2333,8 +2355,38 @@ class ExportCenterService {
                 return $fields[$header] ?? '';
             }, $headers);
         };
+
+        // Pre-load current on-hand stock per (concern_id, variant_id)
+        $stockWhere = 'WHERE s.qty > 0';
+        $stockParams = [];
+        if (!empty($concernIds)) {
+            $phS = implode(',', array_fill(0, count($concernIds), '?'));
+            $stockWhere .= " AND s.concern_id IN ($phS)";
+            $stockParams = array_values($concernIds);
+        }
+        $liveStockRows = DB::fetchAll(
+            "SELECT s.concern_id, s.variant_id, SUM(s.qty) AS qty,
+                    v.product_code, v.name AS variant_name, v.size, v.hsn_code, v.cost_price, v.price,
+                    c.name AS concern_name
+             FROM stocks s
+             JOIN variants v ON s.variant_id = v.id
+             LEFT JOIN concerns c ON s.concern_id = c.id
+             $stockWhere
+             GROUP BY s.concern_id, s.variant_id",
+            $stockParams
+        );
+        $stockMap = [];
+        foreach ($liveStockRows as $sr) {
+            $stockMap[(int)$sr['concern_id'] . ':' . (int)$sr['variant_id']] = $sr;
+        }
+        $seenStockKeys = [];
+
         $rows = [];
         foreach ($detailRows as $row) {
+            $sKey = (int)($row['concern_id'] ?? 0) . ':' . (int)($row['variant_id'] ?? 0);
+            $seenStockKeys[$sKey] = true;
+            $curStock = isset($stockMap[$sKey]) ? (float)$stockMap[$sKey]['qty'] : 0.0;
+            $stockVal = round($curStock * (float)$row['purchase_rate'], 2);
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
@@ -2342,6 +2394,8 @@ class ExportCenterService {
                 'HSN CODE' => $row['hsn_code'],
                 'SUPPLIER / BUYERS' => $row['supplier_buyers'],
                 'GEN / SOLD' => $formatQty($row['generated_qty']) . ' / ' . $formatQty($row['sold_qty']),
+                'CURRENT STOCK' => $formatQty($curStock),
+                'STOCK VALUE' => $stockVal,
                 'PURCHASE RATE' => $row['purchase_rate'],
                 'SELLING PRICE' => $row['selling_price'],
                 'UNIT P/L' => $row['unit_profit'],
@@ -2352,6 +2406,36 @@ class ExportCenterService {
                 'REALIZED P/L' => $row['realized_profit'],
                 'STATUS' => $row['status'],
             ]);
+        }
+
+        if ($includeUnsoldStock) {
+            foreach ($stockMap as $sKey => $sr) {
+                if (isset($seenStockKeys[$sKey])) continue;
+                $curStock = (float)$sr['qty'];
+                $cost = (float)$sr['cost_price'];
+                $sell = (float)$sr['price'];
+                $unitPl = round($sell - $cost, 2);
+                $margin = $sell > 0 ? round(($unitPl / $sell) * 100, 2) : 0.0;
+                $rows[] = $toRow([
+                    'BATCH CODE' => 'UNSOLD STOCK',
+                    'CONCERN' => $sr['concern_name'] ?? '',
+                    'PRODUCT / BRAND / VARIANT' => $sr['variant_name'] . "\n" . $sr['product_code'] . ($sr['size'] ? ' ' . $sr['size'] : ''),
+                    'HSN CODE' => $sr['hsn_code'] ?? '',
+                    'SUPPLIER / BUYERS' => 'In Stock (Not Sold)',
+                    'GEN / SOLD' => '0 / 0',
+                    'CURRENT STOCK' => $formatQty($curStock),
+                    'STOCK VALUE' => round($curStock * $cost, 2),
+                    'PURCHASE RATE' => $cost,
+                    'SELLING PRICE' => $sell,
+                    'UNIT P/L' => $unitPl,
+                    'MARGIN %' => $margin,
+                    'TOTAL COST' => 0,
+                    'TOTAL SELLING' => 0,
+                    'EXPECTED P/L' => 0,
+                    'REALIZED P/L' => 0,
+                    'STATUS' => 'In Stock (Unsold)',
+                ]);
+            }
         }
 
         $overallNetProfit = $overall['realized_profit'] - $overall['paid_expenses'];

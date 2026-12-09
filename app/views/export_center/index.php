@@ -360,13 +360,21 @@ else:
 
                 <!-- Dedicated Stocks Filter Bar (shown only when Stocks is selected) -->
                 <div id="ecStockFiltersPanel" class="mt-3 p-3 bg-light border rounded-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                         <div class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.04em;">
                             <i class="bi bi-funnel me-1"></i>Stocks Filter Options
                         </div>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
-                            Reset Stock Filters
-                        </button>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_unsold_stock" value="1" id="toggleIncludeUnsoldStock">
+                                <label class="form-check-label small fw-semibold text-dark" for="toggleIncludeUnsoldStock" title="When ON, Profit &amp; Loss also includes unsold on-hand stock items">
+                                    Include Unsold Stock (P&amp;L)
+                                </label>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
+                                Reset Stock Filters
+                            </button>
+                        </div>
                     </div>
                     <div class="row g-2">
                         <div class="col-md-3">
@@ -681,6 +689,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (sscEl && sscEl.value) params.set('stock_subcategory_id', sscEl.value);
         if (ssscEl && ssscEl.value) params.set('stock_sub_sub_category_id', ssscEl.value);
         if (spEl && spEl.value) params.set('stock_variant_id', spEl.value);
+        const unsoldEl = document.getElementById('toggleIncludeUnsoldStock');
+        if (unsoldEl && unsoldEl.checked) params.set('include_unsold_stock', '1');
 
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
@@ -1140,6 +1150,7 @@ document.addEventListener('DOMContentLoaded', function() {
         refreshCounts();
     });
     stockProdSel?.addEventListener('change', refreshCounts);
+    document.getElementById('toggleIncludeUnsoldStock')?.addEventListener('change', refreshCounts);
 
     document.getElementById('btnResetStockFilters')?.addEventListener('click', () => {
         if (stockCatSel) stockCatSel.value = '';
