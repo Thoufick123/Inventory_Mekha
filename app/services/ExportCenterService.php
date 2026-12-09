@@ -1415,18 +1415,46 @@ class ExportCenterService {
                 break;
 
             case 'purchase_damage':
-                [$w, $p] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
+                PurchaseDamageService::ensureSchema();
+                [$wPd, $pPd] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
+                [$wQ, $pQ] = self::buildWhere('q.concern_id', 'q.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Purchase Damage' : 'Variant-wise Purchase Damage';
-                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Reason', 'Action Taken', 'Created At'];
+                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant / Item Name', 'Size / Type', 'Damaged Qty', 'Reason', 'Action / Status', 'Created At'];
                 $rows = DB::fetchAll(
-                    "SELECT pd.damage_no, c.name AS concern, s.name AS supplier, v.product_code, v.name AS variant_name, v.size,
-                            pd.qty, pd.reason, pd.action_taken, pd.created_at
-                     FROM purchase_damages pd
-                     LEFT JOIN concerns c ON pd.concern_id = c.id
-                     LEFT JOIN suppliers s ON pd.supplier_id = s.id
-                     LEFT JOIN variants v ON pd.variant_id = v.id
-                     $w ORDER BY pd.id DESC",
-                    $p
+                    "SELECT damage_no, concern, supplier, product_code, variant_name, size_label, qty, reason, action_taken, created_at
+                     FROM (
+                         SELECT pd.damage_no COLLATE utf8mb4_unicode_ci AS damage_no,
+                                c.name COLLATE utf8mb4_unicode_ci AS concern,
+                                s.name COLLATE utf8mb4_unicode_ci AS supplier,
+                                v.product_code COLLATE utf8mb4_unicode_ci AS product_code,
+                                v.name COLLATE utf8mb4_unicode_ci AS variant_name,
+                                COALESCE(NULLIF(v.size, ''), '-') COLLATE utf8mb4_unicode_ci AS size_label,
+                                pd.qty,
+                                pd.reason COLLATE utf8mb4_unicode_ci AS reason,
+                                pd.action_taken COLLATE utf8mb4_unicode_ci AS action_taken,
+                                pd.created_at
+                         FROM purchase_damages pd
+                         LEFT JOIN concerns c ON pd.concern_id = c.id
+                         LEFT JOIN suppliers s ON pd.supplier_id = s.id
+                         LEFT JOIN variants v ON pd.variant_id = v.id
+                         $wPd
+                         UNION ALL
+                         SELECT q.damage_no COLLATE utf8mb4_unicode_ci AS damage_no,
+                                c.name COLLATE utf8mb4_unicode_ci AS concern,
+                                q.supplier_name COLLATE utf8mb4_unicode_ci AS supplier,
+                                COALESCE(NULLIF(q.tag_code, ''), NULLIF(q.item_code, ''), '-') COLLATE utf8mb4_unicode_ci AS product_code,
+                                q.item_name COLLATE utf8mb4_unicode_ci AS variant_name,
+                                UPPER(COALESCE(NULLIF(q.item_type, ''), '-')) COLLATE utf8mb4_unicode_ci AS size_label,
+                                q.qty,
+                                q.reason COLLATE utf8mb4_unicode_ci AS reason,
+                                q.status COLLATE utf8mb4_unicode_ci AS action_taken,
+                                q.created_at
+                         FROM purchase_damage_quarantine q
+                         LEFT JOIN concerns c ON q.concern_id = c.id
+                         $wQ
+                     ) AS combined_purchase_damages
+                     ORDER BY created_at DESC",
+                    array_merge($pPd, $pQ)
                 );
                 break;
 
