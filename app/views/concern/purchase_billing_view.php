@@ -1145,8 +1145,15 @@ if ($invNoForPa !== '') {
                                             <?php endif; ?>
                                         </td>
                                         <td><?= htmlspecialchars(trim(($it['color'] ?? '') . ' ' . ($it['pattern'] ?? '')) ?: '—') ?></td>
+                                        <?php
+                                            $paWeight = (float)($it['net_weight'] ?? ($it['gross_weight'] ?? ($it['weight_per_roll'] ?? 0)));
+                                            $paTotal = (float)($it['total_price'] ?? 0) + (float)($it['tax_amount'] ?? 0);
+                                            if ($paTotal <= 0) {
+                                                $paTotal = (float)($it['qty'] ?? 0) * (float)($it['unit_price'] ?? 0);
+                                            }
+                                        ?>
                                         <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 2) ?></td>
-                                        <td class="text-end"><?= number_format((float)($it['weight'] ?? 0), 2) ?></td>
+                                        <td class="text-end"><?= number_format($paWeight, 2) ?></td>
                                         <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 2) ?></td>
                                         <td>
                                             <div><?= htmlspecialchars($it['hsn_code'] ?? '—') ?></div>
@@ -1158,7 +1165,7 @@ if ($invNoForPa !== '') {
                                                 <div class="text-muted" style="font-size: 0.75rem;">Exp: <?= htmlspecialchars($it['expiry_date']) ?></div>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end fw-bold">₹<?= number_format((float)($it['total_amount'] ?? 0), 2) ?></td>
+                                        <td class="text-end fw-bold">₹<?= number_format($paTotal, 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
