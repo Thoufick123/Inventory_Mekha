@@ -7339,6 +7339,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     setIfPresent('[name="notes"]', matchedPurchaseBill.notes);
                     if (matchedPurchaseBill.has_attachment && attachmentsInput) {
                         attachmentsInput.required = false;
+                        attachmentsInput.setCustomValidity('');
+                        attachmentsInput.classList.remove('is-invalid');
                     }
                     const matchedAttWrap = document.getElementById('matchedAttachmentsPreview');
                     if (matchedAttWrap) {
@@ -7570,7 +7572,8 @@ document.addEventListener('DOMContentLoaded', function() {
             pdf: ['application/pdf', 'application/x-pdf']
         };
         const selectedFiles = Array.from(attachmentsInput.files || []);
-        if (selectedFiles.length === 0 && !hasExistingAttachments) {
+        const hasMatchedAttachment = !!(matchedPurchaseBill && matchedPurchaseBill.has_attachment);
+        if (selectedFiles.length === 0 && !hasExistingAttachments && !hasMatchedAttachment) {
             const msg = 'Please upload at least one tax invoice / bill attachment file.';
             attachmentsInput.setCustomValidity(msg);
             if (showInline) {

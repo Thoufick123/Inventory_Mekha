@@ -121,9 +121,11 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </button>
             </li>
         </ul>
-        <button type="button" class="btn btn-outline-primary fw-semibold px-3 py-2 d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#productAddingDetailsModal">
-            <i class="bi bi-box-seam"></i> Product Adding Details
-        </button>
+        <?php if (($currentModule ?? '') !== 'product_adding' && ($bill['source_module'] ?? 'purchase_billing') !== 'product_adding'): ?>
+            <button type="button" class="btn btn-outline-primary fw-semibold px-3 py-2 d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#productAddingDetailsModal">
+                <i class="bi bi-box-seam"></i> Product Adding Details
+            </button>
+        <?php endif; ?>
     </div>
 
     <div class="tab-content" id="viewModeTabContent">

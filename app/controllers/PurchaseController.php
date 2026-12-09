@@ -2002,6 +2002,19 @@ class PurchaseController extends Controller
             $this->redirect($createRedirect);
             return;
         }
+        if (empty($attachmentPaths) && $supplierInvoiceNo !== '') {
+            $matchedBillAtt = DB::fetch(
+                "SELECT attachment_path, attachment_paths
+                 FROM purchase_bills
+                 WHERE concern_id = ? AND LOWER(TRIM(supplier_invoice_no)) = LOWER(TRIM(?))
+                   AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') != ?
+                 ORDER BY id DESC LIMIT 1",
+                [$cid, $supplierInvoiceNo, $sourceModule]
+            );
+            if ($matchedBillAtt) {
+                $attachmentPaths = $this->extractBillAttachmentPaths($matchedBillAtt);
+            }
+        }
         if (empty($attachmentPaths)) {
             $this->flash('error', 'Tax Invoice / Bill Attachment is required. Please upload at least one invoice file.');
             $this->redirect($createRedirect);
