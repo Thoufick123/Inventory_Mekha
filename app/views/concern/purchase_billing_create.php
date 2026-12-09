@@ -878,6 +878,7 @@ if ($isEdit && !empty($existingItems)) {
                         <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
                         <div class="invalid-feedback" id="billAttachmentsError">Please choose at least one tax invoice / bill attachment file (JPG, PNG, WEBP, or PDF).</div>
                         <div id="billAttachmentsPreview" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
+                        <div id="matchedAttachmentsPreview" class="mt-2 small d-none"></div>
                         <?php if (!empty($existingAttachments)): ?>
                             <div class="mt-2 small">
                                 <span class="d-block text-muted mb-1">Existing invoice attachment(s):</span>
@@ -2600,6 +2601,13 @@ function setHsnInputValue(input, row) {
     input.value = row.hsn_code || '';
     input.dataset.hsnGstRate = row.gst_rate ?? '';
     input.dataset.hsnRateNote = row.rate_note || '';
+    const gstTargetSel = input.dataset.hsnGstTarget;
+    if (gstTargetSel) {
+        const gstTarget = document.querySelector(gstTargetSel);
+        if (gstTarget) {
+            gstTarget.value = (row.gst_rate !== null && row.gst_rate !== undefined && row.gst_rate !== '') ? row.gst_rate : '';
+        }
+    }
 }
 
 let unitOptions = [
@@ -7331,6 +7339,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     setIfPresent('[name="notes"]', matchedPurchaseBill.notes);
                     if (matchedPurchaseBill.has_attachment && attachmentsInput) {
                         attachmentsInput.required = false;
+                    }
+                    const matchedAttWrap = document.getElementById('matchedAttachmentsPreview');
+                    if (matchedAttWrap) {
+                        const atts = Array.isArray(matchedPurchaseBill.attachments) ? matchedPurchaseBill.attachments : [];
+                        if (atts.length > 0) {
+                            let attHtml = '<span class="d-block text-muted mb-1">Matched invoice attachment(s):</span><div class="d-flex flex-wrap gap-2">';
+                            atts.forEach((att, idx) => {
+                                const safeUrl = String(att.url || '').replace(/"/g, '&quot;');
+                                if (att.is_pdf) {
+                                    attHtml += `<a href="${safeUrl}" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none text-danger" style="width:68px;" title="Open PDF"><i class="bi bi-file-earmark-pdf fs-4 my-1"></i><span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">PDF #${idx + 1}</span></a>`;
+                                } else {
+                                    attHtml += `<a href="${safeUrl}" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none" style="width:68px;" title="View Attachment ${idx + 1}"><img src="${safeUrl}" alt="Attachment ${idx + 1}" class="rounded-1" style="width:58px;height:44px;object-fit:cover;"><span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">File #${idx + 1}</span></a>`;
+                                }
+                            });
+                            attHtml += '</div>';
+                            matchedAttWrap.innerHTML = attHtml;
+                            matchedAttWrap.classList.remove('d-none');
+                        } else {
+                            matchedAttWrap.innerHTML = '';
+                            matchedAttWrap.classList.add('d-none');
+                        }
                     }
                     if (invoiceStatus) {
                         invoiceStatus.textContent = 'Matched invoice found — supplier, payment, tax & attachment details auto-loaded.';

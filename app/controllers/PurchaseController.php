@@ -1301,20 +1301,39 @@ class PurchaseController extends Controller
             "SELECT pb.id, pb.supplier_id, pb.bill_no,
                     pb.bill_date, pb.payment_status, pb.payment_method,
                     MAX(pbi.tax_mode) AS tax_mode, MAX(pbi.gst_type) AS gst_type,
-                    pb.notes, pb.attachment_path,
+                    pb.notes, pb.attachment_path, pb.attachment_paths,
                     COALESCE(SUM(pbi.qty), 0) AS invoice_qty
              FROM purchase_bills pb
              LEFT JOIN purchase_bill_items pbi ON pbi.purchase_bill_id = pb.id
              WHERE pb.concern_id = ?{$otherWhereSupplier}
                AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
                AND COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = ?
-             GROUP BY pb.id, pb.supplier_id, pb.bill_no, pb.bill_date, pb.payment_status, pb.payment_method, pb.notes, pb.attachment_path
+             GROUP BY pb.id, pb.supplier_id, pb.bill_no, pb.bill_date, pb.payment_status, pb.payment_method, pb.notes, pb.attachment_path, pb.attachment_paths
              ORDER BY pb.id DESC LIMIT 1",
             $otherParams
         );
 
         if ($otherBill) {
             $invoiceQty = (float) ($otherBill['invoice_qty'] ?? 0);
+            $rawAttPaths = [];
+            if (!empty($otherBill['attachment_paths'])) {
+                $decodedAtt = json_decode((string)$otherBill['attachment_paths'], true);
+                if (is_array($decodedAtt)) {
+                    $rawAttPaths = $decodedAtt;
+                }
+            }
+            if (empty($rawAttPaths) && !empty($otherBill['attachment_path'])) {
+                $rawAttPaths = [(string)$otherBill['attachment_path']];
+            }
+            $resolvedAtts = [];
+            foreach ($rawAttPaths as $ap) {
+                $apStr = trim((string)$ap);
+                if ($apStr === '') continue;
+                $resolvedAtts[] = [
+                    'url' => \App\Services\CloudinaryService::url($apStr),
+                    'is_pdf' => str_ends_with(strtolower($apStr), '.pdf'),
+                ];
+            }
             $matchedPayload = [
                 'id' => (int) $otherBill['id'],
                 'supplier_id' => (int) $otherBill['supplier_id'],
@@ -1325,7 +1344,8 @@ class PurchaseController extends Controller
                 'tax_mode' => (string) ($otherBill['tax_mode'] ?? ''),
                 'gst_type' => (string) ($otherBill['gst_type'] ?? ''),
                 'notes' => (string) ($otherBill['notes'] ?? ''),
-                'has_attachment' => !empty($otherBill['attachment_path']),
+                'has_attachment' => !empty($resolvedAtts),
+                'attachments' => $resolvedAtts,
                 'source_module' => $otherModule,
                 'invoice_qty' => $invoiceQty,
                 'product_adding_qty' => 0.0,

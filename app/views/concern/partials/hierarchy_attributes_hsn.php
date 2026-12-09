@@ -1038,7 +1038,7 @@ function openEditHierarchyModal(tier, data) {
     if (tier === 'category') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-primary me-1.5"></i> Edit Main Category';
         nameLabel.innerHTML = 'Category Name <span class="text-danger">*</span>';
-        codeWrap.className = 'col-md-4';
+        if (codeWrap) codeWrap.className = 'col-md-4';
         hsnWrap.classList.remove('d-none');
         gstWrap.classList.remove('d-none');
         document.getElementById('editHierarchyHsn').value = data.default_hsn || '';
@@ -1046,14 +1046,14 @@ function openEditHierarchyModal(tier, data) {
     } else if (tier === 'subcategory') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-info me-1.5"></i> Edit Subcategory';
         nameLabel.innerHTML = 'Subcategory Name <span class="text-danger">*</span>';
-        codeWrap.className = 'col-12';
+        if (codeWrap) codeWrap.className = 'col-12';
         catWrap.classList.remove('d-none');
         catSel.required = true;
         catSel.value = data.category_id || '';
     } else {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-success me-1.5"></i> Edit Sub-Subcategory';
         nameLabel.innerHTML = 'Sub-Subcategory Name <span class="text-danger">*</span>';
-        codeWrap.className = 'col-12';
+        if (codeWrap) codeWrap.className = 'col-12';
         catWrap.classList.remove('d-none');
         subWrap.classList.remove('d-none');
         catSel.required = true;
