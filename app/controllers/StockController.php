@@ -276,7 +276,9 @@ class StockController extends Controller {
                 LEFT JOIN catalogs cat ON cat.id = COALESCE(
                     NULLIF(v.catalog_id, 0),
                     (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
-                    (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1)
+                    (SELECT NULLIF(pr_cat.catalog_id, 0) FROM stitching_items si_pr JOIN cutting_items ci_pr ON ci_pr.id = si_pr.cutting_item_id JOIN program_rolls pr_cat ON pr_cat.id = ci_pr.program_roll_id WHERE si_pr.variant_id = v.id AND pr_cat.catalog_id IS NOT NULL AND pr_cat.catalog_id > 0 ORDER BY si_pr.id DESC LIMIT 1),
+                    (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1),
+                    (SELECT NULLIF(b_cat.catalog_id, 0) FROM batches b_src JOIN qc_inspections qi_src ON qi_src.id = b_src.qc_batch_id JOIN stitching_logs sl_b ON sl_b.id = qi_src.stitching_id JOIN production_programs b_cat ON b_cat.id = sl_b.program_id WHERE b_src.variant_id = v.id AND b_cat.catalog_id IS NOT NULL AND b_cat.catalog_id > 0 ORDER BY b_src.id DESC LIMIT 1)
                 )
                 LEFT JOIN concerns con ON s.concern_id = con.id
                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
@@ -368,6 +370,24 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY COALESCE(NULLIF(TRIM(v.name), ''), NULLIF(TRIM(cat.name), ''), ssc.name, sub.name) ASC, " . self::sizeOrderSql('v.size') . ", s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        foreach ($stocks as &$stockRow) {
+            if (!empty($stockRow['hierarchy_path'])) {
+                $hpParts = array_values(array_filter(array_map('trim', explode('>', (string)$stockRow['hierarchy_path']))));
+                if ((empty($stockRow['category_name']) || $stockRow['category_name'] === 'General') && !empty($hpParts[0])) {
+                    $stockRow['category_name'] = $hpParts[0];
+                }
+                if ((empty($stockRow['subcategory_name']) || $stockRow['subcategory_name'] === '-') && !empty($hpParts[1])) {
+                    $stockRow['subcategory_name'] = $hpParts[1];
+                }
+                if (empty($stockRow['filter_subcategory_name']) && !empty($hpParts[1])) {
+                    $stockRow['filter_subcategory_name'] = $hpParts[1];
+                }
+                if ((empty($stockRow['sub_subcategory_name']) || $stockRow['sub_subcategory_name'] === '-') && !empty($hpParts[2])) {
+                    $stockRow['sub_subcategory_name'] = $hpParts[2];
+                }
+            }
+        }
+        unset($stockRow);
         $lowStockAlertThresholds = StockLowStockAlertService::getThresholds(array_column($stocks, 'concern_id'));
         $lowStockAlertProducts = [];
         foreach ($stocks as $stock) {
@@ -578,7 +598,9 @@ class StockController extends Controller {
                  LEFT JOIN catalogs cat ON cat.id = COALESCE(
                      NULLIF(v.catalog_id, 0),
                      (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
-                     (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1)
+                     (SELECT NULLIF(pr_cat.catalog_id, 0) FROM stitching_items si_pr JOIN cutting_items ci_pr ON ci_pr.id = si_pr.cutting_item_id JOIN program_rolls pr_cat ON pr_cat.id = ci_pr.program_roll_id WHERE si_pr.variant_id = v.id AND pr_cat.catalog_id IS NOT NULL AND pr_cat.catalog_id > 0 ORDER BY si_pr.id DESC LIMIT 1),
+                     (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1),
+                     (SELECT NULLIF(b_cat.catalog_id, 0) FROM batches b_src JOIN qc_inspections qi_src ON qi_src.id = b_src.qc_batch_id JOIN stitching_logs sl_b ON sl_b.id = qi_src.stitching_id JOIN production_programs b_cat ON b_cat.id = sl_b.program_id WHERE b_src.variant_id = v.id AND b_cat.catalog_id IS NOT NULL AND b_cat.catalog_id > 0 ORDER BY b_src.id DESC LIMIT 1)
                  )
                  LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
                  LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
@@ -630,13 +652,19 @@ class StockController extends Controller {
                 }
             }
 
-            // Fallback for subcategory from hierarchy_path
-            if ((empty($variant['subcategory_name']) || $variant['subcategory_name'] === '-') && !empty($variant['hierarchy_path'])) {
-                $hpParts = array_map('trim', explode('>', $variant['hierarchy_path']));
-                if (!empty($hpParts[1])) {
+            // Fallback for subcategory / sub-subcategory from hierarchy_path
+            if (!empty($variant['hierarchy_path'])) {
+                $hpParts = array_values(array_filter(array_map('trim', explode('>', (string)$variant['hierarchy_path']))));
+                if ((empty($variant['category_name']) || $variant['category_name'] === 'General') && !empty($hpParts[0])) {
+                    $variant['category_name'] = $hpParts[0];
+                }
+                if ((empty($variant['subcategory_name']) || $variant['subcategory_name'] === '-') && !empty($hpParts[1])) {
                     $variant['subcategory_name'] = $hpParts[1];
                 }
-                if (!empty($hpParts[2])) {
+                if ((empty($variant['sub_subcategory_name']) || $variant['sub_subcategory_name'] === '-') && !empty($hpParts[2])) {
+                    $variant['sub_subcategory_name'] = $hpParts[2];
+                }
+                if ((empty($variant['sub_sub_category_name']) || $variant['sub_sub_category_name'] === '-') && !empty($hpParts[2])) {
                     $variant['sub_sub_category_name'] = $hpParts[2];
                 }
             }
@@ -2091,6 +2119,24 @@ class StockController extends Controller {
         }
         $sql .= " ORDER BY s.qty DESC";
         $stocks = DB::fetchAll($sql, $params);
+        foreach ($stocks as &$stockRow) {
+            if (!empty($stockRow['hierarchy_path'])) {
+                $hpParts = array_values(array_filter(array_map('trim', explode('>', (string)$stockRow['hierarchy_path']))));
+                if ((empty($stockRow['category_name']) || $stockRow['category_name'] === 'General') && !empty($hpParts[0])) {
+                    $stockRow['category_name'] = $hpParts[0];
+                }
+                if ((empty($stockRow['subcategory_name']) || $stockRow['subcategory_name'] === '-') && !empty($hpParts[1])) {
+                    $stockRow['subcategory_name'] = $hpParts[1];
+                }
+                if (empty($stockRow['filter_subcategory_name']) && !empty($hpParts[1])) {
+                    $stockRow['filter_subcategory_name'] = $hpParts[1];
+                }
+                if ((empty($stockRow['sub_subcategory_name']) || $stockRow['sub_subcategory_name'] === '-') && !empty($hpParts[2])) {
+                    $stockRow['sub_subcategory_name'] = $hpParts[2];
+                }
+            }
+        }
+        unset($stockRow);
 
         $attributeFilter = strtolower(trim((string)($_GET['attribute'] ?? '')));
         if ($attributeFilter !== '') {

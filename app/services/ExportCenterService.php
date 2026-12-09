@@ -212,32 +212,6 @@ class ExportCenterService {
                 'is_snapshot'      => false,
                 'supports_variant' => true,
             ],
-            'warehouse_damage' => [
-                'title'            => 'Warehouse Damages',
-                'group'            => 'MODULES',
-                'icon'             => 'bi-exclamation-triangle',
-                'module_code'      => 'concern_damage',
-                'description'      => 'Warehouse-level damaged stock records, severity & resolution tracking.',
-                'table'            => 'damages',
-                'date_col'         => 'created_at',
-                'is_datetime'      => true,
-                'unit_col'         => null,
-                'is_snapshot'      => false,
-                'supports_variant' => true,
-            ],
-            'shop_damage' => [
-                'title'            => 'Shop Damages',
-                'group'            => 'MODULES',
-                'icon'             => 'bi-shop-window',
-                'module_code'      => 'concern_damage',
-                'description'      => 'Retail shop damaged stock records, severity & loss valuation.',
-                'table'            => 'damages',
-                'date_col'         => 'created_at',
-                'is_datetime'      => true,
-                'unit_col'         => null,
-                'is_snapshot'      => false,
-                'supports_variant' => true,
-            ],
             'purchase_damage' => [
                 'title'            => 'Purchase Damages',
                 'group'            => 'PURCHASE',
@@ -1440,36 +1414,6 @@ class ExportCenterService {
                 );
                 break;
 
-            case 'warehouse_damage':
-                [$w, $p] = self::buildWhere('wd.concern_id', 'wd.created_at', true, $startDate, $endDate, $concernIds, null, [], ["wd.source_scope = 'WAREHOUSE'"]);
-                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Warehouse Damage' : 'Variant-wise Warehouse Damage';
-                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
-                $rows = DB::fetchAll(
-                    "SELECT wd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                            wd.qty, wd.severity, wd.status, wd.loss_amount, wd.created_at
-                     FROM damages wd
-                     LEFT JOIN concerns c ON wd.concern_id = c.id
-                     LEFT JOIN variants v ON wd.variant_id = v.id
-                     $w ORDER BY wd.id DESC",
-                    $p
-                );
-                break;
-
-            case 'shop_damage':
-                [$w, $p] = self::buildWhere('sd.concern_id', 'sd.created_at', true, $startDate, $endDate, $concernIds, null, [], ["sd.source_scope = 'SHOP'"]);
-                $grain = ($detailLevel === 'SUMMARY') ? 'One row per Shop Damage' : 'Variant-wise Shop Damage';
-                $headers = ['Damage No', 'Concern', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Severity', 'Status', 'Loss Amount', 'Created At'];
-                $rows = DB::fetchAll(
-                    "SELECT sd.damage_no, c.name AS concern, v.product_code, v.name AS variant_name, v.size,
-                            sd.qty, sd.severity, sd.status, sd.loss_amount, sd.created_at
-                     FROM damages sd
-                     LEFT JOIN concerns c ON sd.concern_id = c.id
-                     LEFT JOIN variants v ON sd.variant_id = v.id
-                     $w ORDER BY sd.id DESC",
-                    $p
-                );
-                break;
-
             case 'purchase_damage':
                 [$w, $p] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Purchase Damage' : 'Variant-wise Purchase Damage';
@@ -1945,6 +1889,7 @@ class ExportCenterService {
             );
         }
 
+        $unbatchedRemainingBuckets = [];
         foreach ($unlinkedSalesByVariant as $key => $saleBuckets) {
             foreach ($saleBuckets as $saleBucket) {
                 if ($saleBucket['sold_qty'] <= 0) {
@@ -1975,6 +1920,91 @@ class ExportCenterService {
                         break;
                     }
                 }
+                if ($remainingSaleQty > 0.0001) {
+                    $unbatchedRemainingBuckets[] = [
+                        'key' => $key,
+                        'sale_date' => $saleBucket['sale_date'],
+                        'sold_qty' => $remainingSaleQty,
+                        'realized_sales' => $remainingSaleQty * $realizedPerUnit,
+                        'buyer_refs' => $saleBucket['buyer_refs'],
+                    ];
+                }
+            }
+        }
+
+        if (!empty($unbatchedRemainingBuckets)) {
+            $unbatchedMetaCache = [];
+            $synthIdx = 0;
+            foreach ($unbatchedRemainingBuckets as $bucket) {
+                [$uCidStr, $uVidStr] = explode(':', $bucket['key'], 2);
+                $uCid = (int)$uCidStr;
+                $uVid = (int)$uVidStr;
+                if (!isset($unbatchedMetaCache[$bucket['key']])) {
+                    $unbatchedMetaCache[$bucket['key']] = DB::fetch(
+                        "SELECT v.id AS variant_id,
+                                COALESCE(NULLIF(v.product_code, ''), '-') AS product_code,
+                                COALESCE(NULLIF(v.name, ''), '-') AS variant_name,
+                                COALESCE(NULLIF(v.size, ''), '-') AS size,
+                                COALESCE(br.name, '') AS brand_name,
+                                COALESCE(cat.hsn_code, '') AS catalog_hsn,
+                                COALESCE(v.attributes, '') AS variant_attributes,
+                                COALESCE(catg.default_hsn, '') AS category_hsn,
+                                COALESCE(c.name, CONCAT('Concern #', ?)) AS concern,
+                                COALESCE(p.hsn_code, '') AS purchase_hsn,
+                                COALESCE(p.supplier_names, '') AS supplier_names,
+                                COALESCE(NULLIF(v.cost_price, 0), NULLIF(p.purchase_rate, 0)) AS purchase_rate,
+                                COALESCE(v.price, 0) AS selling_price
+                         FROM variants v
+                         LEFT JOIN concerns c ON c.id = ?
+                         LEFT JOIN brands br ON br.id = v.brand_id
+                         LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                         LEFT JOIN categories catg ON catg.id = v.category_id
+                         LEFT JOIN (
+                             SELECT pbi.concern_id, pbi.variant_id, MAX(pbi.hsn_code) AS hsn_code,
+                                    SUBSTRING_INDEX(
+                                        GROUP_CONCAT(NULLIF(pbi.unit_price, 0) ORDER BY pb.bill_date DESC, pb.id DESC),
+                                        ',',
+                                        1
+                                    ) AS purchase_rate,
+                                    GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS supplier_names
+                             FROM purchase_bill_items pbi
+                             JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                             LEFT JOIN suppliers s ON s.id = pb.supplier_id
+                             WHERE pbi.variant_id IS NOT NULL
+                             GROUP BY pbi.concern_id, pbi.variant_id
+                         ) p ON p.concern_id = ? AND p.variant_id = v.id
+                         WHERE v.id = ?
+                         LIMIT 1",
+                        [$uCid, $uCid, $uCid, $uVid]
+                    ) ?: [];
+                }
+                $meta = $unbatchedMetaCache[$bucket['key']];
+                $synthIdx--;
+                $batchRows[] = [
+                    'batch_id' => $synthIdx,
+                    'concern_id' => $uCid,
+                    'concern' => (string)($meta['concern'] ?? ('Concern #' . $uCid)),
+                    'batch_no' => 'POS / DIRECT STOCK',
+                    'batch_date' => $bucket['sale_date'],
+                    'variant_id' => $uVid,
+                    'product_code' => (string)($meta['product_code'] ?? '-'),
+                    'variant_name' => (string)($meta['variant_name'] ?? '-'),
+                    'size' => (string)($meta['size'] ?? '-'),
+                    'color' => '-',
+                    'brand_name' => (string)($meta['brand_name'] ?? ''),
+                    'catalog_hsn' => (string)($meta['catalog_hsn'] ?? ''),
+                    'variant_attributes' => (string)($meta['variant_attributes'] ?? ''),
+                    'purchase_hsn' => (string)($meta['purchase_hsn'] ?? ''),
+                    'category_hsn' => (string)($meta['category_hsn'] ?? ''),
+                    'supplier_names' => (string)($meta['supplier_names'] ?? ''),
+                    'buyer_refs' => (string)$bucket['buyer_refs'],
+                    'generated_qty' => (float)$bucket['sold_qty'],
+                    'purchase_rate' => $meta['purchase_rate'] ?? null,
+                    'selling_price' => (float)($meta['selling_price'] ?? 0),
+                    'sold_qty' => (float)$bucket['sold_qty'],
+                    'realized_sales' => (float)$bucket['realized_sales'],
+                    'status' => 'POS SALE',
+                ];
             }
         }
 
