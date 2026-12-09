@@ -2367,7 +2367,7 @@ class ExportCenterService {
         $liveStockRows = DB::fetchAll(
             "SELECT s.concern_id, s.variant_id, SUM(s.qty) AS qty,
                     MAX(v.product_code) AS product_code, MAX(v.name) AS variant_name, MAX(v.size) AS size,
-                    MAX(v.hsn_code) AS hsn_code, MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
+                    MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
                     MAX(c.name) AS concern_name
              FROM stocks s
              JOIN variants v ON s.variant_id = v.id
