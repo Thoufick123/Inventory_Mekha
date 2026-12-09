@@ -357,6 +357,44 @@ else:
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Dedicated Stocks Filter Bar (shown only when Stocks is selected) -->
+                <div id="ecStockFiltersPanel" class="mt-3 p-3 bg-light border rounded-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.04em;">
+                            <i class="bi bi-funnel me-1"></i>Stocks Filter Options
+                        </div>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
+                            Reset Stock Filters
+                        </button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ecStockCategory">Category</label>
+                            <select class="form-select form-select-sm" name="stock_category_id" id="ecStockCategory">
+                                <option value="">All Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ecStockSubcategory">Sub Category</label>
+                            <select class="form-select form-select-sm" name="stock_subcategory_id" id="ecStockSubcategory">
+                                <option value="">All Sub Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ecStockSubSubcategory">Sub-Sub Category</label>
+                            <select class="form-select form-select-sm" name="stock_sub_sub_category_id" id="ecStockSubSubcategory">
+                                <option value="">All Sub-Sub Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ecStockProduct">Product</label>
+                            <select class="form-select form-select-sm" name="stock_variant_id" id="ecStockProduct">
+                                <option value="">All Products</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Footer Action Bar -->
@@ -603,6 +641,14 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.ec-concern-cb:checked').forEach(cb => {
             params.append('concern_id[]', cb.value);
         });
+        const scEl = document.getElementById('ecStockCategory');
+        const sscEl = document.getElementById('ecStockSubcategory');
+        const ssscEl = document.getElementById('ecStockSubSubcategory');
+        const spEl = document.getElementById('ecStockProduct');
+        if (scEl && scEl.value) params.set('stock_category_id', scEl.value);
+        if (sscEl && sscEl.value) params.set('stock_subcategory_id', sscEl.value);
+        if (ssscEl && ssscEl.value) params.set('stock_sub_sub_category_id', ssscEl.value);
+        if (spEl && spEl.value) params.set('stock_variant_id', spEl.value);
 
         fetch(basePath + '/counts?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
@@ -613,6 +659,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 showValidationError('');
                 if (data.enabled_codes) enabledCodes = data.enabled_codes;
+                if (data.stock_filter_options) {
+                    stockFilterOpts = data.stock_filter_options;
+                    renderStockFilterDropdowns(true);
+                }
                 if (data.date_range && data.date_range.label) {
                     document.getElementById('activePeriodLabel').textContent = data.date_range.label;
                 }
@@ -926,10 +976,100 @@ document.addEventListener('DOMContentLoaded', function() {
         exportForm.submit();
     });
 
+    let stockFilterOpts = <?= json_encode($stockFilterOptions ?? ['categories' => [], 'subcategories' => [], 'sub_subcategories' => [], 'products' => []], JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    const stockFilterPanel = document.getElementById('ecStockFiltersPanel');
+    const stockCatSel = document.getElementById('ecStockCategory');
+    const stockSubSel = document.getElementById('ecStockSubcategory');
+    const stockSubSubSel = document.getElementById('ecStockSubSubcategory');
+    const stockProdSel = document.getElementById('ecStockProduct');
+
+    function syncStockFilterPanel() {
+        const stocksCb = document.querySelector('.ec-mod-cb[value="stocks"]');
+        if (stockFilterPanel) {
+            stockFilterPanel.style.display = (stocksCb && stocksCb.checked) ? '' : 'none';
+        }
+    }
+
+    function populateSelect(sel, items, defaultLabel, preserveVal) {
+        if (!sel) return;
+        const prev = preserveVal ? sel.value : '';
+        sel.innerHTML = `<option value="">${defaultLabel}</option>`;
+        items.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.textContent = item.name;
+            if (prev && String(item.id) === prev) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function renderStockFilterDropdowns(preserveAll = false) {
+        populateSelect(stockCatSel, stockFilterOpts.categories || [], 'All Categories', preserveAll);
+        const catId = parseInt(stockCatSel?.value || '0', 10);
+
+        const subs = (stockFilterOpts.subcategories || []).filter(s => !catId || Number(s.category_id) === catId);
+        populateSelect(stockSubSel, subs, 'All Sub Categories', preserveAll);
+        const subId = parseInt(stockSubSel?.value || '0', 10);
+
+        const subSubs = (stockFilterOpts.sub_subcategories || []).filter(ss => {
+            if (subId && Number(ss.subcategory_id) !== subId) return false;
+            if (catId && Number(ss.category_id) !== catId) return false;
+            return true;
+        });
+        populateSelect(stockSubSubSel, subSubs, 'All Sub-Sub Categories', preserveAll);
+        const subSubId = parseInt(stockSubSubSel?.value || '0', 10);
+
+        const prods = (stockFilterOpts.products || []).filter(p => {
+            if (subSubId && Number(p.sub_sub_category_id) !== subSubId) return false;
+            if (subId && Number(p.subcategory_id) !== subId) return false;
+            if (catId && Number(p.category_id) !== catId) return false;
+            return true;
+        });
+        populateSelect(stockProdSel, prods, 'All Products', preserveAll);
+    }
+
+    stockCatSel?.addEventListener('change', () => {
+        if (stockSubSel) stockSubSel.value = '';
+        if (stockSubSubSel) stockSubSubSel.value = '';
+        if (stockProdSel) stockProdSel.value = '';
+        renderStockFilterDropdowns(false);
+        refreshCounts();
+    });
+    stockSubSel?.addEventListener('change', () => {
+        if (stockSubSubSel) stockSubSubSel.value = '';
+        if (stockProdSel) stockProdSel.value = '';
+        renderStockFilterDropdowns(true);
+        refreshCounts();
+    });
+    stockSubSubSel?.addEventListener('change', () => {
+        if (stockProdSel) stockProdSel.value = '';
+        renderStockFilterDropdowns(true);
+        refreshCounts();
+    });
+    stockProdSel?.addEventListener('change', refreshCounts);
+
+    document.getElementById('btnResetStockFilters')?.addEventListener('click', () => {
+        if (stockCatSel) stockCatSel.value = '';
+        if (stockSubSel) stockSubSel.value = '';
+        if (stockSubSubSel) stockSubSubSel.value = '';
+        if (stockProdSel) stockProdSel.value = '';
+        renderStockFilterDropdowns(false);
+        refreshCounts();
+    });
+
+    document.querySelectorAll('.ec-mod-cb').forEach(cb => {
+        cb.addEventListener('change', syncStockFilterPanel);
+    });
+    ['btnSelectConcernModules', 'btnSelectAllModules', 'btnClearModules'].forEach(id => {
+        document.getElementById(id)?.addEventListener('click', () => setTimeout(syncStockFilterPanel, 0));
+    });
+
     document.querySelectorAll('.ec-filter-trigger').forEach(el => {
         el.addEventListener('change', refreshCounts);
     });
 
+    renderStockFilterDropdowns(false);
+    syncStockFilterPanel();
     syncConcernDropdownLabel();
     syncModuleUI();
 });

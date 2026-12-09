@@ -174,7 +174,7 @@ class ExportCenterService {
                 'supports_variant' => true,
             ],
             'stocks' => [
-                'title'            => 'Live Stock Balances',
+                'title'            => 'Stocks',
                 'group'            => 'MODULES',
                 'icon'             => 'bi-boxes',
                 'module_code'      => 'stocks',
@@ -797,13 +797,13 @@ class ExportCenterService {
     /**
      * Compute live record counts per active panel module aligned with fetchModuleDataset().
      */
-    public static function getModuleCounts(string $startDate, string $endDate, array $concernIds, array $unitIds = [], string $detailLevel = 'SUMMARY'): array {
+    public static function getModuleCounts(string $startDate, string $endDate, array $concernIds, array $unitIds = [], string $detailLevel = 'SUMMARY', array $stockFilters = []): array {
         $counts = [];
         $detailLevel = strtoupper(trim($detailLevel));
         foreach (self::getFlatModuleMap($concernIds, true) as $key => $def) {
             try {
                 // Use the exact same dataset query logic (wrapped in COUNT or row count) for guaranteed alignment
-                $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
+                $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel, $stockFilters);
                 $counts[$key] = count($ds['rows']);
                 if ($key === 'profit_loss' && $counts[$key] >= 3) {
                     $lastRow = $ds['rows'][$counts[$key] - 1] ?? [];
@@ -827,7 +827,8 @@ class ExportCenterService {
         string $endDate,
         array $concernIds,
         array $unitIds = [],
-        string $detailLevel = 'SUMMARY'
+        string $detailLevel = 'SUMMARY',
+        array $stockFilters = []
     ): array {
         $map = self::getFlatModuleMap();
         if (!isset($map[$key])) {
@@ -1341,7 +1342,33 @@ class ExportCenterService {
                 break;
 
             case 'stocks':
-                [$w, $p] = self::buildWhere('s.concern_id', null, true, $startDate, $endDate, $concernIds, 'location', $unitIds);
+                $extraStockConds = ['s.qty > 0'];
+                $extraStockParams = [];
+                if (!empty($stockFilters['category_id'])) {
+                    $extraStockConds[] = 'COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0)) = ?';
+                    $extraStockParams[] = (int)$stockFilters['category_id'];
+                }
+                if (!empty($stockFilters['subcategory_id'])) {
+                    $extraStockConds[] = 'COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0)) = ?';
+                    $extraStockParams[] = (int)$stockFilters['subcategory_id'];
+                }
+                if (!empty($stockFilters['sub_sub_category_id'])) {
+                    $extraStockConds[] = 'COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) = ?';
+                    $extraStockParams[] = (int)$stockFilters['sub_sub_category_id'];
+                }
+                if (!empty($stockFilters['variant_id'])) {
+                    $extraStockConds[] = 's.variant_id = ?';
+                    $extraStockParams[] = (int)$stockFilters['variant_id'];
+                }
+                [$w, $p] = self::buildWhere('s.concern_id', null, true, $startDate, $endDate, $concernIds, 'location', $unitIds, $extraStockConds);
+                $p = array_merge($p, $extraStockParams);
+                $stockJoins = "
+                         JOIN variants v ON s.variant_id = v.id
+                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                         LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                         LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
+                         LEFT JOIN concerns c ON s.concern_id = c.id";
                 if ($detailLevel === 'SUMMARY') {
                     $grain = 'Live Snapshot grouped by Concern';
                     $headers = ['Concern', 'Variant SKUs', 'On-Hand Qty', 'Stock Valuation'];
@@ -1349,23 +1376,22 @@ class ExportCenterService {
                         "SELECT c.name AS concern, COUNT(DISTINCT s.variant_id) AS sku_count,
                                 SUM(s.qty) AS on_hand_qty, ROUND(SUM(s.qty * v.price), 2) AS stock_value
                          FROM stocks s
-                         JOIN variants v ON s.variant_id = v.id
-                         LEFT JOIN concerns c ON s.concern_id = c.id
+                         $stockJoins
                          $w GROUP BY s.concern_id ORDER BY c.name ASC",
                         $p
                     );
                 } else {
                     $grain = 'Live Snapshot per Variant';
-                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Brand', 'Size', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
+                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
                     $rows = DB::fetchAll(
-                        "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name, b.name AS brand_name, v.size,
+                        "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name,
+                                c_cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
+                                b.name AS brand_name, v.size,
                                 c.name AS concern, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
                                 ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
                          FROM stocks s
-                         JOIN variants v ON s.variant_id = v.id
-                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         $stockJoins
                          LEFT JOIN brands b ON v.brand_id = b.id
-                         LEFT JOIN concerns c ON s.concern_id = c.id
                          $w ORDER BY c.name ASC, v.name ASC",
                         $p
                     );
@@ -2974,6 +3000,84 @@ class ExportCenterService {
     }
 
     /**
+     * Fetch cascading filter options (categories, subcategories, sub-subcategories, products)
+     * for on-hand stocks (s.qty > 0) within the selected concerns.
+     */
+    public static function getStockFilterOptions(array $concernIds): array {
+        $where = 'WHERE s.qty > 0';
+        $params = [];
+        if (!empty($concernIds)) {
+            $ph = implode(',', array_fill(0, count($concernIds), '?'));
+            $where .= " AND s.concern_id IN ($ph)";
+            $params = array_values($concernIds);
+        }
+
+        $rows = DB::fetchAll(
+            "SELECT DISTINCT
+                v.id AS variant_id,
+                v.product_code,
+                v.name AS variant_name,
+                v.size,
+                COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0)) AS category_id,
+                c_cat.name AS category_name,
+                COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0)) AS subcategory_id,
+                sub.name AS subcategory_name,
+                COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) AS sub_sub_category_id,
+                ssc.name AS sub_subcategory_name
+             FROM stocks s
+             JOIN variants v ON s.variant_id = v.id
+             LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+             LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+             LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+             LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
+             $where
+             ORDER BY v.name ASC",
+            $params
+        );
+
+        $categories = [];
+        $subcategories = [];
+        $subSubcategories = [];
+        $products = [];
+
+        foreach ($rows as $r) {
+            $cid = (int)($r['category_id'] ?? 0);
+            $scid = (int)($r['subcategory_id'] ?? 0);
+            $sscid = (int)($r['sub_sub_category_id'] ?? 0);
+            $vid = (int)$r['variant_id'];
+
+            if ($cid > 0 && !empty($r['category_name'])) {
+                $categories[$cid] = ['id' => $cid, 'name' => $r['category_name']];
+            }
+            if ($scid > 0 && !empty($r['subcategory_name'])) {
+                $subcategories[$scid] = ['id' => $scid, 'name' => $r['subcategory_name'], 'category_id' => $cid];
+            }
+            if ($sscid > 0 && !empty($r['sub_subcategory_name'])) {
+                $subSubcategories[$sscid] = ['id' => $sscid, 'name' => $r['sub_subcategory_name'], 'subcategory_id' => $scid, 'category_id' => $cid];
+            }
+            $label = trim(($r['product_code'] ? $r['product_code'] . ' - ' : '') . $r['variant_name'] . ($r['size'] ? ' (' . $r['size'] . ')' : ''));
+            $products[$vid] = [
+                'id'                  => $vid,
+                'name'                => $label,
+                'category_id'         => $cid,
+                'subcategory_id'      => $scid,
+                'sub_sub_category_id' => $sscid,
+            ];
+        }
+
+        usort($categories, static fn($a, $b) => strcmp($a['name'], $b['name']));
+        usort($subcategories, static fn($a, $b) => strcmp($a['name'], $b['name']));
+        usort($subSubcategories, static fn($a, $b) => strcmp($a['name'], $b['name']));
+
+        return [
+            'categories'        => array_values($categories),
+            'subcategories'     => array_values($subcategories),
+            'sub_subcategories' => array_values($subSubcategories),
+            'products'          => array_values($products),
+        ];
+    }
+
+    /**
      * Stream a consolidated multi-module UTF-8 BOM CSV, Excel (.xls), or Printable HTML view.
      */
     public static function streamExport(
@@ -2984,7 +3088,8 @@ class ExportCenterService {
         array $unitIds,
         string $format = 'csv',
         string $detailLevel = 'SUMMARY',
-        array $selectedAttrs = []
+        array $selectedAttrs = [],
+        array $stockFilters = []
     ): void {
         $format = strtolower(trim($format));
         $detailLevel = strtoupper(trim($detailLevel));
@@ -2993,7 +3098,7 @@ class ExportCenterService {
         $datasets = [];
         $totalRows = 0;
         foreach ($moduleKeys as $key) {
-            $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel);
+            $ds = self::fetchModuleDataset($key, $startDate, $endDate, $concernIds, $unitIds, $detailLevel, $stockFilters);
             if ($key !== 'profit_loss' && !empty($selectedAttrs)) {
                 $ds = self::applyColumnFilter($ds, $selectedAttrs);
             }
