@@ -7,43 +7,54 @@ use App\Core\Controller;
 use App\Core\ModuleGuard;
 use App\Services\StickerPrinterConfigService;
 
-class PrinterConfigController extends Controller {
-    private function enforceAccess(bool $isAdminScope, string $action = 'view'): void {
+class PrinterConfigController extends Controller
+{
+    private function enforceAccess(bool $isAdminScope): void
+    {
         if ($isAdminScope) {
             ModuleGuard::enforceSuperAdmin();
-            return;
         }
-        ModuleGuard::enforce('printer_config', $action);
+        ModuleGuard::enforceAny([
+            'label_generation',
+            'product_adding',
+            'purchase_billing',
+            'purchase_stocks',
+            'stocks',
+            'qc_stocks',
+            'stitching_wastage',
+        ], 'view');
     }
 
-    public function index(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'view');
+    public function index(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
         $versionsMeta = StickerPrinterConfigService::getVersionsMeta();
         $activeVersion = $versionsMeta['active_version'];
         $editingVersion = isset($_GET['version'])
-            ? StickerPrinterConfigService::normalizeVersionKey((string)$_GET['version'])
+            ? StickerPrinterConfigService::normalizeVersionKey((string) $_GET['version'])
             : $activeVersion;
         $config = $versionsMeta['versions'][$editingVersion]['config'] ?? StickerPrinterConfigService::getConfig();
         $pageDims = StickerPrinterConfigService::getComputedPageDimensions($config);
 
         $this->render('system/printer_config', [
-            'pageTitle'      => 'Sticker Printer Configuration',
-            'currentModule'  => 'printer_config',
-            'config'         => $config,
-            'pageDims'       => $pageDims,
-            'versionsMeta'   => $versionsMeta,
-            'activeVersion'  => $activeVersion,
+            'pageTitle' => 'Sticker Printer Configuration',
+            'currentModule' => 'printer_config',
+            'config' => $config,
+            'pageDims' => $pageDims,
+            'versionsMeta' => $versionsMeta,
+            'activeVersion' => $activeVersion,
             'editingVersion' => $editingVersion,
-            'basePath'       => $isAdminScope ? '/admin/printer-config' : '/m/printer-config',
+            'basePath' => $isAdminScope ? '/admin/printer-config' : '/m/printer-config',
         ]);
     }
 
-    public function save(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'edit');
+    public function save(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
-        $label = trim((string)($_POST['version_label'] ?? ''));
+        $label = trim((string) ($_POST['version_label'] ?? ''));
         StickerPrinterConfigService::saveVersion($version, $_POST, $label !== '' ? $label : null);
         $activeNote = $version === StickerPrinterConfigService::getActiveVersion()
             ? ' It is currently active for all label & QR prints.'
@@ -53,8 +64,9 @@ class PrinterConfigController extends Controller {
         $this->redirect($base . '?version=' . $version);
     }
 
-    public function activate(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'edit');
+    public function activate(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? 'v1');
         $activated = StickerPrinterConfigService::activateVersion($version);
@@ -63,8 +75,9 @@ class PrinterConfigController extends Controller {
         $this->redirect($base . '?version=' . $version);
     }
 
-    public function reset(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'edit');
+    public function reset(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
         StickerPrinterConfigService::resetVersion($version);
@@ -73,18 +86,20 @@ class PrinterConfigController extends Controller {
         $this->redirect($base . '?version=' . $version);
     }
 
-    public function addVersion(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'add');
+    public function addVersion(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
-        $label = trim((string)($_POST['version_label'] ?? ''));
+        $label = trim((string) ($_POST['version_label'] ?? ''));
         $created = StickerPrinterConfigService::addVersion($label !== '' ? $label : null);
         $this->flash('success', 'Added ' . $created['label'] . '. Configure its dimensions below and click Save or Activate.');
         $base = $isAdminScope ? '/admin/printer-config' : '/m/printer-config';
         $this->redirect($base . '?version=' . $created['version']);
     }
 
-    public function deleteVersion(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'delete');
+    public function deleteVersion(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? '');
         try {
@@ -97,44 +112,50 @@ class PrinterConfigController extends Controller {
         $this->redirect($base);
     }
 
-    public function testPrint(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope, 'view');
+    public function testPrint(bool $isAdminScope = true): void
+    {
+        $this->enforceAccess($isAdminScope);
 
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-        header('Pragma: no-cache');
-
-        $config = StickerPrinterConfigService::getConfig();
+        $version = isset($_GET['version']) ? trim((string) $_GET['version']) : null;
+        $config = StickerPrinterConfigService::getConfig($version !== '' ? $version : null);
         $pageDims = StickerPrinterConfigService::getComputedPageDimensions($config);
 
         require dirname(__DIR__) . '/views/system/printer_test_sheet.php';
         exit;
     }
 
-    public function concernIndex(): void {
+    public function concernIndex(): void
+    {
         $this->index(false);
     }
 
-    public function concernSave(): void {
+    public function concernSave(): void
+    {
         $this->save(false);
     }
 
-    public function concernActivate(): void {
+    public function concernActivate(): void
+    {
         $this->activate(false);
     }
 
-    public function concernReset(): void {
+    public function concernReset(): void
+    {
         $this->reset(false);
     }
 
-    public function concernAddVersion(): void {
+    public function concernAddVersion(): void
+    {
         $this->addVersion(false);
     }
 
-    public function concernDeleteVersion(): void {
+    public function concernDeleteVersion(): void
+    {
         $this->deleteVersion(false);
     }
 
-    public function concernTestPrint(): void {
+    public function concernTestPrint(): void
+    {
         $this->testPrint(false);
     }
 }

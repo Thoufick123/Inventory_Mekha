@@ -216,6 +216,21 @@ class Auth {
         return $u !== null && $u['concern_id'] === null;
     }
 
+    public static function isRestrictedAdmin(): bool {
+        if (!self::isSuperAdmin()) {
+            return false;
+        }
+        $uid = self::id();
+        if (!$uid) {
+            return false;
+        }
+        static $cache = [];
+        if (!array_key_exists($uid, $cache)) {
+            $cache[$uid] = (int)DB::fetchValue("SELECT COUNT(*) FROM user_permissions WHERE user_id = ?", [$uid]) > 0;
+        }
+        return $cache[$uid];
+    }
+
     /**
      * Session tenant identifier.
      * For concern users: fixed to their own concern_id.
@@ -749,8 +764,34 @@ class Auth {
         }
     }
 
+    private static function hasExplicitAdminModuleRestriction(string $moduleCode): ?bool {
+        if (!in_array($moduleCode, ['backup', 'printer_config'], true)) {
+            return null;
+        }
+        $uid = self::id();
+        if (!$uid) {
+            return null;
+        }
+        static $hasExplicitRowsCache = [];
+        if (!array_key_exists($uid, $hasExplicitRowsCache)) {
+            $hasExplicitRowsCache[$uid] = (int)DB::fetchValue("SELECT COUNT(*) FROM user_permissions WHERE user_id = ?", [$uid]) > 0;
+        }
+        if (!$hasExplicitRowsCache[$uid]) {
+            return null;
+        }
+        return true;
+    }
+
     public static function hasModule(string $moduleCode): bool {
         if (self::isSuperAdmin()) {
+            if (self::hasExplicitAdminModuleRestriction($moduleCode)) {
+                $uid = self::id();
+                $val = DB::fetchValue(
+                    "SELECT MAX(up.can_view) FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ?",
+                    [$uid, $moduleCode]
+                );
+                return (int)$val === 1;
+            }
             return true;
         }
         if ($moduleCode === 'cash') {
@@ -799,6 +840,25 @@ class Auth {
 
     public static function can(string $moduleCode, string $action = 'view'): bool {
         if (self::isSuperAdmin()) {
+            if (self::hasExplicitAdminModuleRestriction($moduleCode)) {
+                if (str_contains($action, '|')) {
+                    foreach (explode('|', $action) as $subAction) {
+                        if (self::can($moduleCode, trim($subAction))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                $act = strtolower($action);
+                $colMap = ['view' => 'can_view', 'add' => 'can_add', 'create' => 'can_add', 'edit' => 'can_edit', 'update' => 'can_edit', 'delete' => 'can_delete', 'edit_price' => 'can_edit_price'];
+                $col = $colMap[$act] ?? 'can_view';
+                $uid = self::id();
+                $val = DB::fetchValue(
+                    "SELECT MAX(up.{$col}) FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ?",
+                    [$uid, $moduleCode]
+                );
+                return (int)$val === 1;
+            }
             return true;
         }
         if ($moduleCode === 'cash') {

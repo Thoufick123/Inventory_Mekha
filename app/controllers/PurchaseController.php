@@ -515,6 +515,16 @@ class PurchaseController extends Controller
         $savedColors = RollRegistryService::getSavedColors($targetCid);
         $savedDesigns = RollRegistryService::getSavedDesigns($targetCid);
 
+        $draftPrefill = null;
+        if (!empty($_SESSION['_qty_mismatch_pending']) && empty($_SESSION['_qty_mismatch_pending']['isProductAdding'])) {
+            $draftPrefill = $_SESSION['_qty_mismatch_pending'];
+            unset($_SESSION['_qty_mismatch_pending']);
+            $_SESSION['_qty_mismatch_confirm_payload'] = [
+                'post' => $draftPrefill['post'] ?? [],
+                'attachmentPaths' => $draftPrefill['attachmentPaths'] ?? [],
+            ];
+        }
+
         $this->render('concern/purchase_billing_create', [
             'pageTitle' => 'Record Production Purchase',
             'currentModule' => 'purchase_billing',
@@ -532,6 +542,13 @@ class PurchaseController extends Controller
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
             'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
+            'bill' => $draftPrefill['bill'] ?? null,
+            'existingItems' => $draftPrefill['items'] ?? [],
+            'isDraftPrefill' => !empty($draftPrefill),
+            'qtyMismatchModal' => !empty($draftPrefill) ? [
+                'warning' => (string) ($draftPrefill['warning'] ?? ''),
+                'confirmUrl' => \App\Core\Controller::url('/m/purchase_billing/confirm_mismatch'),
+            ] : null,
         ]);
     }
 
@@ -1482,6 +1499,7 @@ class PurchaseController extends Controller
         }
 
         $matchedPurchaseBillQty = null;
+        $matchedProductAddingQty = null;
         $alreadyAddedProductAddingQty = 0.0;
         if ($isProductAddingInvoice) {
             $matchedPb = DB::fetch(
@@ -1510,6 +1528,19 @@ class PurchaseController extends Controller
                 $this->flash('error', 'This supplier invoice number has already been recorded for the selected supplier.');
                 $this->redirect($createRedirect);
                 return;
+            }
+        } else {
+            $matchedPa = DB::fetch(
+                "SELECT COALESCE(SUM(pbi.qty), 0) AS pa_qty, COUNT(DISTINCT pb.id) AS pa_count
+                 FROM purchase_bills pb
+                 JOIN purchase_bill_items pbi ON pbi.purchase_bill_id = pb.id
+                 WHERE pb.concern_id = ? AND pb.supplier_id = ?
+                   AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
+                   AND pb.source_module = 'product_adding'",
+                [$cid, $supplierId, $supplierInvoiceNo]
+            );
+            if ($matchedPa && (int) ($matchedPa['pa_count'] ?? 0) > 0) {
+                $matchedProductAddingQty = (float) ($matchedPa['pa_qty'] ?? 0);
             }
         }
         $fabricDescription = trim($_POST['fabric_description'] ?? '');
@@ -1983,6 +2014,11 @@ class PurchaseController extends Controller
             if (abs($totalProductAddingQty - $matchedPurchaseBillQty) > 0.0001) {
                 $qtyMismatchWarning = "Quantity mismatch alert: Product Adding qty ({$totalProductAddingQty}) does not match Purchase Billing invoice qty ({$matchedPurchaseBillQty}) for invoice '{$supplierInvoiceNo}'. Saved with Qty Mismatch status.";
             }
+        } elseif (!$isProductAddingInvoice && $matchedProductAddingQty !== null) {
+            $newPurchaseBillingQty = array_reduce($itemsToInsert, fn($carry, $it) => $carry + (float) ($it['qty'] ?? 0), 0.0);
+            if (abs($newPurchaseBillingQty - $matchedProductAddingQty) > 0.0001) {
+                $qtyMismatchWarning = "Quantity mismatch alert: Purchase Billing invoice qty ({$newPurchaseBillingQty}) does not match Product Adding qty ({$matchedProductAddingQty}) for invoice '{$supplierInvoiceNo}'. Saved with Qty Mismatch status.";
+            }
         }
 
         try {
@@ -1991,6 +2027,15 @@ class PurchaseController extends Controller
             $this->flash('error', $e->getMessage());
             $this->redirect($createRedirect);
             return;
+        }
+        if (empty($attachmentPaths) && !empty($_POST['existing_attachment_paths']) && is_array($_POST['existing_attachment_paths'])) {
+            foreach ($_POST['existing_attachment_paths'] as $existingAttPath) {
+                $existingAttPath = trim((string) $existingAttPath);
+                if ($existingAttPath !== '' && !str_contains($existingAttPath, '..')) {
+                    $attachmentPaths[] = $existingAttPath;
+                }
+            }
+            $attachmentPaths = array_values(array_unique($attachmentPaths));
         }
         if (empty($attachmentPaths) && $supplierInvoiceNo !== '') {
             $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
@@ -2019,6 +2064,56 @@ class PurchaseController extends Controller
         $netAmount = round($totalAmount + $totalTax, 2);
         if ($paymentStatus === 'paid' && $paidAmount <= 0) {
             $paidAmount = $netAmount;
+        }
+
+        $confirmQtyMismatch = ($_POST['confirm_qty_mismatch'] ?? '') === '1';
+        if ($qtyMismatchWarning !== null && !$confirmQtyMismatch) {
+            $draftBill = [
+                'concern_id' => $cid,
+                'supplier_id' => $supplierId,
+                'supplier_invoice_no' => $supplierInvoiceNo,
+                'bill_date' => $billDate,
+                'notes' => $notes,
+                'payment_status' => $paymentStatus,
+                'payment_method' => $paymentMethod,
+                'payment_reference' => $paymentReference,
+                'paid_amount' => $paidAmount,
+                'attachment_path' => $attachmentPath,
+                'attachment_paths' => $attachmentPathsJson,
+            ];
+            $draftItems = [];
+            foreach ($itemsToInsert as $idx => $it) {
+                $row = $it;
+                $row['id'] = 'draft_' . ($idx + 1);
+                if (!empty($it['catalog_draft']) && is_array($it['catalog_draft'])) {
+                    $cd = $it['catalog_draft'];
+                    $row['catalog_style_name'] = $cd['style_name'] ?? ($it['item_name'] ?? '');
+                    $row['catalog_style_code'] = $cd['style_code'] ?? '';
+                    $row['resolved_category_id'] = $cd['category_id'] ?? 0;
+                    $row['resolved_subcategory_id'] = $cd['subcategory_id'] ?? 0;
+                    $row['resolved_sub_sub_category_id'] = $cd['sub_sub_category_id'] ?? 0;
+                    $row['variant_name'] = $cd['variant_name'] ?? ($it['item_name'] ?? '');
+                    $row['variant_size'] = $cd['size'] ?? ($it['size'] ?? '');
+                    $row['variant_cost_price'] = $it['purchase_cost'] ?? 0;
+                    $row['variant_selling_price'] = $cd['selling_price'] ?? ($it['selling_price'] ?? 0);
+                    $row['variant_mrp'] = $cd['mrp'] ?? ($it['mrp'] ?? 0);
+                    $row['variant_weight'] = $cd['weight'] ?? 0;
+                    $row['variant_attributes'] = json_encode($cd['custom_attributes'] ?? new \stdClass());
+                    $row['purchase_date'] = $cd['creation_date'] ?? ($it['purchase_date'] ?? null);
+                    $row['expiry_date'] = $cd['expiry_date'] ?? ($it['expiry_date'] ?? null);
+                }
+                $draftItems[] = $row;
+            }
+            $_SESSION['_qty_mismatch_pending'] = [
+                'post' => $_POST,
+                'attachmentPaths' => $attachmentPaths,
+                'bill' => $draftBill,
+                'items' => $draftItems,
+                'warning' => $qtyMismatchWarning,
+                'isProductAdding' => $isProductAddingInvoice,
+            ];
+            $this->redirect($createRedirect);
+            return;
         }
 
         PurchaseBillSourceService::ensureSchema();
@@ -2210,6 +2305,24 @@ class PurchaseController extends Controller
             $this->flash('error', 'Error recording production purchase: ' . $e->getMessage());
             $this->redirect($createRedirect);
         }
+    }
+
+    public function confirmMismatchBill(): void
+    {
+        $this->validateCsrf();
+        $payload = $_SESSION['_qty_mismatch_confirm_payload'] ?? null;
+        unset($_SESSION['_qty_mismatch_confirm_payload']);
+        if (empty($payload) || empty($payload['post']) || !is_array($payload['post'])) {
+            $this->flash('error', 'Pending submission expired. Please review the form and save again.');
+            $isPa = str_contains((string) ($_SERVER['REQUEST_URI'] ?? ''), 'product_adding');
+            $this->redirect($isPa ? '/m/product_adding/create' : '/m/purchase_billing/create');
+            return;
+        }
+        $_POST = $payload['post'];
+        $_POST['confirm_qty_mismatch'] = '1';
+        $_POST['existing_attachment_paths'] = $payload['attachmentPaths'] ?? [];
+        $_POST['csrf_token'] = Auth::csrfToken();
+        $this->storeBill();
     }
 
     private function createProductAddingCatalogVariant(int $concernId, array $draft, float $supplierCost, array &$catalogCache): array

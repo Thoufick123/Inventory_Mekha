@@ -374,7 +374,8 @@
             $grouped = [];
             $combinedSidebarGroups = ['Stock', 'Shop', 'Sales', 'Finance'];
             foreach ($sidebarModules as $m) {
-                if ($m['code'] === 'variants' || $m['code'] === 'suppliers' || $m['code'] === 'customers' || $m['code'] === 'purchase_damage' || $m['code'] === 'label_generation' || $m['code'] === 'concern_dashboard' || $m['code'] === 'admin_concerns' || $m['code'] === 'dispatch' || $m['group_name'] === 'Masters') continue;
+                if ($m['code'] === 'variants' || $m['code'] === 'suppliers' || $m['code'] === 'customers' || $m['code'] === 'purchase_damage' || $m['code'] === 'label_generation' || $m['code'] === 'concern_dashboard' || $m['code'] === 'admin_concerns' || $m['code'] === 'backup' || $m['code'] === 'dispatch' || $m['group_name'] === 'Masters')
+                    continue;
                 $groupName = $m['code'] === 'catalog_mapping' ? 'Purchase' : $m['group_name'];
                 if ($m['code'] === 'catalog_mapping') {
                     $m['name'] = 'Catalog Management';
@@ -390,7 +391,8 @@
             }
 
             foreach ($grouped as $groupName => $mods):
-                if ($groupName === 'Staff' || $groupName === 'Masters') continue;
+                if ($groupName === 'Staff' || $groupName === 'Masters')
+                    continue;
                 // Merge cash, cash flow, and expense into one Cash & Cash Flow navigation entry.
                 $financeExpenseModule = null;
                 $hasFinanceCashFlow = false;
@@ -404,7 +406,7 @@
                         }
                         if ($m['code'] === 'cash') {
                             $hasCashOrFlow = true;
-                            continue; // skip separate cash entry
+                            continue;  // skip separate cash entry
                         }
                         if ($m['code'] === 'cash_flow') {
                             $hasCashOrFlow = true;
@@ -429,53 +431,59 @@
                     }
                     $mods = $mergedMods;
                 }
-            ?>
-                <div class="nav-group-title"><?= htmlspecialchars($groupName) ?></div>
-                <?php foreach ($mods as $m): 
+                ?>
+                <div class="nav-group-title"><?= htmlspecialchars($groupName === 'Super Admin' && \App\Core\Auth::isRestrictedAdmin() ? 'Admin' : $groupName) ?></div>
+                <?php
+                foreach ($mods as $m):
                     $href = \App\Core\Controller::url('/m/' . $m['code']);
-                    if ($m['code'] === 'admin_dashboard') $href = \App\Core\Controller::url('/admin/dashboard');
-                    if ($m['code'] === 'admin_concerns') $href = \App\Core\Controller::url('/admin/concerns');
-                    if ($m['code'] === 'admin_assets') $href = \App\Core\Controller::url('/admin/assets');
+                    if ($m['code'] === 'admin_dashboard')
+                        $href = \App\Core\Controller::url('/admin/dashboard');
+                    if ($m['code'] === 'admin_concerns')
+                        $href = \App\Core\Controller::url('/admin/concerns');
+                    if ($m['code'] === 'admin_assets')
+                        $href = \App\Core\Controller::url('/admin/assets');
                     if ($m['code'] === 'export_center') {
                         $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/export-center' : '/m/export-center');
                     }
-                    if ($m['code'] === 'printer_config') {
-                        $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/printer-config' : '/m/printer-config');
-                    }
-                    if ($m['code'] === 'concern_dashboard') $href = \App\Core\Controller::url('/dashboard');
-                    if ($m['code'] === 'catalog_program') $href = \App\Core\Controller::url('/production/catalog');
-                    if ($m['code'] === 'catalog_mapping') $href = \App\Core\Controller::url('/production/catalog-mapping');
-                    if ($m['code'] === 'cutting_wastage') $href = \App\Core\Controller::url('/production/cutting');
-                    if ($m['code'] === 'stitching_wastage') $href = \App\Core\Controller::url('/production/stitching');
-                    if ($m['code'] === 'qc_stocks') $href = \App\Core\Controller::url('/production/qc');
-                    if ($m['code'] === 'return_exchange') $href = \App\Core\Controller::url('/m/return_exchange');
-                    if ($m['code'] === 'request') $href = \App\Core\Controller::url('/production/stock-requests');
-                    if ($m['code'] === 'outward') $href = \App\Core\Controller::url('/production/outward');
+                    if ($m['code'] === 'concern_dashboard')
+                        $href = \App\Core\Controller::url('/dashboard');
+                    if ($m['code'] === 'catalog_program')
+                        $href = \App\Core\Controller::url('/production/catalog');
+                    if ($m['code'] === 'catalog_mapping')
+                        $href = \App\Core\Controller::url('/production/catalog-mapping');
+                    if ($m['code'] === 'cutting_wastage')
+                        $href = \App\Core\Controller::url('/production/cutting');
+                    if ($m['code'] === 'stitching_wastage')
+                        $href = \App\Core\Controller::url('/production/stitching');
+                    if ($m['code'] === 'qc_stocks')
+                        $href = \App\Core\Controller::url('/production/qc');
+                    if ($m['code'] === 'return_exchange')
+                        $href = \App\Core\Controller::url('/m/return_exchange');
+                    if ($m['code'] === 'request')
+                        $href = \App\Core\Controller::url('/production/stock-requests');
+                    if ($m['code'] === 'outward')
+                        $href = \App\Core\Controller::url('/production/outward');
 
                     if ($m['code'] === 'cash_flow') {
-                        $isActive = (isset($currentModule) && in_array($currentModule, ['cash_flow', 'cash'])) || 
-                                    (isset($currentModule) && $currentModule === 'expense') ||
-                                    str_contains($activeRoute, 'cash') ||
-                                    str_contains($activeRoute, '/m/expense');
+                        $isActive = (isset($currentModule) && in_array($currentModule, ['cash_flow', 'cash'])) ||
+                            (isset($currentModule) && $currentModule === 'expense') ||
+                            str_contains($activeRoute, 'cash') ||
+                            str_contains($activeRoute, '/m/expense');
                     } elseif ($m['code'] === 'stitching_wastage') {
-                        $isActive = (isset($currentModule) && in_array($currentModule, ['stitching_wastage', 'stitching'])) || 
-                                    (str_contains($activeRoute, 'stitching'));
+                        $isActive = (isset($currentModule) && in_array($currentModule, ['stitching_wastage', 'stitching'])) ||
+                            (str_contains($activeRoute, 'stitching'));
                     } elseif ($m['code'] === 'export_center') {
                         $exportRoute = $isSuperAdmin ? '/admin/export-center' : '/m/export-center';
-                        $isActive = (isset($currentModule) && $currentModule === 'export_center')
-                            || str_contains($activeRoute, $exportRoute);
-                    } elseif ($m['code'] === 'printer_config') {
-                        $printerRoute = $isSuperAdmin ? '/admin/printer-config' : '/m/printer-config';
-                        $isActive = (isset($currentModule) && $currentModule === 'printer_config')
-                            || str_contains($activeRoute, $printerRoute);
+                        $isActive = (isset($currentModule) && $currentModule === 'export_center') ||
+                            str_contains($activeRoute, $exportRoute);
                     } elseif ($m['code'] === 'qc_stocks') {
-                        $isActive = (isset($currentModule) && in_array($currentModule, ['qc_stocks', 'qc'])) || 
-                                    (str_contains($activeRoute, 'qc'));
+                        $isActive = (isset($currentModule) && in_array($currentModule, ['qc_stocks', 'qc'])) ||
+                            (str_contains($activeRoute, 'qc'));
                     } else {
-                        $isActive = (isset($currentModule) && $currentModule === $m['code']) || 
-                                    (bool)preg_match('#(?:^|/m/)' . preg_quote($m['code'], '#') . '(?:/|$)#', $activeRoute);
+                        $isActive = (isset($currentModule) && $currentModule === $m['code']) ||
+                            (bool) preg_match('#(?:^|/m/)' . preg_quote($m['code'], '#') . '(?:/|$)#', $activeRoute);
                     }
-                ?>
+                    ?>
                     <?php if ($m['code'] === 'export_center'): ?>
                         <a href="<?= $href ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi <?= htmlspecialchars($m['icon'] ?? 'bi-cloud-download') ?>"></i>
@@ -502,28 +510,31 @@
                             <i class="bi bi-sliders"></i>
                             <span>Settings</span>
                         </a>
+                        <?php if (\App\Core\Auth::can('backup', 'view')): ?>
                         <a href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>" class="nav-link <?= str_contains($activeRoute, '/system/settings') && $settingsTab === 'backup' ? 'active' : '' ?>">
                             <i class="bi bi-gear"></i>
                             <span>Backup</span>
                         </a>
+                        <?php endif; ?>
                         <?php endif; ?>
                     <?php endif; ?>
                 <?php endforeach; ?>
             <?php endforeach; ?>
 
             <?php
-                $hasEnabledStaffModule = in_array('staff', array_column($sidebarModules, 'code'), true);
-                $showStaffModule = $isSuperAdmin
-                    ? ($selectedConcernId === null || $hasEnabledStaffModule)
-                    : \App\Core\Auth::can('staff', 'view');
+            $hasEnabledStaffModule = in_array('staff', array_column($sidebarModules, 'code'), true);
+            $showStaffModule = $isSuperAdmin
+                ? ($selectedConcernId === null || $hasEnabledStaffModule)
+                : \App\Core\Auth::can('staff', 'view');
             ?>
-            <?php if ($showStaffModule):
+            <?php
+            if ($showStaffModule):
                 $isConcernsActive = (str_contains($activeRoute, 'admin/concerns') || (isset($currentModule) && $currentModule === 'admin_concerns'));
                 $isStaffActive = (isset($currentModule) && $currentModule === 'staff') || str_contains($activeRoute, '/m/staff') || $isConcernsActive;
                 $isAddStaffActive = (isset($currentModule) && $currentModule === 'staff' && isset($currentSubModule) && $currentSubModule === 'create') || str_contains($activeRoute, '/m/staff/create');
                 $isTotalStaffActive = (isset($currentModule) && $currentModule === 'staff' && (empty($currentSubModule) || $currentSubModule === 'all')) && !str_contains($activeRoute, '/m/staff/create') && !str_contains($activeRoute, '/m/staff/roles') && !$isConcernsActive;
                 $isRolesActive = (isset($currentModule) && $currentModule === 'staff' && isset($currentSubModule) && $currentSubModule === 'roles') || str_contains($activeRoute, '/m/staff/roles');
-            ?>
+                ?>
             <div class="nav-group-title">Staff</div>
             <button class="nav-link nav-group-toggle <?= $isStaffActive ? '' : 'collapsed' ?>" type="button" data-bs-toggle="collapse" data-bs-target="#submenuStaff" aria-expanded="<?= $isStaffActive ? 'true' : 'false' ?>" aria-controls="submenuStaff">
                 <i class="bi bi-people"></i>
@@ -563,14 +574,14 @@
                 
                 <?php if ($isSuperAdmin): ?>
                     <span class="super-pill">
-                        <i class="bi bi-shield-check"></i> Super Admin
+                        <i class="bi bi-shield-check"></i> <?= \App\Core\Auth::isRestrictedAdmin() ? 'Admin' : 'Super Admin' ?>
                     </span>
 
                     <!-- CONCERN SWITCHER FOR SUPER ADMIN -->
                     <?php
-                        $switcherConcerns = \App\Core\Auth::allConcerns();
-                        $isConsolidated = ($currentConcern === null || (isset($_SESSION['super_admin_concern_id']) && (int)$_SESSION['super_admin_concern_id'] === 0));
-                        $displayConcernName = $isConsolidated || empty($currentConcern) ? 'ALL CONCERNS' : $currentConcern['name'];
+                    $switcherConcerns = \App\Core\Auth::allConcerns();
+                    $isConsolidated = ($currentConcern === null || (isset($_SESSION['super_admin_concern_id']) && (int) $_SESSION['super_admin_concern_id'] === 0));
+                    $displayConcernName = $isConsolidated || empty($currentConcern) ? 'ALL CONCERNS' : $currentConcern['name'];
                     ?>
                     <div class="dropdown">
                         <button class="btn btn-sm btn-primary dropdown-toggle d-flex align-items-center gap-1.5 fw-semibold shadow-sm concern-switcher-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="<?= htmlspecialchars($displayConcernName) ?>">
@@ -589,9 +600,10 @@
                                 <span>Concerns</span>
                                 <span class="badge bg-secondary bg-opacity-10 text-secondary"><?= count($switcherConcerns) ?></span>
                             </li>
-                            <?php foreach ($switcherConcerns as $con): 
-                                $isSel = !$isConsolidated && $currentConcern && ((int)$currentConcern['id'] === (int)$con['id']);
-                            ?>
+                            <?php
+                            foreach ($switcherConcerns as $con):
+                                $isSel = !$isConsolidated && $currentConcern && ((int) $currentConcern['id'] === (int) $con['id']);
+                                ?>
                                 <li>
                                     <a class="dropdown-item d-flex align-items-center justify-content-between <?= $isSel ? 'active fw-bold' : '' ?>" href="<?= \App\Core\Controller::url('/admin/switch-concern?id=' . $con['id']) ?>">
                                         <span class="d-flex align-items-center gap-2">
@@ -606,8 +618,8 @@
                         </ul>
                     </div>
                 <?php else: ?>
-                    <?php 
-                        $userConcerns = \App\Core\Auth::check() ? \App\Core\Auth::getUserConcerns(\App\Core\Auth::id()) : [];
+                    <?php
+                    $userConcerns = \App\Core\Auth::check() ? \App\Core\Auth::getUserConcerns(\App\Core\Auth::id()) : [];
                     ?>
                     <?php if (count($userConcerns) > 1): ?>
                         <!-- CONCERN SWITCHER FOR MULTI-CONCERN STAFF / USERS -->
@@ -619,10 +631,11 @@
                                 </button>
                                 <ul class="dropdown-menu shadow">
                                     <li class="dropdown-header text-uppercase small fw-bold">Switch Location / Shop</li>
-                                    <?php foreach ($userConcerns as $con): 
+                                    <?php
+                                    foreach ($userConcerns as $con):
                                         $isSel = ($currentConcern && $currentConcern['id'] == $con['id']);
-                                        $conIsShop = \App\Core\Auth::isShopConcern((int)$con['id']);
-                                    ?>
+                                        $conIsShop = \App\Core\Auth::isShopConcern((int) $con['id']);
+                                        ?>
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center justify-content-between <?= $isSel ? 'active fw-bold' : '' ?>" href="<?= \App\Core\Controller::url('/switch-concern?id=' . $con['id']) ?>">
                                                 <span>
@@ -774,9 +787,20 @@
                         <p class="text-secondary small mb-4">
                             <?= nl2br(htmlspecialchars($flashError ?: ($flashWarning ?: $flashSuccess))) ?>
                         </p>
-                        <button type="button" class="btn <?= !empty($flashError) ? 'btn-danger' : (!empty($flashWarning) ? 'btn-warning text-dark' : 'btn-primary') ?> w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
-                            OK
-                        </button>
+                        <?php if (!empty($flashWarning) && !empty($flashWarningCancelUrl)): ?>
+                            <div class="d-flex gap-2">
+                                <a href="<?= htmlspecialchars($flashWarningCancelUrl) ?>" class="btn btn-outline-secondary w-50 rounded-pill py-2 fw-semibold">
+                                    Cancel
+                                </a>
+                                <button type="button" class="btn btn-warning text-dark w-50 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
+                                    OK
+                                </button>
+                            </div>
+                        <?php else: ?>
+                            <button type="button" class="btn <?= !empty($flashError) ? 'btn-danger' : (!empty($flashWarning) ? 'btn-warning text-dark' : 'btn-primary') ?> w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
+                                OK
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -791,10 +815,10 @@
         </script>
     <?php endif; ?>
 
-    <?php 
+    <?php
     $modalConcerns = \App\Core\Auth::check() ? \App\Core\Auth::getUserConcerns(\App\Core\Auth::id()) : [];
-    if (count($modalConcerns) > 1): 
-    ?>
+    if (count($modalConcerns) > 1):
+        ?>
     <!-- LOCATION / CONCERN SWITCHER POPUP MODAL -->
     <div class="modal fade" id="modalStaffLocationPopup" tabindex="-1" aria-labelledby="modalStaffLocationPopupLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -816,10 +840,11 @@
                         You have authorized access to <strong><?= count($modalConcerns) ?></strong> business concerns. Click on any concern to load its dashboard:
                     </p>
                     <div class="row g-3">
-                        <?php foreach ($modalConcerns as $con): 
+                        <?php
+                        foreach ($modalConcerns as $con):
                             $isCur = ($currentConcern && $currentConcern['id'] == $con['id']);
-                            $conIsShop = \App\Core\Auth::isShopConcern((int)$con['id']);
-                        ?>
+                            $conIsShop = \App\Core\Auth::isShopConcern((int) $con['id']);
+                            ?>
                             <div class="col-md-6 col-12">
                                 <a href="<?= \App\Core\Controller::url('/switch-concern?id=' . $con['id']) ?>" class="text-decoration-none d-block h-100">
                                     <div class="card h-100 border-2 <?= $isCur ? 'border-primary shadow-sm bg-white' : 'border-light-subtle bg-white' ?> rounded-4 p-3.5 transition-all hover-shadow">

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\ModuleGuard;
 use App\Services\BackupService;
 use App\Services\SettingsService;
 use Throwable;
@@ -14,6 +15,9 @@ class SystemController extends Controller
         $tab = strtolower(trim((string)($_GET['tab'] ?? 'general')));
         if (!in_array($tab, ['general', 'pos', 'theme', 'backup'], true)) {
             $tab = 'general';
+        }
+        if ($tab === 'backup') {
+            ModuleGuard::enforce('backup', 'view');
         }
         $tabTitles = [
             'general'   => 'System Settings',
@@ -62,11 +66,13 @@ class SystemController extends Controller
 
     public function backupRedirect(): void
     {
+        ModuleGuard::enforce('backup', 'view');
         $this->redirect('/system/settings?tab=backup');
     }
 
     public function updateBackupSettings(): void
     {
+        ModuleGuard::enforce('backup', 'edit');
         try {
             BackupService::saveSettings($_POST);
             $this->flash('success', 'Backup settings saved.');

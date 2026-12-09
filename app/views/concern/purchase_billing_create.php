@@ -1,5 +1,6 @@
 <?php
-$isEdit = !empty($bill);
+$hasPrefill = !empty($bill);
+$isEdit = !empty($bill) && empty($isDraftPrefill);
 $formAction = $formAction ?? ($isEdit ? \App\Core\Controller::url('/m/purchase_billing/update') : \App\Core\Controller::url('/m/purchase_billing/store'));
 $hsnSaveUrl = $hsnSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_hsn');
 $rollSpecSaveUrl = $rollSpecSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_roll_spec');
@@ -55,7 +56,7 @@ if (!empty($savedBill)) {
     }
     $existingAttachments = $savedBillAttachments;
 }
-if ($isEdit) {
+if ($hasPrefill) {
     $decodedAttachments = json_decode((string) ($bill['attachment_paths'] ?? ''), true);
     if (is_array($decodedAttachments)) {
         $existingAttachments = array_values(array_filter($decodedAttachments, static function ($path): bool {
@@ -70,7 +71,7 @@ if ($isEdit) {
 $existingRolls = [];
 $existingOther = [];
 $existingFinished = [];
-if ($isEdit && !empty($existingItems)) {
+if ($hasPrefill && !empty($existingItems)) {
     foreach ($existingItems as $it) {
         if ($it['section_type'] === 'rolls') {
             $existingRolls[] = $it;
@@ -781,6 +782,11 @@ if ($isEdit && !empty($existingItems)) {
         <?php if ($isEdit): ?>
             <input type="hidden" name="bill_id" value="<?= (int) $bill['id'] ?>">
         <?php endif; ?>
+        <?php if (!empty($isDraftPrefill) && !empty($existingAttachments)): ?>
+            <?php foreach ($existingAttachments as $existingAttPath): ?>
+                <input type="hidden" name="existing_attachment_paths[]" value="<?= htmlspecialchars((string) $existingAttPath) ?>">
+            <?php endforeach; ?>
+        <?php endif; ?>
 
         <!-- Section 1: Purchase & Supplier Details -->
         <div class="card border-0 shadow-sm rounded-3 mb-3">
@@ -807,7 +813,7 @@ if ($isEdit && !empty($existingItems)) {
                             <select name="concern_id" id="billConcernId" class="form-select form-select-sm" required>
                                 <option value="">-- Choose Concern --</option>
                                 <?php foreach ($allConcerns ?? [] as $con): ?>
-                                    <option value="<?= $con['id'] ?>" <?= ($isEdit && $bill['concern_id'] == $con['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= $con['id'] ?>" <?= ($hasPrefill && ($bill['concern_id'] ?? 0) == $con['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                     </option>
                                 <?php endforeach; ?>
@@ -827,7 +833,7 @@ if ($isEdit && !empty($existingItems)) {
                         <label class="form-label small fw-semibold mb-1">Supplier <?= $supplierIsOptional ? '<span class="text-muted">(optional)</span>' : '<span class="text-danger">*</span>' ?></label>
                         <?php
                         $selectedSupplierLabel = '';
-                        if ($isEdit && !empty($bill['supplier_id'])) {
+                        if ($hasPrefill && !empty($bill['supplier_id'])) {
                             foreach ($suppliers as $sup) {
                                 if ((int) $sup['id'] === (int) $bill['supplier_id']) {
                                     $selectedSupplierLabel = $sup['name'] . (!empty($sup['company_name']) ? ' (' . $sup['company_name'] . ')' : '');
@@ -840,7 +846,7 @@ if ($isEdit && !empty($existingItems)) {
                             <select name="supplier_id" id="supplierSelect" class="d-none" <?= $supplierIsOptional ? '' : 'required' ?>>
                                 <option value=""><?= $supplierIsOptional ? '-- No supplier --' : '-- Select registered supplier --' ?></option>
                                 <?php foreach ($suppliers as $sup): ?>
-                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($isEdit && $bill['supplier_id'] == $sup['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($hasPrefill && ($bill['supplier_id'] ?? 0) == $sup['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($sup['name']) ?> <?= !empty($sup['company_name']) ? ('(' . htmlspecialchars($sup['company_name']) . ')') : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -868,11 +874,11 @@ if ($isEdit && !empty($existingItems)) {
 
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold mb-1">Purchase Date <span class="text-danger">*</span></label>
-                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($isEdit ? $bill['bill_date'] : date('Y-m-d')) ?>" required>
+                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($hasPrefill ? ($bill['bill_date'] ?? date('Y-m-d')) : date('Y-m-d')) ?>" required>
                         <div class="invalid-feedback">Valid purchase date is required.</div>
                     </div>
 
-                    <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
+                    <?php $attachmentRequired = !($hasPrefill && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
                         <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
@@ -909,7 +915,7 @@ if ($isEdit && !empty($existingItems)) {
                 $defaultGlobalTaxMode = 'Exclude GST';
                 $defaultGlobalGstType = 'Exempted';
                 $defaultGlobalTaxInputType = 'Percentage';
-                if ($isEdit && !empty($existingItems)) {
+                if ($hasPrefill && !empty($existingItems)) {
                     $firstItem = $existingItems[0];
                     $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Exclude GST';
                     $defaultGlobalGstType = $firstItem['gst_type'] ?? 'Exempted';
@@ -967,7 +973,7 @@ if ($isEdit && !empty($existingItems)) {
                     </div>
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
-                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($isEdit ? ($bill['notes'] ?? '') : '') ?>">
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasPrefill ? ($bill['notes'] ?? '') : '') ?>">
                     </div>
                 </div>
             </div>
@@ -2520,6 +2526,7 @@ sort($fgHsnCats);
 
 <script>
 const isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
+const hasPrefillData = <?= $hasPrefill ? 'true' : 'false' ?>;
 const existingRolls = <?= json_encode($existingRolls) ?>;
 const existingOther = <?= json_encode($existingOther) ?>;
 const existingFinished = <?= json_encode($existingFinished) ?>;
@@ -6739,7 +6746,7 @@ function getSavedSimpleTaxComponents(item) {
 }
 
 function loadInitialData() {
-    if (!isEditMode) return;
+    if (!hasPrefillData) return;
 
     if (!isProductAddingForm) {
         const combined = [];
@@ -7046,14 +7053,14 @@ function loadInitialData() {
 
 document.addEventListener('DOMContentLoaded', function() {
     if (isProductAddingForm) {
-        if (isEditMode) {
+        if (hasPrefillData) {
             loadInitialData();
         }
         syncRollsTable();
         syncOtherTable();
         syncFinishedTable();
     } else {
-        if (isEditMode) {
+        if (hasPrefillData) {
             loadInitialData();
         } else {
             addSimplePurchaseRow();
@@ -8258,3 +8265,42 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+
+<?php if (!empty($qtyMismatchModal)): ?>
+<div class="modal fade" id="modalQtyMismatchConfirm" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 text-center p-4">
+            <div class="modal-body p-0">
+                <div class="mb-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning-emphasis" style="width: 64px; height: 64px;">
+                        <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-2">Warning</h5>
+                <p class="text-secondary small mb-4">
+                    <?= nl2br(htmlspecialchars($qtyMismatchModal['warning'] ?? '')) ?>
+                </p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary w-50 rounded-pill py-2 fw-semibold" data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+                    <form action="<?= htmlspecialchars($qtyMismatchModal['confirmUrl'] ?? '') ?>" method="POST" class="w-50 m-0">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
+                        <button type="submit" class="btn btn-warning text-dark w-100 rounded-pill py-2 fw-semibold shadow-sm">
+                            OK
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var el = document.getElementById('modalQtyMismatchConfirm');
+        if (el && typeof bootstrap !== 'undefined') {
+            new bootstrap.Modal(el).show();
+        }
+    });
+</script>
+<?php endif; ?>
