@@ -344,6 +344,23 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         </div>
                     </div>
 
+                    <div id="upi_payment_section" class="split-payment-panel rounded-3 p-3 mb-3" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold small text-dark"><i class="bi bi-qr-code me-1 text-primary"></i> UPI / QR Payment Details</span>
+                            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle font-monospace" id="upi_amount_badge">₹0.00</span>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-12 col-md-6">
+                                <label for="upi_payable_amount" class="form-label small text-muted mb-1"><i class="bi bi-currency-rupee me-1"></i>UPI Amount (₹)</label>
+                                <input type="number" id="upi_payable_amount" class="form-control text-end fw-bold font-monospace bg-light" value="0.00" readonly>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label for="upi_payment_reference" class="form-label small text-muted mb-1">UPI Ref / Transaction ID</label>
+                                <input type="text" id="upi_payment_reference" name="upi_reference" class="form-control" placeholder="e.g. GPay / PhonePe / Ref #">
+                            </div>
+                        </div>
+                    </div>
+
                     <div id="split_payment_section" class="split-payment-panel rounded-3 p-3 mb-3" style="display: none;">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="fw-bold small text-dark"><i class="bi bi-wallet2 me-1"></i> Cash + UPI Split Breakdown</span>
@@ -369,6 +386,14 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <span class="text-muted">Split Total: <strong id="split_total_amount" class="text-dark font-monospace">₹0.00</strong></span>
                             <span id="split_balance_status" class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">Balanced (₹0.00)</span>
                         </div>
+                    </div>
+
+                    <div id="pos_upi_screenshot_box" class="rounded-3 p-3 mb-3 border bg-light bg-opacity-50" style="display: none;">
+                        <label for="pos_payment_screenshot" class="form-label small fw-bold text-uppercase text-muted mb-1">
+                            <i class="bi bi-image me-1 text-primary"></i>Payment Screenshot / UPI Image
+                        </label>
+                        <input type="file" id="pos_payment_screenshot" name="payment_screenshot" class="form-control form-control-sm" accept="image/*,.avif">
+                        <div id="pos_payment_screenshot_preview" class="mt-2 d-none"></div>
                     </div>
 
                     <!-- Cash sales can be manually classified as Online. -->
@@ -549,6 +574,10 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-tag text-danger me-1"></i>Discount</span>
                                 <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.7rem;">-₹0.00</span>
                             </div>
+                            <div class="input-group input-group-sm mb-1">
+                                <span class="input-group-text bg-light text-muted px-1.5" style="font-size: 0.72rem;">Overall ₹</span>
+                                <input type="number" id="pos_overall_discount" name="overall_discount" class="form-control form-control-sm text-end fw-bold font-monospace" min="0" step="0.01" placeholder="0.00" value="<?= number_format((float)($editData['overall_discount'] ?? 0), 2, '.', '') ?>" aria-label="Overall discount amount">
+                            </div>
                             <div class="text-muted" style="font-size: 0.72rem;">
                                 Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
                             </div>
@@ -575,13 +604,13 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
 
                 <div id="order_channel_payment_fields" style="display: none;">
                 <div class="row g-2 mb-3">
-                    <div class="col-12 col-md-4">
+                    <div class="col-12 col-md-6">
                         <div class="payment-detail-card h-100">
                             <label for="pos_shipping_amount" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-truck me-1"></i>Shipping (₹)</label>
                             <input type="number" id="pos_shipping_amount" name="shipping_amount" class="form-control text-end fw-bold font-monospace" min="0" max="9999999999.99" step="0.01" value="<?= number_format((float)($editData['shipping_amount'] ?? 0), 2, '.', '') ?>">
                         </div>
                     </div>
-                    <div class="col-12 col-md-4">
+                    <div class="col-12 col-md-6">
                         <div class="payment-detail-card h-100">
                             <label for="pos_payment_status" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-check-circle me-1"></i>Payment Status</label>
                             <select id="pos_payment_status" name="payment_status" class="form-select fw-semibold">
@@ -589,12 +618,6 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <option value="partial" <?= !empty($editData) && $editData['payment_status'] === 'partial' ? 'selected' : '' ?>>Partially Paid / COD</option>
                                 <option value="unpaid" <?= !empty($editData) && $editData['payment_status'] === 'unpaid' ? 'selected' : '' ?>>Unpaid / COD</option>
                             </select>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="payment-detail-card h-100">
-                            <label for="pos_payment_screenshot" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-image me-1"></i>Payment Screenshot</label>
-                            <input type="file" id="pos_payment_screenshot" class="form-control" accept="image/*">
                         </div>
                     </div>
                 </div>
@@ -1313,6 +1336,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const displaySavings = document.getElementById('display_savings');
     const displayNetPayable = document.getElementById('display_net_payable');
     const shippingAmountInput = document.getElementById('pos_shipping_amount');
+    const overallDiscountInput = document.getElementById('pos_overall_discount');
     const paymentStatusSelect = document.getElementById('pos_payment_status');
     const advancePaymentSection = document.getElementById('advance_payment_section');
     const advancePaidInput = document.getElementById('advance_paid_amount');
@@ -2299,6 +2323,10 @@ document.addEventListener('DOMContentLoaded', function() {
         return netPayable;
     }
 
+    function getDisplayedNetPayable() {
+        return parseFloat((displayNetPayable ? displayNetPayable.textContent : '').replace(/[₹,\s]/g, '')) || 0;
+    }
+
     function updatePaymentStatusDetails(netPayable) {
         const showOrderFields = isOrderChannelSelected();
         const status = showOrderFields && paymentStatusSelect ? paymentStatusSelect.value : 'paid';
@@ -2315,6 +2343,14 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         const paidAmount = getPaidAmount(netPayable);
         if (pendingCodAmount) pendingCodAmount.value = Math.max(0, netPayable - paidAmount).toFixed(2);
+        const upiPayableInput = document.getElementById('upi_payable_amount');
+        const upiAmountBadge = document.getElementById('upi_amount_badge');
+        if (upiPayableInput) upiPayableInput.value = paidAmount.toFixed(2);
+        if (upiAmountBadge) upiAmountBadge.textContent = '₹' + paidAmount.toFixed(2);
+        const upiSection = document.getElementById('upi_payment_section');
+        const screenshotBox = document.getElementById('pos_upi_screenshot_box');
+        if (upiSection) upiSection.style.display = currentPaymentMethod === 'upi' ? 'block' : 'none';
+        if (screenshotBox) screenshotBox.style.display = (currentPaymentMethod === 'upi' || currentPaymentMethod === 'split') ? 'block' : 'none';
         if (cashSection) {
             const requireCashGiven = currentPaymentMethod === 'cash' && status === 'paid';
             cashSection.style.display = requireCashGiven ? 'block' : 'none';
@@ -2450,8 +2486,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const itemsTotal = Math.round((taxableSubtotal + totalGst) * 100) / 100;
         const couponResult = evaluateCouponDiscount(itemsTotal);
         const couponDiscount = couponResult.discount;
+        const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
+        const overallDiscount = Math.min(Math.max(0, itemsTotal - couponDiscount), rawOverallDiscount);
         const shippingAmount = Math.max(0, parseFloat(shippingAmountInput ? shippingAmountInput.value : '0') || 0);
-        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount) + shippingAmount) * 100) / 100;
+        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount) * 100) / 100;
 
         // Update displays
         if (displayItemsCount) displayItemsCount.textContent = totalItemsCount;
@@ -2466,7 +2504,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (displayCgst) displayCgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
         if (displaySgst) displaySgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
 
-        const combinedDiscount = Math.round((totalDiscount + couponDiscount) * 100) / 100;
+        const combinedDiscount = Math.round((totalDiscount + couponDiscount + overallDiscount) * 100) / 100;
         if (badgeDiscount) badgeDiscount.textContent = '-₹' + combinedDiscount.toFixed(2);
         if (displaySavings) displaySavings.textContent = '₹' + combinedDiscount.toFixed(2);
 
@@ -2500,7 +2538,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function balanceSplitForCash() {
         if (!splitCashAmount || !splitUpiAmount || !displayNetPayable) return;
-        const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+        const netPayable = getDisplayedNetPayable();
         const paidAmount = getPaidAmount(netPayable);
         const cashAmount = Math.max(0, parseFloat(splitCashAmount.value) || 0);
         splitUpiAmount.value = Math.max(0, paidAmount - cashAmount).toFixed(2);
@@ -2516,12 +2554,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (shippingAmountInput) {
         shippingAmountInput.addEventListener('input', () => renderCart());
     }
+    if (overallDiscountInput) {
+        overallDiscountInput.addEventListener('input', () => calculateCartTotals());
+    }
     if (paymentStatusSelect) {
         paymentStatusSelect.addEventListener('change', () => renderCart());
     }
     if (advancePaidInput) {
         advancePaidInput.addEventListener('input', () => {
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getDisplayedNetPayable();
             updatePaymentStatusDetails(currentNet);
         });
     }
@@ -2534,6 +2575,30 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     updateOnlineClassificationVisibility();
+
+    const posScreenshotInput = document.getElementById('pos_payment_screenshot');
+    const posScreenshotPreview = document.getElementById('pos_payment_screenshot_preview');
+    if (posScreenshotInput && posScreenshotPreview) {
+        posScreenshotInput.addEventListener('change', function() {
+            const file = this.files && this.files[0];
+            posScreenshotPreview.innerHTML = '';
+            if (!file) {
+                posScreenshotPreview.classList.add('d-none');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.createElement('img');
+                img.src = e.target.result;
+                img.alt = file.name;
+                img.style.maxHeight = '72px';
+                img.className = 'rounded border shadow-sm';
+                posScreenshotPreview.appendChild(img);
+                posScreenshotPreview.classList.remove('d-none');
+            };
+            reader.readAsDataURL(file);
+        });
+    }
 
     document.querySelectorAll('.pay-method-btn').forEach(card => {
         card.addEventListener('click', function() {
@@ -2551,7 +2616,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 splitPaymentSection.style.display = currentPaymentMethod === 'split' ? 'block' : 'none';
             }
 
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getDisplayedNetPayable();
             updatePaymentStatusDetails(currentNet);
         });
     });
@@ -2561,7 +2626,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (splitUpiAmount) {
         splitUpiAmount.addEventListener('input', function() {
-            const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const netPayable = getDisplayedNetPayable();
             updateSplitBreakdown(getPaidAmount(netPayable));
         });
     }
@@ -2592,7 +2657,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (cashCustomerGave) {
         cashCustomerGave.addEventListener('input', function() {
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getDisplayedNetPayable();
             updateCashChange(currentNet);
         });
     }
@@ -2607,7 +2672,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : 'paid';
-        const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+        const currentNet = getDisplayedNetPayable();
         const advancePaid = Math.max(0, parseFloat(advancePaidInput ? advancePaidInput.value : '0') || 0);
         if (paymentStatus === 'partial' && (advancePaid <= 0 || advancePaid >= currentNet)) {
             showPosInlineError('For Partially Paid / COD, advance paid must be greater than zero and less than the invoice total.', advancePaidInput);
@@ -2743,6 +2808,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('applied_coupon_mode').value = couponMode;
         if (paymentStatusSelect) paymentStatusSelect.value = posEditData.payment_status;
         if (shippingAmountInput) shippingAmountInput.value = Number(posEditData.shipping_amount).toFixed(2);
+        if (overallDiscountInput) overallDiscountInput.value = Number(posEditData.overall_discount || 0).toFixed(2);
         if (advancePaidInput) advancePaidInput.value = Number(posEditData.paid_amount).toFixed(2);
         if (toggleOnline) toggleOnline.checked = posEditData.is_online;
         const channelOption = customerChannelSelect && customerChannelSelect.options[customerChannelSelect.selectedIndex];

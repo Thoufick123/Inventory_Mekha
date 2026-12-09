@@ -186,7 +186,9 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                                 <?php foreach ($reqItems as $it): ?>
                                                     <div class="small border-bottom pb-1">
                                                         <span class="fw-semibold text-dark"><?= htmlspecialchars($it['variant_name']) ?></span>
-                                                        <span class="text-muted font-monospace">(<?= htmlspecialchars($it['product_code']) ?><?= !empty($it['size']) ? ' • ' . htmlspecialchars($it['size']) : '' ?>)</span>
+                                                        <?php if (!empty($it['size'])): ?>
+                                                            <span class="text-muted">(<?= htmlspecialchars($it['size']) ?>)</span>
+                                                        <?php endif; ?>
                                                         <div class="d-flex gap-2 mt-0.5">
                                                             <span class="badge bg-light text-dark border">Avail: <?= number_format((float)($it['live_source_available'] ?? 0), 2) ?></span>
                                                         </div>
@@ -382,7 +384,9 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                                 <?php foreach ($reqItems as $it): ?>
                                                     <div class="small border-bottom pb-1">
                                                         <span class="fw-semibold text-dark"><?= htmlspecialchars($it['variant_name']) ?></span>
-                                                        <span class="text-muted font-monospace">(<?= htmlspecialchars($it['product_code']) ?><?= !empty($it['size']) ? ' • ' . htmlspecialchars($it['size']) : '' ?>)</span>
+                                                        <?php if (!empty($it['size'])): ?>
+                                                            <span class="text-muted">(<?= htmlspecialchars($it['size']) ?>)</span>
+                                                        <?php endif; ?>
                                                         <div class="d-flex gap-2 mt-0.5">
                                                             <span class="badge bg-light text-dark border">Avail: <?= number_format((float)($it['live_source_available'] ?? 0), 2) ?></span>
                                                         </div>
@@ -519,7 +523,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         data-name="<?= htmlspecialchars($v['name']) ?>" 
                                         data-sku="<?= htmlspecialchars($v['product_code']) ?>"
                                         data-size="<?= htmlspecialchars($v['size'] ?? '') ?>">
-                                    <?= htmlspecialchars($v['name']) ?> - <?= htmlspecialchars($v['product_code']) ?> (Size: <?= htmlspecialchars($v['size'] ?? '-') ?>)
+                                    <?= htmlspecialchars($v['name']) ?> (Size: <?= htmlspecialchars($v['size'] ?? '-') ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -719,7 +723,7 @@ function addIndentItemRow(variantId, name, sku, size, defaultQty = 10) {
     row.innerHTML = `
         <td>
             <div class="fw-bold text-dark text-uppercase">${escapeHtml(name)}</div>
-            <small class="text-muted font-monospace">${escapeHtml(sku)}${size ? ' &bull; ' + escapeHtml(size) : ''}</small>
+            ${size ? `<small class="text-muted">${escapeHtml(size)}</small>` : ''}
             <input type="hidden" name="items[${variantId}][variant_id]" value="${variantId}">
             <input type="hidden" name="items[${variantId}][requested_qty]" value="${safeQuantity}">
         </td>

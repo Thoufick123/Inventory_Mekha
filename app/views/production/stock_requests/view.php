@@ -95,7 +95,7 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
                         <tr>
                             <td>
                                 <div class="fw-bold text-dark"><?= htmlspecialchars($item['variant_name']) ?></div>
-                                <small class="text-muted font-monospace"><?= htmlspecialchars($item['product_code']) ?> (<?= htmlspecialchars($item['size'] ?? 'Standard') ?>)</small>
+                                <small class="text-muted">Size: <?= htmlspecialchars($item['size'] ?? 'Standard') ?></small>
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-light text-dark border"><?= number_format((float)($item['live_source_available'] ?? 0), 2) ?> in store</span>

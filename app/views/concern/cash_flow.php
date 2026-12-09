@@ -938,7 +938,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                         <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.84rem;">
                             <i class="bi bi-person-badge text-primary me-1"></i> Cashier Name <span class="text-danger">*</span>
                         </label>
-                        <input type="text" name="cashier_name" class="form-control" value="<?= htmlspecialchars($currentCashierName) ?>" required style="border-radius: 10px; border-color: #cbd5e1; padding: 0.6rem 0.85rem; font-size: 0.92rem;">
+                        <input type="text" name="cashier_name" class="form-control bg-light" value="<?= htmlspecialchars($currentCashierName) ?>" readonly required style="border-radius: 10px; border-color: #cbd5e1; padding: 0.6rem 0.85rem; font-size: 0.92rem;">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.84rem;">

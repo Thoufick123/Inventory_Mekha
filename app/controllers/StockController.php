@@ -273,11 +273,15 @@ class StockController extends Controller {
                         END AS stock_source
                 FROM stocks s
                 JOIN variants v ON s.variant_id = v.id
-                LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                LEFT JOIN catalogs cat ON cat.id = COALESCE(
+                    NULLIF(v.catalog_id, 0),
+                    (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
+                    (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1)
+                )
                 LEFT JOIN concerns con ON s.concern_id = con.id
-                LEFT JOIN categories c ON COALESCE(v.category_id, cat.category_id) = c.id
-                LEFT JOIN subcategories sub ON COALESCE(v.subcategory_id, cat.subcategory_id) = sub.id
-                LEFT JOIN sub_subcategories ssc ON COALESCE(v.sub_sub_category_id, cat.sub_sub_category_id) = ssc.id
+                LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                 LEFT JOIN (
                     SELECT inbound.concern_id, inbound.variant_id, inbound.location, inbound.ref_module, inbound.ref_id
                     FROM stock_ledger inbound
@@ -571,10 +575,14 @@ class StockController extends Controller {
                         cat.hierarchy_path, cat.hsn_code AS catalog_hsn, cat.gst_rate AS catalog_gst_rate,
                         con.name AS concern_name, con.code AS concern_code
                  FROM variants v
-                 LEFT JOIN catalogs cat ON v.catalog_id = cat.id
-                 LEFT JOIN categories c ON COALESCE(v.category_id, cat.category_id) = c.id
-                 LEFT JOIN subcategories sub ON COALESCE(v.subcategory_id, cat.subcategory_id) = sub.id
-                 LEFT JOIN sub_subcategories ssc ON COALESCE(v.sub_sub_category_id, cat.sub_sub_category_id) = ssc.id
+                 LEFT JOIN catalogs cat ON cat.id = COALESCE(
+                     NULLIF(v.catalog_id, 0),
+                     (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
+                     (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1)
+                 )
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                 LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                  LEFT JOIN concerns con ON v.concern_id = con.id
                  WHERE v.id = ?" . ($concernId ? " AND v.concern_id = ?" : ""),
                 $concernId ? [$variantId, $concernId] : [$variantId]
@@ -1113,7 +1121,8 @@ class StockController extends Controller {
                     'category_name'         => $variant['category_name'] ?? 'General',
                     'subcategory_id'        => $variant['subcategory_id'] ? (int)$variant['subcategory_id'] : null,
                     'subcategory_name'      => $variant['subcategory_name'] ?? '-',
-                    'sub_sub_category_name' => $variant['sub_sub_category_name'] ?? '-',
+                    'sub_subcategory_name'  => $variant['sub_subcategory_name'] ?? ($variant['sub_sub_category_name'] ?? '-'),
+                    'sub_sub_category_name' => $variant['sub_subcategory_name'] ?? ($variant['sub_sub_category_name'] ?? '-'),
                     'size'                  => $variant['size'] ?: 'Free',
                     'weight'                => $effectiveWeight,
                     'weight_unit'           => $effectiveWeightUnit,

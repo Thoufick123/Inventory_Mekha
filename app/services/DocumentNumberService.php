@@ -63,7 +63,13 @@ class DocumentNumberService {
         }
         $docYear = (int)date('Y');
         $prefix = $customPrefix ? strtoupper(trim($customPrefix)) : self::getDefaultPrefix($docType);
-        $sequenceConcernId = $docType === 'RETURN' ? 0 : $concernId;
+        $isGlobalSequence = in_array($docType, [
+            'RETURN',
+            'DAMAGE_WH', 'WAREHOUSE_DAMAGE',
+            'DAMAGE_SHOP', 'SHOP_DAMAGE',
+            'DAMAGE_CONCERN', 'CONCERN_DAMAGE', 'DAMAGE',
+        ], true);
+        $sequenceConcernId = $isGlobalSequence ? 0 : $concernId;
 
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             $hasActiveTx = DB::pdo()->inTransaction();
@@ -203,16 +209,20 @@ class DocumentNumberService {
                     break;
 
                 case 'DAMAGE_WH':
+                case 'WAREHOUSE_DAMAGE':
                 case 'DAMAGE_SHOP':
+                case 'SHOP_DAMAGE':
                 case 'DAMAGE_CONCERN':
+                case 'CONCERN_DAMAGE':
                 case 'DAMAGE':
-                    $v3 = DB::fetchValue(
-                        "SELECT MAX(damage_no) FROM damages WHERE concern_id = ? AND damage_no LIKE ?",
-                        [$concernId, $pattern]
+                    // Damage numbers are globally unique in damages (uq_damages_no), so scan all concerns.
+                    $existingDamageSeq = DB::fetchValue(
+                        "SELECT MAX(CAST(SUBSTRING_INDEX(damage_no, '-', -1) AS UNSIGNED))
+                         FROM damages WHERE damage_no LIKE ?",
+                        [$pattern]
                     );
-                    if ($v3) {
-                        $parts = explode('-', (string)$v3);
-                        $maxNum = max($maxNum, (int)end($parts));
+                    if ($existingDamageSeq !== null) {
+                        $maxNum = max($maxNum, (int)$existingDamageSeq);
                     }
                     break;
             }

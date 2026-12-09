@@ -1359,6 +1359,7 @@ class SalesController extends Controller {
                 'split_cash_amount' => round($editSplitCashAmount, 2),
                 'split_upi_amount' => round($editSplitUpiAmount, 2),
                 'shipping_amount' => (float)$editInvoice['shipping_amount'],
+                'overall_discount' => round(max(0.0, (float)($editInvoice['discount_amount'] ?? 0) - (float)($editInvoice['coupon_discount_amount'] ?? 0) - array_reduce($editItems, static fn(float $sum, array $it): float => $sum + max(0.0, (float)($it['discount'] ?? 0)), 0.0)), 2),
                 'gst_type' => $gstType,
                 'gst_price_mode' => $gstPriceMode,
                 'is_online' => stripos($notes, '[Online Channel]') !== false,
@@ -2533,8 +2534,12 @@ class SalesController extends Controller {
                 $discountTotal = round($discountTotal + $couponDiscount, 2);
             }
 
+            $rawOverallDiscount = max(0.0, (float)($_POST['overall_discount'] ?? 0));
+            $overallDiscount = round(min(max(0.0, $grossItemsTotal - $couponDiscount), $rawOverallDiscount), 2);
+            $discountTotal = round($discountTotal + $overallDiscount, 2);
+
             $paymentTotals = PosBillingCalculator::calculateCheckoutPayment(
-                round(max(0.0, $grossItemsTotal - $couponDiscount), 2),
+                round(max(0.0, $grossItemsTotal - $couponDiscount - $overallDiscount), 2),
                 $shippingAmount,
                 $paymentStatus,
                 $advancePaid

@@ -1320,9 +1320,9 @@ class FinanceController extends Controller {
             return;
         }
 
-        $cashierName   = trim($_POST['cashier_name'] ?? '');
+        $cashierName   = trim((string)(Auth::user()['name'] ?? ''));
         if (empty($cashierName)) {
-            $cashierName = Auth::user()['name'] ?? 'Cashier';
+            $cashierName = trim($_POST['cashier_name'] ?? '') ?: 'Cashier';
         }
         $openingNotes  = trim($_POST['opening_notes'] ?? '');
         $prevClosedShiftRow = DB::fetch(
