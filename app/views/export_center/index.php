@@ -306,7 +306,7 @@ else:
                     </div>
                 </div>
 
-                <div class="table-responsive mt-3 border rounded-3" style="max-width: 560px;">
+                <div class="table-responsive mt-3 border rounded-3">
                     <table class="table table-sm table-hover align-middle mb-0" id="ecModulesTable">
                         <thead class="table-light text-uppercase small text-muted" style="font-size: 0.72rem;">
                             <tr>
