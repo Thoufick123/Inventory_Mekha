@@ -7912,7 +7912,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <td style="width: 120px">
                                         <input type="number" class="form-control form-control-sm text-end"
                                             data-label-count-item-id="${item.id}"
-                                            min="1" max="500" step="1" required
+                                            min="1" max="5000" step="1" required
                                             aria-label="Label count for ${escapeHtml(item.name)}"
                                             value="${item.defaultCount}">
                                     </td>
@@ -7996,8 +7996,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 totalCopies += Number(input.value);
             }
-            if (totalCopies > 2000) {
-                countError.textContent = 'A single print is limited to 2,000 labels. Reduce the selected line counts.';
+            if (totalCopies > 10000) {
+                countError.textContent = 'A single print is limited to 10,000 labels. Reduce the selected line counts.';
                 return;
             }
 
