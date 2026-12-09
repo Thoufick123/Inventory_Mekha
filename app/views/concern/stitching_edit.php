@@ -236,6 +236,20 @@
                     </div>
 
                     <!-- BULK CATALOG PRICING TOOLBAR -->
+                    <?php
+                        $editCatalogGroups = [];
+                        foreach ($items as $it) {
+                            $hParts = array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]);
+                            $hLabel = implode(' › ', $hParts);
+                            $cName = trim((string)($it['catalog_name'] ?? ''));
+                            $gLabel = ($cName !== '' && $cName !== 'Catalog Item') ? ($hLabel ? "$cName ($hLabel)" : $cName) : ($hLabel ?: 'Catalog Item');
+                            $gKey = ((int)($it['catalog_id'] ?? 0) > 0) ? (string)(int)$it['catalog_id'] : ('hier:' . $gLabel);
+                            if (!isset($editCatalogGroups[$gKey])) {
+                                $editCatalogGroups[$gKey] = ['key' => $gKey, 'label' => $gLabel, 'count' => 0];
+                            }
+                            $editCatalogGroups[$gKey]['count']++;
+                        }
+                    ?>
                     <div id="pricingToolbar" class="bg-light px-3 py-2.5 border-bottom">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small fw-bold text-secondary d-flex align-items-center gap-1 text-nowrap">
@@ -244,8 +258,8 @@
                             <div class="flex-grow-1" style="min-width: 180px; max-width: 280px;">
                                 <select id="bulkCatalogSelect" class="form-select form-select-sm">
                                     <option value="">-- All Catalogs in Batch --</option>
-                                    <?php foreach ($catalogs as $cat): ?>
-                                        <option value="<?= $cat['id'] ?>"><?= htmlspecialchars($cat['name'] . ' (' . $cat['code'] . ')') ?></option>
+                                    <?php foreach ($editCatalogGroups as $cg): ?>
+                                        <option value="<?= htmlspecialchars($cg['key']) ?>"><?= htmlspecialchars($cg['label']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -272,6 +286,19 @@
                             </button>
                         </div>
                     </div>
+                    <?php if (!empty($editCatalogGroups)): ?>
+                        <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2" id="stitchingCatalogFilterBar">
+                            <span class="small text-muted fw-semibold"><i class="bi bi-funnel me-1"></i>Catalog Filter:</span>
+                            <button type="button" class="btn btn-sm btn-primary py-0 px-2 stitch-cat-filter-btn active" data-filter-key="">
+                                All Catalogs <span class="badge bg-white text-primary ms-1"><?= count($items) ?></span>
+                            </button>
+                            <?php foreach ($editCatalogGroups as $cg): ?>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 stitch-cat-filter-btn" data-filter-key="<?= htmlspecialchars($cg['key']) ?>">
+                                    <?= htmlspecialchars($cg['label']) ?> <span class="badge bg-secondary-subtle text-dark ms-1"><?= (int)$cg['count'] ?></span>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -292,8 +319,14 @@
                                     </tr>
                                 </thead>
                                 <tbody id="tbodyStitchingItems">
-                                    <?php foreach ($items as $it): ?>
-                                        <tr data-catalog-id="<?= (int)$it['catalog_id'] ?>" data-item-id="<?= (int)$it['id'] ?>" data-product-code="<?= htmlspecialchars($it['product_code'] ?: '') ?>">
+                                    <?php foreach ($items as $it):
+                                        $rowHParts = array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]);
+                                        $rowHLabel = implode(' › ', $rowHParts);
+                                        $rowCName = trim((string)($it['catalog_name'] ?? ''));
+                                        $rowGLabel = ($rowCName !== '' && $rowCName !== 'Catalog Item') ? ($rowHLabel ? "$rowCName ($rowHLabel)" : $rowCName) : ($rowHLabel ?: 'Catalog Item');
+                                        $rowGKey = ((int)($it['catalog_id'] ?? 0) > 0) ? (string)(int)$it['catalog_id'] : ('hier:' . $rowGLabel);
+                                    ?>
+                                        <tr data-catalog-id="<?= htmlspecialchars($rowGKey) ?>" data-item-id="<?= (int)$it['id'] ?>" data-product-code="<?= htmlspecialchars($it['product_code'] ?: '') ?>">
                                             <td class="ps-3 py-2">
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][cut_qty]" class="input-cut-qty" value="<?= (int)$it['cut_qty'] ?>">
 
@@ -301,6 +334,11 @@
                                                     <span class="badge bg-light text-dark border align-self-start mb-1 text-truncate" style="max-width: 250px;">
                                                         <i class="bi bi-tag text-primary me-1"></i> <?= htmlspecialchars($it['catalog_name'] ?: 'Catalog Item') ?>
                                                     </span>
+                                                    <?php if ($rowHLabel !== ''): ?>
+                                                        <div class="small text-muted mb-1" style="font-size: 0.72rem;">
+                                                            <i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars($rowHLabel) ?>
+                                                        </div>
+                                                    <?php endif; ?>
                                                     <?php
                                                         $hierParts = array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]);
                                                         if (!empty($hierParts)):
@@ -541,6 +579,21 @@ document.addEventListener('DOMContentLoaded', function () {
             const stitchInput = tr.querySelector('.input-stitch-qty');
             stitchInput.value = cutVal;
             stitchInput.dispatchEvent(new Event('input'));
+        });
+    });
+
+    document.querySelectorAll('.stitch-cat-filter-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const key = this.dataset.filterKey || '';
+            document.querySelectorAll('.stitch-cat-filter-btn').forEach(b => {
+                b.classList.remove('btn-primary', 'active');
+                b.classList.add('btn-outline-secondary');
+            });
+            this.classList.remove('btn-outline-secondary');
+            this.classList.add('btn-primary', 'active');
+            tbody.querySelectorAll('tr').forEach(tr => {
+                tr.style.display = (!key || tr.dataset.catalogId === key) ? '' : 'none';
+            });
         });
     });
 

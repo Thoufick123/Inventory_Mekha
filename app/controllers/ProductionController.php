@@ -3705,12 +3705,15 @@ class ProductionController extends Controller {
         $batchCatalogs = [];
         foreach ($items as $it) {
             $catIdKey = (int)($it['catalog_id'] ?? 0);
-            if ($catIdKey > 0 && !isset($batchCatalogs[$catIdKey])) {
-                $batchCatalogs[$catIdKey] = [
+            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]));
+            $dispName = trim((string)($it['catalog_name'] ?? '')) ?: $hierLabel;
+            $groupKey = $catIdKey > 0 ? ('id:' . $catIdKey) : ($dispName !== '' ? ('h:' . $dispName) : '');
+            if ($groupKey !== '' && !isset($batchCatalogs[$groupKey])) {
+                $batchCatalogs[$groupKey] = [
                     'id'         => $catIdKey,
                     'style_code' => $it['catalog_style_code'] ?? '',
-                    'name'       => $it['catalog_name'] ?? '',
-                    'hierarchy'  => $it['catalog_hierarchy'] ?? '',
+                    'name'       => $dispName,
+                    'hierarchy'  => $it['catalog_hierarchy'] ?? $hierLabel,
                 ];
             }
         }
