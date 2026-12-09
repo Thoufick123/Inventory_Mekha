@@ -8,24 +8,16 @@ use App\Core\ModuleGuard;
 use App\Services\StickerPrinterConfigService;
 
 class PrinterConfigController extends Controller {
-    private function enforceAccess(bool $isAdminScope): void {
+    private function enforceAccess(bool $isAdminScope, string $action = 'view'): void {
         if ($isAdminScope) {
             ModuleGuard::enforceSuperAdmin();
             return;
         }
-        ModuleGuard::enforceAny([
-            'label_generation',
-            'product_adding',
-            'purchase_billing',
-            'purchase_stocks',
-            'stocks',
-            'qc_stocks',
-            'stitching_wastage',
-        ], 'view');
+        ModuleGuard::enforce('printer_config', $action);
     }
 
     public function index(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'view');
 
         $versionsMeta = StickerPrinterConfigService::getVersionsMeta();
         $activeVersion = $versionsMeta['active_version'];
@@ -48,7 +40,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function save(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'edit');
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
         $label = trim((string)($_POST['version_label'] ?? ''));
@@ -62,7 +54,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function activate(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'edit');
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? 'v1');
         $activated = StickerPrinterConfigService::activateVersion($version);
@@ -72,7 +64,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function reset(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'edit');
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? StickerPrinterConfigService::getActiveVersion());
         StickerPrinterConfigService::resetVersion($version);
@@ -82,7 +74,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function addVersion(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'add');
 
         $label = trim((string)($_POST['version_label'] ?? ''));
         $created = StickerPrinterConfigService::addVersion($label !== '' ? $label : null);
@@ -92,7 +84,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function deleteVersion(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'delete');
 
         $version = StickerPrinterConfigService::normalizeVersionKey($_POST['version'] ?? '');
         try {
@@ -106,7 +98,7 @@ class PrinterConfigController extends Controller {
     }
 
     public function testPrint(bool $isAdminScope = true): void {
-        $this->enforceAccess($isAdminScope);
+        $this->enforceAccess($isAdminScope, 'view');
 
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache');

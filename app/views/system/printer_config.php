@@ -5,6 +5,10 @@ $editingVersion = $editingVersion ?? $activeVersion;
 $versionsMeta = $versionsMeta ?? \App\Services\StickerPrinterConfigService::getVersionsMeta();
 $versionsList = $versionsMeta['versions'] ?? [];
 $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editingVersion)];
+$isSuperAdminPrinter = \App\Core\Auth::isSuperAdmin();
+$canAddPrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config', 'add');
+$canEditPrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config', 'edit');
+$canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config', 'delete');
 ?>
 <div class="container-fluid py-3">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -16,6 +20,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
             <a href="<?= \App\Core\Controller::url($basePath . '/test-print?v=' . rawurlencode($activeVersion) . '&_=' . time()) ?>" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
                 <i class="bi bi-upc-scan me-1"></i> Print Calibration Test Sheet
             </a>
+            <?php if ($canEditPrinter): ?>
             <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/reset') ?>" class="d-inline" onsubmit="return confirm('Reset <?= htmlspecialchars(strtoupper($editingVersion)) ?> sticker settings to 40 × 40 mm (2 stickers per row)?');">
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="version" value="<?= htmlspecialchars($editingVersion) ?>">
@@ -23,6 +28,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                     <i class="bi bi-arrow-counterclockwise me-1"></i> Reset <?= htmlspecialchars(strtoupper($editingVersion)) ?>
                 </button>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -31,6 +37,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
         <span class="small fw-bold text-secondary text-uppercase" style="letter-spacing: 0.04em;">
             <i class="bi bi-layers me-1 text-primary"></i> Sticker Configuration Versions
         </span>
+        <?php if ($canAddPrinter): ?>
         <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/add-version') ?>" class="d-flex align-items-center gap-2">
             <?= \App\Core\Csrf::field() ?>
             <input type="text" name="version_label" class="form-control form-control-sm" style="width: 200px;" maxlength="80" placeholder="New version name (optional)">
@@ -38,6 +45,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                 <i class="bi bi-plus-circle me-1"></i> Add Version
             </button>
         </form>
+        <?php endif; ?>
     </div>
     <div class="row g-3 mb-3">
         <?php foreach ($versionsList as $vKey => $vData):
@@ -67,9 +75,9 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <a href="<?= \App\Core\Controller::url($basePath . '?version=' . $vKey) ?>" class="btn btn-sm <?= $isEditingV ? 'btn-primary' : 'btn-outline-primary' ?> fw-semibold">
-                            <i class="bi bi-sliders me-1"></i> <?= $isEditingV ? 'Editing' : 'Edit' ?>
+                            <i class="bi bi-sliders me-1"></i> <?= $isEditingV ? ($canEditPrinter ? 'Editing' : 'Viewing') : ($canEditPrinter ? 'Edit' : 'View') ?>
                         </a>
-                        <?php if (!$isActiveV): ?>
+                        <?php if (!$isActiveV && $canEditPrinter): ?>
                         <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/activate') ?>" class="d-inline">
                             <?= \App\Core\Csrf::field() ?>
                             <input type="hidden" name="version" value="<?= htmlspecialchars($vKey) ?>">
@@ -78,7 +86,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                             </button>
                         </form>
                         <?php endif; ?>
-                        <?php if ($canDeleteV): ?>
+                        <?php if ($canDeleteV && $canDeletePrinter): ?>
                         <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/delete-version') ?>" class="d-inline" onsubmit="return confirm('Delete <?= htmlspecialchars($vData['label']) ?> permanently?');">
                             <?= \App\Core\Csrf::field() ?>
                             <input type="hidden" name="version" value="<?= htmlspecialchars($vKey) ?>">
@@ -325,9 +333,15 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                     <div class="small text-muted">
                         Computed Roll Row Size: <strong id="computedRollDims"><?= htmlspecialchars($pageDims['roll_page_width_mm'] . ' × ' . $pageDims['roll_page_height_mm'] . ' mm') ?></strong>
                     </div>
+                    <?php if ($canEditPrinter): ?>
                     <button type="submit" class="btn btn-danger fw-semibold px-4" style="background:#881337; border-color:#881337;">
                         <i class="bi bi-check2-circle me-1"></i> Save Global Printer Config
                     </button>
+                    <?php else: ?>
+                    <span class="badge bg-secondary-subtle text-secondary border px-3 py-2">
+                        <i class="bi bi-eye me-1"></i> View-only access
+                    </span>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>

@@ -521,9 +521,9 @@ class InwardController extends Controller {
                    COALESCE(NULLIF(src_con.code, ''), '—') AS source_concern_code,
                    COALESCE(NULLIF(dest_con.name, ''), '—') AS dest_warehouse_name,
                    COALESCE(NULLIF(dest_con.code, ''), '—') AS dest_warehouse_code,
-                   coalesce(b.batch_no, (SELECT batch_no FROM batches WHERE id = (SELECT batch_id FROM production_outward_batches WHERE outward_id = o.id LIMIT 1)), concat('BAT-', date_format(o.created_at, '%Y%m%d'), '-', lpad(o.id, 4, '0'))) AS batch_no,
-                   COALESCE(NULLIF(pp.program_no, ''), '—') AS program_no,
-                   COALESCE(NULLIF(pp.program_name, ''), '—') AS program_name
+                   coalesce(b.batch_no, (SELECT batch_no FROM batches WHERE id = (SELECT batch_id FROM production_outward_batches WHERE outward_id = o.id LIMIT 1)), cl.batch_no, concat('BAT-', date_format(o.created_at, '%Y%m%d'), '-', lpad(o.id, 4, '0'))) AS batch_no,
+                   COALESCE(NULLIF(pp.program_no, ''), NULLIF(cl_pp.program_no, ''), '—') AS program_no,
+                   COALESCE(NULLIF(pp.program_name, ''), NULLIF(cl_pp.program_name, ''), NULLIF(cl.cutting_name, ''), '—') AS program_name
             FROM outwards o
             LEFT JOIN production_units pu ON o.production_unit_id = pu.id
             LEFT JOIN concerns src_con ON o.concern_id = src_con.id
@@ -531,6 +531,8 @@ class InwardController extends Controller {
             LEFT JOIN production_outward_batches pob ON o.id = pob.outward_id
             LEFT JOIN batches b ON pob.batch_id = b.id
             LEFT JOIN production_programs pp ON b.program_id = pp.id
+            LEFT JOIN cutting_logs cl ON o.cutting_id = cl.id
+            LEFT JOIN production_programs cl_pp ON cl.program_id = cl_pp.id
             WHERE o.id = ?
         ", [$outwardId]);
 
@@ -625,6 +627,63 @@ class InwardController extends Controller {
             }
         }
 
+        if (empty($items) && !empty($outward['cutting_id'])) {
+            $cuttingId = (int)$outward['cutting_id'];
+            $items = DB::fetchAll("
+                SELECT COALESCE(ci.variant_id, 0) AS variant_id,
+                       ci.cut_pieces AS qty,
+                       NULL AS outward_qr_codes,
+                       COALESCE(NULLIF(ci.variant_name, ''), NULLIF(v.name, ''), NULLIF(cl.cutting_name, ''), 'Cut Garment') AS variant_name,
+                       COALESCE(NULLIF(ci.product_code, ''), NULLIF(v.product_code, ''), NULLIF(cl.batch_no, ''), '') AS product_code,
+                       COALESCE(NULLIF(ci.size, ''), NULLIF(v.size, ''), '') AS size,
+                       COALESCE(NULLIF(v.price, 0), cl.fabric_cost_per_piece, 0) AS price,
+                       COALESCE(NULLIF(v.mrp, 0), 0) AS mrp,
+                       v.attributes AS variant_attributes,
+                       COALESCE(NULLIF(c.name, ''), 'Cutting') AS category_name,
+                       CASE
+                           WHEN EXISTS (SELECT 1 FROM cutting_logs cl_dst WHERE cl_dst.inward_source_outward_id = ?) THEN ci.cut_pieces
+                           ELSE 0
+                       END AS credited_qty,
+                       0 AS damaged_qty
+                FROM cutting_items ci
+                JOIN cutting_logs cl ON cl.id = ci.cutting_id
+                LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+                LEFT JOIN catalogs cat ON cat.id = pr.catalog_id
+                LEFT JOIN variants v ON v.id = ci.variant_id
+                LEFT JOIN categories c ON c.id = COALESCE(v.category_id, cat.category_id)
+                WHERE ci.cutting_id = ?
+                  AND ci.cut_pieces > 0
+                ORDER BY ci.id ASC
+            ", [$outwardId, $cuttingId]);
+
+            if (empty($items)) {
+                $cuttingRow = DB::fetch("
+                    SELECT 0 AS variant_id,
+                           cl.cut_pieces AS qty,
+                           NULL AS outward_qr_codes,
+                           COALESCE(NULLIF(cl.cutting_name, ''), cl.batch_no, 'Cut Garment') AS variant_name,
+                           COALESCE(NULLIF(cl.batch_no, ''), NULLIF(cl.log_no, ''), '') AS product_code,
+                           '' AS size,
+                           COALESCE(cl.fabric_cost_per_piece, 0) AS price,
+                           0 AS mrp,
+                           NULL AS variant_attributes,
+                           'Cutting' AS category_name,
+                           CASE
+                               WHEN EXISTS (SELECT 1 FROM cutting_logs cl_dst WHERE cl_dst.inward_source_outward_id = ?) THEN cl.cut_pieces
+                               ELSE 0
+                           END AS credited_qty,
+                           0 AS damaged_qty
+                    FROM cutting_logs cl
+                    WHERE cl.id = ?
+                      AND cl.cut_pieces > 0
+                    LIMIT 1
+                ", [$outwardId, $cuttingId]);
+                if ($cuttingRow) {
+                    $items = [$cuttingRow];
+                }
+            }
+        }
+
         if (empty($items)) {
             $this->flash('error', 'No exact dispatched items were found for this outward consignment.');
             $this->redirect('/m/inward');
@@ -652,7 +711,7 @@ class InwardController extends Controller {
 
             $attributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
             $attributes = is_array($attributes) ? $attributes : [];
-            $item['color'] = trim((string)($attributes['color'] ?? ($attributes['Color'] ?? '')));
+            $item['color'] = trim((string)($attributes['color'] ?? ($attributes['Color'] ?? ($item['color'] ?? ''))));
             $extraAttrs = [];
             foreach ($attributes as $ak => $av) {
                 $akNorm = strtolower(trim((string)$ak));
@@ -664,7 +723,8 @@ class InwardController extends Controller {
             }
             $item['extra_attributes'] = $extraAttrs;
             $outwardQr = trim((string)($item['outward_qr_codes'] ?? ''));
-            $item['tag_code'] = $outwardQr !== '' ? $outwardQr : (QrService::formatBrandVariantCode((int)$item['variant_id']) ?: (string)($item['product_code'] ?? ''));
+            $variantBrandCode = (int)$item['variant_id'] > 0 ? QrService::formatBrandVariantCode((int)$item['variant_id']) : '';
+            $item['tag_code'] = $outwardQr !== '' ? $outwardQr : ($variantBrandCode ?: (string)($item['product_code'] ?? ''));
         }
         unset($item);
 
@@ -1117,6 +1177,11 @@ class InwardController extends Controller {
     }
 
     public function creditStock(): void {
+        if (!Auth::can('inward', 'add')) {
+            $this->flash('error', 'View-only access: you do not have permission to receive or modify inward quantities.');
+            $this->redirect('/m/inward');
+            return;
+        }
         $this->validateCsrf();
         $this->ensureSchema();
         $cid = Auth::concernId();

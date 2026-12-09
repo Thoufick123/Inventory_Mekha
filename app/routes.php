@@ -162,13 +162,13 @@ $router->post('/m/export-center/download', [ConcernDashboardController::class, '
 $router->get('/m/audit_logs', [AuditLogController::class, 'index'], 'audit_logs', 'view');
 $router->get('/m/audit_logs/export', [AuditLogController::class, 'export'], 'audit_logs', 'view');
 
-$router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'label_generation', 'view');
-$router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'label_generation', 'view');
-$router->post('/m/printer-config/activate', [PrinterConfigController::class, 'concernActivate'], 'label_generation', 'view');
-$router->post('/m/printer-config/add-version', [PrinterConfigController::class, 'concernAddVersion'], 'label_generation', 'view');
-$router->post('/m/printer-config/delete-version', [PrinterConfigController::class, 'concernDeleteVersion'], 'label_generation', 'view');
-$router->post('/m/printer-config/reset', [PrinterConfigController::class, 'concernReset'], 'label_generation', 'view');
-$router->get('/m/printer-config/test-print', [PrinterConfigController::class, 'concernTestPrint'], 'label_generation', 'view');
+$router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'printer_config', 'view');
+$router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'printer_config', 'edit');
+$router->post('/m/printer-config/activate', [PrinterConfigController::class, 'concernActivate'], 'printer_config', 'edit');
+$router->post('/m/printer-config/add-version', [PrinterConfigController::class, 'concernAddVersion'], 'printer_config', 'add');
+$router->post('/m/printer-config/delete-version', [PrinterConfigController::class, 'concernDeleteVersion'], 'printer_config', 'delete');
+$router->post('/m/printer-config/reset', [PrinterConfigController::class, 'concernReset'], 'printer_config', 'edit');
+$router->get('/m/printer-config/test-print', [PrinterConfigController::class, 'concernTestPrint'], 'printer_config', 'view');
 
 // Variants Catalog
 $router->get('/m/variants', [VariantController::class, 'index'], 'stocks', 'view');
