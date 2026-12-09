@@ -2421,13 +2421,14 @@ class ExportCenterService {
             $rowTotalCost = is_numeric($row['total_cost']) ? round((float)$row['total_cost'] + $stockVal, 2) : $row['total_cost'];
             $rowTotalSelling = round((float)$row['total_selling'] + $stockSellVal, 2);
             $rowExpectedPl = is_numeric($row['expected_profit']) ? round((float)$row['expected_profit'] + $stockExpPl, 2) : $row['expected_profit'];
+            $genQty = max((float)$row['generated_qty'], (float)$row['sold_qty'] + $curStock);
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
                 'PRODUCT / BRAND / VARIANT' => $row['product'],
                 'HSN CODE' => $row['hsn_code'],
                 'SUPPLIER / BUYERS' => $row['supplier_buyers'],
-                'GEN / SOLD' => $formatQty($row['generated_qty']) . ' / ' . $formatQty($row['sold_qty']),
+                'GEN / SOLD' => $formatQty($genQty) . ' / ' . $formatQty($row['sold_qty']),
                 'CURRENT STOCK' => $formatQty($curStock),
                 'STOCK VALUE' => $stockVal,
                 'STOCK EXPECTED P/L' => $stockExpPl,
