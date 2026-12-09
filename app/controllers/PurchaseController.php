@@ -1301,6 +1301,8 @@ class PurchaseController extends Controller
             : [$concernId, $invoiceNo, $otherModule];
         $otherBill = DB::fetch(
             "SELECT pb.id, pb.supplier_id, pb.bill_no,
+                    pb.bill_date, pb.payment_status, pb.payment_method,
+                    pb.tax_mode, pb.gst_type, pb.notes, pb.attachment_path,
                     COALESCE(SUM(pbi.qty), 0) AS invoice_qty
              FROM purchase_bills pb
              LEFT JOIN purchase_bill_items pbi ON pbi.purchase_bill_id = pb.id
@@ -1318,6 +1320,13 @@ class PurchaseController extends Controller
                 'id' => (int) $otherBill['id'],
                 'supplier_id' => (int) $otherBill['supplier_id'],
                 'bill_no' => (string) $otherBill['bill_no'],
+                'bill_date' => (string) ($otherBill['bill_date'] ?? ''),
+                'payment_status' => (string) ($otherBill['payment_status'] ?? ''),
+                'payment_method' => (string) ($otherBill['payment_method'] ?? ''),
+                'tax_mode' => (string) ($otherBill['tax_mode'] ?? ''),
+                'gst_type' => (string) ($otherBill['gst_type'] ?? ''),
+                'notes' => (string) ($otherBill['notes'] ?? ''),
+                'has_attachment' => !empty($otherBill['attachment_path']),
                 'source_module' => $otherModule,
                 'invoice_qty' => $invoiceQty,
                 'product_adding_qty' => 0.0,

@@ -126,7 +126,7 @@ unset($grpMods);
                                 <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-envelope"></i>
                                 </span>
-                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="staff@company.com" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off">
+                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="staff@company.com (optional)" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" autocomplete="off">
                             </div>
                             <div id="staff_create_email_error" class="invalid-feedback <?= !empty($fieldErrors['email']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['email'] ?? '') ?></div>
                         </div>
@@ -1185,9 +1185,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '',
             staff_create_email: input => {
                 const email = input.value.trim();
-                return !email
-                    ? 'Email address is required.'
-                    : (!input.checkValidity() ? 'Enter a valid email address.' : '');
+                return email && !input.checkValidity() ? 'Enter a valid email address.' : '';
             },
             staff_create_password: input => {
                 const password = input.value.trim();

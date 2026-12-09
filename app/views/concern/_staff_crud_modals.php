@@ -72,7 +72,7 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
                             <i class="bi bi-envelope me-1 text-primary"></i> Email Address *
                         </label>
-                        <input type="email" name="email" id="edit_staff_email" class="form-control" required>
+                        <input type="email" name="email" id="edit_staff_email" class="form-control">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">

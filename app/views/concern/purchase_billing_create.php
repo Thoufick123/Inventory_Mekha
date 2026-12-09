@@ -7274,6 +7274,29 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     supplierInput.setCustomValidity('');
                 }
+                if (!isEditMode) {
+                    const setIfPresent = (selector, val) => {
+                        if (!val) return;
+                        const el = form.querySelector(selector);
+                        if (el) {
+                            el.value = val;
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    };
+                    setIfPresent('[name="bill_date"]', matchedPurchaseBill.bill_date);
+                    setIfPresent('[name="payment_status"]', matchedPurchaseBill.payment_status);
+                    setIfPresent('[name="payment_method"]', matchedPurchaseBill.payment_method);
+                    setIfPresent('[name="tax_mode"]', matchedPurchaseBill.tax_mode);
+                    setIfPresent('[name="gst_type"]', matchedPurchaseBill.gst_type);
+                    setIfPresent('[name="notes"]', matchedPurchaseBill.notes);
+                    if (matchedPurchaseBill.has_attachment && attachmentsInput) {
+                        attachmentsInput.required = false;
+                    }
+                    if (invoiceStatus) {
+                        invoiceStatus.textContent = 'Matched invoice found — supplier, payment, tax & attachment details auto-loaded.';
+                        invoiceStatus.className = 'form-text small text-success';
+                    }
+                }
                 updateProductAddingQtyMismatchAlert();
             } else {
                 if (attachmentsInput && !hasExistingAttachments) {
