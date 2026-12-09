@@ -221,6 +221,10 @@ class PurchaseController extends Controller
     public function updateSupplierAjax(): void
     {
         $this->validateCsrf();
+        if (!Auth::isSuperAdmin() && !Auth::can('purchase_billing', 'edit') && !Auth::can('product_adding', 'edit')) {
+            $this->renderJson(['success' => false, 'message' => 'You do not have permission to edit suppliers.'], 403);
+            return;
+        }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
         $cid = Auth::concernId();
@@ -302,6 +306,10 @@ class PurchaseController extends Controller
     public function deleteSupplierAjax(): void
     {
         $this->validateCsrf();
+        if (!Auth::isSuperAdmin() && !Auth::can('purchase_billing', 'delete') && !Auth::can('product_adding', 'delete')) {
+            $this->renderJson(['success' => false, 'message' => 'You do not have permission to delete suppliers.'], 403);
+            return;
+        }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
         $cid = Auth::concernId();
@@ -345,11 +353,29 @@ class PurchaseController extends Controller
         $toDate = is_scalar($_GET['to_date'] ?? null) ? (string) $_GET['to_date'] : null;
         $dateScope = ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = 'SELECT pb.*, s.name AS supplier_name, con.name AS concern_name, con.code AS concern_code,
-                       (SELECT COUNT(*) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS items_count
+        $sql = "SELECT pb.*, s.name AS supplier_name, con.name AS concern_name, con.code AS concern_code,
+                       (SELECT COUNT(*) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS items_count,
+                       (SELECT COALESCE(SUM(pbi.qty), 0) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS total_qty,
+                       CASE
+                           WHEN pb.inward_status = 'completed' THEN 'completed'
+                           WHEN EXISTS (
+                               SELECT 1 FROM purchase_bill_items pbi_inw
+                               WHERE pbi_inw.purchase_bill_id = pb.id AND pbi_inw.inward_status = 'completed'
+                           ) THEN 'completed'
+                           WHEN TRIM(COALESCE(pb.supplier_invoice_no, '')) != '' AND EXISTS (
+                               SELECT 1 FROM purchase_bills pa_pb
+                               JOIN purchase_bill_items pa_pbi ON pa_pbi.purchase_bill_id = pa_pb.id
+                               WHERE pa_pb.concern_id = pb.concern_id
+                                 AND COALESCE(pa_pb.supplier_id, 0) = COALESCE(pb.supplier_id, 0)
+                                 AND LOWER(TRIM(COALESCE(pa_pb.supplier_invoice_no, ''))) = LOWER(TRIM(pb.supplier_invoice_no))
+                                 AND pa_pb.source_module = 'product_adding'
+                                 AND (pa_pb.inward_status = 'completed' OR pa_pbi.inward_status = 'completed')
+                           ) THEN 'completed'
+                           ELSE COALESCE(NULLIF(pb.inward_status, ''), 'pending')
+                       END AS resolved_inward_status
                 FROM purchase_bills pb
                 JOIN suppliers s ON pb.supplier_id = s.id
-                LEFT JOIN concerns con ON pb.concern_id = con.id';
+                LEFT JOIN concerns con ON pb.concern_id = con.id";
         $where = ["COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = 'purchase_billing'"];
         $params = [];
         if ($cid) {
@@ -368,11 +394,12 @@ class PurchaseController extends Controller
         $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY pb.id DESC';
         $bills = DB::fetchAll($sql, $params);
+        $bills = PurchaseBillSourceService::attachInvoiceSyncStatus($bills, $cid ?: null);
 
         $headers = [
             'Bill No.', 'Invoice No.', 'Date', 'Supplier', 'Items Qty',
             'Total (INR)', 'Tax (INR)', 'Net Amount (INR)', 'Paid (INR)',
-            'Payment Status', 'Inward Status', 'Concern'
+            'Payment Status', 'Inward Status', 'Sync Status', 'Concern'
         ];
 
         $rows = [];
@@ -394,12 +421,13 @@ class PurchaseController extends Controller
                 number_format($net, 2),
                 number_format($paid, 2),
                 strtoupper($b['payment_status'] ?? 'PENDING'),
-                strtoupper($b['inward_status'] ?? 'PENDING'),
+                strtoupper($b['resolved_inward_status'] ?? $b['inward_status'] ?? 'PENDING'),
+                $b['sync_label'] ?? '-',
                 $b['concern_name'] ?? 'Consolidated'
             ];
         }
 
-        $totals = ['Total Bills: ' . count($bills), '', '', '', '', '', 'Total Net / Paid:', number_format($sumNet, 2), number_format($sumPaid, 2), '', '', ''];
+        $totals = ['Total Bills: ' . count($bills), '', '', '', '', '', 'Total Net / Paid:', number_format($sumNet, 2), number_format($sumPaid, 2), '', '', '', ''];
 
         $metadata = [
             'Report Title' => 'Purchase Invoices Register Report',
@@ -1017,7 +1045,6 @@ class PurchaseController extends Controller
             'HSN Code',
             'Quantity',
             'Unit',
-            'Weight (kg)',
             'Unit Price (INR)',
             'Tax Mode',
             'GST Type',
@@ -1033,7 +1060,6 @@ class PurchaseController extends Controller
         $totalTax = 0.0;
         $totalNet = 0.0;
         $totalQty = 0.0;
-        $totalWt = 0.0;
 
         foreach ($items as $idx => $item) {
             $secType = (string) ($item['section_type'] ?? '');
@@ -1059,16 +1085,6 @@ class PurchaseController extends Controller
             }
 
             $qty = (float) ($item['qty'] ?? 1);
-            $weight = (float) ($item['net_weight'] ?? 0);
-            if ($weight <= 0 && (float) ($item['gross_weight'] ?? 0) > 0) {
-                $weight = (float) $item['gross_weight'];
-            }
-            if ($weight <= 0 && (float) ($item['weight_per_roll'] ?? 0) > 0) {
-                $weight = (float) $item['weight_per_roll'] * max(1.0, $qty);
-            }
-            if ($weight <= 0 && (float) ($item['variant_weight'] ?? 0) > 0) {
-                $weight = (float) $item['variant_weight'] * max(1.0, $qty);
-            }
             $unitPrice = (float) ($item['unit_price'] ?? 0);
             $baseVal = (float) ($item['total_price'] ?? 0);
             $taxVal = (float) ($item['tax_amount'] ?? 0);
@@ -1076,7 +1092,6 @@ class PurchaseController extends Controller
             $gstRate = (float) ($item['gst_rate'] ?? 0);
 
             $totalQty += $qty;
-            $totalWt += $weight;
             $totalBase += $baseVal;
             $totalTax += $taxVal;
             $totalNet += $totalVal;
@@ -1089,7 +1104,6 @@ class PurchaseController extends Controller
                 $item['hsn_code'] ?: '-',
                 $qty,
                 $item['unit'] ?: 'Pcs',
-                number_format($weight, 3, '.', ''),
                 number_format($unitPrice, 2, '.', ''),
                 $item['tax_mode'] ?: 'Exclude GST',
                 $item['gst_type'] ?: 'Exempted',
@@ -1110,7 +1124,6 @@ class PurchaseController extends Controller
             '',
             number_format($totalQty, 2, '.', ''),
             '',
-            number_format($totalWt, 3, '.', ''),
             '',
             '',
             '',

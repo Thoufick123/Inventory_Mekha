@@ -34,6 +34,9 @@ $assetPageMarginCss = sprintf(
             <h4 class="fw-bold mb-1 text-dark">Enterprise Asset Management</h4>
         </div>
         <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAssetLedger">
+                <i class="bi bi-journal-text me-1"></i> Asset Ledger
+            </button>
             <?php if (\App\Core\Auth::can('outward', 'add')): ?>
             <button type="button" class="btn btn-outline-success shadow-sm" onclick="openAssetTransferModal()">
                 <i class="bi bi-box-arrow-up-right me-1"></i> Outward Asset
@@ -122,7 +125,16 @@ $assetPageMarginCss = sprintf(
                                 <td class="text-center">
                                     <input type="checkbox" class="form-check-input asset-row-checkbox" value="<?= (int)$a['id'] ?>" data-asset="<?= htmlspecialchars(json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>" aria-label="Select <?= htmlspecialchars($a['asset_code']) ?>">
                                 </td>
-                                <td><span class="badge bg-dark font-monospace"><?= htmlspecialchars($a['asset_code']) ?></span></td>
+                                <td>
+                                    <?php
+                                        $rowQty = max(1, (int)($a['quantity'] ?? 1));
+                                        $uAssigns = !empty($a['unit_assignments']) && is_array($a['unit_assignments']) ? $a['unit_assignments'] : [];
+                                        $firstLbl = (string)($uAssigns[0]['label_code'] ?? ($a['asset_code'] . ' - 1/' . $rowQty));
+                                        $lastLbl = (string)($uAssigns[count($uAssigns) - 1]['label_code'] ?? ($a['asset_code'] . ' - ' . $rowQty . '/' . $rowQty));
+                                    ?>
+                                    <span class="badge bg-dark font-monospace"><?= $rowQty === 1 ? htmlspecialchars($firstLbl) : htmlspecialchars($firstLbl . ' .. ' . preg_replace('/^.*-\s*/', '', $lastLbl)) ?></span>
+                                    <span class="badge bg-secondary-subtle text-dark border ms-1">Qty: <?= $rowQty ?></span>
+                                </td>
                                 <td class="fw-bold text-dark"><?= htmlspecialchars($a['name']) ?></td>
                                 <td class="text-muted small" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($a['notes'] ?: '') ?>"><?= htmlspecialchars($a['notes'] ?: '-') ?></td>
                                 <td><?= htmlspecialchars($a['category'] ?: 'General') ?></td>
@@ -159,6 +171,9 @@ $assetPageMarginCss = sprintf(
                                         </button>
                                         <?php endif; ?>
                                         <?php if (\App\Core\Auth::can('admin_assets', 'edit')): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick='openLabelEditModal(<?= json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Label Edit &amp; Regenerate">
+                                            <i class="bi bi-qr-code"></i>
+                                        </button>
                                         <button type="button" class="btn btn-sm btn-outline-primary" onclick='openEditAssetModal(<?= json_encode($a, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit Asset">
                                             <i class="bi bi-pencil"></i>
                                         </button>
@@ -179,6 +194,101 @@ $assetPageMarginCss = sprintf(
                     <?php endif; ?>
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Asset Ledger -->
+<div class="modal fade" id="modalAssetLedger" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0"><i class="bi bi-journal-text text-primary me-2"></i>Asset Ledger</h5>
+                    <small class="text-muted">Complete asset details, unit staff assignments, and lifecycle history.</small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="text" id="assetLedgerSearch" class="form-control form-control-sm" style="min-width: 240px;" placeholder="Filter ledger by code, name, staff, event...">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small" id="assetLedgerTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date / Time</th>
+                                <th>Event</th>
+                                <th>Asset Code</th>
+                                <th>Asset Name</th>
+                                <th class="text-center">Qty</th>
+                                <th>Category</th>
+                                <th>Concern</th>
+                                <th>Location</th>
+                                <th class="text-end">Purchase Cost</th>
+                                <th class="text-end">Current Value</th>
+                                <th>Status</th>
+                                <th>Exact Changes</th>
+                                <th>Reason</th>
+                                <th>By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($assetLedger)): ?>
+                                <tr><td colspan="14" class="text-center py-4 text-muted">No asset ledger entries recorded yet.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($assetLedger as $led): ?>
+                                    <?php
+                                        $ev = strtoupper((string)($led['event_type'] ?? 'INFO'));
+                                        $evBadge = $ev === 'REGISTERED' ? 'bg-success' : (($ev === 'STAFF CHANGED' || $ev === 'STAFF ASSIGNED') ? 'bg-info text-dark' : ($ev === 'UPDATED' ? 'bg-primary' : ($ev === 'DISPOSED' || $ev === 'DELETED' ? 'bg-danger' : 'bg-secondary')));
+                                        $st = (string)($led['asset_status'] ?? ($ev === 'DELETED' ? 'deleted' : 'active'));
+                                        $rawDetails = (string)($led['details'] ?: '-');
+                                        $detailParts = preg_split('/\s*(?:,|\|)\s*(?=AST-)/', $rawDetails) ?: [$rawDetails];
+                                    ?>
+                                    <?php foreach ($detailParts as $detailLine): ?>
+                                    <?php
+                                        $cleanDetail = trim((string)$detailLine);
+                                        $displayLedCode = (string)$led['asset_code'];
+                                        $displayLedDetail = $cleanDetail;
+                                        if (preg_match('/^(AST-[A-Z0-9-]+(?:\s*-\s*\d+\/\d+)?)\s*(?::|->)\s*(.+)$/i', $cleanDetail, $cm)) {
+                                            $displayLedCode = trim($cm[1]);
+                                            $displayLedDetail = trim($cm[2]);
+                                        } elseif (max(1, (int)($led['quantity'] ?? 1)) === 1 && strpos($displayLedCode, ' - ') === false) {
+                                            $displayLedCode .= ' - 1/1';
+                                        }
+                                    ?>
+                                    <tr class="asset-ledger-row">
+                                        <td class="text-nowrap font-monospace"><?= htmlspecialchars(date('d M Y H:i', strtotime((string)$led['created_at']))) ?></td>
+                                        <td class="text-nowrap"><span class="badge <?= $evBadge ?>"><?= htmlspecialchars($ev) ?></span></td>
+                                        <td class="text-nowrap"><span class="badge bg-dark font-monospace"><?= htmlspecialchars($displayLedCode) ?></span></td>
+                                        <td class="text-nowrap fw-semibold text-dark"><?= htmlspecialchars((string)$led['asset_name']) ?></td>
+                                        <td class="text-nowrap text-center fw-bold"><?= max(1, (int)($led['quantity'] ?? 1)) ?></td>
+                                        <td class="text-nowrap"><?= htmlspecialchars((string)($led['asset_category'] ?: 'General')) ?></td>
+                                        <td class="text-nowrap"><?= htmlspecialchars((string)($led['concern_name'] ?: '-')) ?></td>
+                                        <td class="text-nowrap"><?= htmlspecialchars((string)($led['asset_location'] ?: '-')) ?></td>
+                                        <td class="text-nowrap text-end">₹<?= number_format((float)($led['asset_purchase_cost'] ?? 0), 2) ?></td>
+                                        <td class="text-nowrap text-end fw-semibold">₹<?= number_format((float)($led['asset_current_value'] ?? 0), 2) ?></td>
+                                        <td class="text-nowrap"><span class="badge <?= $st === 'active' ? 'bg-success' : ($st === 'maintenance' ? 'bg-warning text-dark' : 'bg-secondary') ?>"><?= ucfirst($st) ?></span></td>
+                                        <td class="text-nowrap"><?= htmlspecialchars($displayLedDetail) ?></td>
+                                        <td class="text-nowrap">
+                                            <?php if (!empty($led['reason'])): ?>
+                                                <span class="badge bg-warning-subtle text-dark border"><?= htmlspecialchars((string)$led['reason']) ?></span>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-nowrap"><?= htmlspecialchars((string)($led['performed_by_name'] ?: 'System')) ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
         </div>
     </div>
 </div>
@@ -235,9 +345,26 @@ $assetPageMarginCss = sprintf(
                         <option value="">Select asset to add...</option>
                         <?php foreach ($assets as $asset): ?>
                             <?php if ($asset['status'] === 'active' && empty($asset['transfer_pending']) && !empty($asset['concern_id'])): ?>
-                                <option value="<?= (int)$asset['id'] ?>" data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>" data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>" data-asset-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>" disabled>
-                                    <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($asset['asset_code']) ?>)
-                                </option>
+                                <?php
+                                    $uList = !empty($asset['unit_assignments']) && is_array($asset['unit_assignments'])
+                                        ? $asset['unit_assignments']
+                                        : [['unit_no' => 1, 'label_code' => $asset['asset_code'] . ' - 1/1', 'staff_name' => '']];
+                                ?>
+                                <?php foreach ($uList as $uItem): ?>
+                                    <?php
+                                        $uCode = (string)($uItem['label_code'] ?? ($asset['asset_code'] . ' - 1/1'));
+                                        $uStaff = trim((string)($uItem['staff_name'] ?? ''));
+                                    ?>
+                                    <option value="<?= htmlspecialchars($uCode, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-asset-id="<?= (int)$asset['id'] ?>"
+                                            data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>"
+                                            data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-asset-code="<?= htmlspecialchars($uCode, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-base-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>"
+                                            disabled>
+                                        <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($uCode) ?>)<?= $uStaff !== '' ? ' — ' . htmlspecialchars($uStaff) : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
                             <?php endif; ?>
                         <?php endforeach; ?>
                     </select>
@@ -319,9 +446,15 @@ $assetPageMarginCss = sprintf(
                     <input type="text" name="asset_code" id="add_asset_code" class="form-control text-uppercase" value="AST-MCH-<?= str_pad((string)$nextAssetId, 3, '0', STR_PAD_LEFT) ?>" data-next-id="<?= (int)$nextAssetId ?>" readonly required>
                     <small class="text-muted">Generated automatically from the category.</small>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Asset Name *</label>
-                    <input type="text" name="name" class="form-control" placeholder="e.g. Brother Automatic Overlock Machine" required>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Asset Name *</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Brother Automatic Overlock Machine" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Quantity *</label>
+                        <input type="number" name="quantity" id="add_asset_quantity" class="form-control" min="1" step="1" value="1" required>
+                    </div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
@@ -417,6 +550,13 @@ $assetPageMarginCss = sprintf(
                     <label class="form-label small fw-semibold">Maintenance Notes</label>
                     <textarea name="notes" class="form-control" rows="2" placeholder="Warranty or AMC details"></textarea>
                 </div>
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="badge bg-secondary-subtle text-dark border" id="add_asset_labels_count">1 label</span>
+                    </div>
+                    <div id="add_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;"></div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -438,13 +578,22 @@ $assetPageMarginCss = sprintf(
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Asset Code *</label>
-                    <input type="text" name="asset_code" id="edit_asset_code" class="form-control text-uppercase" required>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="flex-grow-1">
+                        <label class="form-label small fw-semibold">Asset Code *</label>
+                        <input type="text" name="asset_code" id="edit_asset_code" class="form-control text-uppercase" required>
+                    </div>
+                    <div id="edit_asset_qr" class="p-1 bg-white border rounded" style="width: 68px; height: 68px; flex-shrink: 0;"></div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Asset Name *</label>
-                    <input type="text" name="name" id="edit_asset_name" class="form-control" required>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Asset Name *</label>
+                        <input type="text" name="name" id="edit_asset_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Quantity *</label>
+                        <input type="number" name="quantity" id="edit_asset_quantity" class="form-control" min="1" step="1" value="1" required>
+                    </div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-md-6">
@@ -523,10 +672,107 @@ $assetPageMarginCss = sprintf(
                         <input type="text" name="notes" id="edit_asset_notes" class="form-control">
                     </div>
                 </div>
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="badge bg-secondary-subtle text-dark border" id="edit_asset_labels_count">1 label</span>
+                    </div>
+                    <div id="edit_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;"></div>
+                    <div id="edit_staff_change_reason_wrap" class="mt-2 pt-2 border-top d-none">
+                        <label class="form-label small fw-bold text-danger mb-1" for="edit_staff_change_reason">
+                            <i class="bi bi-exclamation-circle me-1"></i> Reason for Staff Name Change *
+                        </label>
+                        <input type="text" name="staff_change_reason" id="edit_staff_change_reason" class="form-control form-control-sm" maxlength="255" placeholder="Enter reason for changing assigned staff...">
+                    </div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary">Update Asset</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Label Edit & Regenerate -->
+<div class="modal fade" id="modalEditAssetLabel" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/admin/assets/label-edit') ?>" method="POST" class="modal-content">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="asset_id" id="label_edit_asset_id" value="">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-qr-code me-2 text-primary"></i>Label Edit &amp; Regenerate</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-2 bg-light h-100">
+                            <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:.7rem;">Existing Label &amp; Details</div>
+                            <div class="d-flex align-items-center gap-2 bg-white border rounded p-2">
+                                <div id="label_edit_existing_qr" class="p-1 bg-white border rounded" style="width: 58px; height: 58px; flex-shrink: 0;"></div>
+                                <div class="small lh-sm" style="min-width:0;">
+                                    <div class="font-monospace fw-bold text-dark" id="label_edit_existing_code">-</div>
+                                    <div class="fw-semibold text-dark text-truncate" id="label_edit_existing_name">-</div>
+                                    <div class="text-muted" id="label_edit_existing_cat">-</div>
+                                    <div class="text-muted text-truncate" id="label_edit_existing_meta">-</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="border border-primary border-opacity-25 rounded-3 p-2 bg-primary bg-opacity-10 h-100">
+                            <div class="small fw-bold text-primary text-uppercase mb-2" style="font-size:.7rem;">New Label Preview</div>
+                            <div class="d-flex align-items-center gap-2 bg-white border rounded p-2">
+                                <div id="label_edit_new_qr" class="p-1 bg-white border rounded" style="width: 58px; height: 58px; flex-shrink: 0;"></div>
+                                <div class="small lh-sm" style="min-width:0;">
+                                    <div class="font-monospace fw-bold text-primary" id="label_edit_new_code">-</div>
+                                    <div class="fw-semibold text-dark text-truncate" id="label_edit_new_name">-</div>
+                                    <div class="text-muted" id="label_edit_new_cat">-</div>
+                                    <div class="text-muted text-truncate" id="label_edit_new_meta">-</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Asset Code *</label>
+                        <input type="text" name="asset_code" id="label_edit_code" class="form-control text-uppercase" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Asset Name (Label Title) *</label>
+                        <input type="text" name="name" id="label_edit_name" class="form-control" required>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <input type="text" name="category" id="label_edit_category" class="form-control" maxlength="100">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Location / Room</label>
+                        <input type="text" name="location" id="label_edit_location" class="form-control" maxlength="100">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Concern Name on Label</label>
+                        <input type="text" name="label_concern_name" id="label_edit_concern_name" class="form-control" maxlength="150">
+                    </div>
+                </div>
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-upc-scan text-primary me-1"></i> Unit Label Codes</span>
+                        <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small" onclick="regenerateDefaultUnitLabels()">
+                            <i class="bi bi-arrow-repeat me-1"></i> Regenerate Default Codes
+                        </button>
+                    </div>
+                    <div id="label_edit_units_list" class="d-flex flex-column gap-2" style="max-height: 240px; overflow-y: auto;"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-outline-primary">Save Label Changes</button>
+                <button type="submit" name="print_after_save" value="1" class="btn btn-primary"><i class="bi bi-printer me-1"></i> Save &amp; Print New Labels</button>
             </div>
         </form>
     </div>
@@ -576,8 +822,9 @@ $assetPageMarginCss = sprintf(
 
 <!-- Modal View Asset -->
 <div class="modal fade" id="modalViewAsset" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <input type="hidden" id="view_asset_id" value="">
             <div class="modal-header border-bottom px-4 py-3 bg-light">
                 <div class="d-flex align-items-center gap-2">
                     <span style="width: 36px; height: 36px; background: #e0f2fe; color: #0284c7; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem;">
@@ -591,8 +838,9 @@ $assetPageMarginCss = sprintf(
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-                    <div>
+                <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-3 gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                    <div id="view_asset_qr" class="p-1 bg-white border rounded" style="width: 68px; height: 68px; flex-shrink: 0;"></div>
+                    <div class="flex-grow-1">
                         <span class="text-secondary small d-block">Current Valuation</span>
                         <span class="fw-bold fs-5 text-dark font-monospace" id="view_asset_current_val">₹0.00</span>
                     </div>
@@ -602,7 +850,11 @@ $assetPageMarginCss = sprintf(
                     </div>
                 </div>
 
-                <ul class="list-group list-group-flush small">
+                <ul class="list-group list-group-flush small mb-3">
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-layers text-primary me-2"></i>Quantity:</span>
+                        <span class="badge bg-dark" id="view_asset_quantity">1</span>
+                    </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-tag text-primary me-2"></i>Category:</span>
                         <strong class="text-dark" id="view_asset_category">-</strong>
@@ -628,6 +880,34 @@ $assetPageMarginCss = sprintf(
                         <div class="text-dark p-2 bg-light rounded" id="view_asset_notes">-</div>
                     </li>
                 </ul>
+
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="badge bg-secondary-subtle text-dark border" id="view_asset_labels_count">1 label</span>
+                    </div>
+                    <div id="view_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 240px; overflow-y: auto;"></div>
+                </div>
+
+                <div class="border rounded-3 p-3 bg-light mt-3" id="view_asset_staff_history_wrap">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-clock-history text-primary me-1"></i> Staff Name Change History</span>
+                        <span class="badge bg-secondary-subtle text-dark border" id="view_asset_staff_history_count">0 records</span>
+                    </div>
+                    <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0 small bg-white">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-nowrap">Date</th>
+                                    <th class="text-nowrap">Change</th>
+                                    <th class="text-nowrap">Reason</th>
+                                    <th class="text-nowrap">By</th>
+                                </tr>
+                            </thead>
+                            <tbody id="view_asset_staff_history_body"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer border-top px-4 py-2 bg-light">
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
@@ -661,14 +941,15 @@ function renderAssetTransferSelectedList() {
                 <strong class="text-dark">${escapeAssetHtml(item.name)}</strong>
                 <span class="text-muted font-monospace ms-1">${escapeAssetHtml(item.code)}</span>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" aria-label="Remove asset" onclick="removeAssetTransferItem('${escapeAssetHtml(item.id)}')">
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" aria-label="Remove asset" onclick="removeAssetTransferItem('${escapeAssetHtml(item.key)}')">
                 <i class="bi bi-x-lg"></i>
             </button>
         </div>
     `).join('');
-    hiddenEl.innerHTML = assetTransferSelectedItems.map(item =>
-        `<input type="hidden" name="asset_ids[]" value="${escapeAssetHtml(item.id)}">`
-    ).join('');
+    const uniqueAssetIds = Array.from(new Set(assetTransferSelectedItems.map(item => item.assetId).filter(Boolean)));
+    hiddenEl.innerHTML =
+        uniqueAssetIds.map(aid => `<input type="hidden" name="asset_ids[]" value="${escapeAssetHtml(aid)}">`).join('') +
+        assetTransferSelectedItems.map(item => `<input type="hidden" name="asset_unit_codes[]" value="${escapeAssetHtml(item.code)}">`).join('');
 }
 
 function escapeAssetHtml(str) {
@@ -679,20 +960,21 @@ function escapeAssetHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-function addAssetTransferItem(id, name, code) {
-    const strId = String(id || '').trim();
-    if (!strId) return false;
-    if (assetTransferSelectedItems.some(item => item.id === strId)) {
+function addAssetTransferItem(unitKey, assetId, name, code) {
+    const strKey = String(unitKey || code || assetId || '').trim();
+    const strAssetId = String(assetId || '').trim();
+    if (!strKey || !strAssetId) return false;
+    if (assetTransferSelectedItems.some(item => item.key === strKey)) {
         return false;
     }
-    assetTransferSelectedItems.push({ id: strId, name: name || 'Asset', code: code || '' });
+    assetTransferSelectedItems.push({ key: strKey, assetId: strAssetId, name: name || 'Asset', code: code || strKey });
     renderAssetTransferSelectedList();
     return true;
 }
 
-function removeAssetTransferItem(id) {
-    const strId = String(id || '');
-    assetTransferSelectedItems = assetTransferSelectedItems.filter(item => item.id !== strId);
+function removeAssetTransferItem(unitKey) {
+    const strKey = String(unitKey || '');
+    assetTransferSelectedItems = assetTransferSelectedItems.filter(item => item.key !== strKey);
     renderAssetTransferSelectedList();
 }
 
@@ -742,9 +1024,13 @@ function filterAssetTransferOptions() {
     Array.from(assetSelect.options).forEach(option => {
         if (!option.value) return;
         const assetConcernId = option.dataset.concernId || '';
-        option.disabled = !sourceId || assetConcernId !== sourceId;
+        const hideOrDisable = !sourceId || assetConcernId !== sourceId;
+        option.disabled = hideOrDisable;
+        option.hidden = hideOrDisable;
     });
-    if (!sourceId) assetSelect.value = '';
+    if (!sourceId || (assetSelect.selectedIndex > 0 && assetSelect.options[assetSelect.selectedIndex]?.hidden)) {
+        assetSelect.value = '';
+    }
 }
 
 function updateAssetTransferSelection() {
@@ -753,11 +1039,12 @@ function updateAssetTransferSelection() {
     if (!selectedAsset || !selectedAsset.value) return;
     const added = addAssetTransferItem(
         selectedAsset.value,
+        selectedAsset.dataset.assetId || '',
         selectedAsset.dataset.assetName || '',
         selectedAsset.dataset.assetCode || ''
     );
     setAssetTransferScanFeedback(
-        added ? `Added ${selectedAsset.dataset.assetCode || selectedAsset.dataset.assetName}.` : 'This asset is already in the dispatch list.',
+        added ? `Added ${selectedAsset.dataset.assetCode || selectedAsset.dataset.assetName}.` : 'This asset label is already in the dispatch list.',
         added ? 'success' : 'muted'
     );
     assetSelect.value = '';
@@ -783,10 +1070,13 @@ function processAssetTransferScan(scannedValue = null) {
     }
 
     const assetSelect = document.getElementById('asset_transfer_id');
+    const upperScan = scannedCode.toUpperCase();
     const match = Array.from(assetSelect.options).find(option =>
+        option.value && !option.disabled && String(option.dataset.assetCode || '').toUpperCase() === upperScan
+    ) || Array.from(assetSelect.options).find(option =>
         option.value && !option.disabled && (
-            option.value === scannedCode ||
-            String(option.dataset.assetCode || '').toUpperCase() === scannedCode.toUpperCase()
+            String(option.dataset.baseCode || '').toUpperCase() === upperScan ||
+            String(option.dataset.assetId || '') === scannedCode
         )
     );
     if (!match) {
@@ -794,7 +1084,7 @@ function processAssetTransferScan(scannedValue = null) {
         return false;
     }
 
-    const added = addAssetTransferItem(match.value, match.dataset.assetName || '', match.dataset.assetCode || '');
+    const added = addAssetTransferItem(match.value, match.dataset.assetId || '', match.dataset.assetName || '', match.dataset.assetCode || '');
     scanInput.value = '';
     scanInput.focus();
     setAssetTransferScanFeedback(
@@ -937,52 +1227,88 @@ function printAssetLabels(assets) {
     printWindow.document.body.appendChild(grid);
 
     const qrTargets = [];
-    assets.forEach((asset, index) => {
-        const label = printWindow.document.createElement('main');
-        label.className = 'asset-label';
-        const details = printWindow.document.createElement('section');
-        details.className = 'asset-label-details';
-        const addLine = (className, text) => {
-            const element = printWindow.document.createElement('div');
-            element.className = className;
-            element.textContent = text;
-            details.appendChild(element);
-        };
-        addLine('asset-code', asset.asset_code || '');
-        addLine('asset-name', asset.name || '');
-        addLine('asset-detail', asset.category || 'General');
-        addLine('asset-detail', [asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
-        const qr = printWindow.document.createElement('div');
-        qr.className = 'asset-qr';
-        qr.id = 'asset-label-qr-' + index;
-        label.append(qr, details);
-        grid.appendChild(label);
-        qrTargets.push({ qr, asset });
+    let labelIndex = 0;
+    assets.forEach((asset) => {
+        const unitList = (Array.isArray(asset.unit_assignments) && asset.unit_assignments.length > 0)
+            ? asset.unit_assignments
+            : Array.from({ length: Math.max(1, parseInt(asset.quantity || 1, 10) || 1) }, (_, idx) => ({
+                unit_no: idx + 1,
+                label_code: (asset.asset_code || '') + ' - ' + (idx + 1) + '/' + Math.max(1, parseInt(asset.quantity || 1, 10) || 1)
+            }));
+        unitList.forEach((unitObj) => {
+            const label = printWindow.document.createElement('main');
+            label.className = 'asset-label';
+            const details = printWindow.document.createElement('section');
+            details.className = 'asset-label-details';
+            const addLine = (className, text) => {
+                const element = printWindow.document.createElement('div');
+                element.className = className;
+                element.textContent = text;
+                details.appendChild(element);
+            };
+            const unitLabelCode = String(unitObj.label_code || (asset.asset_code || ''));
+            addLine('asset-code', unitLabelCode);
+            addLine('asset-name', asset.name || '');
+            addLine('asset-detail', asset.category || 'General');
+            addLine('asset-detail', [asset.label_concern_name || asset.concern_name || 'Concern assignment required', asset.location || ''].filter(Boolean).join(' | '));
+            const qr = printWindow.document.createElement('div');
+            qr.className = 'asset-qr';
+            qr.id = 'asset-label-qr-' + (labelIndex++);
+            label.append(qr, details);
+            grid.appendChild(label);
+            qrTargets.push({ qr, asset, payload: unitLabelCode || String(asset.id || '') });
+        });
     });
 
     const qrScript = printWindow.document.createElement('script');
-    qrScript.src = <?= json_encode(\App\Core\Controller::url('/assets/js/qrcode.min.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    qrScript.src = <?= json_encode(\App\Core\Controller::assetUrl('/assets/js/qrcode.min.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     qrScript.onload = () => {
         if (typeof printWindow.QRCode !== 'function') {
             printWindow.close();
             window.alert('The QR code generator could not be loaded.');
             return;
         }
-        qrTargets.forEach(({ qr, asset }) => {
-            new printWindow.QRCode(qr, {
-                text: String(asset.id || ''),
-                width: <?= $assetCfgQrW ?>,
-                height: <?= $assetCfgQrH ?>,
-                colorDark: '#000000',
-                colorLight: '#ffffff',
-                correctLevel: printWindow.QRCode.CorrectLevel.M
+        const globalScript = printWindow.document.createElement('script');
+        globalScript.src = <?= json_encode(\App\Core\Controller::assetUrl('/assets/js/global-qr-printer.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        globalScript.onload = () => {
+            qrTargets.forEach(({ qr, payload }) => {
+                if (printWindow.GlobalQrPrinter) {
+                    printWindow.GlobalQrPrinter.generateQr(qr, payload, { display_px: <?= $assetCfgQrW ?> });
+                } else {
+                    new printWindow.QRCode(qr, {
+                        text: payload,
+                        width: <?= $assetCfgQrW ?>,
+                        height: <?= $assetCfgQrH ?>,
+                        colorDark: '#000000',
+                        colorLight: '#ffffff',
+                        correctLevel: printWindow.QRCode.CorrectLevel.H
+                    });
+                }
             });
-        });
-        window.setTimeout(() => {
-            printWindow.focus();
-            printWindow.onafterprint = () => printWindow.close();
-            printWindow.print();
-        }, 120);
+            window.setTimeout(() => {
+                printWindow.focus();
+                printWindow.onafterprint = () => printWindow.close();
+                printWindow.print();
+            }, 120);
+        };
+        globalScript.onerror = () => {
+            qrTargets.forEach(({ qr, payload }) => {
+                new printWindow.QRCode(qr, {
+                    text: payload,
+                    width: <?= $assetCfgQrW ?>,
+                    height: <?= $assetCfgQrH ?>,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: printWindow.QRCode.CorrectLevel.H
+                });
+            });
+            window.setTimeout(() => {
+                printWindow.focus();
+                printWindow.onafterprint = () => printWindow.close();
+                printWindow.print();
+            }, 120);
+        };
+        printWindow.document.head.appendChild(globalScript);
     };
     qrScript.onerror = () => {
         printWindow.close();
@@ -1115,10 +1441,150 @@ bindAssetCategorySelect(
     'edit_asset_new_category'
 );
 
+function renderAssetQrBox(targetEl, assetId, sizePx) {
+    if (!targetEl) return;
+    targetEl.innerHTML = '';
+    const payload = String(assetId || '').trim();
+    if (!payload) return;
+    if (window.GlobalQrPrinter) {
+        window.GlobalQrPrinter.generateQr(targetEl, payload, { display_px: sizePx });
+    } else if (typeof QRCode === 'function') {
+        new QRCode(targetEl, {
+            text: payload,
+            width: sizePx,
+            height: sizePx,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+        });
+    }
+}
+
+let editOriginalStaffMap = {};
+
+function checkEditStaffReasonRequired() {
+    const list = document.getElementById('edit_asset_labels_list');
+    const wrap = document.getElementById('edit_staff_change_reason_wrap');
+    const reasonInput = document.getElementById('edit_staff_change_reason');
+    if (!list || !wrap || !reasonInput) return false;
+    let changed = false;
+    list.querySelectorAll('input[data-unit-no]').forEach((inp) => {
+        const u = inp.dataset.unitNo;
+        const orig = (editOriginalStaffMap[u] || '').trim();
+        const curr = inp.value.trim();
+        if (orig !== curr) {
+            changed = true;
+        }
+    });
+    if (changed) {
+        wrap.classList.remove('d-none');
+        reasonInput.required = true;
+    } else {
+        wrap.classList.add('d-none');
+        reasonInput.required = false;
+        reasonInput.value = '';
+    }
+    return changed;
+}
+
+function renderAssetUnitStaffRows(containerId, countBadgeId, assetId, assetCode, qty, assignments, readOnly) {
+    const container = document.getElementById(containerId);
+    const countBadge = document.getElementById(countBadgeId);
+    if (!container) return;
+    const totalQty = Math.max(1, parseInt(qty || 1, 10) || 1);
+    if (countBadge) {
+        countBadge.textContent = totalQty + (totalQty === 1 ? ' label' : ' labels');
+    }
+    const existingMap = {};
+    const existingLabelMap = {};
+    container.querySelectorAll('input[data-unit-no]').forEach((inp) => {
+        existingMap[inp.dataset.unitNo] = inp.value;
+        if (inp.dataset.labelCode) {
+            existingLabelMap[inp.dataset.unitNo] = inp.dataset.labelCode;
+        }
+    });
+    const assignmentList = Array.isArray(assignments) ? assignments : [];
+    assignmentList.forEach((item) => {
+        if (item && item.unit_no) {
+            if (!(String(item.unit_no) in existingMap)) {
+                existingMap[String(item.unit_no)] = item.staff_name ? String(item.staff_name) : '';
+            }
+            if (item.label_code && !(String(item.unit_no) in existingLabelMap)) {
+                existingLabelMap[String(item.unit_no)] = String(item.label_code);
+            }
+        }
+    });
+    container.innerHTML = '';
+    const renderCount = assignmentList.length > 0 ? assignmentList.length : totalQty;
+    for (let idx = 0; idx < renderCount; idx++) {
+        const u = assignmentList[idx] && assignmentList[idx].unit_no ? Number(assignmentList[idx].unit_no) : (idx + 1);
+        const row = document.createElement('div');
+        row.className = 'd-flex align-items-center justify-content-between gap-2 bg-white border rounded px-2 py-1';
+
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'd-flex align-items-center gap-2';
+
+        const unitLabelCode = existingLabelMap[String(u)] || ((assetCode || 'ASSET') + ' - ' + u + '/' + totalQty);
+
+        if (String(assetId || '').trim() !== '') {
+            const miniQr = document.createElement('div');
+            miniQr.className = 'p-0 bg-white border rounded';
+            miniQr.style.width = '34px';
+            miniQr.style.height = '34px';
+            miniQr.style.flexShrink = '0';
+            renderAssetQrBox(miniQr, unitLabelCode, 32);
+            leftGroup.appendChild(miniQr);
+        }
+
+        const codeBadge = document.createElement('span');
+        codeBadge.className = 'badge bg-dark font-monospace';
+        codeBadge.textContent = unitLabelCode;
+
+        leftGroup.appendChild(codeBadge);
+
+        if (readOnly) {
+            const staffBadge = document.createElement('span');
+            const assignedName = existingMap[String(u)] || '';
+            staffBadge.className = assignedName ? 'badge bg-primary bg-opacity-10 text-primary border px-2 py-1' : 'text-muted small';
+            staffBadge.textContent = assignedName || 'Unassigned';
+            row.append(leftGroup, staffBadge);
+        } else {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.name = 'unit_staff[' + u + ']';
+            input.dataset.unitNo = String(u);
+            input.dataset.labelCode = unitLabelCode;
+            input.className = 'form-control form-control-sm';
+            input.style.maxWidth = '260px';
+            input.maxLength = 120;
+            input.placeholder = 'Enter staff name...';
+            input.value = existingMap[String(u)] || '';
+            if (containerId === 'edit_asset_labels_list') {
+                input.addEventListener('input', checkEditStaffReasonRequired);
+            }
+            row.append(leftGroup, input);
+        }
+        container.appendChild(row);
+    }
+}
+
+document.getElementById('assetLedgerSearch')?.addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#assetLedgerTable tbody tr.asset-ledger-row').forEach((tr) => {
+        tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+});
+
 function openViewAssetModal(a) {
     if (!a) return;
+    const qty = Math.max(1, parseInt(a.quantity || 1, 10) || 1);
+    document.getElementById('view_asset_id').value = a.id || '';
     document.getElementById('view_asset_name').innerText = a.name || 'Asset';
-    document.getElementById('view_asset_code').innerText = a.asset_code || '';
+    const uAssigns = Array.isArray(a.unit_assignments) ? a.unit_assignments : [];
+    const firstViewLbl = uAssigns.length > 0 && uAssigns[0].label_code ? uAssigns[0].label_code : ((a.asset_code || '') + ' - 1/' + qty);
+    const lastViewLbl = uAssigns.length > 0 && uAssigns[uAssigns.length - 1].label_code ? uAssigns[uAssigns.length - 1].label_code : ((a.asset_code || '') + ' - ' + qty + '/' + qty);
+    document.getElementById('view_asset_code').innerText = qty === 1 ? firstViewLbl : (firstViewLbl + ' .. ' + String(lastViewLbl).replace(/^.*-\s*/, ''));
+    document.getElementById('view_asset_quantity').innerText = String(qty);
     document.getElementById('view_asset_category').innerText = a.category || 'General';
     document.getElementById('view_asset_concern').innerText = a.concern_name || 'Concern assignment required';
     document.getElementById('view_asset_location').innerText = a.location || '-';
@@ -1126,6 +1592,7 @@ function openViewAssetModal(a) {
     document.getElementById('view_asset_notes').innerText = a.notes || 'None';
     document.getElementById('view_asset_cost').innerText = '₹' + parseFloat(a.purchase_cost || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
     document.getElementById('view_asset_current_val').innerText = '₹' + parseFloat(a.current_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
+    renderAssetQrBox(document.getElementById('view_asset_qr'), a.asset_code || a.id, 60);
 
     const statusBadge = document.getElementById('view_asset_status');
     if (a.status === 'active') {
@@ -1139,14 +1606,72 @@ function openViewAssetModal(a) {
         statusBadge.innerText = 'Disposed';
     }
 
+    const viewList = document.getElementById('view_asset_labels_list');
+    if (viewList) viewList.innerHTML = '';
+    renderAssetUnitStaffRows('view_asset_labels_list', 'view_asset_labels_count', a.id, a.asset_code || '', qty, a.unit_assignments || [], true);
+
+    const histBody = document.getElementById('view_asset_staff_history_body');
+    const histCount = document.getElementById('view_asset_staff_history_count');
+    const histItems = Array.isArray(a.staff_history) ? a.staff_history : [];
+    if (histCount) {
+        histCount.textContent = histItems.length + (histItems.length === 1 ? ' record' : ' records');
+    }
+    if (histBody) {
+        histBody.innerHTML = '';
+        if (histItems.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 4;
+            td.className = 'text-center text-muted py-2';
+            td.textContent = 'No staff name changes recorded yet.';
+            tr.appendChild(td);
+            histBody.appendChild(tr);
+        } else {
+            histItems.forEach((h) => {
+                const parts = String(h.details || '-').split(/\s*(?:,|\|)\s*(?=AST-)/);
+                parts.forEach((part) => {
+                    const tr = document.createElement('tr');
+                    const tdDate = document.createElement('td');
+                    tdDate.className = 'text-nowrap font-monospace';
+                    tdDate.textContent = h.created_at || '-';
+
+                    const tdChange = document.createElement('td');
+                    tdChange.className = 'text-nowrap fw-semibold text-dark';
+                    tdChange.textContent = part.trim() || '-';
+
+                    const tdReason = document.createElement('td');
+                    tdReason.className = 'text-nowrap';
+                    if (h.reason) {
+                        const b = document.createElement('span');
+                        b.className = 'badge bg-warning-subtle text-dark border';
+                        b.textContent = h.reason;
+                        tdReason.appendChild(b);
+                    } else {
+                        tdReason.textContent = '-';
+                    }
+
+                    const tdBy = document.createElement('td');
+                    tdBy.className = 'text-nowrap';
+                    tdBy.textContent = h.performed_by || 'System';
+
+                    tr.append(tdDate, tdChange, tdReason, tdBy);
+                    histBody.appendChild(tr);
+                });
+            });
+        }
+    }
+
     const modal = new bootstrap.Modal(document.getElementById('modalViewAsset'));
     modal.show();
 }
 function openEditAssetModal(a) {
     if (!a) return;
+    const qty = Math.max(1, parseInt(a.quantity || 1, 10) || 1);
     document.getElementById('edit_asset_id').value = a.id || '';
     document.getElementById('edit_asset_code').value = a.asset_code || '';
     document.getElementById('edit_asset_name').value = a.name || '';
+    document.getElementById('edit_asset_quantity').value = qty;
+    renderAssetQrBox(document.getElementById('edit_asset_qr'), a.asset_code || a.id, 60);
     const categorySelect = document.getElementById('edit_asset_category_select');
     const category = a.category || 'Machinery';
     if (![...categorySelect.options].some(option => option.value === category)) {
@@ -1163,7 +1688,141 @@ function openEditAssetModal(a) {
     document.getElementById('edit_asset_status').value = a.status || 'active';
     document.getElementById('edit_asset_notes').value = a.notes || '';
 
+    const editList = document.getElementById('edit_asset_labels_list');
+    if (editList) editList.innerHTML = '';
+    editOriginalStaffMap = {};
+    (a.unit_assignments || []).forEach((item) => {
+        if (item && item.unit_no) {
+            editOriginalStaffMap[String(item.unit_no)] = (item.staff_name || '').trim();
+        }
+    });
+    const reasonInput = document.getElementById('edit_staff_change_reason');
+    if (reasonInput) reasonInput.value = '';
+    renderAssetUnitStaffRows('edit_asset_labels_list', 'edit_asset_labels_count', a.id, a.asset_code || '', qty, a.unit_assignments || [], false);
+    checkEditStaffReasonRequired();
+
     const modal = new bootstrap.Modal(document.getElementById('modalEditAsset'));
     modal.show();
 }
+
+document.querySelector('#modalEditAsset form')?.addEventListener('submit', function (e) {
+    if (checkEditStaffReasonRequired()) {
+        const reasonInput = document.getElementById('edit_staff_change_reason');
+        if (reasonInput && reasonInput.value.trim() === '') {
+            e.preventDefault();
+            reasonInput.focus();
+            window.alert('Please enter a reason for changing the assigned staff name.');
+        }
+    }
+});
+
+document.getElementById('edit_asset_quantity')?.addEventListener('input', function () {
+    const id = document.getElementById('edit_asset_id')?.value || '';
+    const code = document.getElementById('edit_asset_code')?.value || '';
+    renderAssetUnitStaffRows('edit_asset_labels_list', 'edit_asset_labels_count', id, code, this.value, null, false);
+});
+document.getElementById('edit_asset_code')?.addEventListener('input', function () {
+    const id = document.getElementById('edit_asset_id')?.value || '';
+    const qty = document.getElementById('edit_asset_quantity')?.value || 1;
+    renderAssetUnitStaffRows('edit_asset_labels_list', 'edit_asset_labels_count', id, this.value, qty, null, false);
+});
+
+function refreshAddAssetLabelRows() {
+    const code = document.getElementById('add_asset_code')?.value || '';
+    const qty = document.getElementById('add_asset_quantity')?.value || 1;
+    renderAssetUnitStaffRows('add_asset_labels_list', 'add_asset_labels_count', '', code, qty, null, false);
+}
+document.getElementById('add_asset_quantity')?.addEventListener('input', refreshAddAssetLabelRows);
+document.getElementById('add_asset_category_select')?.addEventListener('change', () => setTimeout(refreshAddAssetLabelRows, 0));
+document.getElementById('modalAddAsset')?.addEventListener('shown.bs.modal', refreshAddAssetLabelRows);
+refreshAddAssetLabelRows();
+
+function updateNewAssetLabelPreview() {
+    const firstUnitInp = document.querySelector('#label_edit_units_list input[data-unit-no]');
+    const code = (firstUnitInp?.value || document.getElementById('label_edit_code')?.value || '').trim();
+    const name = (document.getElementById('label_edit_name')?.value || '').trim();
+    const cat = (document.getElementById('label_edit_category')?.value || '').trim() || 'General';
+    const loc = (document.getElementById('label_edit_location')?.value || '').trim();
+    const concern = (document.getElementById('label_edit_concern_name')?.value || '').trim();
+
+    document.getElementById('label_edit_new_code').textContent = code || '-';
+    document.getElementById('label_edit_new_name').textContent = name || '-';
+    document.getElementById('label_edit_new_cat').textContent = cat;
+    document.getElementById('label_edit_new_meta').textContent = [concern, loc].filter(Boolean).join(' | ') || '-';
+    renderAssetQrBox(document.getElementById('label_edit_new_qr'), code || 'ASSET', 50);
+}
+
+function openLabelEditModal(a) {
+    if (!a) return;
+    const existingConcern = a.label_concern_name || a.concern_name || '';
+    document.getElementById('label_edit_asset_id').value = a.id || '';
+    document.getElementById('label_edit_code').value = a.asset_code || '';
+    document.getElementById('label_edit_name').value = a.name || '';
+    document.getElementById('label_edit_category').value = a.category || '';
+    document.getElementById('label_edit_location').value = a.location || '';
+    document.getElementById('label_edit_concern_name').value = existingConcern;
+
+    const list = document.getElementById('label_edit_units_list');
+    list.innerHTML = '';
+    const units = (Array.isArray(a.unit_assignments) && a.unit_assignments.length > 0)
+        ? a.unit_assignments
+        : Array.from({ length: Math.max(1, parseInt(a.quantity || 1, 10) || 1) }, (_, idx) => ({
+            unit_no: idx + 1,
+            label_code: (a.asset_code || '') + ' - ' + (idx + 1) + '/' + Math.max(1, parseInt(a.quantity || 1, 10) || 1)
+        }));
+    const firstExistingCode = units[0]?.label_code || a.asset_code || '';
+    document.getElementById('label_edit_existing_code').textContent = firstExistingCode;
+    document.getElementById('label_edit_existing_name').textContent = a.name || '-';
+    document.getElementById('label_edit_existing_cat').textContent = a.category || 'General';
+    document.getElementById('label_edit_existing_meta').textContent = [existingConcern, a.location || ''].filter(Boolean).join(' | ') || '-';
+    renderAssetQrBox(document.getElementById('label_edit_existing_qr'), firstExistingCode, 50);
+
+    units.forEach((uItem) => {
+        const row = document.createElement('div');
+        row.className = 'd-flex align-items-center gap-2 bg-white border rounded px-2 py-1';
+        const lbl = document.createElement('span');
+        lbl.className = 'small text-muted fw-semibold text-nowrap';
+        lbl.textContent = 'Unit #' + uItem.unit_no;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.name = 'unit_label[' + uItem.unit_no + ']';
+        inp.dataset.unitNo = String(uItem.unit_no);
+        inp.className = 'form-control form-control-sm font-monospace';
+        inp.maxLength = 80;
+        inp.value = uItem.label_code || '';
+        inp.required = true;
+        inp.addEventListener('input', updateNewAssetLabelPreview);
+        row.append(lbl, inp);
+        list.appendChild(row);
+    });
+    updateNewAssetLabelPreview();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditAssetLabel')).show();
+}
+
+['label_edit_code', 'label_edit_name', 'label_edit_category', 'label_edit_location', 'label_edit_concern_name'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', updateNewAssetLabelPreview);
+});
+
+function regenerateDefaultUnitLabels() {
+    const code = (document.getElementById('label_edit_code')?.value || 'ASSET').trim().toUpperCase();
+    const inputs = document.querySelectorAll('#label_edit_units_list input[data-unit-no]');
+    const total = Math.max(1, inputs.length);
+    inputs.forEach((inp, idx) => {
+        inp.value = code + ' - ' + (idx + 1) + '/' + total;
+    });
+    updateNewAssetLabelPreview();
+}
+
+<?php
+$autoPrintAssetId = (int)($_SESSION['auto_print_asset_id'] ?? 0);
+if ($autoPrintAssetId > 0) {
+    unset($_SESSION['auto_print_asset_id']);
+    foreach ($assets as $apAsset) {
+        if ((int)$apAsset['id'] === $autoPrintAssetId) {
+            echo 'document.addEventListener("DOMContentLoaded", function(){ printAssetLabel(' . json_encode($apAsset, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) . '); });';
+            break;
+        }
+    }
+}
+?>
 </script>

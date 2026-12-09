@@ -1693,6 +1693,11 @@ if ($isEdit && !empty($existingItems)) {
                     </div>
                 </div>
                 <div id="viewSupListPane" style="display: none;">
+                    <?php
+                    $supplierModule = (str_contains($formAction, '/m/product_adding') || !empty($productAddingEdit)) ? 'product_adding' : 'purchase_billing';
+                    $canEditSupplier = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($supplierModule, 'edit');
+                    $canDeleteSupplier = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($supplierModule, 'delete');
+                    ?>
                     <div class="mb-2">
                         <input type="text" id="viewSupDirectoryFilter" class="form-control form-control-sm" placeholder="Filter suppliers by name, company, phone, or district...">
                     </div>
@@ -1709,7 +1714,9 @@ if ($isEdit && !empty($existingItems)) {
                                     <th>Address</th>
                                     <th>District</th>
                                     <th>State</th>
+                                    <?php if ($canEditSupplier || $canDeleteSupplier): ?>
                                     <th class="text-center" style="min-width: 95px;">Action</th>
+                                    <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody id="viewSupDirectoryTbody"></tbody>
@@ -1733,6 +1740,8 @@ if ($isEdit && !empty($existingItems)) {
     const supplierSelect = document.getElementById('supplierSelect');
     const targetConcernSelect = document.getElementById('billConcernId');
     const fixedConcernId = <?= json_encode((int) ($selectedCid ?? 0)) ?>;
+    const canEditSupplier = <?= json_encode($canEditSupplier ?? false) ?>;
+    const canDeleteSupplier = <?= json_encode($canDeleteSupplier ?? false) ?>;
     const searchInput = document.getElementById('supplierSearchInput');
     const menu = document.getElementById('supplierAutocompleteMenu');
     const viewBtn = document.getElementById('viewSupplierBtn');
@@ -1903,7 +1912,7 @@ if ($isEdit && !empty($existingItems)) {
         if (rows.length === 0) {
             const tr = document.createElement('tr');
             const td = document.createElement('td');
-            td.colSpan = 10;
+            td.colSpan = (canEditSupplier || canDeleteSupplier) ? 10 : 9;
             td.className = 'text-center text-muted py-3';
             td.textContent = targetConcernSelect && !targetConcernSelect.value
                 ? 'Choose a target concern to view its suppliers.'
@@ -1921,29 +1930,7 @@ if ($isEdit && !empty($existingItems)) {
                 return td;
             };
 
-            const tdAction = document.createElement('td');
-            tdAction.className = 'text-center text-nowrap';
-
-            const editBtn = document.createElement('button');
-            editBtn.type = 'button';
-            editBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-2 me-1';
-            editBtn.title = 'Edit Supplier';
-            editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
-            editBtn.addEventListener('click', function () {
-                if (window.openQuickSupplierEdit) window.openQuickSupplierEdit(sup);
-            });
-
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'btn btn-outline-danger btn-sm py-0 px-2';
-            delBtn.title = 'Delete Supplier';
-            delBtn.innerHTML = '<i class="bi bi-trash3"></i>';
-            delBtn.addEventListener('click', function () {
-                deleteSupplierById(sup);
-            });
-
-            tdAction.append(editBtn, delBtn);
-            tr.append(
+            const cells = [
                 addCell(sup.code, 'font-monospace text-nowrap'),
                 addCell(sup.name, 'fw-semibold'),
                 addCell(sup.company_name),
@@ -1953,8 +1940,35 @@ if ($isEdit && !empty($existingItems)) {
                 addCell(sup.address),
                 addCell(sup.district),
                 addCell(sup.state),
-                tdAction
-            );
+            ];
+            if (canEditSupplier || canDeleteSupplier) {
+                const tdAction = document.createElement('td');
+                tdAction.className = 'text-center text-nowrap';
+                if (canEditSupplier) {
+                    const editBtn = document.createElement('button');
+                    editBtn.type = 'button';
+                    editBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-2 me-1';
+                    editBtn.title = 'Edit Supplier';
+                    editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
+                    editBtn.addEventListener('click', function () {
+                        if (window.openQuickSupplierEdit) window.openQuickSupplierEdit(sup);
+                    });
+                    tdAction.appendChild(editBtn);
+                }
+                if (canDeleteSupplier) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+                    delBtn.title = 'Delete Supplier';
+                    delBtn.innerHTML = '<i class="bi bi-trash3"></i>';
+                    delBtn.addEventListener('click', function () {
+                        deleteSupplierById(sup);
+                    });
+                    tdAction.appendChild(delBtn);
+                }
+                cells.push(tdAction);
+            }
+            tr.append(...cells);
             tbody.appendChild(tr);
         });
     };
@@ -7898,7 +7912,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <td style="width: 120px">
                                         <input type="number" class="form-control form-control-sm text-end"
                                             data-label-count-item-id="${item.id}"
-                                            min="1" max="500" step="1" required
+                                            min="1" max="5000" step="1" required
                                             aria-label="Label count for ${escapeHtml(item.name)}"
                                             value="${item.defaultCount}">
                                     </td>
@@ -7982,8 +7996,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 totalCopies += Number(input.value);
             }
-            if (totalCopies > 2000) {
-                countError.textContent = 'A single print is limited to 2,000 labels. Reduce the selected line counts.';
+            if (totalCopies > 10000) {
+                countError.textContent = 'A single print is limited to 10,000 labels. Reduce the selected line counts.';
                 return;
             }
 

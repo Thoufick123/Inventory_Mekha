@@ -457,15 +457,21 @@ function openAssetInwardView(btn) {
 
             const qr = document.createElement('div');
             qr.className = 'd-flex justify-content-center flex-shrink-0';
-            qr.setAttribute('aria-label', 'QR code for ' + (asset.asset_code || 'asset'));
-            new QRCode(qr, {
-                text: String(asset.id),
-                width: 96,
-                height: 96,
-                colorDark: '#000000',
-                colorLight: '#ffffff',
-                correctLevel: QRCode.CorrectLevel.M
-            });
+            const displayCode = asset.unit_label_code || asset.asset_code || '';
+            qr.setAttribute('aria-label', 'QR code for ' + (displayCode || 'asset'));
+            const qrPayload = String(displayCode || asset.id || '');
+            if (window.GlobalQrPrinter) {
+                window.GlobalQrPrinter.generateQr(qr, qrPayload, { display_px: 96 });
+            } else {
+                new QRCode(qr, {
+                    text: qrPayload,
+                    width: 96,
+                    height: 96,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            }
 
             const details = document.createElement('div');
             const addLine = (className, text) => {
@@ -474,7 +480,7 @@ function openAssetInwardView(btn) {
                 line.textContent = text;
                 details.appendChild(line);
             };
-            addLine('font-monospace fw-bold', asset.asset_code || '');
+            addLine('font-monospace fw-bold', displayCode);
             addLine('fw-semibold', asset.name || 'Asset');
             addLine('small text-muted', asset.category || 'General');
             addLine('small text-muted', [

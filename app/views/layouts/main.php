@@ -439,6 +439,9 @@
                     if ($m['code'] === 'export_center') {
                         $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/export-center' : '/m/export-center');
                     }
+                    if ($m['code'] === 'printer_config') {
+                        $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/printer-config' : '/m/printer-config');
+                    }
                     if ($m['code'] === 'concern_dashboard') $href = \App\Core\Controller::url('/dashboard');
                     if ($m['code'] === 'catalog_program') $href = \App\Core\Controller::url('/production/catalog');
                     if ($m['code'] === 'catalog_mapping') $href = \App\Core\Controller::url('/production/catalog-mapping');
@@ -461,6 +464,10 @@
                         $exportRoute = $isSuperAdmin ? '/admin/export-center' : '/m/export-center';
                         $isActive = (isset($currentModule) && $currentModule === 'export_center')
                             || str_contains($activeRoute, $exportRoute);
+                    } elseif ($m['code'] === 'printer_config') {
+                        $printerRoute = $isSuperAdmin ? '/admin/printer-config' : '/m/printer-config';
+                        $isActive = (isset($currentModule) && $currentModule === 'printer_config')
+                            || str_contains($activeRoute, $printerRoute);
                     } elseif ($m['code'] === 'qc_stocks') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['qc_stocks', 'qc'])) || 
                                     (str_contains($activeRoute, 'qc'));
@@ -473,10 +480,6 @@
                         <a href="<?= $href ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">
                             <i class="bi <?= htmlspecialchars($m['icon'] ?? 'bi-cloud-download') ?>"></i>
                             <span><?= htmlspecialchars($m['name']) ?></span>
-                        </a>
-                        <a href="<?= \App\Core\Controller::url($isSuperAdmin ? '/admin/printer-config' : '/m/printer-config') ?>" class="nav-link <?= (isset($currentModule) && $currentModule === 'printer_config') ? 'active' : '' ?>">
-                            <i class="bi bi-printer-fill"></i>
-                            <span>Sticker Printer Config</span>
                         </a>
                     <?php elseif ($m['code'] === 'concern_dashboard'): ?>
                         <a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="nav-link <?= $isActive ? 'active' : '' ?>">

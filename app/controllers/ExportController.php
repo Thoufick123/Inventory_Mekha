@@ -9,6 +9,16 @@ use App\Core\ModuleGuard;
 use App\Services\ExportCenterService;
 
 class ExportController extends Controller {
+    private function parseStockFilters(array $src): array {
+        return [
+            'category_id'          => (int)($src['stock_category_id'] ?? 0),
+            'subcategory_id'       => (int)($src['stock_subcategory_id'] ?? 0),
+            'sub_sub_category_id'  => (int)($src['stock_sub_sub_category_id'] ?? 0),
+            'variant_id'           => (int)($src['stock_variant_id'] ?? 0),
+            'include_unsold_stock' => !empty($src['include_unsold_stock']) ? 1 : 0,
+        ];
+    }
+
     private function parseRequestedConcernIdsFromGet(): array {
         if (!empty($_GET['concern_ids']) && is_array($_GET['concern_ids'])) {
             return array_values(array_unique(array_map('intval', array_filter($_GET['concern_ids']))));
@@ -55,13 +65,16 @@ class ExportController extends Controller {
         $ctx = ExportCenterService::resolveContext($requestedCids, $unitIds);
         $dateRange = ExportCenterService::resolveDatePeriod($periodMode, $month, $year, $fromDate, $toDate, false);
         $categories = ExportCenterService::getModuleDefinitions($ctx['concern_ids'], !$isAdminScope);
+        $stockFilters = $this->parseStockFilters($_GET);
         $counts = ExportCenterService::getModuleCounts(
             $dateRange['start_date'],
             $dateRange['end_date'],
             $ctx['concern_ids'],
             $ctx['unit_ids'],
-            $detailLevel
+            $detailLevel,
+            $stockFilters
         );
+        $stockFilterOptions = ExportCenterService::getStockFilterOptions($ctx['concern_ids']);
 
         $this->render('export_center/index', [
             'pageTitle'          => 'Data Export Center',
@@ -72,6 +85,7 @@ class ExportController extends Controller {
             'counts'             => $counts,
             'selectedUnits'      => $ctx['unit_ids'],
             'detailLevel'        => $detailLevel,
+            'stockFilterOptions' => $stockFilterOptions,
             'basePath'           => $isAdminScope ? '/admin/export-center' : '/m/export-center',
         ]);
     }
@@ -110,19 +124,22 @@ class ExportController extends Controller {
             return;
         }
 
+        $stockFilters = $this->parseStockFilters($_GET);
         $counts = ExportCenterService::getModuleCounts(
             $dateRange['start_date'],
             $dateRange['end_date'],
             $ctx['concern_ids'],
             $ctx['unit_ids'],
-            $detailLevel
+            $detailLevel,
+            $stockFilters
         );
 
         $this->renderJson([
-            'counts'        => $counts,
-            'date_range'    => $dateRange,
-            'detail_level'  => $detailLevel,
-            'enabled_codes' => $ctx['enabled_codes'],
+            'counts'               => $counts,
+            'date_range'           => $dateRange,
+            'detail_level'         => $detailLevel,
+            'enabled_codes'        => $ctx['enabled_codes'],
+            'stock_filter_options' => ExportCenterService::getStockFilterOptions($ctx['concern_ids']),
         ]);
     }
 
@@ -151,6 +168,7 @@ class ExportController extends Controller {
         $datasets = [];
         $totalRows = 0;
 
+        $stockFilters = $this->parseStockFilters($input);
         foreach ($validation['modules'] as $key) {
             $ds = ExportCenterService::fetchModuleDataset(
                 $key,
@@ -158,7 +176,8 @@ class ExportController extends Controller {
                 $dateRange['end_date'],
                 $ctx['concern_ids'],
                 $ctx['unit_ids'],
-                $detailLevel
+                $detailLevel,
+                $stockFilters
             );
             if ($key !== 'profit_loss' && !empty($validation['variant_attrs'])) {
                 $ds = ExportCenterService::applyColumnFilter($ds, $validation['variant_attrs']);
@@ -228,6 +247,7 @@ class ExportController extends Controller {
             return;
         }
 
+        $stockFilters = $this->parseStockFilters($input);
         ExportCenterService::streamExport(
             $validation['modules'],
             $validation['date_range']['start_date'],
@@ -236,7 +256,8 @@ class ExportController extends Controller {
             $validation['ctx']['unit_ids'],
             $validation['format'],
             $validation['detail_level'],
-            $validation['variant_attrs']
+            $validation['variant_attrs'],
+            $stockFilters
         );
     }
 }

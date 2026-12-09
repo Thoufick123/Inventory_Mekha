@@ -256,10 +256,10 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                         <td class="text-end <?= (int)($it['damaged_qty'] ?? 0) > 0 ? 'text-danger fw-semibold' : 'text-muted' ?> px-2"><?= number_format((int)($it['damaged_qty'] ?? 0)) ?> pcs</td>
                         <td class="text-end text-muted font-monospace px-2"><?= number_format($it['remaining_qty']) ?> pcs</td>
                         <td class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled readonly' : '' ?>>
                         </td>
                         <td class="text-center px-2">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()">
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled readonly' : '' ?>>
                         </td>
                         <td class="text-center px-2">
                             <?php $rowRem = (int)($it['remaining_qty'] ?? 0); ?>
@@ -409,6 +409,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                     </div>
 
                     <!-- Interactive + / - Verification Controls -->
+                    <?php $canAddInwardModal = \App\Core\Auth::can('inward', 'add'); ?>
                     <div class="p-3 border rounded-3 bg-light">
                         <div class="row g-3">
                             <!-- Good / Intact Verification Controls -->
@@ -417,9 +418,9 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                                     <i class="bi bi-check-circle-fill"></i> Verified Good Pieces (Available for Sale)
                                 </label>
                                 <div class="input-group input-group-lg shadow-sm">
-                                    <button type="button" class="btn btn-outline-success fw-bold px-3" onclick="adjustModalCount('verified', -1)">−</button>
-                                    <input type="number" id="inputModalVerified" class="form-control text-center fw-bold fs-5 font-monospace border-success" style="background: #f0fdf4;" value="0" min="0" oninput="onModalInputDirect('verified')">
-                                    <button type="button" class="btn btn-success fw-bold px-3" onclick="adjustModalCount('verified', 1)">+</button>
+                                    <button type="button" class="btn btn-outline-success fw-bold px-3" onclick="adjustModalCount('verified', -1)" <?= !$canAddInwardModal ? 'disabled' : '' ?>>−</button>
+                                    <input type="number" id="inputModalVerified" class="form-control text-center fw-bold fs-5 font-monospace border-success" style="background: #f0fdf4;" value="0" min="0" oninput="onModalInputDirect('verified')" <?= !$canAddInwardModal ? 'disabled readonly' : '' ?>>
+                                    <button type="button" class="btn btn-success fw-bold px-3" onclick="adjustModalCount('verified', 1)" <?= !$canAddInwardModal ? 'disabled' : '' ?>>+</button>
                                 </div>
                             </div>
 
@@ -429,9 +430,9 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                                     <i class="bi bi-slash-circle-fill"></i> <?= $isDamageTransfer ? 'Damaged Pieces (Remain in Quarantine)' : 'Damaged Defect Pieces (Quarantine)' ?>
                                 </label>
                                 <div class="input-group input-group-lg shadow-sm">
-                                    <button type="button" class="btn btn-outline-danger fw-bold px-3" onclick="adjustModalCount('damaged', -1)">−</button>
-                                    <input type="number" id="inputModalDamaged" class="form-control text-center fw-bold fs-5 font-monospace border-danger" style="background: #fef2f2;" value="0" min="0" oninput="onModalInputDirect('damaged')">
-                                    <button type="button" class="btn btn-danger fw-bold px-3" onclick="adjustModalCount('damaged', 1)">+</button>
+                                    <button type="button" class="btn btn-outline-danger fw-bold px-3" onclick="adjustModalCount('damaged', -1)" <?= !$canAddInwardModal ? 'disabled' : '' ?>>−</button>
+                                    <input type="number" id="inputModalDamaged" class="form-control text-center fw-bold fs-5 font-monospace border-danger" style="background: #fef2f2;" value="0" min="0" oninput="onModalInputDirect('damaged')" <?= !$canAddInwardModal ? 'disabled readonly' : '' ?>>
+                                    <button type="button" class="btn btn-danger fw-bold px-3" onclick="adjustModalCount('damaged', 1)" <?= !$canAddInwardModal ? 'disabled' : '' ?>>+</button>
                                 </div>
                             </div>
                         </div>
@@ -441,10 +442,22 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
 
             <!-- Modal Footer -->
             <div class="modal-footer bg-white py-2.5 px-3 d-flex justify-content-between align-items-center">
-                <span class="small text-muted"><i class="bi bi-shield-check text-success me-1"></i> Real-time synchronized with Consignment Reconcile Table.</span>
+                <span class="small text-muted">
+                    <?php if ($canAddInwardModal): ?>
+                        <i class="bi bi-shield-check text-success me-1"></i> Real-time synchronized with Consignment Reconcile Table.
+                    <?php else: ?>
+                        <i class="bi bi-eye text-secondary me-1"></i> View-only access &mdash; quantity adjustments are disabled.
+                    <?php endif; ?>
+                </span>
+                <?php if ($canAddInwardModal): ?>
                 <button type="button" class="btn btn-primary px-4 fw-bold" data-bs-dismiss="modal">
                     <i class="bi bi-check2 me-1"></i> Done & Apply
                 </button>
+                <?php else: ?>
+                <button type="button" class="btn btn-secondary px-4 fw-bold" data-bs-dismiss="modal">
+                    Close
+                </button>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -525,6 +538,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
 <script>
 // Global State
 const isDamageTransfer = <?= json_encode($isDamageTransfer) ?>;
+const canModifyInward = <?= json_encode(\App\Core\Auth::can('inward', 'add')) ?>;
 let pieceData = [];
 let scanMode = isDamageTransfer ? 'damaged' : 'good';
 let totalDispatchedConst = <?= (int)$totalDispatched ?>;
@@ -974,6 +988,7 @@ function updateModalCountCards(variantId) {
 }
 
 function syncModalToRow() {
+    if (!canModifyInward) return;
     const row = document.getElementById(`rowVariant-${activeModalVariantId}`);
     if (!row) return;
 
@@ -990,6 +1005,7 @@ function syncModalToRow() {
 }
 
 function adjustModalCount(type, delta) {
+    if (!canModifyInward) return;
     if (isDamageTransfer && type !== 'damaged') return;
     const row = document.getElementById(`rowVariant-${activeModalVariantId}`);
     if (!row) return;
@@ -1024,6 +1040,7 @@ function adjustModalCount(type, delta) {
 }
 
 function onModalInputDirect(type) {
+    if (!canModifyInward) return;
     if (isDamageTransfer && type !== 'damaged') return;
     const row = document.getElementById(`rowVariant-${activeModalVariantId}`);
     if (!row) return;
