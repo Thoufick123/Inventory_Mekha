@@ -248,7 +248,7 @@ class OutwardController extends Controller {
                 LEFT JOIN variants v ON v.id = COALESCE(b.variant_id, ois.first_variant_id)
                 LEFT JOIN (
                     SELECT oai.outward_id,
-                           COUNT(*) AS asset_count,
+                           COALESCE(SUM(COALESCE(oai.qty, 1)), 0) AS asset_count,
                            GROUP_CONCAT(a.name ORDER BY a.id SEPARATOR ', ') AS asset_names,
                            GROUP_CONCAT(a.asset_code ORDER BY a.id SEPARATOR ', ') AS asset_codes
                     FROM outward_asset_items oai
@@ -337,7 +337,7 @@ class OutwardController extends Controller {
 
             $inwardAssetCounts = [];
             foreach (DB::fetchAll(
-                "SELECT oai.outward_id, COUNT(*) AS cnt
+                "SELECT oai.outward_id, COALESCE(SUM(COALESCE(iai.qty, COALESCE(oai.qty, 1))), 0) AS cnt
                  FROM inward_asset_items iai
                  JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
                  WHERE oai.outward_id IN ({$phIds})
@@ -1326,6 +1326,7 @@ class OutwardController extends Controller {
 
     public function storeAssetTransfer(): void {
         $this->validateCsrf();
+        \App\Services\AssetTransferSchema::ensure();
         $rawAssetIds = $_POST['asset_ids'] ?? [];
         if (!is_array($rawAssetIds)) {
             $rawAssetIds = [$rawAssetIds];
@@ -1342,6 +1343,17 @@ class OutwardController extends Controller {
         $destinationConcernId = (int)($_POST['destination_concern_id'] ?? 0);
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $driverContact = trim((string)($_POST['driver_contact'] ?? ''));
+
+        $rawUnitCodes = is_array($_POST['asset_unit_codes'] ?? null) ? $_POST['asset_unit_codes'] : [];
+        $unitCodesByBase = [];
+        foreach ($rawUnitCodes as $uc) {
+            $uc = trim((string)$uc);
+            if ($uc === '') {
+                continue;
+            }
+            $base = strtoupper(trim((string)(preg_replace('/\s*-\s*\d+\/\d+$/', '', $uc) ?? $uc)));
+            $unitCodesByBase[$base][] = $uc;
+        }
 
         try {
             if (empty($assetIds) || $sourceConcernId <= 0 || $destinationConcernId <= 0) {
@@ -1369,8 +1381,9 @@ class OutwardController extends Controller {
             }
 
             $verifiedAssets = [];
+            $totalDispatchUnits = 0;
             foreach ($assetIds as $assetId) {
-                $asset = DB::fetch("SELECT id, asset_code, name, concern_id, status FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
+                $asset = DB::fetch("SELECT * FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
                 if (!$asset || $asset['status'] !== 'active') {
                     throw new Exception('One of the selected assets was not found or is not active.');
                 }
@@ -1381,19 +1394,36 @@ class OutwardController extends Controller {
                     "SELECT oai.id
                      FROM outward_asset_items oai
                      LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
-                     WHERE oai.asset_id = ? AND iai.id IS NULL
+                     WHERE oai.asset_id = ? AND iai.id IS NULL AND COALESCE(oai.is_partial, 0) = 0
                      LIMIT 1",
                     [$assetId]
                 )) {
                     throw new Exception("Asset {$asset['asset_code']} already has an outward transfer awaiting inward receipt.");
                 }
+                $totalQty = max(1, (int)($asset['quantity'] ?? 1));
+                $baseKey = strtoupper((string)$asset['asset_code']);
+                $selectedUnits = array_values(array_unique($unitCodesByBase[$baseKey] ?? []));
+                if (empty($selectedUnits)) {
+                    for ($u = 1; $u <= $totalQty; $u++) {
+                        $selectedUnits[] = "{$asset['asset_code']} - {$u}/{$totalQty}";
+                    }
+                }
+                $dispatchQty = min($totalQty, count($selectedUnits));
+                $selectedUnits = array_slice($selectedUnits, 0, $dispatchQty);
+                $isPartial = $dispatchQty < $totalQty ? 1 : 0;
+
+                $asset['_dispatch_qty'] = $dispatchQty;
+                $asset['_dispatch_units'] = $selectedUnits;
+                $asset['_is_partial'] = $isPartial;
+                $asset['_remaining_qty'] = $totalQty - $dispatchQty;
+                $totalDispatchUnits += $dispatchQty;
                 $verifiedAssets[] = $asset;
             }
 
             $outwardNo = self::nextOutwardNo();
             $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
             $notes = trim((string)($_POST['notes'] ?? ''));
-            $assetCodes = array_map(fn($a) => (string)$a['asset_code'], $verifiedAssets);
+            $assetCodes = array_map(fn($a) => (string)$a['asset_code'] . ' (' . $a['_dispatch_qty'] . ')', $verifiedAssets);
             DB::query(
                 "INSERT INTO outwards
                     (concern_id, outward_no, transfer_type, destination_concern_id, outward_date,
@@ -1406,24 +1436,57 @@ class OutwardController extends Controller {
                     $vehicleNumber !== '' ? $vehicleNumber : null,
                     $driverName !== '' ? $driverName : null,
                     $driverContact !== '' ? $driverContact : null,
-                    count($verifiedAssets),
+                    $totalDispatchUnits,
                     $notes !== '' ? $notes : ('Fixed asset transfer: ' . implode(', ', $assetCodes)),
                     'GP-' . date('Ymd') . '-' . substr($outwardNo, 4),
                     Auth::id(),
                 ]
             );
             $outwardId = (int)DB::lastInsertId();
+            $hasUnitTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_unit_assignments'");
+            $hasLedgerTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_ledger'");
             foreach ($verifiedAssets as $asset) {
+                $aid = (int)$asset['id'];
+                $dQty = (int)$asset['_dispatch_qty'];
+                $dUnits = $asset['_dispatch_units'];
+                $isPartial = (int)$asset['_is_partial'];
+                $remQty = (int)$asset['_remaining_qty'];
+
                 DB::query(
-                    "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id)
-                     VALUES (?, ?, ?, ?)",
-                    [$sourceConcernId, $outwardId, (int)$asset['id'], $sourceConcernId]
+                    "INSERT INTO outward_asset_items (concern_id, outward_id, asset_id, asset_source_concern_id, qty, unit_codes, is_partial)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [$sourceConcernId, $outwardId, $aid, $sourceConcernId, $dQty, json_encode($dUnits), $isPartial]
                 );
+
+                if ($isPartial && $remQty > 0) {
+                    DB::query("UPDATE assets SET quantity = ? WHERE id = ?", [$remQty, $aid]);
+                    if ($hasUnitTable) {
+                        // Remove only dispatched unit label codes; preserve remaining units' immutable label_code!
+                        $phCodes = implode(',', array_fill(0, count($dUnits), '?'));
+                        DB::query("DELETE FROM asset_unit_assignments WHERE asset_id = ? AND label_code IN ({$phCodes})", array_merge([$aid], $dUnits));
+                    }
+                }
+                if ($hasLedgerTable) {
+                    foreach ($dUnits as $du) {
+                        DB::query(
+                            "INSERT INTO asset_ledger (asset_id, concern_id, event_type, asset_code, asset_name, quantity, details, reason, performed_by)
+                             VALUES (?, ?, 'OUTWARD', ?, ?, ?, ?, ?, ?)",
+                            [
+                                $aid,
+                                $sourceConcernId,
+                                (string)$asset['asset_code'],
+                                (string)$asset['name'],
+                                $dQty,
+                                "{$du}: Outward #{$outwardNo}" . ($isPartial ? " (Remaining in concern: {$remQty})" : ''),
+                                $notes !== '' ? substr($notes, 0, 255) : 'Asset outward dispatch',
+                                Auth::id(),
+                            ]
+                        );
+                    }
+                }
             }
             DB::commit();
-            $this->flash('success', count($verifiedAssets) === 1
-                ? "Asset {$verifiedAssets[0]['asset_code']} dispatched to the selected concern."
-                : count($verifiedAssets) . ' assets (' . implode(', ', $assetCodes) . ') dispatched to the selected concern.');
+            $this->flash('success', $totalDispatchUnits . ' asset unit(s) (' . implode(', ', $assetCodes) . ') dispatched to the selected concern.');
         } catch (\Throwable $e) {
             if (DB::pdo()->inTransaction()) {
                 DB::rollBack();
@@ -1632,18 +1695,59 @@ class OutwardController extends Controller {
         }
         unset($it);
 
+        $assetOutwardItems = DB::fetchAll("
+            SELECT oai.asset_id, COALESCE(oai.qty, 1) AS qty, oai.unit_codes, COALESCE(oai.is_partial, 0) AS is_partial,
+                   a.asset_code, a.name AS asset_name, a.category, a.location
+            FROM outward_asset_items oai
+            JOIN assets a ON a.id = oai.asset_id
+            WHERE oai.outward_id = ?
+            ORDER BY oai.id ASC
+        ", [$out['id']]);
+
+        $isAssetOutward = !empty($assetOutwardItems);
+        $assetUnitsTotal = 0;
+        $assetDetailsList = [];
+        $assetNameParts = [];
+        $assetCodeParts = [];
+        if ($isAssetOutward) {
+            foreach ($assetOutwardItems as $ai) {
+                $q = max(1, (int)$ai['qty']);
+                $assetUnitsTotal += $q;
+                $assetNameParts[] = (string)$ai['asset_name'];
+                $assetCodeParts[] = (string)$ai['asset_code'];
+                $decodedUnits = json_decode((string)($ai['unit_codes'] ?? ''), true);
+                if (!is_array($decodedUnits) || empty($decodedUnits)) {
+                    $decodedUnits = [];
+                    for ($u = 1; $u <= $q; $u++) {
+                        $decodedUnits[] = (string)$ai['asset_code'] . " - {$u}/{$q}";
+                    }
+                }
+                foreach ($decodedUnits as $uCode) {
+                    $assetDetailsList[] = [
+                        'unit_code'  => (string)$uCode,
+                        'asset_code' => (string)$ai['asset_code'],
+                        'asset_name' => (string)$ai['asset_name'],
+                        'category'   => (string)($ai['category'] ?: 'General'),
+                        'location'   => (string)($ai['location'] ?: '-'),
+                        'qty'        => 1,
+                    ];
+                }
+            }
+        }
+
         echo json_encode([
             'success'            => true,
+            'is_asset_transfer'  => $isAssetOutward,
             'outward_no'         => $out['outward_no'],
-            'batch_no'           => $out['batch_no'] ?: 'Finishing Good Outward',
-            'product_name'       => $out['product_name'],
-            'product_code'           => $out['product_code'] ?? 'GRM-STY-0001-XL',
-            'size'               => $out['size'] ?? 'XL',
-            'pieces_count'       => (int)$out['pieces_count'],
-            'cartons_count'      => (int)$out['cartons_count'],
-            'vehicle_number'     => $out['vehicle_number'] ?: 'rtt31232',
-            'driver_name'        => $out['driver_name'] ?: 'Vanaja',
-            'driver_contact'     => $out['driver_contact'] ?: '9943557998',
+            'batch_no'           => $isAssetOutward ? 'Fixed Asset Transfer' : ($out['batch_no'] ?: 'Finishing Good Outward'),
+            'product_name'       => $isAssetOutward ? implode(', ', array_unique($assetNameParts)) : $out['product_name'],
+            'product_code'       => $isAssetOutward ? implode(', ', array_unique($assetCodeParts)) : ($out['product_code'] ?? 'GRM-STY-0001-XL'),
+            'size'               => $isAssetOutward ? ($assetUnitsTotal . ' asset(s)') : ($out['size'] ?? 'XL'),
+            'pieces_count'       => $isAssetOutward ? $assetUnitsTotal : (int)$out['pieces_count'],
+            'cartons_count'      => $isAssetOutward ? $assetUnitsTotal : (int)$out['cartons_count'],
+            'vehicle_number'     => $out['vehicle_number'] ?: '-',
+            'driver_name'        => $out['driver_name'] ?: '-',
+            'driver_contact'     => $out['driver_contact'] ?: '-',
             'source_concern'     => $out['source_concern_name'] ?: 'GRM Garments Pvt Ltd',
             'destination'        => $destinationLabel,
             'dispatched_by'      => $out['dispatched_by_name'] ?: 'System Administrator',
@@ -1651,6 +1755,7 @@ class OutwardController extends Controller {
             'status'             => strtoupper($out['status']),
             'production_unit'    => $out['production_unit_name'] ?: 'Kadampadi',
             'items'              => $itemsList,
+            'asset_items'        => $assetDetailsList,
         ]);
         return;
     }

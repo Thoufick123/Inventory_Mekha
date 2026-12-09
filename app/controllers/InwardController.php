@@ -252,10 +252,10 @@ class InwardController extends Controller {
             ) pob ON o.id = pob.outward_id
             LEFT JOIN (
                 SELECT oai.outward_id,
-                       COUNT(*) AS asset_count,
+                       COALESCE(SUM(COALESCE(oai.qty, 1)), 0) AS asset_count,
                        GROUP_CONCAT(a.name ORDER BY a.id SEPARATOR ', ') AS asset_names,
                        GROUP_CONCAT(a.asset_code ORDER BY a.id SEPARATOR ', ') AS asset_codes,
-                       COUNT(iai.id) AS asset_received_count
+                       COALESCE(SUM(CASE WHEN iai.id IS NOT NULL THEN COALESCE(iai.qty, COALESCE(oai.qty, 1)) ELSE 0 END), 0) AS asset_received_count
                 FROM outward_asset_items oai
                 JOIN assets a ON a.id = oai.asset_id
                 LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
@@ -282,17 +282,33 @@ class InwardController extends Controller {
         if ($assetOutwardIds) {
             $assetPlaceholders = implode(', ', array_fill(0, count($assetOutwardIds), '?'));
             $assetItems = DB::fetchAll(
-                "SELECT oai.outward_id, a.id, a.name, a.asset_code, a.category, a.location,
-                        c.name AS concern_name
+                "SELECT oai.outward_id, COALESCE(oai.qty, 1) AS qty, oai.unit_codes, oai.is_partial,
+                        a.id, a.name, a.asset_code, a.category, a.location,
+                        COALESCE(NULLIF(a.label_concern_name, ''), src_c.name, c.name) AS concern_name
                  FROM outward_asset_items oai
                  JOIN assets a ON a.id = oai.asset_id
+                 LEFT JOIN concerns src_c ON src_c.id = oai.asset_source_concern_id
                  LEFT JOIN concerns c ON c.id = a.concern_id
                  WHERE oai.outward_id IN ({$assetPlaceholders})
                  ORDER BY oai.outward_id, a.id",
                 $assetOutwardIds
             );
             foreach ($assetItems as $assetItem) {
-                $assetItemsByOutward[(int)$assetItem['outward_id']][] = $assetItem;
+                $decodedUnits = json_decode((string)($assetItem['unit_codes'] ?? ''), true);
+                if (is_array($decodedUnits) && !empty($decodedUnits)) {
+                    foreach ($decodedUnits as $uCode) {
+                        $rowItem = $assetItem;
+                        $rowItem['unit_label_code'] = (string)$uCode;
+                        $assetItemsByOutward[(int)$assetItem['outward_id']][] = $rowItem;
+                    }
+                } else {
+                    $q = max(1, (int)($assetItem['qty'] ?? 1));
+                    for ($u = 1; $u <= $q; $u++) {
+                        $rowItem = $assetItem;
+                        $rowItem['unit_label_code'] = (string)$assetItem['asset_code'] . " - {$u}/{$q}";
+                        $assetItemsByOutward[(int)$assetItem['outward_id']][] = $rowItem;
+                    }
+                }
             }
         }
 
@@ -438,7 +454,10 @@ class InwardController extends Controller {
 
             $items = DB::fetchAll(
                 "SELECT oai.id AS outward_asset_item_id, oai.asset_id, oai.asset_source_concern_id,
-                        a.asset_code, a.concern_id AS current_concern_id, iai.id AS received_item_id
+                        COALESCE(oai.qty, 1) AS qty, oai.unit_codes, COALESCE(oai.is_partial, 0) AS is_partial,
+                        a.asset_code, a.label_concern_name, a.name, a.category, a.purchase_date, a.purchase_cost, a.current_value,
+                        a.location, a.notes, a.quantity AS source_qty, a.concern_id AS current_concern_id,
+                        iai.id AS received_item_id
                  FROM outward_asset_items oai
                  JOIN assets a ON a.id = oai.asset_id
                  LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
@@ -480,21 +499,117 @@ class InwardController extends Controller {
             );
             $inwardId = (int)DB::lastInsertId();
 
+            $hasUnitTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_unit_assignments'");
+            $hasLedgerTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_ledger'");
+            $receivedUnitsTotal = 0;
+
             foreach ($pendingItems as $item) {
-                DB::query(
-                    "INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id)
-                     VALUES (?, ?, ?, ?)",
-                    [$destinationConcernId, $inwardId, (int)$item['outward_asset_item_id'], (int)$item['asset_id']]
-                );
-                DB::query(
-                    "UPDATE assets SET concern_id = ? WHERE id = ?",
-                    [$destinationConcernId, (int)$item['asset_id']]
-                );
+                $recvQty = max(1, (int)($item['qty'] ?? 1));
+                $unitCodesJson = $item['unit_codes'] ?: null;
+                $isPartial = !empty($item['is_partial']);
+                $receivedUnitsTotal += $recvQty;
+
+                if ($isPartial) {
+                    $newCode = (string)$item['asset_code'];
+                    $srcTotalUnits = max(1, (int)($item['source_qty'] ?? 1) + $recvQty);
+                    $unitCost = round(((float)$item['purchase_cost'] / $srcTotalUnits) * $recvQty, 2);
+                    $unitVal = round(((float)$item['current_value'] / $srcTotalUnits) * $recvQty, 2);
+                    $frozenLabelConcern = trim((string)($item['label_concern_name'] ?? ''));
+                    if ($frozenLabelConcern === '' && !empty($item['asset_source_concern_id'])) {
+                        $frozenLabelConcern = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ?", [(int)$item['asset_source_concern_id']]);
+                    }
+
+                    DB::query(
+                        "INSERT INTO assets (concern_id, label_concern_name, source_asset_id, asset_code, name, quantity, category, purchase_date, purchase_cost, current_value, location, status, notes)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
+                        [
+                            $destinationConcernId,
+                            $frozenLabelConcern !== '' ? $frozenLabelConcern : null,
+                            (int)$item['asset_id'],
+                            $newCode,
+                            (string)$item['name'],
+                            $recvQty,
+                            $item['category'],
+                            $item['purchase_date'],
+                            $unitCost,
+                            $unitVal,
+                            $item['location'],
+                            $item['notes'],
+                        ]
+                    );
+                    $destAssetId = (int)DB::lastInsertId();
+                    DB::query("UPDATE outward_asset_items SET destination_asset_id = ? WHERE id = ?", [$destAssetId, (int)$item['outward_asset_item_id']]);
+                    DB::query(
+                        "INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
+                         VALUES (?, ?, ?, ?, ?, ?)",
+                        [$destinationConcernId, $inwardId, (int)$item['outward_asset_item_id'], $destAssetId, $recvQty, $unitCodesJson]
+                    );
+                    $decodedUnitCodes = json_decode((string)$unitCodesJson, true);
+                    $decodedUnitCodes = is_array($decodedUnitCodes) ? array_values($decodedUnitCodes) : [];
+                    if ($hasUnitTable) {
+                        for ($u = 1; $u <= $recvQty; $u++) {
+                            $immLabel = trim((string)($decodedUnitCodes[$u - 1] ?? '')) ?: "{$newCode} - {$u}/{$recvQty}";
+                            DB::query(
+                                "INSERT INTO asset_unit_assignments (asset_id, unit_no, label_code, staff_user_id, staff_name) VALUES (?, ?, ?, NULL, NULL)",
+                                [$destAssetId, $u, $immLabel]
+                            );
+                        }
+                    }
+                    if ($hasLedgerTable) {
+                        $ledgerUnits = !empty($decodedUnitCodes) ? $decodedUnitCodes : ["{$newCode} - 1/{$recvQty}"];
+                        foreach ($ledgerUnits as $lu) {
+                            DB::query(
+                                "INSERT INTO asset_ledger (asset_id, concern_id, event_type, asset_code, asset_name, quantity, details, reason, performed_by)
+                                 VALUES (?, ?, 'INWARD RECEIVED', ?, ?, ?, ?, ?, ?)",
+                                [
+                                    $destAssetId,
+                                    $destinationConcernId,
+                                    $newCode,
+                                    (string)$item['name'],
+                                    $recvQty,
+                                    "{$lu}: Received via Outward #{$outward['outward_no']}",
+                                    "Inward #{$inwardNo}",
+                                    Auth::id(),
+                                ]
+                            );
+                        }
+                    }
+                } else {
+                    DB::query(
+                        "INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
+                         VALUES (?, ?, ?, ?, ?, ?)",
+                        [$destinationConcernId, $inwardId, (int)$item['outward_asset_item_id'], (int)$item['asset_id'], $recvQty, $unitCodesJson]
+                    );
+                    $frozenLabelConcern = trim((string)($item['label_concern_name'] ?? ''));
+                    if ($frozenLabelConcern === '' && !empty($item['asset_source_concern_id'])) {
+                        $frozenLabelConcern = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ?", [(int)$item['asset_source_concern_id']]);
+                    }
+                    DB::query(
+                        "UPDATE assets SET concern_id = ?, label_concern_name = COALESCE(NULLIF(label_concern_name, ''), ?) WHERE id = ?",
+                        [$destinationConcernId, $frozenLabelConcern !== '' ? $frozenLabelConcern : null, (int)$item['asset_id']]
+                    );
+                    if ($hasLedgerTable) {
+                        DB::query(
+                            "INSERT INTO asset_ledger (asset_id, concern_id, event_type, asset_code, asset_name, quantity, details, reason, performed_by)
+                             VALUES (?, ?, 'INWARD RECEIVED', ?, ?, ?, ?, ?, ?)",
+                            [
+                                (int)$item['asset_id'],
+                                $destinationConcernId,
+                                (string)$item['asset_code'],
+                                (string)$item['name'],
+                                $recvQty,
+                                "Received {$recvQty} unit(s) via Outward #{$outward['outward_no']}",
+                                "Inward #{$inwardNo}",
+                                Auth::id(),
+                            ]
+                        );
+                    }
+                }
             }
 
             DB::query("UPDATE outwards SET status = 'received', received_at = NOW() WHERE id = ?", [$outwardId]);
             DB::commit();
-            $this->flash('success', count($pendingItems) . ' asset(s) received and assigned to this concern.');
+            $this->flash('success', $receivedUnitsTotal . ' asset unit(s) received and assigned to this concern.');
         } catch (\Throwable $e) {
             if (DB::pdo()->inTransaction()) {
                 DB::rollBack();
