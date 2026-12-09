@@ -1993,13 +1993,14 @@ class PurchaseController extends Controller
             return;
         }
         if (empty($attachmentPaths) && $supplierInvoiceNo !== '') {
+            $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
             $matchedBillAtt = DB::fetch(
                 "SELECT attachment_path, attachment_paths
                  FROM purchase_bills
                  WHERE concern_id = ? AND LOWER(TRIM(supplier_invoice_no)) = LOWER(TRIM(?))
                    AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') != ?
                  ORDER BY id DESC LIMIT 1",
-                [$cid, $supplierInvoiceNo, $sourceModule]
+                [$cid, $supplierInvoiceNo, $currentSourceModule]
             );
             if ($matchedBillAtt) {
                 $attachmentPaths = $this->getBillAttachmentPaths($matchedBillAtt);

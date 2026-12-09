@@ -3687,11 +3687,16 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT ci.*, pr.roll_piece_tag, pr.fabric_name, pr.color,
                     cat.id AS catalog_id, cat.style_code AS catalog_style_code, cat.name AS catalog_name,
-                    cat.hierarchy_path AS catalog_hierarchy
+                    COALESCE(NULLIF(cat.hierarchy_path, ''), CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, ''))) AS catalog_hierarchy,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name
              FROM cutting_items ci
+             LEFT JOIN cutting_logs cl ON ci.cutting_id = cl.id
+             LEFT JOIN production_programs pp ON cl.program_id = pp.id
              LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN variants v ON ci.variant_id = v.id
-             LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(pr.catalog_id, 0), v.catalog_id)
+             LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(pr.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pp.catalog_id, 0))
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(cat.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(cat.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE ci.cutting_id = ?
              ORDER BY ci.program_roll_id ASC, " . self::sizeOrderSql('ci.size') . ", ci.id ASC",
             [$id]
