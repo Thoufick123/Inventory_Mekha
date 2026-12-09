@@ -716,29 +716,27 @@ class PurchaseController extends Controller
                 [$codeType, $code, $cid]
             );
 
-            if (!$existing) {
-                DB::query(
-                    'INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
-                    [$cid, $codeType, $code, $desc, $category, $rate, $rateNote]
-                );
-                $saved = [
-                    'code_type' => $codeType,
-                    'hsn_code' => $code,
-                    'description' => $desc,
-                    'category' => $category,
-                    'gst_rate' => $rate,
-                    'rate_note' => $rateNote,
-                ];
-            } else {
-                $saved = [
-                    'code_type' => $existing['code_type'],
-                    'hsn_code' => $existing['hsn_code'],
-                    'description' => $existing['description'],
-                    'category' => $existing['category'],
-                    'gst_rate' => $existing['gst_rate'],
-                    'rate_note' => $existing['rate_note'],
-                ];
+            if ($existing) {
+                echo json_encode([
+                    'success' => false,
+                    'duplicate' => true,
+                    'message' => "HSN code '{$code}' already exists in HSN Master.",
+                ]);
+                exit;
             }
+
+            DB::query(
+                'INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+                [$cid, $codeType, $code, $desc, $category, $rate, $rateNote]
+            );
+            $saved = [
+                'code_type' => $codeType,
+                'hsn_code' => $code,
+                'description' => $desc,
+                'category' => $category,
+                'gst_rate' => $rate,
+                'rate_note' => $rateNote,
+            ];
 
             echo json_encode([
                 'success' => true,
