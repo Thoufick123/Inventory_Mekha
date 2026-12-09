@@ -2341,7 +2341,6 @@ class ExportCenterService {
         }
         $headers = array_merge($headers, [
             'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
-            'CURRENT STOCK', 'STOCK VALUE', 'STOCK EXPECTED P/L',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
             'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
