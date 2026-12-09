@@ -50,10 +50,16 @@
             <!-- Toolbar: Concern Filter and Search -->
             <form method="GET" action="<?= \App\Core\Controller::url('/production/outward') ?>" class="d-flex flex-wrap align-items-center gap-2 m-0" style="max-width: 500px;">
                 <!-- Concern Selector -->
+                <?php
+                    $isUnscopedAdmin = \App\Core\Auth::isSuperAdmin() && !\App\Core\Auth::concernId();
+                    $filterConcerns = $isUnscopedAdmin ? $allConcerns : $sourceConcerns;
+                ?>
                 <div style="min-width: 170px;">
                     <select name="concern_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                        <option value="">🏢 All Concerns</option>
-                        <?php foreach ($allConcerns as $con): ?>
+                        <?php if ($isUnscopedAdmin): ?>
+                            <option value="">🏢 All Concerns</option>
+                        <?php endif; ?>
+                        <?php foreach ($filterConcerns as $con): ?>
                             <option value="<?= $con['id'] ?>" <?= ((int)($selectedConcernId ?? 0) === (int)$con['id']) ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                             </option>
@@ -235,6 +241,9 @@
                                         <button type="button" class="btn btn-sm btn-outline-dark p-1 px-1.5" title="Outward Master QR" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
                                             <i class="bi bi-qr-code"></i>
                                         </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-1.5" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                            <i class="bi bi-printer"></i>
+                                        </button>
 
                                         <!-- 2. Print Delivery Challan & Invoice -->
                                         <?php if (!empty($o['linked_batch_id'])): ?>
@@ -403,9 +412,14 @@
                                 <div class="col-md-8">
                                     <select id="fgQuickSelect" class="form-select form-select-sm" onchange="quickAddFromSelect(this)">
                                         <option value="">-- Or Quick Select Finishing Good Product --</option>
-                                        <?php foreach ($stockVariants as $sv): ?>
-                                            <option value="<?= $sv['id'] ?>" data-concern-id="<?= (int)$sv['concern_id'] ?>" data-sku="<?= htmlspecialchars($sv['product_code']) ?>" data-name="<?= htmlspecialchars($sv['name']) ?>" data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>" data-stock="<?= (int)$sv['stock_qty'] ?>">
-                                                <?= htmlspecialchars($sv['name']) ?> (<?= htmlspecialchars($sv['product_code']) ?> - <?= htmlspecialchars($sv['size']) ?>) &mdash; Available: <?= (int)$sv['stock_qty'] ?> pcs
+                                        <?php foreach ($stockVariants as $sv):
+                                            $rawSvCode = trim((string)($sv['product_code'] ?? ''));
+                                            $fullSvCode = preg_match('/^\d+$/', $rawSvCode)
+                                                ? (\App\Services\QrService::formatBrandVariantCode((int)$sv['id']) ?: ('GRMV' . str_pad($rawSvCode, 3, '0', STR_PAD_LEFT)))
+                                                : ($rawSvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$sv['id']));
+                                        ?>
+                                            <option value="<?= $sv['id'] ?>" data-concern-id="<?= (int)$sv['concern_id'] ?>" data-sku="<?= htmlspecialchars($fullSvCode) ?>" data-name="<?= htmlspecialchars($sv['name']) ?>" data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>" data-stock="<?= (int)$sv['stock_qty'] ?>">
+                                                <?= htmlspecialchars($sv['name']) ?> (<?= htmlspecialchars($fullSvCode) ?> - <?= htmlspecialchars($sv['size'] ?? 'Free') ?>) &mdash; Available: <?= (int)$sv['stock_qty'] ?> pcs
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -1160,6 +1174,83 @@ function openEditOutwardModal(o) {
     }
 
     new bootstrap.Modal(document.getElementById('modalEditOutward')).show();
+}
+
+function printOutwardA4(id, concernId) {
+    const concernScope = concernId ? '?concern_id=' + encodeURIComponent(concernId) : '';
+    fetch('<?= \App\Core\Controller::url('/m/outward/traceability/') ?>' + id + concernScope)
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || 'Failed to load outward details for printing.');
+                return;
+            }
+            const o = data.outward || {};
+            const items = Array.isArray(data.items) ? data.items : [];
+            let totalQty = 0;
+            let totalAmt = 0;
+            const rowsHtml = items.map((it, idx) => {
+                const qty = parseInt(it.qty || 0, 10);
+                const price = parseFloat(it.price || it.unit_price || 0);
+                const lineTotal = qty * price;
+                totalQty += qty;
+                totalAmt += lineTotal;
+                const rawCode = String(it.product_code || '').trim();
+                const variantCode = /^\d+$/.test(rawCode)
+                    ? 'GRMV' + rawCode.padStart(3, '0')
+                    : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
+                const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
+                return `<tr>
+                    <td style="text-align:center;">${idx + 1}</td>
+                    <td><strong>${it.variant_name || '-'}</strong>${hierarchy ? `<div style="font-size:11px;color:#555;">${hierarchy}</div>` : ''}</td>
+                    <td style="font-family:monospace;">${variantCode}</td>
+                    <td>${it.size || '-'}${it.color ? ' / ' + it.color : ''}</td>
+                    <td>${it.hsn_code || '-'}${it.gst_rate ? ` (${parseFloat(it.gst_rate)}%)` : ''}</td>
+                    <td style="text-align:right;">₹${price.toFixed(2)}</td>
+                    <td style="text-align:right;font-weight:700;">${qty} pcs</td>
+                    <td style="text-align:right;font-weight:700;">₹${lineTotal.toFixed(2)}</td>
+                </tr>`;
+            }).join('');
+
+            const w = window.open('', '_blank', 'width=900,height=700');
+            if (!w) { alert('Please allow pop-ups to print A4 outward sheet.'); return; }
+            w.document.write(`<!DOCTYPE html><html><head><title>Outward Dispatch ${o.outward_no || ''}</title>
+                <style>
+                    @page { size: A4; margin: 12mm; }
+                    body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 0; }
+                    .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 12px; }
+                    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; font-size: 12px; }
+                    .box { border: 1px solid #ccc; padding: 8px 10px; border-radius: 4px; }
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+                    th, td { border: 1px solid #ccc; padding: 6px 8px; vertical-align: top; }
+                    th { background: #f3f4f6; text-align: left; font-size: 11px; text-transform: uppercase; }
+                    .signs { display: flex; justify-content: space-between; margin-top: 40px; font-size: 11px; }
+                    .sign-line { border-top: 1px solid #333; width: 180px; text-align: center; padding-top: 4px; }
+                </style></head><body>
+                <div class="hdr">
+                    <div><h2 style="margin:0;">OUTWARD DISPATCH CHALLAN</h2><div>${o.source_concern_name || 'Concern'}</div></div>
+                    <div style="text-align:right;"><strong>Outward No:</strong> ${o.outward_no || '-'}<br><strong>Date:</strong> ${o.dispatched_at || o.created_at || '-'}<br><strong>Status:</strong> ${(o.status || 'DISPATCHED').toUpperCase()}</div>
+                </div>
+                <div class="meta">
+                    <div class="box"><strong>Dispatched From:</strong><br>${o.source_concern_name || '-'}</div>
+                    <div class="box"><strong>Destination:</strong><br>${data.destination_label || o.dest_concern_name || o.customer_name || o.warehouse_name || '-'}<br>${o.vehicle_number ? 'Vehicle: ' + o.vehicle_number : ''}</div>
+                </div>
+                <table>
+                    <thead><tr><th>#</th><th>Product &amp; Catalog</th><th>Variant ID</th><th>Size / Color</th><th>HSN / GST</th><th style="text-align:right;">Price</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
+                    <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">No items</td></tr>'}</tbody>
+                    <tfoot><tr><th colspan="6" style="text-align:right;">TOTAL</th><th style="text-align:right;">${totalQty} pcs</th><th style="text-align:right;">₹${totalAmt.toFixed(2)}</th></tr></tfoot>
+                </table>
+                ${o.notes ? `<div style="margin-bottom:16px;"><strong>Notes:</strong> ${o.notes}</div>` : ''}
+                <div class="signs">
+                    <div class="sign-line">Prepared By</div>
+                    <div class="sign-line">Dispatched / Driver</div>
+                    <div class="sign-line">Received By</div>
+                </div>
+                <script>window.onload = function() { window.print(); };<\/script>
+            </body></html>`);
+            w.document.close();
+        })
+        .catch(() => alert('Failed to load outward details for printing.'));
 }
 
 function openTraceabilityModal(outwardNo, id, concernId) {
