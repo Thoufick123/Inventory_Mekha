@@ -2377,17 +2377,37 @@ class ExportCenterService {
             $stockParams
         );
         $stockMap = [];
+        $stockByName = [];
         foreach ($liveStockRows as $sr) {
-            $stockMap[(int)$sr['concern_id'] . ':' . (int)$sr['variant_id']] = $sr;
+            $sKey = (int)$sr['concern_id'] . ':' . (int)$sr['variant_id'];
+            $stockMap[$sKey] = $sr;
+            $cNameKey = strtolower(trim((string)($sr['concern_name'] ?? '')));
+            $vNameKey = strtolower(trim((string)($sr['variant_name'] ?? '')));
+            if ($vNameKey !== '') {
+                $nk = $cNameKey . '|' . $vNameKey;
+                if (!isset($stockByName[$nk])) {
+                    $stockByName[$nk] = ['qty' => 0.0, 'keys' => []];
+                }
+                $stockByName[$nk]['qty'] += (float)$sr['qty'];
+                $stockByName[$nk]['keys'][] = $sKey;
+            }
         }
         $seenStockKeys = [];
 
         $rows = [];
         foreach ($detailRows as $row) {
-            $sKey = (int)($row['concern_id'] ?? 0) . ':' . (int)($row['variant_id'] ?? 0);
-            $seenStockKeys[$sKey] = true;
-            $curStock = isset($stockMap[$sKey]) ? (float)$stockMap[$sKey]['qty'] : 0.0;
-            $stockVal = round($curStock * (float)$row['purchase_rate'], 2);
+            $cNameKey = strtolower(trim((string)($row['concern'] ?? '')));
+            $vNameKey = strtolower(trim(explode("\n", (string)($row['product'] ?? ''))[0] ?? ''));
+            $nk = $cNameKey . '|' . $vNameKey;
+            $curStock = 0.0;
+            if (isset($stockByName[$nk])) {
+                $curStock = (float)$stockByName[$nk]['qty'];
+                foreach ($stockByName[$nk]['keys'] as $sk) {
+                    $seenStockKeys[$sk] = true;
+                }
+            }
+            $rateNum = is_numeric($row['purchase_rate']) ? (float)$row['purchase_rate'] : 0.0;
+            $stockVal = round($curStock * $rateNum, 2);
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
