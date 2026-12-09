@@ -13,7 +13,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
             <div class="text-muted small">Global printer-agnostic sticker dimensions &amp; alignment. Works with any USB, LAN, or Wi-Fi thermal/laser printer connected to your computer.</div>
         </div>
         <div class="d-flex gap-2">
-            <a href="<?= \App\Core\Controller::url($basePath . '/test-print') ?>" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
+            <a href="<?= \App\Core\Controller::url($basePath . '/test-print?v=' . rawurlencode($activeVersion) . '&_=' . time()) ?>" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
                 <i class="bi bi-upc-scan me-1"></i> Print Calibration Test Sheet
             </a>
             <form method="POST" action="<?= \App\Core\Controller::url($basePath . '/reset') ?>" class="d-inline" onsubmit="return confirm('Reset <?= htmlspecialchars(strtoupper($editingVersion)) ?> sticker settings to 40 × 40 mm (2 stickers per row)?');">
