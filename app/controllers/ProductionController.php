@@ -5659,10 +5659,12 @@ class ProductionController extends Controller {
                     cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
+             LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+             LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
-             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
-             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5899,10 +5901,12 @@ class ProductionController extends Controller {
                     cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
+             LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+             LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
-             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
-             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]

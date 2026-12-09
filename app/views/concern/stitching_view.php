@@ -159,10 +159,22 @@
                         <tbody>
                             <?php foreach ($items as $it):
                                 $varLabel = $it['variant_name'] ?: ($it['size'] . ' - ' . $it['color']);
-                                $varTitle = $varLabel . ' | ' . ($it['catalog_name'] ?: 'Catalog') . ' | ' . ($it['product_code'] ?: '-');
+                                $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]));
+                                $catBadge = trim((string)($it['catalog_name'] ?? '')) ?: $hierLabel;
+                                $varTitle = $varLabel . ' | ' . ($catBadge ?: 'Catalog') . ' | ' . ($it['product_code'] ?: '-');
                             ?>
                                 <tr>
                                     <td>
+                                        <?php if ($catBadge !== ''): ?>
+                                            <div class="small text-primary fw-semibold mb-0.5" style="font-size: 0.72rem;">
+                                                <i class="bi bi-tag me-1"></i><?= htmlspecialchars($catBadge) ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($it['catalog_name']) && $hierLabel !== ''): ?>
+                                            <div class="small text-muted" style="font-size: 0.7rem;">
+                                                <i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars($hierLabel) ?>
+                                            </div>
+                                        <?php endif; ?>
                                         <div class="text-truncate fw-semibold text-dark" style="max-width: 240px;" title="<?= htmlspecialchars($varTitle) ?>">
                                             <?= htmlspecialchars($varLabel) ?>
                                         </div>
