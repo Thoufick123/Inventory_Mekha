@@ -108,12 +108,10 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             line-height: <?= $cfgLineH ?> !important;
             padding-bottom: 1px !important;
             margin-bottom: <?= $cfgHeadGapPx ?>px !important;
-            <?php if ($cfgWrapText): ?>
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            word-break: break-word !important;
-            <?php endif; ?>
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            max-width: 100% !important;
         }
         .label-grid.configured-mode .label-divider {
             <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
@@ -144,6 +142,22 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             border-bottom: none !important;
             <?php if ($cfgCW > 0): ?>width: <?= $cfgCW ?>mm !important;<?php endif; ?>
             <?php if ($cfgCH > 0): ?>height: <?= $cfgCH ?>mm !important;<?php endif; ?>
+            align-items: stretch !important;
+        }
+        .label-grid.configured-mode .pa-label-info-col {
+            display: flex !important;
+            flex-direction: column !important;
+            min-width: 0 !important;
+            flex: 1 !important;
+            align-self: stretch !important;
+        }
+        .label-grid.configured-mode .pa-label-price-row {
+            display: flex !important;
+            align-items: baseline !important;
+            justify-content: space-between !important;
+            gap: 4px !important;
+            width: 100% !important;
+            margin-top: auto !important;
         }
         .label-grid.configured-mode .pa-label-code-text {
             <?php if (!$cfgShowCodeUnderQr): ?>display: none !important;<?php endif; ?>
@@ -162,13 +176,10 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             top: <?= (float)($printerCfg['brand_offset_y_mm'] ?? 0) ?>mm !important;
             font-size: <?= $cfgHeadFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
-            <?php if ($cfgWrapText): ?>
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            word-break: break-word !important;
-            <?php endif; ?>
-            max-width: none !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            max-width: 100% !important;
         }
         .label-grid.configured-mode .pa-label-product {
             <?php if (!$cfgShowProductName): ?>display: none !important;<?php endif; ?>
@@ -193,6 +204,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             position: relative !important;
             left: <?= (float)($printerCfg['discount_offset_x_mm'] ?? 0) ?>mm !important;
             top: <?= (float)($printerCfg['discount_offset_y_mm'] ?? 0) ?>mm !important;
+            margin-left: auto !important;
+            text-align: right !important;
+            flex-shrink: 0 !important;
         }
         .label-grid.configured-mode .pa-label-product,
         .label-grid.configured-mode .pa-label-attrs,
@@ -202,12 +216,10 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         .label-grid.configured-mode .detail-val {
             font-size: <?= $cfgBodyFontPx ?>px !important;
             line-height: <?= $cfgLineH ?> !important;
-            <?php if ($cfgWrapText): ?>
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            word-break: break-word !important;
-            <?php endif; ?>
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            max-width: 100% !important;
         }
         .label-sticker {
             background: #ffffff;
@@ -789,12 +801,15 @@ if (!empty($multiLabels)) {
                         <?php if ($paAttrLine !== ''): ?>
                             <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
                         <?php endif; ?>
+                        <div class="pa-label-price-row">
                         <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
+                            <div class="pa-label-mrp">&nbsp;</div>
                             <div class="pa-label-disc">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                         <?php endif; ?>
+                        </div>
                     </div>
                 </div>
             </div>

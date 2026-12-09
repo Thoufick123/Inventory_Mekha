@@ -452,7 +452,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const scaledHead = (headFont * fontScale / 100).toFixed(1);
         const scaledBody = (bodyFont * fontScale / 100).toFixed(1);
         const scaledCode = (codeFont * fontScale / 100).toFixed(1);
-        const wrapCss = wrapText ? 'white-space:normal; word-break:break-word;' : 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+        const wrapCss = 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;';
         for (let i = 1; i <= cols; i++) {
             const card = document.createElement('div');
             card.style.width = `${w}mm`;
@@ -473,19 +473,21 @@ document.addEventListener('DOMContentLoaded', function() {
             card.innerHTML = `
                 <div style="width:${innerW}; height:${innerH}; ${innerOverflow} position:relative; left:${offX}mm; top:${offY}mm;">
                     ${showHeader ? `<div style="position:relative; left:${hX}mm; top:${hY}mm; font-weight:700; font-size:${scaledHead}px; line-height:${lineH}; color:#475569; border-bottom:1px solid #e2e8f0; padding-bottom:1px; margin-bottom:${headGap}px; ${wrapCss}">GRM MATERNITY #${i}</div>` : ''}
-                    <div style="display:flex; align-items:center; gap:${qrGap}px;">
+                    <div style="display:flex; align-items:stretch; gap:${qrGap}px;">
                         <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
                             <div style="position:relative; left:${qX}mm; top:${qY}mm; ${frameCss}">
                                 <div style="width:${qrW}px; height:${qrH}px; background:#0f172a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:8px;">QR</div>
                             </div>
                             ${showCode ? `<div style="position:relative; left:${cX}mm; top:${cY}mm; font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:1px;">COT-P-PR</div>` : ''}
                         </div>
-                        <div style="min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
+                        <div style="display:flex; flex-direction:column; align-self:stretch; min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
                             ${showBrand ? `<div style="position:relative; left:${bX}mm; top:${bY}mm; font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">GRM MATERNITY</div>` : ''}
                             ${showProd ? `<div style="position:relative; left:${pX}mm; top:${pY}mm; font-weight:600; ${wrapCss}">COTTON ROLL</div>` : ''}
                             ${showAttrs ? `<div style="position:relative; left:${aX}mm; top:${aY}mm; font-weight:700; ${wrapCss}">PINK / M</div>` : ''}
-                            ${showMrp ? `<div style="position:relative; left:${mX}mm; top:${mY}mm; color:#64748b; text-decoration:line-through;">MRP: ₹700</div>` : ''}
-                            ${showDisc ? `<div style="position:relative; left:${dX}mm; top:${dY}mm; font-weight:800; color:#15803d;">₹599</div>` : ''}
+                            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:4px; width:100%; margin-top:auto;">
+                                ${showMrp ? `<div style="position:relative; left:${mX}mm; top:${mY}mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹700</div>` : ''}
+                                ${showDisc ? `<div style="position:relative; left:${dX}mm; top:${dY}mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">₹599</div>` : ''}
+                            </div>
                         </div>
                     </div>
                 </div>

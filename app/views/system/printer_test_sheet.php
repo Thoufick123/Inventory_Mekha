@@ -108,15 +108,16 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
             height: <?= $cH > 0 ? ($cH . 'mm') : 'auto' ?>;
             overflow: <?= ($cW > 0 || $cH > 0) ? 'hidden' : 'visible' ?>;
         }
-        .top { position: relative; left: <?= (float)($cfg['header_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['header_offset_y_mm'] ?? 0) ?>mm; font-weight: 700; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: <?= $headGapPx ?>px; padding-bottom: 1px; border-bottom: 1px solid #e2e8f0; color: #475569; text-transform: uppercase; <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
-        .mid { display: flex; align-items: center; gap: <?= $qrGap ?>px; }
+        .top { position: relative; left: <?= (float)($cfg['header_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['header_offset_y_mm'] ?? 0) ?>mm; font-weight: 700; font-size: <?= $headFontPx ?>px; line-height: <?= $lineHeight ?>; margin-bottom: <?= $headGapPx ?>px; padding-bottom: 1px; border-bottom: 1px solid #e2e8f0; color: #475569; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .mid { display: flex; align-items: stretch; gap: <?= $qrGap ?>px; }
         .qr-col { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
         .qr-frame { position: relative; left: <?= (float)($cfg['qr_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['qr_offset_y_mm'] ?? 0) ?>mm; }
         .qr-box { width: <?= $qrW ?>px; height: <?= $qrH ?>px; }
         .qr-box img, .qr-box canvas { width: <?= $qrW ?>px !important; height: <?= $qrH ?>px !important; display: block; }
         .qr-code-txt { position: relative; left: <?= (float)($cfg['code_offset_x_mm'] ?? 0) ?>mm; top: <?= (float)($cfg['code_offset_y_mm'] ?? 0) ?>mm; font-family: monospace; font-weight: 700; font-size: <?= $codeFontPx ?>px; line-height: <?= $lineHeight ?>; margin-top: 1px; color: #000; }
-        .info { min-width: 0; flex: 1; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
-        .info-line { <?= $wrapText ? 'white-space: normal; word-break: break-word;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' ?> }
+        .info { display: flex; flex-direction: column; min-width: 0; flex: 1; align-self: stretch; font-size: <?= $bodyFontPx ?>px; line-height: <?= $lineHeight ?>; }
+        .info-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; width: 100%; margin-top: auto; }
         @media print {
             body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
             .toolbar { display: none !important; }
@@ -178,12 +179,14 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                                     <?php if ($showAttrs): ?>
                                         <div class="info-line" style="position:relative; left:<?= (float)($cfg['attrs_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['attrs_offset_y_mm'] ?? 0) ?>mm; font-weight:700;">PINK / M</div>
                                     <?php endif; ?>
+                                    <div class="price-row">
                                     <?php if ($showMrp): ?>
-                                        <div style="position:relative; left:<?= (float)($cfg['mrp_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['mrp_offset_y_mm'] ?? 0) ?>mm; color:#64748b; text-decoration:line-through;">MRP: ₹700</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['mrp_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['mrp_offset_y_mm'] ?? 0) ?>mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹700</div>
                                     <?php endif; ?>
                                     <?php if ($showDisc): ?>
-                                        <div style="position:relative; left:<?= (float)($cfg['discount_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['discount_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#15803d;">₹599</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['discount_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['discount_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">₹599</div>
                                     <?php endif; ?>
+                                    </div>
                                 </div>
                             </div>
                         </div>
