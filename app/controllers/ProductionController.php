@@ -6640,6 +6640,16 @@ class ProductionController extends Controller {
                        sl.batch_no AS stitching_batch_no, sl.stitching_name,
                        COALESCE(p.program_no, sl.batch_no, qi.batch_no, 'PRG') AS program_no,
                        COALESCE(cat.name, p.program_name, sl.stitching_name, v.name, 'Garment Product') AS product_name,
+                       (SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(cat_i.name, ''), NULLIF(CONCAT_WS(' › ', NULLIF(c_t.name, ''), NULLIF(s_t.name, '')), '')) SEPARATOR ', ')
+                        FROM qc_inspection_items qii_c
+                        LEFT JOIN variants v_i ON qii_c.variant_id = v_i.id
+                        LEFT JOIN stitching_items si_i ON (si_i.stitching_id = qi.stitching_batch_id AND si_i.variant_id = qii_c.variant_id)
+                        LEFT JOIN cutting_items ci_i ON si_i.cutting_item_id = ci_i.id
+                        LEFT JOIN program_rolls pr_i ON ci_i.program_roll_id = pr_i.id
+                        LEFT JOIN catalogs cat_i ON cat_i.id = COALESCE(NULLIF(qii_c.catalog_id, 0), NULLIF(v_i.catalog_id, 0), NULLIF(p.catalog_id, 0))
+                        LEFT JOIN categories c_t ON c_t.id = COALESCE(NULLIF(pr_i.category_id, 0), NULLIF(cat_i.category_id, 0), NULLIF(v_i.category_id, 0))
+                        LEFT JOIN subcategories s_t ON s_t.id = COALESCE(NULLIF(pr_i.subcategory_id, 0), NULLIF(cat_i.subcategory_id, 0), NULLIF(v_i.subcategory_id, 0))
+                        WHERE qii_c.qc_id = qi.id) AS catalog_summary,
                        COALESCE(u.name, 'System Administrator') AS inspector_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM qc_inspection_items WHERE qc_id = qi.id) AS variant_count,
@@ -7867,10 +7877,28 @@ class ProductionController extends Controller {
         );
 
         $items = DB::fetchAll("
-            SELECT qii.*, cat.name AS catalog_name, cat.hierarchy_path
+            SELECT qii.*,
+                   MAX(COALESCE(NULLIF(cat.name, ''), NULLIF(cat_v.name, ''), NULLIF(cat_p.name, ''))) AS catalog_name,
+                   MAX(COALESCE(
+                       NULLIF(cat.hierarchy_path, ''),
+                       NULLIF(cat_v.hierarchy_path, ''),
+                       NULLIF(cat_p.hierarchy_path, ''),
+                       NULLIF(CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, '')), '')
+                   )) AS hierarchy_path
             FROM qc_inspection_items qii
+            LEFT JOIN qc_inspections qi ON qii.qc_id = qi.id
+            LEFT JOIN variants v ON qii.variant_id = v.id
+            LEFT JOIN stitching_items si ON (si.stitching_id = qi.stitching_batch_id AND si.variant_id = qii.variant_id)
+            LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+            LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
             LEFT JOIN catalogs cat ON qii.catalog_id = cat.id
+            LEFT JOIN catalogs cat_v ON v.catalog_id = cat_v.id
+            LEFT JOIN production_programs pp ON qi.program_id = pp.id
+            LEFT JOIN catalogs cat_p ON pp.catalog_id = cat_p.id
+            LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(cat_v.category_id, 0), NULLIF(v.category_id, 0))
+            LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(cat_v.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
             WHERE qii.qc_id = ?
+            GROUP BY qii.id
             ORDER BY qii.id ASC
         ", [$id]);
 
@@ -8355,6 +8383,16 @@ class ProductionController extends Controller {
                        sl.batch_no AS stitching_batch_no, sl.stitching_name,
                        COALESCE(p.program_no, sl.batch_no, qc.batch_no, 'PRG') AS program_no,
                        COALESCE(cat.name, p.program_name, sl.stitching_name, v.name, 'Garment Product') AS product_name,
+                       (SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(cat_i.name, ''), NULLIF(CONCAT_WS(' › ', NULLIF(c_t.name, ''), NULLIF(s_t.name, '')), '')) SEPARATOR ', ')
+                        FROM qc_inspection_items qii_c
+                        LEFT JOIN variants v_i ON qii_c.variant_id = v_i.id
+                        LEFT JOIN stitching_items si_i ON (si_i.stitching_id = qi.stitching_batch_id AND si_i.variant_id = qii_c.variant_id)
+                        LEFT JOIN cutting_items ci_i ON si_i.cutting_item_id = ci_i.id
+                        LEFT JOIN program_rolls pr_i ON ci_i.program_roll_id = pr_i.id
+                        LEFT JOIN catalogs cat_i ON cat_i.id = COALESCE(NULLIF(qii_c.catalog_id, 0), NULLIF(v_i.catalog_id, 0), NULLIF(p.catalog_id, 0))
+                        LEFT JOIN categories c_t ON c_t.id = COALESCE(NULLIF(pr_i.category_id, 0), NULLIF(cat_i.category_id, 0), NULLIF(v_i.category_id, 0))
+                        LEFT JOIN subcategories s_t ON s_t.id = COALESCE(NULLIF(pr_i.subcategory_id, 0), NULLIF(cat_i.subcategory_id, 0), NULLIF(v_i.subcategory_id, 0))
+                        WHERE qii_c.qc_id = qi.id) AS catalog_summary,
                        COALESCE(u.name, 'System Administrator') AS inspector_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM qc_inspection_items WHERE qc_id = qc.id) AS variant_count,

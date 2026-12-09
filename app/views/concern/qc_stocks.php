@@ -195,6 +195,11 @@
                                             <span class="text-muted small ms-1">(<?= (int)$qc['variant_count'] ?>)</span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php if (!empty($qc['catalog_summary'])): ?>
+                                        <div class="small text-primary text-truncate" style="max-width: 220px; font-size: 0.72rem;" title="<?= htmlspecialchars($qc['catalog_summary']) ?>">
+                                            <i class="bi bi-tag me-1"></i><?= htmlspecialchars($qc['catalog_summary']) ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="text-secondary">
                                     <?= htmlspecialchars($qc['inspector_name'] ?? 'System Administrator') ?>
