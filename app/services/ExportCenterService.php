@@ -1418,7 +1418,7 @@ class ExportCenterService {
                 [$wQ, $pQ] = self::buildWhere('q.concern_id', 'q.created_at', true, $startDate, $endDate, $concernIds, null, [], ["q.status != 'Deleted'"]);
                 [$wPd, $pPd] = self::buildWhere('pd.concern_id', 'pd.created_at', true, $startDate, $endDate, $concernIds);
                 $grain = ($detailLevel === 'SUMMARY') ? 'One row per Purchase Damage' : 'Variant-wise Purchase Damage';
-                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant Name', 'Size', 'Damaged Qty', 'Reason', 'Action Taken', 'Created At'];
+                $headers = ['Damage No', 'Concern', 'Supplier', 'Product Code', 'Variant / Item Name', 'Size / Type', 'Damaged Qty', 'Reason', 'Action / Status', 'Created At'];
                 $rows = DB::fetchAll(
                     "SELECT * FROM (
                         SELECT q.damage_no COLLATE utf8mb4_unicode_ci AS damage_no,
