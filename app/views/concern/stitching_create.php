@@ -124,12 +124,12 @@
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
                             </div>
-                            <select name="tailor_id" id="selectTailor" class="form-select">
-                                <option value="">-- Optional --</option>
+                            <select name="tailor_ids[]" id="selectTailor" class="form-select" multiple size="4">
                                 <?php foreach ($tailors as $t): ?>
                                     <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></option>
                                 <?php endforeach; ?>
                             </select>
+                            <div class="form-text small text-muted">Hold Ctrl / Cmd to select multiple masters.</div>
                         </div>
 
                         <!-- Notes & Remarks -->

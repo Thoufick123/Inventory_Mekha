@@ -4716,6 +4716,7 @@ class ProductionController extends Controller {
                 'status'           => "ENUM('in_progress', 'planned', 'completed') DEFAULT 'in_progress' AFTER stitching_name",
                 'cutting_id'       => "INT NULL AFTER status",
                 'tailor_id'        => "INT NULL AFTER cutting_id",
+                'tailor_ids'       => "VARCHAR(255) NULL AFTER tailor_id",
                 'stitching_date'   => "DATE NULL DEFAULT NULL AFTER tailor_id",
                 'cut_pieces'       => "INT NOT NULL DEFAULT 0 AFTER input_pieces",
                 'cut_weight'       => "DECIMAL(12,2) DEFAULT 0.00 AFTER stitched_pieces",
@@ -5323,7 +5324,11 @@ class ProductionController extends Controller {
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
         $batchNo       = trim($_POST['batch_no'] ?? '');
         $cuttingId     = (int)($_POST['cutting_id'] ?? 0);
-        $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $rawTailorIds  = $_POST['tailor_ids'] ?? ($_POST['tailor_id'] ?? []);
+        if (!is_array($rawTailorIds)) $rawTailorIds = [$rawTailorIds];
+        $tailorIds     = array_values(array_unique(array_filter(array_map('intval', $rawTailorIds), static fn($v) => $v > 0)));
+        $tailorId      = $tailorIds[0] ?? null;
+        $tailorIdsStr  = !empty($tailorIds) ? implode(',', $tailorIds) : null;
         $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : 'in_progress';
         $notes         = trim($_POST['notes'] ?? '');
@@ -5474,13 +5479,13 @@ class ProductionController extends Controller {
             DB::query(
                 "INSERT INTO stitching_logs (
                     concern_id, log_no, batch_no, stitching_name, status,
-                    cutting_id, program_id, tailor_id, stitching_date,
+                    cutting_id, program_id, tailor_id, tailor_ids, stitching_date,
                     input_pieces, cut_pieces, stitched_pieces, wastage_pieces,
                     cut_weight, stitch_weight, wastage_weight, notes,
                     created_by, created_at
                 ) VALUES (
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, NOW()
@@ -5494,6 +5499,7 @@ class ProductionController extends Controller {
                     $cuttingId,
                     $cutting['program_id'],
                     $tailorId,
+                    $tailorIdsStr,
                     $stitchingDate,
                     $totalCutQty,
                     $totalCutQty,
@@ -5680,7 +5686,11 @@ class ProductionController extends Controller {
         }
 
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
-        $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $rawTailorIds  = $_POST['tailor_ids'] ?? ($_POST['tailor_id'] ?? []);
+        if (!is_array($rawTailorIds)) $rawTailorIds = [$rawTailorIds];
+        $tailorIds     = array_values(array_unique(array_filter(array_map('intval', $rawTailorIds), static fn($v) => $v > 0)));
+        $tailorId      = $tailorIds[0] ?? null;
+        $tailorIdsStr  = !empty($tailorIds) ? implode(',', $tailorIds) : null;
         $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : $batch['status'];
         $notes         = trim($_POST['notes'] ?? '');
@@ -5791,12 +5801,12 @@ class ProductionController extends Controller {
 
             DB::query(
                 "UPDATE stitching_logs 
-                 SET stitching_name = ?, tailor_id = ?, stitching_date = ?, status = ?,
+                 SET stitching_name = ?, tailor_id = ?, tailor_ids = ?, stitching_date = ?, status = ?,
                      stitched_pieces = ?, stitch_weight = ?, wastage_pieces = ?,
                      wastage_weight = ?, notes = ?, updated_at = NOW()
                  WHERE id = ?",
                 [
-                    $stitchingName, $tailorId, $stitchingDate, $status,
+                    $stitchingName, $tailorId, $tailorIdsStr, $stitchingDate, $status,
                     $totalStitchedQty, $totalStitchWeight, $wastagePieces,
                     $wastageWeight, $notes, $id
                 ]

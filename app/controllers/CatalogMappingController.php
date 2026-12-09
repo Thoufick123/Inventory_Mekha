@@ -239,11 +239,11 @@ class CatalogMappingController extends Controller
             : StockLowStockAlertService::DEFAULT_THRESHOLD;
         $canEditLowStockAlert = Auth::isSuperAdmin() || Auth::can('catalog_mapping', 'edit');
 
-        // Load 3-Tier Hierarchy, Attributes & HSN Master
+        // Load 3-Tier Hierarchy (shared across all concerns), Attributes & HSN Master
         if ($cid) {
-            $categories = DB::fetchAll('SELECT * FROM categories WHERE concern_id = ? ORDER BY name ASC', [$cid]);
-            $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id WHERE s.concern_id = ? ORDER BY s.name ASC', [$cid]);
-            $subSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id WHERE ss.concern_id = ? ORDER BY ss.name ASC', [$cid]);
+            $categories = DB::fetchAll('SELECT * FROM categories ORDER BY name ASC');
+            $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC');
+            $subSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id ORDER BY ss.name ASC');
             $attributes = DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]);
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
@@ -629,10 +629,10 @@ class CatalogMappingController extends Controller
         $conCode = Auth::concern()['code'] ?? 'GRM';
         $suggestedStyleCode = sprintf('%s-STY-%04d', $conCode, $styleCount);
 
-        // Fetch Categories & Attributes
-        $categories = $cid ? DB::fetchAll("SELECT * FROM categories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-        $subcategories = $cid ? DB::fetchAll("SELECT * FROM subcategories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
-        $subSubcategories = $cid ? DB::fetchAll('SELECT * FROM sub_subcategories WHERE concern_id = ? ORDER BY name ASC', [$cid]) : DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
+        // Fetch Categories & Attributes (Categories shared across all concerns)
+        $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
+        $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
+        $subSubcategories = DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
         $attributes = $cid ? DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]) : DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         $allSizes = [];
         foreach ($attributes as $attribute) {

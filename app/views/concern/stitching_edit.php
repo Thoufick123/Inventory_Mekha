@@ -131,14 +131,17 @@
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
                             </div>
-                            <select name="tailor_id" id="selectTailor" class="form-select">
-                                <option value="">-- Optional --</option>
+                            <?php
+                                $selectedTailorIds = array_filter(array_map('intval', explode(',', (string)($batch['tailor_ids'] ?? ($batch['tailor_id'] ?? '')))));
+                            ?>
+                            <select name="tailor_ids[]" id="selectTailor" class="form-select" multiple size="4">
                                 <?php foreach ($tailors as $t): ?>
-                                    <option value="<?= $t['id'] ?>" <?= ($batch['tailor_id'] == $t['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= $t['id'] ?>" <?= in_array((int)$t['id'], $selectedTailorIds, true) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
+                            <div class="form-text small text-muted">Hold Ctrl / Cmd to select multiple masters.</div>
                         </div>
 
                         <!-- Notes & Remarks -->

@@ -853,13 +853,13 @@ class ProductAddingController extends Controller
 
         DB::beginTransaction();
         try {
-            $cat = DB::fetch('SELECT * FROM categories WHERE id = ? AND concern_id = ?', [$categoryId, $cid]);
+            $cat = DB::fetch('SELECT * FROM categories WHERE id = ?', [$categoryId]);
             if (!$cat) {
-                throw new Exception('The selected category is not valid for this concern.');
+                throw new Exception('The selected category is not valid.');
             }
 
-            $sub = $subcategoryId ? DB::fetch('SELECT * FROM subcategories WHERE id = ? AND concern_id = ?', [$subcategoryId, $cid]) : null;
-            $subSub = $subSubcategoryId ? DB::fetch('SELECT * FROM sub_subcategories WHERE id = ? AND concern_id = ?', [$subSubcategoryId, $cid]) : null;
+            $sub = $subcategoryId ? DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$subcategoryId]) : null;
+            $subSub = $subSubcategoryId ? DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$subSubcategoryId]) : null;
 
             $mainCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($cat['code'] ?? $cat['name'])) ?: 'XX');
             $subCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($sub['code'] ?? $sub['name'] ?? '')) ?: 'XX');

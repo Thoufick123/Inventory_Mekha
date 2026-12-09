@@ -1049,9 +1049,9 @@ if ($isEdit && !empty($existingItems)) {
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Color <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Pattern <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '6%' : '7%' ?>;">Qty <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Overall Weight (kg) <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Unit Price (₹) <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '12%' ?>;">HSN</th>
+                                        <th class="px-1 text-nowrap" style="min-width: 145px;">Overall Weight (kg) <span class="text-danger">*</span></th>
+                                        <th class="px-1 text-nowrap" style="min-width: 115px;">Unit Price (₹) <span class="text-danger">*</span></th>
+                                        <th class="px-1 text-nowrap" style="min-width: 120px;">HSN</th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '13%' ?>;">GST</th>
                                         <?php if ($isProductAddingForm): ?>
                                             <th class="px-1" style="width: 10%;">Purchase Date</th>
@@ -3363,11 +3363,7 @@ function getProductAddingConcernId() {
 }
 
 function getProductAddingScopedRows(rows) {
-    const concernId = getProductAddingConcernId();
-    return (Array.isArray(rows) ? rows : []).filter(row => {
-        const rowConcernId = parseInt(row.concern_id, 10) || 0;
-        return !concernId || !rowConcernId || rowConcernId === concernId;
-    });
+    return Array.isArray(rows) ? rows : [];
 }
 
 function getProductAddingScopedAttributeRows() {
