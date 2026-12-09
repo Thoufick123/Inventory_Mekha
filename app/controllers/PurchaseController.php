@@ -221,6 +221,10 @@ class PurchaseController extends Controller
     public function updateSupplierAjax(): void
     {
         $this->validateCsrf();
+        if (!Auth::isSuperAdmin() && !Auth::can('purchase_billing', 'edit') && !Auth::can('product_adding', 'edit')) {
+            $this->renderJson(['success' => false, 'message' => 'You do not have permission to edit suppliers.'], 403);
+            return;
+        }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
         $cid = Auth::concernId();
@@ -302,6 +306,10 @@ class PurchaseController extends Controller
     public function deleteSupplierAjax(): void
     {
         $this->validateCsrf();
+        if (!Auth::isSuperAdmin() && !Auth::can('purchase_billing', 'delete') && !Auth::can('product_adding', 'delete')) {
+            $this->renderJson(['success' => false, 'message' => 'You do not have permission to delete suppliers.'], 403);
+            return;
+        }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
         $cid = Auth::concernId();
@@ -1017,7 +1025,6 @@ class PurchaseController extends Controller
             'HSN Code',
             'Quantity',
             'Unit',
-            'Weight (kg)',
             'Unit Price (INR)',
             'Tax Mode',
             'GST Type',
@@ -1033,7 +1040,6 @@ class PurchaseController extends Controller
         $totalTax = 0.0;
         $totalNet = 0.0;
         $totalQty = 0.0;
-        $totalWt = 0.0;
 
         foreach ($items as $idx => $item) {
             $secType = (string) ($item['section_type'] ?? '');
@@ -1059,16 +1065,6 @@ class PurchaseController extends Controller
             }
 
             $qty = (float) ($item['qty'] ?? 1);
-            $weight = (float) ($item['net_weight'] ?? 0);
-            if ($weight <= 0 && (float) ($item['gross_weight'] ?? 0) > 0) {
-                $weight = (float) $item['gross_weight'];
-            }
-            if ($weight <= 0 && (float) ($item['weight_per_roll'] ?? 0) > 0) {
-                $weight = (float) $item['weight_per_roll'] * max(1.0, $qty);
-            }
-            if ($weight <= 0 && (float) ($item['variant_weight'] ?? 0) > 0) {
-                $weight = (float) $item['variant_weight'] * max(1.0, $qty);
-            }
             $unitPrice = (float) ($item['unit_price'] ?? 0);
             $baseVal = (float) ($item['total_price'] ?? 0);
             $taxVal = (float) ($item['tax_amount'] ?? 0);
@@ -1076,7 +1072,6 @@ class PurchaseController extends Controller
             $gstRate = (float) ($item['gst_rate'] ?? 0);
 
             $totalQty += $qty;
-            $totalWt += $weight;
             $totalBase += $baseVal;
             $totalTax += $taxVal;
             $totalNet += $totalVal;
@@ -1089,7 +1084,6 @@ class PurchaseController extends Controller
                 $item['hsn_code'] ?: '-',
                 $qty,
                 $item['unit'] ?: 'Pcs',
-                number_format($weight, 3, '.', ''),
                 number_format($unitPrice, 2, '.', ''),
                 $item['tax_mode'] ?: 'Exclude GST',
                 $item['gst_type'] ?: 'Exempted',
@@ -1110,7 +1104,6 @@ class PurchaseController extends Controller
             '',
             number_format($totalQty, 2, '.', ''),
             '',
-            number_format($totalWt, 3, '.', ''),
             '',
             '',
             '',
