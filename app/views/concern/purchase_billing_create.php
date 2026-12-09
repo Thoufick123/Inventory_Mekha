@@ -4437,6 +4437,29 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
     const subcategory = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]');
     if (!category || !subcategory) return;
     refreshProductAddingHierarchyDatalists(category.value || '', subcategory.value || '');
+
+    const categoryId = resolveProductAddingCategoryId(category.value || '');
+    const categoryData = categoryId
+        ? getProductAddingScopedRows(productAddingCategories).find(item => String(item.id) === String(categoryId))
+        : null;
+    const quickHsn = document.getElementById(`fgQuickHsn_${fgId}`);
+    const quickGst = document.getElementById(`fgQuickGst_${fgId}`);
+    if (categoryData && quickHsn) {
+        if (categoryData.default_hsn) {
+            const matchedHsn = findHsnMasterRow(categoryData.default_hsn);
+            if (matchedHsn) {
+                setHsnInputValue(quickHsn, matchedHsn);
+            } else {
+                quickHsn.value = categoryData.default_hsn;
+                quickHsn.dataset.hsnGstRate = categoryData.default_gst_rate ?? '';
+                if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
+                    quickGst.value = categoryData.default_gst_rate;
+                }
+            }
+        } else if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
+            quickGst.value = categoryData.default_gst_rate;
+        }
+    }
 }
 
 function setQuickFillInlineError(fgId, message, fieldSelectors = []) {

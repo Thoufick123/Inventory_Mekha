@@ -611,15 +611,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <input type="text" name="name" class="form-control" placeholder="e.g. Menswear, Kids, Maternity" required>
                 </div>
                 <div class="row g-2 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Short Code</label>
-                        <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. M, K, W" maxlength="10">
-                    </div>
-                    <div class="col-md-4">
+                    <div class="col-md-6">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="categoryDefaultHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#categoryDefaultGstRate" autocomplete="off">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-6">
                         <label class="form-label small fw-semibold">GST Rate (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="default_gst_rate" id="categoryDefaultGstRate" class="form-control font-monospace" placeholder="Optional">
                     </div>
@@ -658,10 +654,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Subcategory Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Shirts, Baby Dress, T-Shirts" required>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold">Short Code</label>
-                    <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. SH, BD, TS" maxlength="10">
                 </div>
             </div>
             <div class="modal-footer bg-light">
@@ -703,10 +695,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Sub-Subcategory Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Formal, Sleeveless, Printed Frock" required>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold">Short Code</label>
-                    <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. F, SL, PF" maxlength="10">
                 </div>
             </div>
             <div class="modal-footer bg-light">
@@ -804,16 +792,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <label class="form-label small fw-semibold" id="editHierarchyNameLabel">Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" id="editHierarchyName" class="form-control" required>
                 </div>
+                <input type="hidden" name="code" id="editHierarchyCode">
                 <div class="row g-2">
-                    <div class="col-md-4" id="editHierarchyCodeWrap">
-                        <label class="form-label small fw-semibold">Short Code</label>
-                        <input type="text" name="code" id="editHierarchyCode" class="form-control font-monospace" maxlength="10">
-                    </div>
-                    <div class="col-md-4 d-none" id="editHierarchyHsnWrap">
+                    <div class="col-md-6 d-none" id="editHierarchyHsnWrap">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="editHierarchyHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#editHierarchyGst" autocomplete="off">
                     </div>
-                    <div class="col-md-4 d-none" id="editHierarchyGstWrap">
+                    <div class="col-md-6 d-none" id="editHierarchyGstWrap">
                         <label class="form-label small fw-semibold">GST Rate (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="default_gst_rate" id="editHierarchyGst" class="form-control font-monospace" placeholder="Optional">
                     </div>
