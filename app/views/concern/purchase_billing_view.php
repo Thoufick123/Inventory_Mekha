@@ -706,9 +706,9 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             ?>
                                 <tr>
                                     <td class="text-center fw-semibold text-muted"><?= $printIdx++ ?></td>
-                                    <td>
-                                        <div class="fw-bold font-monospace text-dark nowrap-num"><?= htmlspecialchars($dispCode) ?></div>
-                                        <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem; font-weight: normal;"><?= $secName ?></span>
+                                    <td style="white-space: normal; word-break: break-word;">
+                                        <div class="fw-bold font-monospace text-dark" style="white-space: normal; line-height: 1.2;"><?= htmlspecialchars($dispCode) ?></div>
+                                        <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem; font-weight: normal; white-space: normal;"><?= $secName ?></span>
                                     </td>
                                     <td class="text-start">
                                         <div class="fw-bold text-dark"><?= $displayTitle ?></div>
