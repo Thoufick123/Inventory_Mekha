@@ -806,7 +806,7 @@ if (!empty($multiLabels)) {
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
-                            <div class="pa-label-mrp">&nbsp;</div>
+                            <div class="pa-label-mrp" style="text-decoration:none !important; visibility:hidden;" aria-hidden="true"></div>
                             <div class="pa-label-disc">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                         <?php endif; ?>
                         </div>

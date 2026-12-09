@@ -478,15 +478,15 @@ document.addEventListener('DOMContentLoaded', function() {
                             <div style="position:relative; left:${qX}mm; top:${qY}mm; ${frameCss}">
                                 <div style="width:${qrW}px; height:${qrH}px; background:#0f172a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:8px;">QR</div>
                             </div>
-                            ${showCode ? `<div style="position:relative; left:${cX}mm; top:${cY}mm; font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:1px;">COT-P-PR</div>` : ''}
+                            ${showCode ? `<div style="position:relative; left:${cX}mm; top:${cY}mm; font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:2px; text-align:center;">COT-L-FO</div>` : ''}
                         </div>
-                        <div style="display:flex; flex-direction:column; align-self:stretch; min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
-                            ${showBrand ? `<div style="position:relative; left:${bX}mm; top:${bY}mm; font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">GRM MATERNITY</div>` : ''}
-                            ${showProd ? `<div style="position:relative; left:${pX}mm; top:${pY}mm; font-weight:600; ${wrapCss}">COTTON ROLL</div>` : ''}
-                            ${showAttrs ? `<div style="position:relative; left:${aX}mm; top:${aY}mm; font-weight:700; ${wrapCss}">PINK / M</div>` : ''}
+                        <div style="display:flex; flex-direction:column; gap:2px; align-self:stretch; min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
+                            ${showBrand ? `<div style="position:relative; left:${bX}mm; top:${bY}mm; font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">MANGALAM PRODUCTION</div>` : ''}
+                            ${showProd ? `<div style="position:relative; left:${pX}mm; top:${pY}mm; font-weight:600; color:#1e293b; ${wrapCss}">COTTON</div>` : ''}
+                            ${showAttrs ? `<div style="position:relative; left:${aX}mm; top:${aY}mm; font-weight:700; color:#0f172a; ${wrapCss}">LAVENDER / FOX L26</div>` : ''}
                             <div style="display:flex; align-items:baseline; justify-content:space-between; gap:4px; width:100%; margin-top:auto;">
-                                ${showMrp ? `<div style="position:relative; left:${mX}mm; top:${mY}mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹700</div>` : ''}
-                                ${showDisc ? `<div style="position:relative; left:${dX}mm; top:${dY}mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">₹599</div>` : ''}
+                                ${showMrp ? `<div style="position:relative; left:${mX}mm; top:${mY}mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹3,500</div>` : '<div style="visibility:hidden;"></div>'}
+                                ${showDisc ? `<div style="position:relative; left:${dX}mm; top:${dY}mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">${showMrp ? '₹3,000' : 'MRP: ₹3,000'}</div>` : ''}
                             </div>
                         </div>
                     </div>

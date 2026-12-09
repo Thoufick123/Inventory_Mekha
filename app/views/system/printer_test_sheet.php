@@ -166,25 +166,27 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                                         <div class="qr-box" data-code="COT-P-PR-<?= $i ?>"></div>
                                     </div>
                                     <?php if ($showCode): ?>
-                                        <div class="qr-code-txt">COT-P-PR</div>
+                                        <div class="qr-code-txt">COT-L-FO</div>
                                     <?php endif; ?>
                                 </div>
                                 <div class="info">
                                     <?php if ($showBrand): ?>
-                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['brand_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['brand_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#881337; font-size:<?= $headFontPx ?>px;">GRM MATERNITY</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['brand_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['brand_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#881337; font-size:<?= $headFontPx ?>px;">MANGALAM PRODUCTION</div>
                                     <?php endif; ?>
                                     <?php if ($showProd): ?>
-                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['product_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['product_offset_y_mm'] ?? 0) ?>mm; font-weight:600;">COTTON ROLL</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['product_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['product_offset_y_mm'] ?? 0) ?>mm; font-weight:600;">COTTON</div>
                                     <?php endif; ?>
                                     <?php if ($showAttrs): ?>
-                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['attrs_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['attrs_offset_y_mm'] ?? 0) ?>mm; font-weight:700;">PINK / M</div>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['attrs_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['attrs_offset_y_mm'] ?? 0) ?>mm; font-weight:700;">LAVENDER / FOX L26</div>
                                     <?php endif; ?>
                                     <div class="price-row">
                                     <?php if ($showMrp): ?>
-                                        <div style="position:relative; left:<?= (float)($cfg['mrp_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['mrp_offset_y_mm'] ?? 0) ?>mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹700</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['mrp_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['mrp_offset_y_mm'] ?? 0) ?>mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹3,500</div>
+                                    <?php else: ?>
+                                        <div style="visibility:hidden;"></div>
                                     <?php endif; ?>
                                     <?php if ($showDisc): ?>
-                                        <div style="position:relative; left:<?= (float)($cfg['discount_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['discount_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">₹599</div>
+                                        <div style="position:relative; left:<?= (float)($cfg['discount_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['discount_offset_y_mm'] ?? 0) ?>mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;"><?= $showMrp ? '₹3,000' : 'MRP: ₹3,000' ?></div>
                                     <?php endif; ?>
                                     </div>
                                 </div>
