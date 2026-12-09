@@ -981,6 +981,20 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(() => {
             previewBody.innerHTML = '<div class="alert alert-danger">Failed to load preview.</div>';
         });
+    }
+
+    document.getElementById('btnOpenPreviewModal')?.addEventListener('click', () => {
+        if (!validateClientForm()) return;
+        const modalEl = document.getElementById('exportPreviewModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const stocksChecked = !!document.querySelector('.ec-mod-cb[value="stocks"]:checked');
+        const pvBar = document.getElementById('previewStockFiltersBar');
+        if (pvBar) {
+            pvBar.classList.toggle('d-none', !stocksChecked);
+            if (stocksChecked) syncPreviewStockFiltersFromMain();
+        }
+        modal.show();
+        loadPreviewData();
     });
 
     document.getElementById('btnPreviewPrint')?.addEventListener('click', () => {
