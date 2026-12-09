@@ -1095,7 +1095,7 @@
                             <span class="concern-check-icon"><i class="bi bi-check-lg"></i></span>
                             <span class="concern-name-text" id="rollQrConcern"></span>
                         </div>
-                        <span class="ref-pill-badge" id="rollQrRef"></span>
+                        <span class="ref-pill-badge d-none" id="rollQrRef"></span>
                     </div>
                     <div class="label-divider"></div>
                     <div class="label-body-content">

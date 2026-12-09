@@ -124,12 +124,36 @@
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
                             </div>
-                            <select name="tailor_ids[]" id="selectTailor" class="form-select" multiple size="4">
-                                <?php foreach ($tailors as $t): ?>
-                                    <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="form-text small text-muted">Hold Ctrl / Cmd to select multiple masters.</div>
+                            <div class="dropdown" id="tailorMultiDropdown">
+                                <button class="form-select text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    -- Optional --
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 220px; overflow-y: auto;" id="tailorDropdownMenu">
+                                    <?php if (empty($tailors)): ?>
+                                        <div class="text-muted small px-2 py-1">No tailors found</div>
+                                    <?php else: ?>
+                                        <?php foreach ($tailors as $t): ?>
+                                            <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 cursor-pointer" style="cursor:pointer;">
+                                                <input type="checkbox" class="form-check-input mt-0 tailor-multi-cb" name="tailor_ids[]" value="<?= $t['id'] ?>" data-label="<?= htmlspecialchars($t['name']) ?>">
+                                                <span class="small"><?= htmlspecialchars($t['name'] . ($t['phone'] ? ' (' . $t['phone'] . ')' : '')) ?></span>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <script>
+                            document.addEventListener('DOMContentLoaded', function() {
+                                const btn = document.getElementById('tailorDropdownBtn');
+                                const menu = document.getElementById('tailorDropdownMenu');
+                                if (!btn || !menu) return;
+                                const syncBtn = () => {
+                                    const checked = Array.from(menu.querySelectorAll('.tailor-multi-cb:checked')).map(cb => cb.dataset.label || '');
+                                    btn.textContent = checked.length ? checked.join(', ') : '-- Optional --';
+                                };
+                                menu.addEventListener('change', syncBtn);
+                                syncBtn();
+                            });
+                            </script>
                         </div>
 
                         <!-- Notes & Remarks -->
