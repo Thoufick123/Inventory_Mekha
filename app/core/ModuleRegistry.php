@@ -13,6 +13,7 @@ class ModuleRegistry
             ['code' => 'admin_assets', 'name' => 'Asset Management', 'icon' => 'bi-building-gear', 'sort_order' => 80, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
             ['code' => 'export_center', 'name' => 'Data Export Center', 'icon' => 'bi-cloud-download', 'sort_order' => 81, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
             ['code' => 'audit_logs', 'name' => 'Audit Logs', 'icon' => 'bi-journal-text', 'sort_order' => 82, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
+            ['code' => 'printer_config', 'name' => 'Sticker Printer Config', 'icon' => 'bi-printer-fill', 'sort_order' => 83, 'group_name' => 'Administration', 'is_super_admin_only' => 0],
 
             ['code' => 'concern_dashboard', 'name' => 'Concern Dashboard', 'icon' => 'bi-speedometer', 'sort_order' => 10, 'group_name' => 'Dashboard', 'is_super_admin_only' => 0],
             ['code' => 'purchase_billing', 'name' => 'Purchase Billing', 'icon' => 'bi-receipt', 'sort_order' => 21, 'group_name' => 'Purchase', 'is_super_admin_only' => 0],
