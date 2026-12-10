@@ -4005,16 +4005,32 @@ class SalesController extends Controller {
                     v.size AS current_variant_size,
                     sii.mrp_price AS saved_mrp_price,
                     COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
-                    v.name AS variant_name, v.size, v.is_complementary, b.batch_no
+                    v.name AS variant_name, v.size, v.is_complementary, b.batch_no,
+                    v.attributes AS variant_attributes, cat.hsn_code AS catalog_hsn,
+                    category.default_hsn AS category_hsn
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON sii.variant_id = v.id
              LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
              LEFT JOIN batches b ON b.id = sii.production_batch_id
              WHERE sii.sales_invoice_id = ?",
             [$printId]
         );
         foreach ($printItems as &$printItem) {
+            $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $hsnCode = trim((string)($printItem['hsn_code'] ?? ''));
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($variantAttributes['hsn'] ?? ($variantAttributes['hsn_code'] ?? '')));
+            }
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($printItem['catalog_hsn'] ?? ''));
+            }
+            if ($hsnCode === '') {
+                $hsnCode = trim((string)($printItem['category_hsn'] ?? ''));
+            }
+            $printItem['hsn_code'] = $hsnCode;
             $savedMrp = (float)($printItem['saved_mrp_price'] ?? 0);
             $printItem['mrp_price'] = $savedMrp > 0
                 ? $savedMrp
