@@ -46,10 +46,10 @@
 
         <div class="row g-3">
             <!-- ========================================== -->
-            <!-- LEFT COLUMN: 1. STITCHING BATCH DETAILS    -->
+            <!-- TOP CARD: 1. STITCHING BATCH DETAILS       -->
             <!-- ========================================== -->
-            <div class="col-xl-3 col-lg-4">
-                <div class="card border-0 shadow-sm rounded-4 mb-3">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4">
                     <div class="card-header bg-white border-bottom py-2.5 px-3">
                         <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
                             <i class="bi bi-info-circle text-primary"></i>
@@ -57,24 +57,24 @@
                         </h6>
                     </div>
                     <div class="card-body p-3">
-
+                        <div class="row g-3 align-items-start">
                         <!-- Stitching Name * -->
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Stitching Name <span class="text-danger">*</span>
                             </label>
                             <input type="text" name="stitching_name" id="stitchingName" 
-                                   class="form-control text-uppercase fw-semibold" 
+                                   class="form-control form-control-sm text-uppercase fw-semibold" 
                                    value="<?= htmlspecialchars(strtoupper($batch['stitching_name'] ?? '')) ?>"
                                    oninput="this.value = this.value.toUpperCase();" required>
                             <div class="invalid-feedback">Please enter a Stitching Name.</div>
                         </div>
 
                         <!-- Batch Number -->
-                        <div class="mb-3">
+                        <div class="col-md-2 col-sm-6">
                             <input type="hidden" name="status" value="<?= htmlspecialchars($batch['status'] ?? 'in_progress') ?>">
-                            <label class="form-label fw-semibold text-dark mb-1">Batch Number</label>
-                            <input type="text" class="form-control bg-light fw-bold text-secondary font-monospace" 
+                            <label class="form-label small fw-semibold text-dark mb-1">Batch Number</label>
+                            <input type="text" class="form-control form-control-sm bg-light fw-bold text-secondary font-monospace" 
                                    value="<?= htmlspecialchars($batch['display_batch_no']) ?>" readonly>
                         </div>
 
@@ -84,49 +84,44 @@
                                 ? date('Y-m-d', strtotime((string)$batch['stitching_date']))
                                 : '';
                         ?>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1" for="stitchingDate">
+                        <div class="col-md-2 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="stitchingDate">
                                 Stitching Date <span class="text-muted fw-normal">(Optional)</span>
                             </label>
                             <input type="date" name="stitching_date" id="stitchingDate"
-                                   class="form-control fw-semibold"
+                                   class="form-control form-control-sm fw-semibold"
                                    value="<?= htmlspecialchars($editStitchDate) ?>">
                         </div>
 
                         <!-- Source Cutting Batch Card -->
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                        <div class="col-md-5 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 <i class="bi bi-scissors text-danger me-1"></i> Source Cutting Batch
                             </label>
-                            <input type="text" class="form-control bg-light text-dark fw-semibold" 
-                                   value="<?= htmlspecialchars(($batch['cutting_name'] ? $batch['cutting_name'] . ' (' . ($batch['cutting_batch_no'] ?: 'CUT') . ')' : ($batch['cutting_batch_no'] ?: 'Cutting Batch'))) ?>" readonly>
-
-                            <div class="card bg-light border-0 rounded-3 p-3 mt-2">
-                                <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <div class="fw-bold text-dark font-monospace small">
-                                        [<?= htmlspecialchars($batch['program_no'] ?: 'PRG') ?>] [<?= htmlspecialchars($batch['cutting_batch_no'] ?: 'CUT') ?>]
-                                    </div>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                        <?= number_format((float)$batch['cut_weight'], 2) ?> kg Usable
-                                    </span>
-                                </div>
-                                <div class="text-muted small">
-                                    Assigned Catalog: 
-                                    <?php 
-                                        $catNames = array_unique(array_filter(array_column($items, 'catalog_name')));
-                                        echo htmlspecialchars(!empty($catNames) ? implode(', ', $catNames) : 'Production Garments');
-                                    ?>
-                                </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="text" class="form-control form-control-sm bg-light text-dark fw-semibold flex-grow-1" style="min-width: 180px;"
+                                       value="<?= htmlspecialchars(($batch['cutting_name'] ? $batch['cutting_name'] . ' (' . ($batch['cutting_batch_no'] ?: 'CUT') . ')' : ($batch['cutting_batch_no'] ?: 'Cutting Batch'))) ?>" readonly>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle py-1.5 px-2">
+                                    <?= number_format((float)$batch['cut_weight'], 2) ?> kg Usable
+                                </span>
+                            </div>
+                            <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                <span class="font-monospace fw-semibold text-dark">[<?= htmlspecialchars($batch['program_no'] ?: 'PRG') ?>] [<?= htmlspecialchars($batch['cutting_batch_no'] ?: 'CUT') ?>]</span>
+                                &bull; Assigned Catalog:
+                                <?php 
+                                    $catNames = array_unique(array_filter(array_column($items, 'catalog_name')));
+                                    echo htmlspecialchars(!empty($catNames) ? implode(', ', $catNames) : 'Production Garments');
+                                ?>
                             </div>
                         </div>
 
                         <!-- Tailor / Stitching Master -->
-                        <div class="mb-3">
+                        <div class="col-md-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label fw-semibold text-dark mb-0">
-                                    Tailor / Stitching Master <span class="text-muted small">(Optional)</span>
+                                <label class="form-label small fw-semibold text-dark mb-0">
+                                    Tailor / Stitching Master <span class="text-muted">(Optional)</span>
                                 </label>
-                                <button type="button" class="btn btn-link btn-sm text-primary p-0 text-decoration-none fw-semibold" 
+                                <button type="button" class="btn btn-link btn-sm text-primary p-0 text-decoration-none fw-semibold" style="font-size: 0.75rem;"
                                         data-bs-toggle="modal" data-bs-target="#modalAddTailor">
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
@@ -135,7 +130,7 @@
                                 $selectedTailorIds = array_filter(array_map('intval', explode(',', (string)($batch['tailor_ids'] ?? ($batch['tailor_id'] ?? '')))));
                             ?>
                             <div class="dropdown" id="tailorMultiDropdown">
-                                <button class="form-select text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     -- Optional --
                                 </button>
                                 <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;" id="tailorDropdownMenu">
@@ -192,20 +187,22 @@
                         </div>
 
                         <!-- Notes & Remarks -->
-                        <div class="mb-2">
-                            <label class="form-label fw-semibold text-dark mb-1">Notes & Remarks</label>
-                            <textarea name="notes" class="form-control" rows="3" 
-                                      placeholder="Stitching instructions, lot details, etc..."><?= htmlspecialchars($batch['notes'] ?? '') ?></textarea>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold text-dark mb-1">Notes & Remarks</label>
+                            <input type="text" name="notes" class="form-control form-control-sm" 
+                                   value="<?= htmlspecialchars($batch['notes'] ?? '') ?>"
+                                   placeholder="Stitching instructions, lot details, etc...">
                         </div>
 
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- =============================================================== -->
-            <!-- RIGHT COLUMN: 2. STITCHING QUANTITIES, WEIGHTS & PRICING         -->
+            <!-- FULL-WIDTH TABLE: 2. STITCHING QUANTITIES, WEIGHTS & PRICING     -->
             <!-- =============================================================== -->
-            <div class="col-xl-9 col-lg-8">
+            <div class="col-12">
                 <div class="card border-0 shadow-sm rounded-4 mb-3">
                     <div class="card-header bg-white border-bottom py-2.5 px-3">
                         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
@@ -348,18 +345,18 @@
                     <div class="card-body p-0">
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0" id="tableStitchingItems">
-                                <thead class="table-light text-uppercase small text-secondary">
+                                <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem;">
                                     <tr>
-                                        <th class="ps-3 py-2.5">Catalog & Variant Attribute</th>
-                                        <th class="text-center py-2.5" style="width: 100px;">Cut Qty</th>
-                                        <th class="text-center py-2.5" style="width: 120px;">Stitching Qty (Pcs) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 110px;">Per Pc Wt (kg) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 110px;">Total Wt (kg) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 125px;">Purchase Cost (₹)</th>
-                                        <th class="text-center py-2.5" style="width: 125px;">Base Price (₹) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 125px;">Discount Price (₹) <span class="text-danger">*</span></th>
+                                        <th class="ps-3 py-2">Catalog & Variant</th>
+                                        <th class="text-center py-2" style="width: 80px;">Cut Qty</th>
+                                        <th class="text-center py-2" style="width: 100px;">Stitch Qty <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 96px;">Per Pc Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 96px;">Total Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 108px;">Cost (₹)</th>
+                                        <th class="text-center py-2" style="width: 108px;">Base (₹) <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 108px;">Disc (₹) <span class="text-danger">*</span></th>
                                         <?php if (\App\Core\Auth::can('label_generation', 'add') || \App\Core\Auth::can('stitching_wastage', 'view')): ?>
-                                        <th class="text-center pe-3 py-2.5" style="width: 90px;">Labels</th>
+                                        <th class="text-center pe-3 py-2" style="width: 78px;">Labels</th>
                                         <?php endif; ?>
                                     </tr>
                                 </thead>
