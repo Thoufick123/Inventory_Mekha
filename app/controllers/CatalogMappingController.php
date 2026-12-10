@@ -1268,16 +1268,64 @@ class CatalogMappingController extends Controller
      */
     public static function ensureComplementarySchema(): void
     {
-        foreach (['categories', 'subcategories', 'sub_subcategories', 'variants'] as $table) {
+        foreach (['categories', 'subcategories', 'sub_subcategories', 'variants', 'product_attributes'] as $table) {
             try {
                 $cols = array_column(DB::fetchAll("DESCRIBE {$table}"), 'Field');
                 if (!in_array('is_complementary', $cols, true)) {
                     DB::query("ALTER TABLE {$table} ADD COLUMN is_complementary TINYINT(1) NOT NULL DEFAULT 0");
                 }
+                if ($table === 'product_attributes' && !in_array('complementary_values', $cols, true)) {
+                    DB::query("ALTER TABLE product_attributes ADD COLUMN complementary_values TEXT NULL");
+                }
             } catch (Exception $e) {
                 // Ignore if table does not exist yet
             }
         }
+    }
+
+    private function variantMatchesAttribute(array $variant, string $attrType, ?string $attrValue = null): bool
+    {
+        $typeKey = strtolower(trim($attrType));
+        $targetVal = $attrValue !== null ? strtolower(trim($attrValue)) : null;
+        $attrs = json_decode((string) ($variant['attributes'] ?? ''), true);
+        $attrs = is_array($attrs) ? $attrs : [];
+
+        $actualValues = [];
+        if ($typeKey === 'size') {
+            $sz = trim((string) ($variant['size'] ?? ''));
+            if ($sz !== '') {
+                $actualValues[] = $sz;
+            }
+        } elseif ($typeKey === 'color') {
+            $col = trim((string) ($attrs['color'] ?? ''));
+            if ($col !== '') {
+                $actualValues[] = $col;
+            }
+        }
+        $custom = $attrs['custom_attributes'] ?? [];
+        if (is_array($custom)) {
+            foreach ($custom as $ck => $cv) {
+                if (strtolower(trim((string) $ck)) === $typeKey && trim((string) $cv) !== '') {
+                    $actualValues[] = trim((string) $cv);
+                }
+            }
+        }
+        if (isset($attrs[$typeKey]) && !is_array($attrs[$typeKey]) && trim((string) $attrs[$typeKey]) !== '') {
+            $actualValues[] = trim((string) $attrs[$typeKey]);
+        }
+
+        if (empty($actualValues)) {
+            return false;
+        }
+        if ($targetVal === null) {
+            return true;
+        }
+        foreach ($actualValues as $av) {
+            if (strtolower(trim($av)) === $targetVal) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function toggleHierarchyComplementary(): void
@@ -1290,6 +1338,104 @@ class CatalogMappingController extends Controller
         $id = (int) ($_POST['id'] ?? 0);
         $isComplementary = ((int) ($_POST['is_complementary'] ?? 0) === 1) ? 1 : 0;
         $returnUrl = $_POST['return_url'] ?? '/m/product_adding?tab=hierarchy';
+        $attrType = trim((string) ($_POST['attribute_type'] ?? ''));
+        $attrValue = trim((string) ($_POST['attribute_value'] ?? ''));
+        $userCid = Auth::concernId();
+
+        if ($type === 'attribute_type') {
+            if ($attrType === '') {
+                $this->flash('error', 'Attribute type is required.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            $attrRows = DB::fetchAll(
+                "SELECT id, attribute_value FROM product_attributes WHERE LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))"
+                . ($userCid ? " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)" : ''),
+                $userCid ? [$attrType, $userCid] : [$attrType]
+            );
+            foreach ($attrRows as $ar) {
+                $vals = array_values(array_filter(array_map('trim', preg_split('/[,;|]+/', (string) ($ar['attribute_value'] ?? '')))));
+                $compVals = $isComplementary ? $vals : [];
+                DB::query(
+                    "UPDATE product_attributes SET is_complementary = ?, complementary_values = ? WHERE id = ?",
+                    [$isComplementary, json_encode($compVals), (int) $ar['id']]
+                );
+            }
+            $allVariants = DB::fetchAll(
+                "SELECT id, size, attributes FROM variants" . ($userCid ? " WHERE concern_id = ?" : ''),
+                $userCid ? [$userCid] : []
+            );
+            $matchingIds = [];
+            foreach ($allVariants as $v) {
+                if ($this->variantMatchesAttribute($v, $attrType, null)) {
+                    $matchingIds[] = (int) $v['id'];
+                }
+            }
+            if (!empty($matchingIds)) {
+                $ph = implode(',', array_fill(0, count($matchingIds), '?'));
+                DB::query("UPDATE variants SET is_complementary = ? WHERE id IN ({$ph})", array_merge([$isComplementary], $matchingIds));
+            }
+            $stateLabel = $isComplementary ? 'Complementary (Billed Price ₹0.00)' : 'Regular Pricing';
+            $this->flash('success', "Attribute '{$attrType}' and " . count($matchingIds) . " matching product(s) set to {$stateLabel}.");
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        if ($type === 'attribute_value') {
+            if ($id <= 0 || $attrType === '' || $attrValue === '') {
+                $this->flash('error', 'Invalid attribute value complementary request.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            $attrRow = DB::fetch("SELECT * FROM product_attributes WHERE id = ?", [$id]);
+            if (!$attrRow) {
+                $this->flash('error', 'Attribute not found.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            $allVals = array_values(array_filter(array_map('trim', preg_split('/[,;|]+/', (string) ($attrRow['attribute_value'] ?? '')))));
+            $compVals = json_decode((string) ($attrRow['complementary_values'] ?? ''), true);
+            $compVals = is_array($compVals) ? $compVals : [];
+            if (!empty($attrRow['is_complementary']) && empty($compVals)) {
+                $compVals = $allVals;
+            }
+            $compVals = array_values(array_filter($compVals, static fn($v) => strcasecmp(trim((string) $v), $attrValue) !== 0));
+            if ($isComplementary) {
+                $compVals[] = $attrValue;
+            }
+            $allMarked = !empty($allVals) && count(array_filter($allVals, static function ($v) use ($compVals) {
+                foreach ($compVals as $cv) {
+                    if (strcasecmp(trim((string) $cv), trim((string) $v)) === 0) {
+                        return true;
+                    }
+                }
+                return false;
+            })) === count($allVals);
+
+            DB::query(
+                "UPDATE product_attributes SET is_complementary = ?, complementary_values = ? WHERE id = ?",
+                [$allMarked ? 1 : 0, json_encode($compVals), $id]
+            );
+
+            $allVariants = DB::fetchAll(
+                "SELECT id, size, attributes FROM variants" . ($userCid ? " WHERE concern_id = ?" : ''),
+                $userCid ? [$userCid] : []
+            );
+            $matchingIds = [];
+            foreach ($allVariants as $v) {
+                if ($this->variantMatchesAttribute($v, $attrType, $attrValue)) {
+                    $matchingIds[] = (int) $v['id'];
+                }
+            }
+            if (!empty($matchingIds)) {
+                $ph = implode(',', array_fill(0, count($matchingIds), '?'));
+                DB::query("UPDATE variants SET is_complementary = ? WHERE id IN ({$ph})", array_merge([$isComplementary], $matchingIds));
+            }
+            $stateLabel = $isComplementary ? 'Complementary (Billed Price ₹0.00)' : 'Regular Pricing';
+            $this->flash('success', "{$attrType} '{$attrValue}' and " . count($matchingIds) . " matching product(s) set to {$stateLabel}.");
+            $this->redirect($returnUrl);
+            return;
+        }
 
         $tableMap = [
             'category' => ['table' => 'categories', 'var_col' => 'category_id', 'label' => 'Main Category'],

@@ -211,26 +211,72 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                             <thead class="table-light text-uppercase text-secondary" style="font-size: 0.70rem;">
                                 <tr>
-                                    <th style="width: 220px;">Attribute Type</th>
+                                    <th style="width: 200px;">Attribute Type</th>
+                                    <th class="text-center" style="width: 90px;" title="Complementary">Free</th>
                                     <th>Available Values</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($groupedAttrs as $type => $typeAttrs): ?>
+                                <?php foreach ($groupedAttrs as $type => $typeAttrs):
+                                    $isTypeComp = true;
+                                    $hasTypeVals = false;
+                                    foreach ($typeAttrs as $saCheck) {
+                                        $valsCheck = array_filter(array_map('trim', preg_split('/[,;|]+/', (string) ($saCheck['attribute_value'] ?? ''))));
+                                        if (!empty($valsCheck)) $hasTypeVals = true;
+                                        $compValsCheck = json_decode((string) ($saCheck['complementary_values'] ?? ''), true);
+                                        $compValsCheck = is_array($compValsCheck) ? $compValsCheck : [];
+                                        if (empty($saCheck['is_complementary'])) {
+                                            foreach ($valsCheck as $vc) {
+                                                $found = false;
+                                                foreach ($compValsCheck as $cvc) {
+                                                    if (strcasecmp(trim((string) $cvc), $vc) === 0) { $found = true; break; }
+                                                }
+                                                if (!$found) { $isTypeComp = false; break 2; }
+                                            }
+                                        }
+                                    }
+                                    if (!$hasTypeVals) $isTypeComp = false;
+                                ?>
                                     <tr>
                                         <td class="fw-bold text-dark"><?= htmlspecialchars(ucfirst($type)) ?></td>
+                                        <td class="text-center text-nowrap">
+                                            <button type="button"
+                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isTypeComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    title="<?= $isTypeComp ? 'Complementary active — click to disable' : 'Click to mark all products with this attribute as complementary (₹0 billed)' ?>"
+                                                    onclick="toggleHierarchyComplementary('attribute_type', 0, <?= $isTypeComp ? 0 : 1 ?>, '<?= htmlspecialchars(addslashes($type)) ?>')">
+                                                <i class="bi <?= $isTypeComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isTypeComp ? 'Free' : 'Set Free' ?>
+                                            </button>
+                                        </td>
                                         <td>
                                             <div class="d-flex flex-wrap gap-1.5">
                                                 <?php
                                                 foreach ($typeAttrs as $sa):
+                                                    $rowCompVals = json_decode((string) ($sa['complementary_values'] ?? ''), true);
+                                                    $rowCompVals = is_array($rowCompVals) ? $rowCompVals : [];
                                                     $splitVals = preg_split('/[,;|]+/', (string) $sa['attribute_value']);
                                                     foreach ($splitVals as $sv):
                                                         $sv = trim($sv);
                                                         if ($sv === '')
                                                             continue;
+                                                        $isValComp = !empty($sa['is_complementary']);
+                                                        if (!$isValComp) {
+                                                            foreach ($rowCompVals as $rcv) {
+                                                                if (strcasecmp(trim((string) $rcv), $sv) === 0) {
+                                                                    $isValComp = true;
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
                                                         ?>
-                                                    <span class="badge bg-light text-dark border px-2 py-1 font-monospace d-inline-flex align-items-center gap-1">
+                                                    <span class="badge <?= $isValComp ? 'bg-warning-subtle text-dark border-warning' : 'bg-light text-dark' ?> border px-2 py-1 font-monospace d-inline-flex align-items-center gap-1">
                                                         <span><?= htmlspecialchars($sv) ?></span>
+                                                        <button type="button"
+                                                                class="btn btn-link p-0 ms-1 text-decoration-none shadow-none <?= $isValComp ? 'text-warning-emphasis' : 'text-secondary' ?>"
+                                                                style="font-size: 0.78rem; line-height: 1;"
+                                                                title="<?= $isValComp ? 'Complementary active — click to remove Free' : 'Set Free (Complementary) for ' . htmlspecialchars($sv) ?>"
+                                                                onclick="toggleHierarchyComplementary('attribute_value', <?= (int) $sa['id'] ?>, <?= $isValComp ? 0 : 1 ?>, '<?= htmlspecialchars(addslashes($type)) ?>', '<?= htmlspecialchars(addslashes($sv)) ?>')">
+                                                            <i class="bi <?= $isValComp ? 'bi-gift-fill' : 'bi-gift' ?>"></i>
+                                                        </button>
                                                         <?php if ($canDeleteHierarchy): ?>
                                                         <button type="button" class="btn btn-link text-danger p-0 ms-1 text-decoration-none shadow-none" style="font-size: 0.75rem; line-height: 1;" title="Delete Attribute <?= htmlspecialchars($sv) ?>" onclick="confirmDeleteHierarchy('attribute', <?= $sa['id'] ?>, '<?= htmlspecialchars(addslashes($sv)) ?>', '<?= htmlspecialchars(addslashes($sv)) ?>')">
                                                             <i class="bi bi-x-circle-fill"></i>
@@ -876,13 +922,17 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     <input type="hidden" name="type" id="compHierarchyType" value="">
     <input type="hidden" name="id" id="compHierarchyId" value="">
     <input type="hidden" name="is_complementary" id="compHierarchyValue" value="0">
+    <input type="hidden" name="attribute_type" id="compHierarchyAttrType" value="">
+    <input type="hidden" name="attribute_value" id="compHierarchyAttrValue" value="">
 </form>
 
 <script>
-function toggleHierarchyComplementary(type, id, nextVal) {
+function toggleHierarchyComplementary(type, id, nextVal, attrType = '', attrValue = '') {
     document.getElementById('compHierarchyType').value = type;
     document.getElementById('compHierarchyId').value = id;
     document.getElementById('compHierarchyValue').value = nextVal;
+    document.getElementById('compHierarchyAttrType').value = attrType;
+    document.getElementById('compHierarchyAttrValue').value = attrValue;
     document.getElementById('hierarchyComplementaryForm').submit();
 }
 const allEditSubcategories = <?= json_encode(array_map(static fn($s) => [
