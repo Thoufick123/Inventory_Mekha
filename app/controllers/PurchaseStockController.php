@@ -111,7 +111,7 @@ class PurchaseStockController extends Controller {
 
         // Fetch Consolidated Color & Design Roll Stock Registry (read-only; syncSpecs runs on writes)
         RollRegistryService::ensureSpecsPopulated($selectedCid);
-        $consolidatedRolls = RollRegistryService::getConsolidatedStock($selectedCid, $search);
+        $consolidatedRolls = RollRegistryService::getConsolidatedStock($selectedCid, $search, $supplierFilter);
         $rollViewMode = trim($_GET['view'] ?? 'consolidated');
 
         // 2. Fetch Other Garment Supplies & Trims

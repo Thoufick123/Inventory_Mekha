@@ -1065,7 +1065,7 @@ class RollRegistryService {
     /**
      * Fetch consolidated roll stock records for Purchase Stocks module
      */
-    public static function getConsolidatedStock(?int $concernId = null, string $search = ''): array {
+    public static function getConsolidatedStock(?int $concernId = null, string $search = '', int $supplierId = 0): array {
         self::initTable();
         PurchaseBillSourceService::ensureBrandSchema();
         $hasStockOverrides = (int)DB::fetchValue(
@@ -1123,6 +1123,25 @@ class RollRegistryService {
             $like = "%{$search}%";
             $where[] = "(COALESCE(fro.color, frs.color) LIKE ? OR COALESCE(fro.design_name, frs.design_name) LIKE ? OR frs.last_bill_no LIKE ? OR frs.last_supplier_name LIKE ? OR COALESCE(fro.hsn_code, frs.hsn_code) LIKE ?)";
             $params = array_merge($params, [$like, $like, $like, $like, $like]);
+        }
+
+        if ($supplierId > 0) {
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM purchase_bill_items pbi
+                JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                {$candidateOverrideJoin}
+                WHERE pbi.concern_id = frs.concern_id
+                  AND pbi.section_type = 'rolls'
+                  AND pbi.inward_status = 'completed'
+                  AND pb.supplier_id = ?
+                  AND UPPER(TRIM({$candidateColor})) = frs.color
+                  AND UPPER(TRIM({$candidateDesign})) = frs.design_name
+                  AND COALESCE(pbi.purchase_date, '" . self::NO_PURCHASE_DATE . "') = frs.purchase_date
+                  AND ROUND({$candidateQty}, 2) = frs.spec_qty
+                  AND ROUND({$candidateWeight}, 2) = frs.spec_weight
+            )";
+            $params[] = $supplierId;
         }
 
         $whereClause = !empty($where) ? ("WHERE " . implode(' AND ', $where)) : "";
