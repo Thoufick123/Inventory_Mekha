@@ -877,6 +877,8 @@ if (!empty($multiLabels)) {
                             $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
                             $prodCatalogLabelName = trim((string)($lbl['catalog_label_name'] ?? ''));
                             $prodSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
+                            $prodLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                            $prodPrefixName = ($prodLabelMode === 'product' && $prodCatalogLabelName !== '') ? $prodCatalogLabelName : $prodSubcategory;
                             $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
                             $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
                             $prodMonthYear = '';
@@ -887,16 +889,11 @@ if (!empty($multiLabels)) {
                                 }
                             }
                             $prodSizeWithMonth = implode(' / ', array_filter([$vSize, $prodMonthYear], static fn($value) => trim((string)$value) !== ''));
-                            $prodSubcatAndSize = implode(' • ', array_filter([$prodSubcategory, $prodSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
+                            $prodSubcatAndSize = implode(' • ', array_filter([$prodPrefixName, $prodSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
                         ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodBrand) ?></span>
-                            </div>
-                            <?php endif; ?>
-                            <?php if ($prodCatalogLabelName !== ''): ?>
-                            <div class="label-detail-row">
-                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodCatalogLabelName) ?></span>
                             </div>
                             <?php endif; ?>
                             <?php if ($prodSubcatAndSize !== ''): ?>

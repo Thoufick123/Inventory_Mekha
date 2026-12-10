@@ -1564,6 +1564,7 @@ class LabelController extends Controller {
                             sl.batch_no AS log_no,
                             sl.batch_no,
                             sl.stitching_name,
+                            sl.label_name_mode,
                             sl.stitching_date,
                             sl.created_at AS sl_created_at,
                             sl.concern_id,
@@ -1633,6 +1634,7 @@ class LabelController extends Controller {
                             'brand_name'        => $sl['brand_name'] ?? $concernName,
                             'category_name'     => $sl['category_name'] ?? 'Apparel',
                             'subcategory_name'  => $sl['subcategory_name'] ?? '',
+                            'label_name_mode'   => $sl['label_name_mode'] ?? 'subcategory',
                             'product_code'          => $sl['product_code'] ?? 'Product Code',
                             'concern_id'        => $sl['concern_id'] ?? 1
                         ]];
@@ -1763,6 +1765,7 @@ class LabelController extends Controller {
                         'category_name'      => $bItem['category_name'] ?: 'Apparel',
                         'subcategory_name'   => $bItem['subcategory_name'] ?? '',
                         'catalog_label_name' => trim((string)($bItem['catalog_label_name'] ?? '')),
+                        'label_name_mode'    => (($bItem['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory',
                         'cost_or_ref'        => 'Batch #' . $batchNo,
                     ];
 
@@ -1846,6 +1849,7 @@ class LabelController extends Controller {
                         sl.batch_no AS log_no,
                         sl.batch_no,
                         sl.stitching_name,
+                        sl.label_name_mode,
                         sl.stitching_date,
                         sl.created_at AS sl_created_at,
                         sl.concern_id,
@@ -2039,6 +2043,7 @@ class LabelController extends Controller {
                 'category_name'      => $item['category_name'] ?: 'Apparel',
                 'subcategory_name'   => $item['subcategory_name'] ?? '',
                 'catalog_label_name' => trim((string)($item['catalog_label_name'] ?? '')),
+                'label_name_mode'    => (($item['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory',
                 'cost_or_ref'        => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
                 'extra_details'  => [
                     'Program'    => $item['program_no'] ?: 'Standard',

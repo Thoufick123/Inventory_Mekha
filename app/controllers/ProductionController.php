@@ -4725,6 +4725,7 @@ class ProductionController extends Controller {
             $colsToAdd = [
                 'batch_no'         => "VARCHAR(50) NULL AFTER log_no",
                 'stitching_name'   => "VARCHAR(255) NULL AFTER batch_no",
+                'label_name_mode'  => "VARCHAR(20) NOT NULL DEFAULT 'subcategory' AFTER stitching_name",
                 'status'           => "ENUM('in_progress', 'planned', 'completed') DEFAULT 'in_progress' AFTER stitching_name",
                 'cutting_id'       => "INT NULL AFTER status",
                 'tailor_id'        => "INT NULL AFTER cutting_id",
@@ -5512,13 +5513,13 @@ class ProductionController extends Controller {
         try {
             DB::query(
                 "INSERT INTO stitching_logs (
-                    concern_id, log_no, batch_no, stitching_name, status,
+                    concern_id, log_no, batch_no, stitching_name, label_name_mode, status,
                     cutting_id, program_id, tailor_id, tailor_ids, stitching_date,
                     input_pieces, cut_pieces, stitched_pieces, wastage_pieces,
                     cut_weight, stitch_weight, wastage_weight, notes,
                     created_by, created_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
@@ -5529,6 +5530,7 @@ class ProductionController extends Controller {
                     $batchNo,
                     $batchNo,
                     $stitchingName,
+                    (($_POST['label_name_mode'] ?? '') === 'product') ? 'product' : 'subcategory',
                     $status,
                     $cuttingId,
                     $cutting['program_id'],
@@ -5840,14 +5842,16 @@ class ProductionController extends Controller {
             $wastageWeight = max(0.00, $cutWeight - $totalStitchWeight);
             $wastagePieces = max(0, $totalCutQty - $totalStitchedQty);
 
+            $labelNameMode = (($_POST['label_name_mode'] ?? '') === 'product') ? 'product' : 'subcategory';
+
             DB::query(
                 "UPDATE stitching_logs 
-                 SET stitching_name = ?, tailor_id = ?, tailor_ids = ?, stitching_date = ?, status = ?,
+                 SET stitching_name = ?, label_name_mode = ?, tailor_id = ?, tailor_ids = ?, stitching_date = ?, status = ?,
                      stitched_pieces = ?, stitch_weight = ?, wastage_pieces = ?,
                      wastage_weight = ?, notes = ?, updated_at = NOW()
                  WHERE id = ?",
                 [
-                    $stitchingName, $tailorId, $tailorIdsStr, $stitchingDate, $status,
+                    $stitchingName, $labelNameMode, $tailorId, $tailorIdsStr, $stitchingDate, $status,
                     $totalStitchedQty, $totalStitchWeight, $wastagePieces,
                     $wastageWeight, $notes, $id
                 ]

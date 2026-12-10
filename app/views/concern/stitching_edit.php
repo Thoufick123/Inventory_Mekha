@@ -257,10 +257,23 @@
                             $editCatalogGroups[$gKey]['count']++;
                         }
                     ?>
-                    <?php if (!empty($editCatalogGroups)): ?>
+                    <?php if (!empty($editCatalogGroups)):
+                        $editLabelNameMode = (($batch['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                    ?>
                     <div id="catalogNamesToolbar" class="bg-white px-3 py-2.5 border-bottom">
-                        <div class="small fw-bold text-secondary mb-2 d-flex align-items-center gap-1">
-                            <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names <span class="text-muted fw-normal">(printed on labels for each catalog)</span>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="small fw-bold text-secondary d-flex align-items-center gap-1">
+                                <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names <span class="text-muted fw-normal">(printed on labels for each catalog)</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-muted fw-semibold">Show on Label:</span>
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Label name display mode">
+                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeSubcat" value="subcategory" <?= $editLabelNameMode === 'subcategory' ? 'checked' : '' ?>>
+                                    <label class="btn btn-outline-primary fw-semibold" for="editModeSubcat">Subcategory</label>
+                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeProduct" value="product" <?= $editLabelNameMode === 'product' ? 'checked' : '' ?>>
+                                    <label class="btn btn-outline-primary fw-semibold" for="editModeProduct">Product Name</label>
+                                </div>
+                            </div>
                         </div>
                         <div class="row g-2">
                             <?php foreach ($editCatalogGroups as $cg): ?>
