@@ -827,8 +827,14 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <tr>
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
-                                        <?php if ((!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied']))) && (float)($it['total_price'] ?? 0) <= 0.0001): ?>
-                                            <small class="d-block text-success fw-bold">Complementary</small>
+                                        <?php
+                                            $isCompFree = (float)($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
+                                            $isCompBilled = !empty($it['is_complementary']) && (float)($it['total_price'] ?? 0) > 0.0001;
+                                        ?>
+                                        <?php if ($isCompFree): ?>
+                                            <small class="d-block text-success fw-bold">Complementary (Free)</small>
+                                        <?php elseif ($isCompBilled): ?>
+                                            <small class="d-block text-primary fw-bold">Complementary (Billed)</small>
                                         <?php endif; ?>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
                                             <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
@@ -994,8 +1000,14 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <td><?= $index + 1 ?></td>
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
-                                    <?php if ((!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied']))) && (float)($it['total_price'] ?? 0) <= 0.0001): ?>
-                                        <small style="color:#16a34a;font-weight:700;">Complementary</small>
+                                    <?php
+                                        $isCompFreeA4 = (float)($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
+                                        $isCompBilledA4 = !empty($it['is_complementary']) && (float)($it['total_price'] ?? 0) > 0.0001;
+                                    ?>
+                                    <?php if ($isCompFreeA4): ?>
+                                        <small style="color:#16a34a;font-weight:700;">Complementary (Free)</small>
+                                    <?php elseif ($isCompBilledA4): ?>
+                                        <small style="color:var(--primary);font-weight:700;">Complementary (Billed)</small>
                                     <?php endif; ?>
                                     <?php if (!empty($it['scanned_code_display'])): ?>
                                         <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
