@@ -77,12 +77,36 @@
                                 </td>
                                 <td class="fw-bold text-dark"><?= htmlspecialchars($r['customer_name']) ?></td>
                                 <td>
-                                    <div class="fw-semibold"><?= htmlspecialchars($r['returned_variant_name']) ?></div>
-                                    <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($r['returned_product_code']) ?></small>
+                                    <?php if (!empty($r['returned_items'])): ?>
+                                        <div class="d-flex flex-column gap-1">
+                                            <?php foreach ($r['returned_items'] as $ri): ?>
+                                                <div>
+                                                    <div class="fw-semibold"><?= htmlspecialchars($ri['name']) ?></div>
+                                                    <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($ri['product_code'] ?: '-') ?></small>
+                                                    <?php if (count($r['returned_items']) > 1): ?>
+                                                        <small class="text-success fw-bold">+<?= number_format((float)$ri['qty'], 2) ?></small>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="fw-semibold"><?= htmlspecialchars($r['returned_variant_name']) ?></div>
+                                        <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($r['returned_product_code']) ?></small>
+                                    <?php endif; ?>
                                 </td>
-                                <td><span class="text-success fw-bold fs-6">+<?= number_format($r['returned_qty'], 2) ?></span></td>
+                                <td><span class="text-success fw-bold fs-6">+<?= number_format((float)$r['returned_qty'], 2) ?></span></td>
                                 <td>
-                                    <?php if ($r['type'] === 'exchange' && $r['exchange_variant_name']): ?>
+                                    <?php if ($r['type'] === 'exchange' && !empty($r['exchange_items'])): ?>
+                                        <div class="d-flex flex-column gap-1">
+                                            <?php foreach ($r['exchange_items'] as $ei): ?>
+                                                <div>
+                                                    <div class="text-dark small fw-semibold"><?= htmlspecialchars($ei['name']) ?></div>
+                                                    <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($ei['product_code'] ?: '-') ?></small>
+                                                    <small class="text-danger fw-bold">-<?= number_format((float)$ei['qty'], 2) ?></small>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php elseif ($r['type'] === 'exchange' && $r['exchange_variant_name']): ?>
                                         <div class="text-dark small fw-semibold"><?= htmlspecialchars($r['exchange_variant_name']) ?></div>
                                         <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($r['exchange_product_code'] ?: '-') ?></small>
                                         <small class="text-danger fw-bold">-<?= number_format($r['exchange_qty'], 2) ?></small>
