@@ -99,7 +99,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge rounded-pill px-2 py-1 fw-bold" style="background: #fee2e2; color: #ef4444; font-size: 0.74rem;">
-                                * Name, Phone, Address
+                                * Name, Phone
                             </span>
                             <span id="customer_history_badge" class="badge rounded-pill px-2 py-1 fw-bold bg-success-subtle text-success border border-success-subtle d-none" style="font-size: 0.74rem;">
                                 <i class="bi bi-check-circle me-1"></i><span id="customer_history_badge_text">Saved</span>
@@ -221,11 +221,11 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     </div>
 
                     <div class="row g-2 mb-1">
-                        <div class="col-12 col-sm-6">
+                        <div class="col-12 col-sm-6" id="customer_address_field_wrap">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
-                                <i class="bi bi-geo-alt text-muted me-1"></i> CUSTOMER ADDRESS *
+                                <i class="bi bi-geo-alt text-muted me-1"></i> CUSTOMER ADDRESS
                             </label>
-                            <input type="text" name="customer_address" id="cust_address" class="form-control" placeholder="Billing address / city *" required style="border-radius: 8px; font-size: 0.88rem;">
+                            <input type="text" name="customer_address" id="cust_address" class="form-control" placeholder="Billing address / city (optional)" style="border-radius: 8px; font-size: 0.88rem;">
                         </div>
                         <div class="col-12 col-sm-6">
                             <label for="billed_by_staff" class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
@@ -1581,6 +1581,13 @@ document.addEventListener('DOMContentLoaded', function() {
         companyDetailsWrap.classList.toggle('d-none', !isCompany);
         directBillWrap.classList.toggle('d-none', !isCompany);
         customerContactFields.classList.toggle('d-none', isCompany);
+        const customerAddressWrap = document.getElementById('customer_address_field_wrap');
+        if (customerAddressWrap) {
+            customerAddressWrap.classList.toggle('d-none', isCompany);
+        }
+        if (custAddress) {
+            custAddress.disabled = isCompany;
+        }
         posCouponsPanel.classList.toggle('d-none', isCompany);
         posScannerCard.classList.remove('d-none');
 
@@ -3010,11 +3017,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     showPosInlineError('Enter the customer name.', custName);
                     return false;
                 }
-                if (!custAddress.value.trim()) {
-                    e.preventDefault();
-                    showPosInlineError('Enter the customer address.', custAddress);
-                    return false;
-                }
             } else if (!companyName.value.trim()) {
                 e.preventDefault();
                 showPosInlineError('Enter the company name.', companyName);
@@ -3043,11 +3045,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!custName.value.trim()) {
                     e.preventDefault();
                     showPosInlineError('Enter the customer name.', custName);
-                    return false;
-                }
-                if (!custAddress.value.trim()) {
-                    e.preventDefault();
-                    showPosInlineError('Enter the customer address.', custAddress);
                     return false;
                 }
             } else {

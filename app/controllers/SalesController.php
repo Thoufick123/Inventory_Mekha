@@ -2190,8 +2190,8 @@ class SalesController extends Controller {
                 $this->redirect($terminalPath);
                 return;
             }
-            if ($custAddress === '' || strlen($custAddress) > 255) {
-                $this->flash('error', 'Enter the customer address.');
+            if ($custAddress !== '' && strlen($custAddress) > 255) {
+                $this->flash('error', 'Customer address must be 255 characters or less.');
                 $this->redirect($terminalPath);
                 return;
             }
