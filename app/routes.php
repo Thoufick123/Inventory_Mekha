@@ -166,6 +166,7 @@ $router->get('/m/audit_logs', [AuditLogController::class, 'index'], 'audit_logs'
 $router->get('/m/audit_logs/export', [AuditLogController::class, 'export'], 'audit_logs', 'view');
 
 $router->get('/m/printer-config', [PrinterConfigController::class, 'concernIndex'], 'printer_config', 'view');
+$router->get('/m/printer_config', [PrinterConfigController::class, 'concernIndex'], 'printer_config', 'view');
 $router->post('/m/printer-config/save', [PrinterConfigController::class, 'concernSave'], 'printer_config', 'edit');
 $router->post('/m/printer-config/activate', [PrinterConfigController::class, 'concernActivate'], 'printer_config', 'edit');
 $router->post('/m/printer-config/add-version', [PrinterConfigController::class, 'concernAddVersion'], 'printer_config', 'add');
