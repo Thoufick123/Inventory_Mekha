@@ -549,7 +549,7 @@ class OutwardController extends Controller {
         $customers = DB::fetchAll("SELECT id, name FROM customers WHERE status = 'active' ORDER BY name ASC");
 
         $this->render('concern/outward', [
-            'pageTitle'         => 'Production Outward & Dispatch',
+            'pageTitle'         => 'Outward & Dispatch',
             'currentModule'     => 'outward',
             'outwards'          => $outwards,
             'totalRecords'      => $totalRecords,

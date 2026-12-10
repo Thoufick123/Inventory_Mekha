@@ -3,31 +3,13 @@
 // Production Outward & Dispatch View (Unified Batch and Finished-Good Scanner)
 ?>
 <div class="container-fluid px-3 py-2">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb small text-muted mb-0">
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/production/catalog') ?>" class="text-decoration-none text-muted">Production</a></li>
-            <li class="breadcrumb-item active text-dark fw-semibold" aria-current="page">Outward Dispatch</li>
-        </ol>
-    </nav>
-
-    <!-- Header Section -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="bi bi-truck text-primary"></i> Production Outward &amp; Dispatch
-            </h4>
-            <p class="text-secondary small mb-0">Scan QC-passed production batches and in-stock finished goods together in one outward dispatch</p>
-        </div>
-        <?php if (\App\Core\Auth::can('outward', 'create')): ?>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" onclick="openNewDispatchModal()" style="background:var(--primary); border-color:var(--primary);">
-                <i class="bi bi-upc-scan me-1"></i> New Outward Dispatch
-            </button>
-        </div>
-        <?php endif; ?>
+    <?php if (\App\Core\Auth::can('outward', 'create')): ?>
+    <div class="d-flex justify-content-end mb-3">
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" onclick="openNewDispatchModal()" style="background:var(--primary); border-color:var(--primary);">
+            <i class="bi bi-upc-scan me-1"></i> New Outward Dispatch
+        </button>
     </div>
+    <?php endif; ?>
 
     <!-- Export Toolbar Card -->
     <?php
