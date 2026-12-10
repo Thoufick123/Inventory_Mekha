@@ -445,6 +445,9 @@
                     if ($m['code'] === 'export_center') {
                         $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/export-center' : '/m/export-center');
                     }
+                    if ($m['code'] === 'printer_config') {
+                        $href = \App\Core\Controller::url($isSuperAdmin ? '/admin/printer-config' : '/m/printer-config');
+                    }
                     if ($m['code'] === 'concern_dashboard')
                         $href = \App\Core\Controller::url('/dashboard');
                     if ($m['code'] === 'catalog_program')
@@ -476,6 +479,11 @@
                         $exportRoute = $isSuperAdmin ? '/admin/export-center' : '/m/export-center';
                         $isActive = (isset($currentModule) && $currentModule === 'export_center') ||
                             str_contains($activeRoute, $exportRoute);
+                    } elseif ($m['code'] === 'printer_config') {
+                        $printerRoute = $isSuperAdmin ? '/admin/printer-config' : '/m/printer-config';
+                        $isActive = (isset($currentModule) && $currentModule === 'printer_config') ||
+                            str_contains($activeRoute, $printerRoute) ||
+                            str_contains($activeRoute, '/m/printer_config');
                     } elseif ($m['code'] === 'qc_stocks') {
                         $isActive = (isset($currentModule) && in_array($currentModule, ['qc_stocks', 'qc'])) ||
                             (str_contains($activeRoute, 'qc'));
