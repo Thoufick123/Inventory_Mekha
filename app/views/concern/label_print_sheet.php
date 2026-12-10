@@ -875,6 +875,7 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                         <?php elseif ($isProduction):
                             $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
+                            $prodSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
                             $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
                             $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
                             $prodMonthYear = '';
@@ -885,15 +886,16 @@ if (!empty($multiLabels)) {
                                 }
                             }
                             $prodSizeWithMonth = implode(' / ', array_filter([$vSize, $prodMonthYear], static fn($value) => trim((string)$value) !== ''));
+                            $prodSubcatAndSize = implode(' • ', array_filter([$prodSubcategory, $prodSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
                         ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodBrand) ?></span>
                             </div>
                             <?php endif; ?>
-                            <?php if ($prodSizeWithMonth !== ''): ?>
+                            <?php if ($prodSubcatAndSize !== ''): ?>
                             <div class="label-detail-row">
-                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodSizeWithMonth) ?></span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodSubcatAndSize) ?></span>
                             </div>
                             <?php endif; ?>
                             <?php if ($prodColor !== ''): ?>
