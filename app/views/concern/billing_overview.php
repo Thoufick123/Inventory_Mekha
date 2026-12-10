@@ -87,8 +87,17 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
         </a>
     </div>
     <?php endif; ?>
+    <?php
+    $cardPeriod = $cardPeriod ?? 'all';
+    $cardDateFrom = (string)($cardDateFrom ?? '');
+    $cardDateTo = (string)($cardDateTo ?? '');
+    $showPosCards = isset($_GET['card_period']);
+    ?>
     <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" id="btnTogglePosSummaryCards" class="btn btn-outline-secondary px-3 py-2 fw-semibold" aria-expanded="<?= $showPosCards ? 'true' : 'false' ?>">
+                <i class="bi bi-bar-chart-line me-1"></i> <span><?= $showPosCards ? 'Hide Summary Cards' : 'Show Summary Cards' ?></span>
+            </button>
             <?php if (\App\Core\Auth::can('customers', 'view') || \App\Core\Auth::can('billing', 'view')): ?>
             <a href="<?= \App\Core\Controller::url('/m/customers') ?>" class="btn btn-outline-primary px-3 py-2 fw-semibold">
                 <i class="bi bi-people me-1"></i> Customer Details
@@ -108,11 +117,8 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
         </div>
     </div>
 
-    <!-- Cards Period Filter Bar -->
+    <!-- Cards Period Filter Bar + Summary Cards (hidden by default until toggled) -->
     <?php
-    $cardPeriod = $cardPeriod ?? 'all';
-    $cardDateFrom = (string)($cardDateFrom ?? '');
-    $cardDateTo = (string)($cardDateTo ?? '');
     $baseCardParams = $_GET;
     unset($baseCardParams['card_period'], $baseCardParams['card_from'], $baseCardParams['card_to']);
     $buildCardFilterUrl = static function (string $period) use ($billingUrl, $baseCardParams): string {
@@ -132,6 +138,7 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
             : 'Custom Range',
     ];
     ?>
+    <div id="posSummaryCardsSection" class="<?= $showPosCards ? '' : 'd-none' ?>">
     <div class="card border-0 shadow-sm rounded-3 mb-3">
         <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -161,6 +168,16 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
         </div>
     </div>
     <script>
+    document.getElementById('btnTogglePosSummaryCards')?.addEventListener('click', function() {
+        const section = document.getElementById('posSummaryCardsSection');
+        if (!section) return;
+        const isHidden = section.classList.toggle('d-none');
+        this.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        const label = this.querySelector('span');
+        if (label) {
+            label.textContent = isHidden ? 'Show Summary Cards' : 'Hide Summary Cards';
+        }
+    });
     document.getElementById('btnPosCardPeriodCustom')?.addEventListener('click', function() {
         const form = document.getElementById('posCardCustomPeriodForm');
         if (form) form.classList.toggle('d-none');
@@ -220,6 +237,7 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                 </div>
             </div>
         </div>
+    </div>
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3 pos-billing-channel-tabs">
