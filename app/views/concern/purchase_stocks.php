@@ -940,7 +940,7 @@
                                             ? 'Damage Restored (+)'
                                             : ($isWriteOff
                                                 ? 'Damage Deleted'
-                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program Issue (-)')));
+                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program')));
                                     ?>
                                     <tr>
                                         <td class="text-nowrap text-muted font-monospace"><?= !empty($pl['txn_date']) ? date('d M Y', strtotime($pl['txn_date'])) : '-' ?></td>
