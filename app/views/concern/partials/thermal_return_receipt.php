@@ -49,7 +49,7 @@
         <div><strong>Payment:</strong> <?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method'] ?? 'cash'), ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
     </div>
 
-    <div class="py-2 border-bottom">
+    <div class="py-2 border-bottom pos-original-bill-only">
         <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
             <colgroup>
                 <col style="width: 29%;">
@@ -103,7 +103,7 @@
     </div>
 
     <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
-    <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
+    <div class="py-2 border-bottom pos-original-bill-only" style="font-size: 0.78rem; font-weight: 700;">
         <div class="d-flex justify-content-between">
             <span>Total Qty: <?= (int)$totalReceiptQty ?></span>
             <?php if ($printItemDiscountAmount > 0): ?>

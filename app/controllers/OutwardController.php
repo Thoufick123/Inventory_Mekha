@@ -16,8 +16,21 @@ use Exception;
 class OutwardController extends Controller {
     public static function nextOutwardNo(?int $concernId = null): string
     {
-        $cid = $concernId ?: (int)(Auth::concernId() ?: 0);
-        return \App\Services\DocumentNumberService::generate('OUTWARD', $cid, 'OUT');
+        $cid = $concernId ?: (int)(Auth::concernId() ?: ($_POST['concern_id'] ?? $_POST['source_concern_id'] ?? 0));
+        $generated = \App\Services\DocumentNumberService::generate('OUTWARD', $cid, 'OUT', 2);
+        $parts = explode('-', $generated);
+        $seqPart = end($parts) ?: '01';
+        $year2 = date('y');
+
+        if ($cid > 0) {
+            $conCode = (string)(DB::fetchValue('SELECT code FROM concerns WHERE id = ?', [$cid]) ?? '');
+            $conCode = preg_replace('/^CON-/i', '', trim($conCode));
+            $conCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$conCode));
+            $shortCode = $conCode !== '' ? $conCode : ('C' . $cid);
+            return "OUT-{$shortCode}-{$year2}-{$seqPart}";
+        }
+
+        return "OUT-{$year2}-{$seqPart}";
     }
     private static bool $schemaEnsured = false;
 
@@ -1461,7 +1474,7 @@ class OutwardController extends Controller {
                 $verifiedAssets[] = $asset;
             }
 
-            $outwardNo = self::nextOutwardNo();
+            $outwardNo = self::nextOutwardNo($sourceConcernId);
             $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
             $notes = trim((string)($_POST['notes'] ?? ''));
             $assetCodes = array_map(fn($a) => (string)$a['asset_code'] . ' (' . $a['_dispatch_qty'] . ')', $verifiedAssets);

@@ -1794,6 +1794,8 @@ class InwardController extends Controller {
 
     public function exportInward(): void {
         $cid = Auth::concernId();
+        $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : $cid;
+        $activeScopeCid = $cid ?: $selectedCid;
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
         $singleDate = $_GET['single_date'] ?? null;
@@ -1802,69 +1804,183 @@ class InwardController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT i.*, s.name AS supplier_name, pb.bill_no, u.name AS user_name,
-                       con.name AS concern_name, con.code AS concern_code,
-                       fc.name AS from_concern_name, fc.code AS from_concern_code,
-                       (SELECT COUNT(*) FROM inward_items ii WHERE ii.inward_id = i.id) AS items_count,
-                       (SELECT COALESCE(SUM(qty), 0) FROM inward_items ii WHERE ii.inward_id = i.id) AS total_qty
-                FROM inwards i
-                LEFT JOIN concerns con ON i.concern_id = con.id
-                LEFT JOIN concerns fc ON i.from_concern_id = fc.id
-                LEFT JOIN outwards o ON i.outward_id = o.id
-                LEFT JOIN suppliers s ON i.supplier_id = s.id
-                LEFT JOIN purchase_bills pb ON i.purchase_bill_id = pb.id
-                LEFT JOIN users u ON i.created_by = u.id";
-        
+        $where = [];
         $params = [];
-        $where = ["(i.outward_id IS NULL OR i.concern_id = o.destination_concern_id)"];
-        if ($cid) {
-            $where[] = "i.concern_id = ?";
-            $params[] = $cid;
+        if ($activeScopeCid) {
+            $where[] = "(o.destination_concern_id = ? OR (o.destination_concern_id IS NULL AND (b.warehouse_id = ? OR o.warehouse_id = ?)))";
+            $params[] = $activeScopeCid;
+            $params[] = $activeScopeCid;
+            $params[] = $activeScopeCid;
+        } else {
+            $where[] = "(o.destination_concern_id IS NOT NULL OR b.warehouse_id IS NOT NULL)";
         }
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(i.inward_date) BETWEEN ? AND ?";
+            $where[] = "DATE(o.outward_date) BETWEEN ? AND ?";
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
-        \App\Services\ExportService::applySearchFilter($where, $params, ['i.inward_no', 's.name', 'pb.bill_no', 'i.vehicle_no', 'i.carrier_name']);
-        \App\Services\ExportService::applyExactFilter($where, $params, 'supplier_id', 'i.supplier_id', true);
-        if (!empty($where)) {
-            $sql .= " WHERE " . implode(" AND ", $where);
-        }
-        $sql .= " ORDER BY i.id DESC";
-        $inwards = DB::fetchAll($sql, $params);
+        \App\Services\ExportService::applySearchFilter(
+            $where,
+            $params,
+            ['o.outward_no', 'o.gate_pass_no', 'o.vehicle_number', 'o.transporter_name', 'src_con.name', 'dest_con.name']
+        );
+        $whereSql = !empty($where) ? (' WHERE ' . implode(' AND ', $where)) : '';
+
+        $sql = "SELECT o.id AS outward_id,
+                       o.outward_no,
+                       o.gate_pass_no,
+                       o.vehicle_number,
+                       o.transporter_name,
+                       o.outward_date,
+                       o.notes,
+                       o.status AS outward_status,
+                       COALESCE(o.damage_transfer, 0) AS damage_transfer,
+                       COALESCE(
+                           oat.asset_names,
+                           (SELECT GROUP_CONCAT(DISTINCT v2.name ORDER BY oi2.id SEPARATOR ', ')
+                            FROM outward_items oi2
+                            JOIN variants v2 ON oi2.variant_id = v2.id
+                            WHERE oi2.outward_id = o.id),
+                           cl_src.cutting_name,
+                           'Garments'
+                       ) AS product_name,
+                       COALESCE(src_con.name, '—') AS source_concern_name,
+                       COALESCE(dest_con.name, o.warehouse_name, 'Warehouse') AS dest_warehouse_name,
+                       COALESCE(
+                           NULLIF((SELECT SUM(oi.qty) FROM outward_items oi WHERE oi.outward_id = o.id), 0),
+                           pob.pieces_count,
+                           b.batch_qty,
+                           cl_src.cut_pieces,
+                           oat.asset_count,
+                           0
+                       ) AS total_qty,
+                       COALESCE(
+                           (SELECT SUM(ii.accepted_qty)
+                            FROM inwards inw
+                            JOIN inward_items ii ON inw.id = ii.inward_id
+                            WHERE inw.outward_id = o.id
+                              AND inw.concern_id = o.destination_concern_id),
+                           oat.asset_received_count,
+                           0
+                       ) AS credited_qty,
+                       COALESCE(
+                           (SELECT SUM(ii.rejected_qty)
+                            FROM inwards inw
+                            JOIN inward_items ii ON inw.id = ii.inward_id
+                            WHERE inw.outward_id = o.id
+                              AND inw.concern_id = o.destination_concern_id),
+                           0
+                       ) AS damaged_qty,
+                       COALESCE(
+                           (SELECT SUM(ii.accepted_qty + ii.rejected_qty)
+                            FROM inwards inw
+                            JOIN inward_items ii ON inw.id = ii.inward_id
+                            WHERE inw.outward_id = o.id
+                              AND inw.concern_id = o.destination_concern_id),
+                           oat.asset_received_count,
+                           0
+                       ) AS received_qty,
+                       (SELECT inw.inward_no
+                        FROM inwards inw
+                        WHERE inw.outward_id = o.id
+                        ORDER BY inw.id DESC
+                        LIMIT 1) AS inward_no,
+                       (SELECT u.name
+                        FROM inwards inw
+                        LEFT JOIN users u ON u.id = inw.created_by
+                        WHERE inw.outward_id = o.id
+                        ORDER BY inw.id DESC
+                        LIMIT 1) AS received_by_name
+                FROM outwards o
+                LEFT JOIN (
+                    SELECT outward_id,
+                           MIN(batch_id) AS batch_id,
+                           SUM(pieces_count) AS pieces_count
+                    FROM production_outward_batches
+                    GROUP BY outward_id
+                ) pob ON o.id = pob.outward_id
+                LEFT JOIN (
+                    SELECT oai.outward_id,
+                           COALESCE(SUM(COALESCE(oai.qty, 1)), 0) AS asset_count,
+                           GROUP_CONCAT(a.name ORDER BY a.id SEPARATOR ', ') AS asset_names,
+                           COALESCE(SUM(CASE WHEN iai.id IS NOT NULL THEN COALESCE(iai.qty, COALESCE(oai.qty, 1)) ELSE 0 END), 0) AS asset_received_count
+                    FROM outward_asset_items oai
+                    JOIN assets a ON a.id = oai.asset_id
+                    LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                    GROUP BY oai.outward_id
+                ) oat ON oat.outward_id = o.id
+                LEFT JOIN batches b ON pob.batch_id = b.id
+                LEFT JOIN cutting_logs cl_src ON o.cutting_id = cl_src.id
+                LEFT JOIN concerns src_con ON o.concern_id = src_con.id
+                LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
+                {$whereSql}
+                ORDER BY o.id DESC";
+        $dispatches = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Inward No', 'Date', 'Supplier / Vendor', 'Purchase Bill Ref', 'Items Count', 
-            'Total Received Qty', 'Carrier / Ref', 'Received By', 'Concern'
+            'Outward No', 'Inward No', 'Date', 'Product / Asset', 'From Concern',
+            'Destination Concern', 'Dispatched Qty', 'In Stock Qty', 'Damaged Qty',
+            'Pending Qty', 'Status', 'Carrier / Gate Pass', 'Received By'
         ];
 
         $rows = [];
-        $totItems = 0;
-        $totQty = 0;
-        foreach ($inwards as $in) {
-            $totItems += (int)($in['items_count'] ?? 0);
-            $totQty += (float)($in['total_qty'] ?? 0);
+        $totDispatched = 0.0;
+        $totCredited = 0.0;
+        $totDamaged = 0.0;
+        $totPending = 0.0;
+        foreach ($dispatches as $d) {
+            $dispatched = (float)($d['total_qty'] ?? 0);
+            $credited = (float)($d['credited_qty'] ?? 0);
+            $damaged = (float)($d['damaged_qty'] ?? 0);
+            $received = (float)($d['received_qty'] ?? 0);
+            $pending = max(0.0, $dispatched - $received);
+            $totDispatched += $dispatched;
+            $totCredited += $credited;
+            $totDamaged += $damaged;
+            $totPending += $pending;
+
+            if ($received <= 0) {
+                $statusLabel = 'Pending';
+            } elseif ($pending > 0) {
+                $statusLabel = 'Partial';
+            } else {
+                $statusLabel = 'Credited';
+            }
+
+            $refParts = array_filter([
+                trim((string)($d['gate_pass_no'] ?? '')),
+                trim((string)($d['vehicle_number'] ?? '')),
+                trim((string)($d['transporter_name'] ?? '')),
+            ]);
+
             $rows[] = [
-                $in['inward_no'],
-                date('d M Y', strtotime($in['inward_date'])),
-                $in['supplier_name'] ?: ($in['from_concern_name'] ? "Transfer from {$in['from_concern_name']}" : 'Direct Consignment'),
-                $in['bill_no'] ?: '-',
-                (int)($in['items_count'] ?? 0),
-                (float)($in['total_qty'] ?? 0),
-                $in['reference_no'] ?? '-',
-                $in['user_name'] ?? 'System',
-                $in['concern_name'] ?? 'Consolidated'
+                $d['outward_no'] ?: '-',
+                $d['inward_no'] ?: 'Pending',
+                !empty($d['outward_date']) ? date('d M Y', strtotime($d['outward_date'])) : '-',
+                $d['product_name'] ?: '-',
+                $d['source_concern_name'] ?: '-',
+                $d['dest_warehouse_name'] ?: '-',
+                $dispatched,
+                $credited,
+                $damaged,
+                $pending,
+                $statusLabel,
+                !empty($refParts) ? implode(' / ', $refParts) : '-',
+                $d['received_by_name'] ?: ($received > 0 ? 'System' : '-'),
             ];
         }
 
-        $totals = ['Total Consignments: ' . count($inwards), '', '', '', $totItems, $totQty, '', '', ''];
+        $totals = [
+            'Total Dispatches: ' . count($dispatches), '', '', '', '', '',
+            $totDispatched, $totCredited, $totDamaged, $totPending, '', '', ''
+        ];
         $metadata = [
             'Report Title' => 'Inward Stock Consignments & Material Receipts',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
-            'Total Consignments' => count($inwards),
-            'Total Units Received' => number_format($totQty, 2)
+            'Total Dispatches' => count($dispatches),
+            'Total Dispatched Qty' => number_format($totDispatched, 2),
+            'Total In Stock Qty' => number_format($totCredited, 2),
         ];
 
         $filename = 'inwards_report_' . date('Ymd_His');

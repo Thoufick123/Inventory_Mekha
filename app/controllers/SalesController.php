@@ -4153,8 +4153,8 @@ class SalesController extends Controller {
         ReturnExchangeSchema::ensure();
         $cid = Auth::concernId();
 
-        $sql = "SELECT re.*, c.name AS customer_name, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
-                       v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
+        $sql = "SELECT re.*, c.name AS customer_name, v1.id AS returned_vid, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
+                       v2.id AS exchange_vid, v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
                        con.name AS concern_name, con.code AS concern_code, si.invoice_no,
                        pr.id AS production_return_id, pr.status AS production_status
                 FROM returns_exchanges re
@@ -4181,7 +4181,7 @@ class SalesController extends Controller {
         if ($productionReturnIds) {
             $placeholders = implode(',', array_fill(0, count($productionReturnIds), '?'));
             $returnItemScans = DB::fetchAll(
-                "SELECT prei.return_id, prei.direction, prei.qty, prei.tag_code, prei.scanned_codes,
+                "SELECT prei.return_id, prei.variant_id, prei.direction, prei.qty, prei.tag_code, prei.scanned_codes,
                         v.name AS variant_name, v.product_code, v.size
                  FROM production_return_exchange_items prei
                  LEFT JOIN variants v ON prei.variant_id = v.id
@@ -4192,9 +4192,31 @@ class SalesController extends Controller {
             foreach ($returnItemScans as $returnItemScan) {
                 $returnId = (int)$returnItemScan['return_id'];
                 $dir = strtoupper(trim((string)($returnItemScan['direction'] ?? 'IN')));
+                $codes = json_decode((string)($returnItemScan['scanned_codes'] ?? ''), true);
+                $validCodes = [];
+                if (is_array($codes)) {
+                    foreach ($codes as $code) {
+                        if (is_string($code) && trim($code) !== '') {
+                            $trimmed = trim($code);
+                            $validCodes[] = $trimmed;
+                            $scannedCodesByReturnId[$returnId][] = $trimmed;
+                        }
+                    }
+                } elseif (!empty($returnItemScan['tag_code'])) {
+                    $trimmedTag = trim((string)$returnItemScan['tag_code']);
+                    $validCodes[] = $trimmedTag;
+                    $scannedCodesByReturnId[$returnId][] = $trimmedTag;
+                }
+                $rawItemCode = trim((string)($returnItemScan['product_code'] ?? ''));
+                $itemVid = (int)($returnItemScan['variant_id'] ?? 0);
+                $formattedItemCode = !empty($validCodes)
+                    ? implode(', ', array_unique($validCodes))
+                    : (preg_match('/^\d+$/', $rawItemCode)
+                        ? (QrService::formatBrandVariantCode($itemVid) ?: $rawItemCode)
+                        : ($rawItemCode ?: QrService::formatBrandVariantCode($itemVid)));
                 $itemEntry = [
                     'name'         => (string)($returnItemScan['variant_name'] ?? 'Item'),
-                    'product_code' => (string)($returnItemScan['product_code'] ?? ($returnItemScan['tag_code'] ?? '-')),
+                    'product_code' => $formattedItemCode ?: '-',
                     'size'         => (string)($returnItemScan['size'] ?? ''),
                     'qty'          => (float)($returnItemScan['qty'] ?? 0),
                 ];
@@ -4203,20 +4225,20 @@ class SalesController extends Controller {
                 } else {
                     $inItemsByReturnId[$returnId][] = $itemEntry;
                 }
-                $codes = json_decode((string)($returnItemScan['scanned_codes'] ?? ''), true);
-                if (is_array($codes)) {
-                    foreach ($codes as $code) {
-                        if (is_string($code) && trim($code) !== '') {
-                            $scannedCodesByReturnId[$returnId][] = $code;
-                        }
-                    }
-                } elseif (!empty($returnItemScan['tag_code'])) {
-                    $scannedCodesByReturnId[$returnId][] = (string)$returnItemScan['tag_code'];
-                }
             }
         }
         foreach ($returns as &$return) {
             $prId = (int)($return['production_return_id'] ?? 0);
+            $rawRetCode = trim((string)($return['returned_product_code'] ?? ''));
+            $retVid = (int)($return['returned_vid'] ?? $return['returned_variant_id'] ?? 0);
+            if ($retVid > 0 && ($rawRetCode === '' || preg_match('/^\d+$/', $rawRetCode))) {
+                $return['returned_product_code'] = QrService::formatBrandVariantCode($retVid) ?: $rawRetCode;
+            }
+            $rawExCode = trim((string)($return['exchange_product_code'] ?? ''));
+            $exVid = (int)($return['exchange_vid'] ?? $return['exchange_variant_id'] ?? 0);
+            if ($exVid > 0 && ($rawExCode === '' || preg_match('/^\d+$/', $rawExCode))) {
+                $return['exchange_product_code'] = QrService::formatBrandVariantCode($exVid) ?: $rawExCode;
+            }
             $return['scanned_code_display'] = implode(
                 ', ',
                 $scannedCodesByReturnId[$prId] ?? []
@@ -4235,6 +4257,60 @@ class SalesController extends Controller {
         $printRmaId = (int)($_GET['print_rma'] ?? 0);
         $printData = $printRmaId > 0 ? $this->loadReturnPrintData($printRmaId, Auth::isSuperAdmin() ? null : $cid) : null;
 
+        $repStockParams = [];
+        $repStockWhere = "WHERE v.status = 'active' AND COALESCE(s.qty, 0) > 0";
+        if ($cid) {
+            $repStockWhere .= " AND v.concern_id = ?";
+            $repStockParams[] = $cid;
+        }
+        $availableReplacementStocks = DB::fetchAll(
+            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.attributes,
+                    COALESCE(c_cat.name, '') AS category_name,
+                    COALESCE(sub.name, '') AS subcategory_name,
+                    c.hsn_code AS catalog_hsn,
+                    COALESCE(c.gst_rate, c_cat.default_gst_rate) AS gst_rate,
+                    COALESCE(s.qty, 0) AS available_qty
+             FROM variants v
+             LEFT JOIN catalogs c ON c.id = NULLIF(v.catalog_id, 0) AND c.concern_id = v.concern_id
+             LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(c.subcategory_id, 0))
+             LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(c.category_id, 0), NULLIF(sub.category_id, 0))
+             LEFT JOIN (
+                 SELECT concern_id, variant_id, SUM(GREATEST(qty, 0)) AS qty
+                 FROM stocks
+                 WHERE location IN ('Main Store', 'Main Store (WH-01)')
+                 GROUP BY concern_id, variant_id
+             ) s ON s.concern_id = v.concern_id AND s.variant_id = v.id
+             {$repStockWhere}
+             ORDER BY v.name ASC",
+            $repStockParams
+        );
+        foreach ($availableReplacementStocks as &$repRow) {
+            $attrParts = [];
+            if (!empty($repRow['size'])) {
+                $attrParts[] = trim((string)$repRow['size']);
+            }
+            $attrs = json_decode((string)($repRow['attributes'] ?? ''), true);
+            $attrs = is_array($attrs) ? $attrs : [];
+            if (!empty($attrs['color'])) {
+                $attrParts[] = trim((string)$attrs['color']);
+            }
+            if (!empty($attrs['custom_attributes']) && is_array($attrs['custom_attributes'])) {
+                foreach ($attrs['custom_attributes'] as $k => $val) {
+                    if (in_array(strtolower((string)$k), ['hsn', 'hsn_code', 'weight', 'gst', 'gst_rate'], true)) {
+                        continue;
+                    }
+                    if ($val !== '' && $val !== null) {
+                        $attrParts[] = trim((string)$val);
+                    }
+                }
+            }
+            $repRow['attributes_text'] = implode(', ', array_unique(array_filter($attrParts)));
+            $repRow['hsn_code'] = trim((string)($attrs['hsn'] ?? ($repRow['catalog_hsn'] ?? '')));
+            $repRow['gst_rate'] = ShopReturnTax::resolveGstRate($repRow, (int)$repRow['concern_id']);
+            unset($repRow['attributes'], $repRow['catalog_hsn']);
+        }
+        unset($repRow);
+
         $this->render('concern/return_exchange', [
             'pageTitle'     => 'Shop Returns & Exchanges',
             'currentModule' => 'return_exchange',
@@ -4244,6 +4320,7 @@ class SalesController extends Controller {
             'printReturn'   => $printData['return'] ?? null,
             'printInvoice'  => $printData['invoice'] ?? null,
             'printItems'    => $printData['items'] ?? [],
+            'availableReplacementStocks' => $availableReplacementStocks,
         ]);
     }
 
@@ -4980,8 +5057,8 @@ class SalesController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT re.*, c.name AS customer_name, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
-                       v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
+        $sql = "SELECT re.*, c.name AS customer_name, v1.id AS returned_vid, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
+                       v2.id AS exchange_vid, v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
                        con.name AS concern_name, con.code AS concern_code
                 FROM returns_exchanges re
                 JOIN customers c ON re.customer_id = c.id
