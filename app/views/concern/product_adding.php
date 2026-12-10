@@ -90,12 +90,6 @@
                             <option value="">Select sub category</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Sub Sub Category</label>
-                        <select name="sub_sub_category_id" id="subSubCategory" class="form-select">
-                            <option value="">Select sub sub category</option>
-                        </select>
-                    </div>
 
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">HSN Code <span class="text-danger">*</span></label>
@@ -179,11 +173,9 @@
 (function () {
     const category = document.getElementById('mainCategory');
     const subcategory = document.getElementById('subCategory');
-    const subSubcategory = document.getElementById('subSubCategory');
 
     async function loadSubcategories() {
         subcategory.innerHTML = '<option value="">Select sub category</option>';
-        subSubcategory.innerHTML = '<option value="">Select sub sub category</option>';
         if (!category.value) return;
         const response = await fetch('<?= \App\Core\Controller::url('/api/product-adding/subcategories') ?>?category_id=' + encodeURIComponent(category.value));
         const data = await response.json();
@@ -192,18 +184,7 @@
         });
     }
 
-    async function loadSubSubcategories() {
-        subSubcategory.innerHTML = '<option value="">Select sub sub category</option>';
-        if (!subcategory.value) return;
-        const response = await fetch('<?= \App\Core\Controller::url('/api/product-adding/sub-subcategories') ?>?subcategory_id=' + encodeURIComponent(subcategory.value));
-        const data = await response.json();
-        (data.items || []).forEach(item => {
-            subSubcategory.insertAdjacentHTML('beforeend', '<option value="' + item.id + '">' + item.name + '</option>');
-        });
-    }
-
     category.addEventListener('change', loadSubcategories);
-    subcategory.addEventListener('change', loadSubSubcategories);
 
     document.querySelectorAll('.size-check').forEach((checkbox) => {
         checkbox.addEventListener('change', function () {

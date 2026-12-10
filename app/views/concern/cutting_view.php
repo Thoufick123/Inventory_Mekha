@@ -234,7 +234,7 @@
                                         </td>
                                         <td>
                                             <?php
-                                                $cutHier = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? '')), trim((string)($it['sub_subcategory_name'] ?? ''))]));
+                                                $cutHier = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]));
                                                 $cutCatLabel = !empty($it['catalog_name']) ? $it['catalog_name'] : $cutHier;
                                             ?>
                                             <?php if ($cutCatLabel !== ''): ?>

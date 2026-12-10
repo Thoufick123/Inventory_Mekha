@@ -2185,45 +2185,6 @@ sort($fgHsnCats);
     </div>
 </div>
 
-<!-- MODAL: ADD TIER-3 SUB-SUBCATEGORY (Matched with Catalog Hierarchy) -->
-<div class="modal fade" id="modalFgAddSubSubcategory" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form id="formFgAddSubSubcategory" class="modal-content border-0 shadow fg-hierarchy-modal-form" data-tier="subsubcategory">
-            <div class="modal-header bg-light">
-                <h6 class="modal-title fw-bold text-dark"><i class="bi bi-diagram-3 text-success me-1.5"></i> Add Tier-3 Sub-Subcategory</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="hierarchy-form-feedback alert py-2 px-3 mb-3 small d-none" role="alert" aria-live="polite"></div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Parent Main Category <span class="text-danger">*</span></label>
-                    <select name="category_id" id="fgModalTier3CatSelect" class="form-select" required onchange="populateFgTier3SubcatSelect(this.value)">
-                        <option value="">-- Select Parent Category --</option>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Parent Subcategory <span class="text-danger">*</span></label>
-                    <select name="subcategory_id" id="fgModalTier3SubcatSelect" class="form-select" required>
-                        <option value="">-- Select Subcategory First --</option>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Sub-Subcategory Name <span class="text-danger">*</span></label>
-                    <input type="text" name="name" class="form-control" placeholder="e.g. Formal, Sleeveless, Printed Frock" maxlength="100" required>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold">Short Code</label>
-                    <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. F, SL, PF" maxlength="10">
-                </div>
-            </div>
-            <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-success btn-sm px-3"><i class="bi bi-check-circle me-1"></i> Save Tier-3</button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <!-- Catalog Management Required Warning Modal (Product Adding) -->
 <div class="modal fade" id="fgCatalogHierarchyRequiredModal" tabindex="-1" aria-labelledby="fgCatalogHierarchyRequiredTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
@@ -2237,7 +2198,7 @@ sort($fgHsnCats);
             </div>
             <div class="modal-body p-4">
                 <p class="mb-2 text-dark" id="fgCatalogHierarchyRequiredMessage">
-                    Only Categories, Subcategories, and Sub-Subcategories created in Catalog Management can be used in Product Adding.
+                    Only Categories and Subcategories created in Catalog Management can be used in Product Adding.
                 </p>
                 <p class="small text-muted mb-0">
                     New typed values will not be saved here. Please move to Catalog Management to create them first, then select or type from the suggested list.
@@ -3856,7 +3817,6 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
             </td>
             <td data-label="Category"><input type="text" name="${prefix}[category_name]" class="form-control form-control-sm fg-variant-category" list="fgCategoryDatalist" required placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, true)"></td>
             <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="onFinishedVariantSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
-            <td data-label="Sub-subcategory"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type sub-subcategory..." autocomplete="off" onfocus="onFinishedVariantSubSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
             ${dynamicAttributeCells}
             <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
             <td data-label="Quantity">
@@ -4127,10 +4087,6 @@ function buildProductAddingFields(id) {
                         <input id="fgQuickSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'category')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" onchange="validateProductAddingHierarchyField(this, 'subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', '', true)">
                     </div>
                     <div>
-                        <label class="fg-quick-fill-label" for="fgQuickSubSubcategory_${id}">Sub-subcategory</label>
-                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type sub-subcategory..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
-                    </div>
-                    <div>
                         <label class="fg-quick-fill-label" for="fgQuickQty_${id}">Qty</label>
                         <input id="fgQuickQty_${id}" type="number" min="1" step="1" class="form-control form-control-sm" data-quick-fill-field="quantity" placeholder="Qty...">
                         <div class="form-check mt-1 d-none">
@@ -4183,7 +4139,6 @@ function buildProductAddingFields(id) {
                             <th>PRODUCT VARIANT NAME *</th>
                             <th>CATEGORY *</th>
                             <th>SUBCATEGORY</th>
-                            <th>SUB-SUBCATEGORY</th>
                             ${getProductAddingMatrixAttributeTypes().map(type => `<th data-attribute-type="${escapeHtml(type)}">${escapeHtml(type.toUpperCase())}</th>`).join('')}
                             <th>WEIGHT (kg)</th>
                             <th>QTY *</th>
@@ -4430,11 +4385,6 @@ function validateAllProductAddingHierarchyRows(showPopup = true) {
             subInput?.focus();
             return false;
         }
-        const subSubCheck = validateProductAddingHierarchyField(subSubInput, 'sub-subcategory', catInput?.value || '', subInput?.value || '', showPopup);
-        if (!subSubCheck.valid) {
-            subSubInput?.focus();
-            return false;
-        }
     }
     return true;
 }
@@ -4578,17 +4528,10 @@ function applyProductAddingQuickFill(fgId) {
 
     const quickCatEl = panel.querySelector('[data-quick-fill-hierarchy="category"]');
     const quickSubEl = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]');
-    const quickSubSubEl = panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]');
     const categoryVal = quickCatEl?.value.trim() || '';
     const subcategoryVal = quickSubEl?.value.trim() || '';
-    const subSubcategoryVal = quickSubSubEl?.value.trim() || '';
-    if (subSubcategoryVal && !subcategoryVal) {
-        setQuickFillInlineError(fgId, 'Enter a subcategory before entering a sub-subcategory.', ['[data-quick-fill-hierarchy="subcategory"]']);
-        return;
-    }
     if (!validateProductAddingHierarchyField(quickCatEl, 'category', '', '', true).valid) return;
     if (!validateProductAddingHierarchyField(quickSubEl, 'subcategory', categoryVal, '', true).valid) return;
-    if (!validateProductAddingHierarchyField(quickSubSubEl, 'sub-subcategory', categoryVal, subcategoryVal, true).valid) return;
 
     rows.forEach((row, index) => {
         if (quickProductName !== '') {
@@ -4610,13 +4553,6 @@ function applyProductAddingQuickFill(fgId) {
             if (subInput) {
                 subInput.value = subcategoryVal;
                 onFinishedVariantSubcategoryChange(fgId, parseInt(row.dataset.rowIndex, 10), false);
-            }
-        }
-        if (subSubcategoryVal !== '' || subcategoryVal !== '' || categoryVal !== '') {
-            const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
-            if (subSubInput) {
-                subSubInput.value = subSubcategoryVal;
-                onFinishedVariantSubSubcategoryChange(fgId, parseInt(row.dataset.rowIndex, 10), false);
             }
         }
         if (quantities.length) {
@@ -6952,13 +6888,10 @@ function loadInitialData() {
 
                     const categoryName = item.catalog_category_name || (productAddingCategories.find(c => String(c.id) === String(item.resolved_category_id || ''))?.name || '');
                     const subcategoryName = item.catalog_subcategory_name || (productAddingSubcategories.find(s => String(s.id) === String(item.resolved_subcategory_id || ''))?.name || '');
-                    const subSubcategoryName = item.catalog_sub_subcategory_name || (productAddingSubSubcategories.find(ss => String(ss.id) === String(item.resolved_sub_subcategory_id || ''))?.name || '');
                     const catInput = row.querySelector('.fg-variant-category');
                     if (catInput) catInput.value = categoryName;
                     const subInput = row.querySelector('.fg-variant-subcategory');
                     if (subInput) subInput.value = subcategoryName;
-                    const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
-                    if (subSubInput) subSubInput.value = subSubcategoryName;
 
                     row.querySelectorAll('.fg-variant-attribute').forEach(control => {
                         const type = String(control.dataset.attributeType || '').toLowerCase();

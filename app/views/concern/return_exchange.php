@@ -264,6 +264,9 @@
                         <div id="shop_return_replacement_form" class="input-group input-group-sm shop-return-scan">
                             <input type="search" id="shop_return_replacement_sku" class="form-control" placeholder="Scan replacement product SKU or QR tag" aria-label="Replacement product SKU or QR tag">
                             <button type="button" class="btn btn-success" id="shop_return_add_replacement">Add Product</button>
+                            <button type="button" class="btn btn-outline-success bg-white fw-semibold" id="btnOpenReturnAvailableStocks" title="Browse Available Stocks">
+                                <i class="bi bi-box-seam me-1"></i> Stocks
+                            </button>
                         </div>
                     </div>
                     <div class="table-responsive border rounded-3 mb-3">
@@ -298,6 +301,122 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Modal: Available Shop Stocks for Replacement -->
+<div class="modal fade" id="modalReturnAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2 px-3" style="background: #15803d;">
+                <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-box-seam"></i> Select Available Stock
+                    <span class="badge bg-white text-success" id="returnAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="returnFilterCategory" list="returnFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." autocomplete="off">
+                        <datalist id="returnFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="returnFilterSubcategory" list="returnFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." autocomplete="off">
+                        <datalist id="returnFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <input type="text" id="returnFilterProduct" list="returnFilterProductList" class="form-control form-control-sm" placeholder="Product name..." autocomplete="off">
+                        <datalist id="returnFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <input type="text" id="returnFilterAttribute" list="returnFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." autocomplete="off">
+                        <datalist id="returnFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="returnFilterPrice" list="returnFilterPriceList" class="form-control form-control-sm" placeholder="Price..." autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" id="btnClearReturnStockFilters" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="returnFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="returnAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="returnStockSelectAll" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="returnAvailableStockTbody">
+                                <?php
+                                foreach (($availableReplacementStocks ?? []) as $rv):
+                                    $rvQty = (int)($rv['available_qty'] ?? 0);
+                                    if ($rvQty <= 0) continue;
+                                    $rvPriceNum = (float)($rv['price'] ?? 0);
+                                    $rvPriceStr = rtrim(rtrim(number_format($rvPriceNum, 2, '.', ''), '0'), '.');
+                                    $rawRvCode = trim((string)($rv['product_code'] ?? ''));
+                                    $fullRvCode = preg_match('/^\d+$/', $rawRvCode)
+                                        ? (\App\Services\QrService::formatBrandVariantCode((int)$rv['id']) ?: ('GRMV' . str_pad($rawRvCode, 3, '0', STR_PAD_LEFT)))
+                                        : ($rawRvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$rv['id']));
+                                    $rvCatParts = array_filter([
+                                        trim((string)($rv['category_name'] ?? '')),
+                                        trim((string)($rv['subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="return-stock-row"
+                                        data-variant-id="<?= (int)$rv['id'] ?>"
+                                        data-concern-id="<?= (int)($rv['concern_id'] ?? 0) ?>"
+                                        data-sku="<?= htmlspecialchars((string)($rv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string)$fullRvCode) ?>"
+                                        data-name="<?= htmlspecialchars((string)($rv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string)($rv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string)($rv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($rv['subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($rv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($rvPriceStr) ?>"
+                                        data-gst="<?= htmlspecialchars((string)($rv['gst_rate'] ?? 0)) ?>"
+                                        data-stock="<?= $rvQty ?>"
+                                        style="cursor: pointer;">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input return-stock-row-check m-0" value="<?= (int)$rv['id'] ?>" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($rv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)$fullRvCode) ?></div>
+                                        </td>
+                                        <td class="text-muted small"><?= htmlspecialchars(implode(' / ', $rvCatParts) ?: '-') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border fw-normal"><?= htmlspecialchars((string)($rv['attributes_text'] ?: ($rv['size'] ?: 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end font-monospace fw-semibold">₹<?= number_format($rvPriceNum, 2) ?></td>
+                                        <td class="text-end pe-3">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= $rvQty ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="returnAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center text-muted py-4">No available stock items match your filter.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3">
+                <button type="button" class="btn btn-sm btn-success px-3 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
     </div>
 </div>
 <?php endif; ?>
@@ -859,6 +978,194 @@ document.addEventListener('DOMContentLoaded', function() {
         replacementItems.splice(Number(row.getAttribute('data-replacement-index')), 1);
         renderReplacementItems();
         updateReturnTotals();
+        syncReturnAvailableStockCheckboxes();
+    });
+
+    const returnFilterIds = ['returnFilterCategory', 'returnFilterSubcategory', 'returnFilterProduct', 'returnFilterAttribute', 'returnFilterPrice'];
+    function populateReturnFilterDatalist(listId, values) {
+        const dl = document.getElementById(listId);
+        if (!dl) return;
+        dl.innerHTML = '';
+        Array.from(new Set(values.filter(v => String(v || '').trim() !== '')))
+            .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
+            .forEach(val => {
+                const opt = document.createElement('option');
+                opt.value = val;
+                dl.appendChild(opt);
+            });
+    }
+
+    function syncReturnAvailableStockCheckboxes() {
+        const rows = Array.from(document.querySelectorAll('#returnAvailableStockTbody tr.return-stock-row'));
+        let visibleCount = 0;
+        let checkedVisibleCount = 0;
+        rows.forEach(row => {
+            const vid = String(row.dataset.variantId || '');
+            const cb = row.querySelector('.return-stock-row-check');
+            if (!cb) return;
+            cb.checked = replacementItems.some(it => String(it.id) === vid);
+            if (row.style.display !== 'none') {
+                visibleCount++;
+                if (cb.checked) checkedVisibleCount++;
+            }
+        });
+        const selectAll = document.getElementById('returnStockSelectAll');
+        if (selectAll) {
+            selectAll.checked = visibleCount > 0 && checkedVisibleCount === visibleCount;
+            selectAll.indeterminate = checkedVisibleCount > 0 && checkedVisibleCount < visibleCount;
+        }
+    }
+
+    function filterReturnAvailableStocks() {
+        const rows = Array.from(document.querySelectorAll('#returnAvailableStockTbody tr.return-stock-row'));
+        const activeConcernId = activeInvoice ? Number(activeInvoice.concern_id || 0) : 0;
+        const qCat = (document.getElementById('returnFilterCategory')?.value || '').trim().toLowerCase();
+        const qSub = (document.getElementById('returnFilterSubcategory')?.value || '').trim().toLowerCase();
+        const qProd = (document.getElementById('returnFilterProduct')?.value || '').trim().toLowerCase();
+        const qAttr = (document.getElementById('returnFilterAttribute')?.value || '').trim().toLowerCase();
+        const qPrice = (document.getElementById('returnFilterPrice')?.value || '').trim().toLowerCase();
+
+        const cats = [], subs = [], prods = [], attrs = [], prices = [];
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const rowConcernId = Number(row.dataset.concernId || 0);
+            if (activeConcernId > 0 && rowConcernId !== activeConcernId) {
+                row.style.display = 'none';
+                return;
+            }
+            const oCat = row.dataset.category || '';
+            const oSub = row.dataset.subcategory || '';
+            const oName = row.dataset.name || '';
+            const oSku = row.dataset.sku || '';
+            const oFullCode = row.dataset.fullCode || '';
+            const oAttr = row.dataset.attributes || '';
+            const oSize = row.dataset.size || '';
+            const oPrice = row.dataset.price || '';
+
+            if (oCat) cats.push(oCat);
+            if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+            if (oName) prods.push(oName);
+            if (oAttr) {
+                oAttr.split(',').forEach(part => { const t = part.trim(); if (t) attrs.push(t); });
+            } else if (oSize) {
+                attrs.push(oSize);
+            }
+            if (oPrice) prices.push(oPrice);
+
+            const isVisible = (!qCat || oCat.toLowerCase().includes(qCat))
+                && (!qSub || oSub.toLowerCase().includes(qSub))
+                && (!qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd) || oFullCode.toLowerCase().includes(qProd))
+                && (!qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr))
+                && (!qPrice || oPrice.toLowerCase().includes(qPrice));
+            row.style.display = isVisible ? '' : 'none';
+            if (isVisible) visibleCount++;
+        });
+
+        populateReturnFilterDatalist('returnFilterCategoryList', cats);
+        populateReturnFilterDatalist('returnFilterSubcategoryList', subs);
+        populateReturnFilterDatalist('returnFilterProductList', prods);
+        populateReturnFilterDatalist('returnFilterAttributeList', attrs);
+        populateReturnFilterDatalist('returnFilterPriceList', prices);
+
+        const badge = document.getElementById('returnAvailableMatchCount');
+        if (badge) badge.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
+        const emptyRow = document.getElementById('returnAvailableEmptyRow');
+        if (emptyRow) emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+        syncReturnAvailableStockCheckboxes();
+    }
+
+    function addOrRemoveReturnRow(row, shouldAdd) {
+        const vid = Number(row.dataset.variantId || 0);
+        if (!vid) return;
+        const cb = row.querySelector('.return-stock-row-check');
+        const idx = replacementItems.findIndex(it => Number(it.id) === vid);
+        if (shouldAdd) {
+            if (idx === -1) {
+                const maxStock = Math.max(0, Number(row.dataset.stock || 0));
+                if (maxStock <= 0) {
+                    if (cb) cb.checked = false;
+                    return;
+                }
+                const fullCode = row.dataset.fullCode || row.dataset.sku || '';
+                replacementItems.push({
+                    id: vid,
+                    product_code: row.dataset.sku || fullCode,
+                    name: row.dataset.name || '',
+                    size: row.dataset.size || 'Free',
+                    price: Number(row.dataset.price || 0),
+                    gst_rate: Number(row.dataset.gst || 0),
+                    available_qty: maxStock,
+                    qty: 1,
+                    scanned_codes: fullCode ? [fullCode] : []
+                });
+            }
+            if (cb) cb.checked = true;
+        } else {
+            if (idx !== -1) replacementItems.splice(idx, 1);
+            if (cb) cb.checked = false;
+        }
+    }
+
+    returnFilterIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', filterReturnAvailableStocks);
+            el.addEventListener('change', filterReturnAvailableStocks);
+        }
+    });
+    document.getElementById('btnClearReturnStockFilters')?.addEventListener('click', () => {
+        returnFilterIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        filterReturnAvailableStocks();
+    });
+    document.getElementById('returnAvailableStockTbody')?.addEventListener('click', (e) => {
+        const row = e.target.closest('tr.return-stock-row');
+        if (!row) return;
+        const cb = row.querySelector('.return-stock-row-check');
+        if (!cb) return;
+        if (e.target !== cb) cb.checked = !cb.checked;
+        addOrRemoveReturnRow(row, cb.checked);
+        renderReplacementItems();
+        updateReturnTotals();
+        syncReturnAvailableStockCheckboxes();
+    });
+    document.getElementById('returnStockSelectAll')?.addEventListener('change', (e) => {
+        const checked = Boolean(e.target.checked);
+        document.querySelectorAll('#returnAvailableStockTbody tr.return-stock-row').forEach(row => {
+            if (row.style.display === 'none') return;
+            addOrRemoveReturnRow(row, checked);
+        });
+        renderReplacementItems();
+        updateReturnTotals();
+        syncReturnAvailableStockCheckboxes();
+    });
+    const modalReturnStocksEl = document.getElementById('modalReturnAvailableStocks');
+    const modalShopReturnEl = document.getElementById('modalShopReturn');
+    let reopenShopReturnAfterStocks = false;
+    document.getElementById('btnOpenReturnAvailableStocks')?.addEventListener('click', () => {
+        if (!modalReturnStocksEl || typeof bootstrap === 'undefined') return;
+        reopenShopReturnAfterStocks = Boolean(modalShopReturnEl && modalShopReturnEl.classList.contains('show'));
+        bootstrap.Modal.getOrCreateInstance(modalReturnStocksEl).show();
+    });
+    modalReturnStocksEl?.addEventListener('show.bs.modal', filterReturnAvailableStocks);
+    modalReturnStocksEl?.addEventListener('shown.bs.modal', () => {
+        const backdrops = document.querySelectorAll('.modal-backdrop');
+        if (backdrops.length > 1) {
+            backdrops[backdrops.length - 1].style.zIndex = '1060';
+        }
+    });
+    modalReturnStocksEl?.addEventListener('hidden.bs.modal', () => {
+        if (reopenShopReturnAfterStocks && modalShopReturnEl) {
+            reopenShopReturnAfterStocks = false;
+            if (!modalShopReturnEl.classList.contains('show')) {
+                bootstrap.Modal.getOrCreateInstance(modalShopReturnEl).show();
+            } else {
+                document.body.classList.add('modal-open');
+            }
+        }
     });
     returnForm.addEventListener('submit', function(event) {
         clearFormError();
@@ -1017,7 +1324,8 @@ function printReturnReceiptArea(format) {
             #thermal_return_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:700!important;color:#000!important}
             #thermal_return_receipt_print_area .thermal-receipt-items th,#thermal_return_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:700!important}
             #thermal_return_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:800!important}
-            #thermal_return_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}`;
+            #thermal_return_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}
+            #thermal_return_receipt_print_area .pos-original-bill-only{display:none!important}`;
 
     printWindow.document.open();
     printWindow.document.write('<!doctype html><html><head><title>' + (format === 'a4' ? 'Tax Invoice & Return Receipt' : 'POS Return Receipt') + '</title><style>body{margin:0;padding:0}*{box-sizing:border-box} .w-100{width:100%}.d-block{display:block}.text-center{text-align:center}.text-end{text-align:right}.d-flex{display:flex;justify-content:space-between}.fw-bold{font-weight:700}.text-muted{color:#555}.text-danger{color:#b91c1c}.text-success{color:#047857}.text-primary{color:#1d4ed8}.border-bottom{border-bottom:1px solid #ccc}.border-top{border-top:1px solid #ccc}.pt-2{padding-top:8px}.py-2{padding-top:8px;padding-bottom:8px}.mt-1{margin-top:4px}.mt-2{margin-top:8px}.mb-0{margin-bottom:0}.mb-1{margin-bottom:4px}table{border-collapse:collapse}th,td{padding:3px 1px;vertical-align:top}hr{border:0;border-top:1px solid #bbb}' + pageStyles + '</style></head><body>' + printArea.outerHTML + '</body></html>');

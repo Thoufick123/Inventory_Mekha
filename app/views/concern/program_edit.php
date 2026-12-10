@@ -377,22 +377,17 @@ function createRollCardHtml(index, rollData = null) {
             </div>
 
             <div class="row g-2 mb-2">
-                <div class="col-md-4">
+                <div class="col-md-6">
                     <label class="form-label small text-muted mb-1">Main Category</label>
                     <input type="text" name="rolls[${index}][category_name]" id="catSelect_${index}" class="form-control form-control-sm select-category" list="progEditCategoryDatalist_${index}" value="${escapeHtml(rollData?.category_name || (CATEGORIES.find(c => String(c.id) === String(selectedCatId))?.name || ''))}" placeholder="Enter Main Category..." autocomplete="off" oninput="loadSubcategoriesForRoll(${index})" onchange="loadSubcategoriesForRoll(${index})">
                     <datalist id="progEditCategoryDatalist_${index}">
                         ${CATEGORIES.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}
                     </datalist>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-6">
                     <label class="form-label small text-muted mb-1">Sub Category</label>
-                    <input type="text" name="rolls[${index}][subcategory_name]" id="subcatSelect_${index}" class="form-control form-control-sm select-subcategory" list="progEditSubcategoryDatalist_${index}" value="${escapeHtml(rollData?.subcategory_name || '')}" placeholder="Enter Sub Category..." autocomplete="off" oninput="loadSubSubcategoriesForRoll(${index})" onchange="loadSubSubcategoriesForRoll(${index})">
+                    <input type="text" name="rolls[${index}][subcategory_name]" id="subcatSelect_${index}" class="form-control form-control-sm select-subcategory" list="progEditSubcategoryDatalist_${index}" value="${escapeHtml(rollData?.subcategory_name || '')}" placeholder="Enter Sub Category..." autocomplete="off" oninput="updateHierarchyBadgeFromCats(${index})" onchange="updateHierarchyBadgeFromCats(${index})">
                     <datalist id="progEditSubcategoryDatalist_${index}"></datalist>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small text-muted mb-1">Sub Sub Category</label>
-                    <input type="text" name="rolls[${index}][sub_subcategory_name]" id="subsubSelect_${index}" class="form-control form-control-sm select-subsubcategory" list="progEditSubSubcategoryDatalist_${index}" value="${escapeHtml(rollData?.subsub_name || '')}" placeholder="Enter Sub Sub Category..." autocomplete="off" oninput="updateHierarchyBadgeFromCats(${index})" onchange="updateHierarchyBadgeFromCats(${index})">
-                    <datalist id="progEditSubSubcategoryDatalist_${index}"></datalist>
                 </div>
             </div>
 
@@ -445,8 +440,8 @@ function addRollCard(rollData = null) {
             catBadge.textContent = `${rollData.catalog_style_code ? '[' + rollData.catalog_style_code + '] ' : ''}${rollData.catalog_name}`;
             catBadge.className = 'badge bg-primary text-white border-0 roll-catalog-badge';
         }
-    } else if (rollData && (rollData.category_name || rollData.subcategory_name || rollData.subsub_name)) {
-        const parts = [rollData.category_name, rollData.subcategory_name, rollData.subsub_name].filter(Boolean);
+    } else if (rollData && (rollData.category_name || rollData.subcategory_name)) {
+        const parts = [rollData.category_name, rollData.subcategory_name].filter(Boolean);
         if (catBadge && parts.length > 0) {
             catBadge.textContent = parts.join(' > ');
             catBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle roll-catalog-badge';
@@ -853,35 +848,7 @@ function loadSubcategoriesForRoll(index, preselectedSubId = null, preselectedSub
 }
 
 function loadSubSubcategoriesForRoll(index, preselectedSubSubId = null) {
-    const subInput = document.getElementById(`subcatSelect_${index}`);
-    const subSubInput = document.getElementById(`subsubSelect_${index}`);
-    const subSubDl = document.getElementById(`progEditSubSubcategoryDatalist_${index}`);
-    let subItems = [];
-    try { subItems = JSON.parse(subInput?.dataset.subcatItems || '[]'); } catch (e) {}
-    const subVal = String(subInput?.value || '').trim().toLowerCase();
-    const matchedSub = subItems.find(i => String(i.name || '').trim().toLowerCase() === subVal || String(i.id) === subVal);
-    const subId = matchedSub ? String(matchedSub.id) : '';
-
-    if (subSubDl) subSubDl.innerHTML = '';
-    if (!subId) {
-        updateHierarchyBadgeFromCats(index);
-        return Promise.resolve();
-    }
-
-    return fetch(`<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>${subId}`)
-        .then(r => r.json())
-        .then(data => {
-            const items = Array.isArray(data) ? data : (data.data || []);
-            if (subSubDl) {
-                subSubDl.innerHTML = items.map(item => `<option value="${escapeHtml(item.name)}"></option>`).join('');
-            }
-            if (subSubInput) subSubInput.dataset.subsubItems = JSON.stringify(items);
-            if (preselectedSubSubId && subSubInput) {
-                const matched = items.find(i => String(i.id) === String(preselectedSubSubId));
-                if (matched && !subSubInput.value) subSubInput.value = matched.name;
-            }
-            updateHierarchyBadgeFromCats(index);
-        });
+    return Promise.resolve();
 }
 
 function updateHierarchyBadgeFromCats(index) {
