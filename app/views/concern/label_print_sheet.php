@@ -900,7 +900,6 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                             <?php if ($prodColor !== ''): ?>
                             <div class="label-detail-row">
-                                <span class="detail-label">Color:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodColor) ?></span>
                             </div>
                             <?php endif; ?>
