@@ -935,10 +935,28 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 <?php include __DIR__ . '/partials/stitching_label_print_js.php'; ?>
 <script>
+function buildStitchRowDisplayName(tr, fallbackName) {
+    if (!tr) return fallbackName || 'Variant';
+    const nameEl = tr.querySelector('.fw-bold.text-dark.small');
+    const baseName = nameEl ? nameEl.textContent.trim() : (fallbackName || 'Variant');
+    const lblInput = tr.querySelector('.row-catalog-label-name');
+    const labelPrefix = lblInput ? lblInput.value.trim() : '';
+    const hierEl = tr.querySelector('.bi-diagram-3')?.parentElement;
+    const hierText = hierEl ? hierEl.textContent.trim() : '';
+    const subcat = hierText.includes('›') ? hierText.split('›').pop().trim() : hierText;
+    if (labelPrefix !== '') {
+        return labelPrefix + ' — ' + baseName + (subcat !== '' ? ' (' + subcat + ')' : '');
+    }
+    if (subcat !== '') {
+        return subcat + ' — ' + baseName;
+    }
+    return baseName;
+}
+
 function openStitchingVariantModalFromRow(btn) {
     const row = btn.closest('tr');
     const itemId = parseInt(btn.getAttribute('data-item-id'), 10) || 0;
-    const name = btn.getAttribute('data-variant-name') || 'Variant';
+    const name = buildStitchRowDisplayName(row, btn.getAttribute('data-variant-name') || 'Variant');
     const code = btn.getAttribute('data-product-code') || 'N/A';
     const defQty = parseInt(btn.getAttribute('data-default-qty'), 10) || 1;
     const qtyEl = row ? row.querySelector('.input-stitch-qty') : null;
@@ -950,12 +968,11 @@ function openStitchingBatchModalFromEditTable(batchId) {
     const items = [];
     document.querySelectorAll('#tbodyStitchingItems tr').forEach(function(tr) {
         const id = parseInt(tr.getAttribute('data-item-id'), 10) || 0;
-        const nameEl = tr.querySelector('.fw-bold.text-dark.small');
         const qtyEl = tr.querySelector('.input-stitch-qty');
         const codeText = (tr.getAttribute('data-product-code') || '').trim();
         items.push({
             id: id,
-            name: nameEl ? nameEl.textContent.trim() : 'Variant',
+            name: buildStitchRowDisplayName(tr, 'Variant'),
             product_code: codeText,
             qty: Math.max(1, parseInt(qtyEl ? qtyEl.value : 1, 10) || 1)
         });
