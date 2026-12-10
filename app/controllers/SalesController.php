@@ -2608,7 +2608,10 @@ class SalesController extends Controller {
                 }
                 $splitCashAmount = (float)$splitCashInput;
                 $splitUpiAmount = (float)$splitUpiInput;
-                if (abs(round($splitCashAmount + $splitUpiAmount, 2) - round($paidAmount, 2)) >= 0.01) {
+                $splitTotal = round($splitCashAmount + $splitUpiAmount, 2);
+                $exactPaid = round($paidAmount, 2);
+                $roundedPaid = round($paidAmount, 0);
+                if (abs($splitTotal - $exactPaid) >= 0.01 && abs($splitTotal - $roundedPaid) >= 0.01) {
                     throw new \RuntimeException('Cash and UPI split amounts must add up to the amount paid.');
                 }
             }

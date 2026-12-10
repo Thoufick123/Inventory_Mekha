@@ -2821,9 +2821,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const upiAmount = Math.max(0, parseFloat(splitUpiAmount.value) || 0);
         const splitTotal = Math.round((cashAmount + upiAmount) * 100) / 100;
         const difference = Math.round((netPayable - splitTotal) * 100) / 100;
+        const roundedNet = Math.round(netPayable);
+        const isBalanced = Math.abs(difference) < 0.01 || Math.abs(roundedNet - splitTotal) < 0.01;
         splitTotalAmount.textContent = '₹' + splitTotal.toFixed(2);
 
-        if (difference === 0) {
+        if (isBalanced) {
             splitBalanceStatus.textContent = 'Balanced (₹0.00)';
             splitBalanceStatus.className = 'badge rounded-pill bg-success-subtle text-success border border-success-subtle';
         } else {
@@ -2967,12 +2969,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const upiRaw = splitUpiAmount ? splitUpiAmount.value.trim() : '';
             const cashAmount = Number(cashRaw);
             const upiAmount = Number(upiRaw);
-            const expectedPaidAmount = getPaidAmount(currentNet);
+            const expectedPaidAmount = getCurrentNetPayable ? getPaidAmount(currentNet) : 0;
+            const splitTotal = Math.round((cashAmount + upiAmount) * 100) / 100;
+            const matchesExact = Math.abs(splitTotal - Math.round(expectedPaidAmount * 100) / 100) < 0.01;
+            const matchesRounded = Math.abs(splitTotal - Math.round(expectedPaidAmount)) < 0.01;
             if (!/^\d+(?:\.\d{1,2})?$/.test(cashRaw)
                 || !/^\d+(?:\.\d{1,2})?$/.test(upiRaw)
                 || !Number.isFinite(cashAmount)
                 || !Number.isFinite(upiAmount)
-                || Math.abs(Math.round((cashAmount + upiAmount) * 100) / 100 - expectedPaidAmount) >= 0.01) {
+                || (!matchesExact && !matchesRounded)) {
                 showPosInlineError('Cash and UPI split amounts must add up to the amount paid.', splitCashAmount);
                 return false;
             }
