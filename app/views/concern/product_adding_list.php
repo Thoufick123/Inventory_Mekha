@@ -181,14 +181,19 @@
                                     <td><?= htmlspecialchars($bill['concern_name'] ?? '—') ?></td>
                                 <?php endif; ?>
                                 <td class="text-nowrap"><?= htmlspecialchars(date('d M Y', strtotime((string)$bill['bill_date']))) ?></td>
-                                <td class="text-end"><?= number_format((int)$bill['item_count']) ?></td>
-                                <td class="text-end"><?= number_format((float)$bill['total_qty'], 2) ?></td>
-                                <td class="text-end text-nowrap">₹<?= number_format((float)$bill['total_amount'], 2) ?></td>
-                                <td class="text-end text-nowrap">₹<?= number_format((float)$bill['tax_amount'], 2) ?></td>
+                                <?php $isPaCrossPending = !empty($bill['is_cross_module_pending']); ?>
+                                <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((int)$bill['item_count']) ?></td>
+                                <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((float)$bill['total_qty'], 2) ?></td>
+                                <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['total_amount'], 2)) ?></td>
+                                <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['tax_amount'], 2)) ?></td>
                                 <td class="text-end text-nowrap table-primary fw-bold text-primary">
-                                    ₹<?= number_format((float)$bill['net_amount'], 2) ?>
-                                    <?php if (!empty($bill['exchange_damage_id'])): ?>
-                                        <div class="text-muted fw-normal" style="font-size: 0.68rem;">No Extra Charge</div>
+                                    <?php if ($isPaCrossPending): ?>
+                                        <span class="text-muted fw-normal">—</span>
+                                    <?php else: ?>
+                                        ₹<?= number_format((float)$bill['net_amount'], 2) ?>
+                                        <?php if (!empty($bill['exchange_damage_id'])): ?>
+                                            <div class="text-muted fw-normal" style="font-size: 0.68rem;">No Extra Charge</div>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center">
@@ -201,10 +206,27 @@
                                         <?php if (!empty($bill['qty_mismatch'])): ?><i class="bi bi-exclamation-triangle-fill me-1"></i><?php endif; ?>
                                         <?= htmlspecialchars($bill['sync_label'] ?? ($inwardStatus === 'completed' ? 'Completed' : ((int)$bill['stocked_count'] . ' / ' . (int)$bill['item_count'] . ' lines'))) ?>
                                     </span>
-                                    <div class="text-muted" style="font-size: 0.70rem;"><?= (int)$bill['stocked_count'] ?> / <?= (int)$bill['item_count'] ?> stocked</div>
+                                    <?php if (!$isPaCrossPending): ?>
+                                        <div class="text-muted" style="font-size: 0.70rem;"><?= (int)$bill['stocked_count'] ?> / <?= (int)$bill['item_count'] ?> stocked</div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex align-items-center gap-1 flex-nowrap">
+                                        <?php if ($isPaCrossPending): ?>
+                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
+                                                <?php
+                                                $paPrefillUrl = \App\Core\Controller::url('/m/product_adding/create?' . http_build_query([
+                                                    'prefill_bill_id' => (int)($bill['id'] ?? 0),
+                                                    'prefill_invoice' => (string)($bill['supplier_invoice_no'] ?? ''),
+                                                    'prefill_supplier_id' => (int)($bill['supplier_id'] ?? 0),
+                                                    'prefill_concern_id' => (int)($bill['concern_id'] ?? 0),
+                                                ]));
+                                                ?>
+                                                <a href="<?= htmlspecialchars($paPrefillUrl) ?>" class="btn btn-outline-primary pa-action-pill text-nowrap" title="Add Products for this Invoice">
+                                                    <i class="bi bi-plus-circle me-1"></i>Add Products
+                                                </a>
+                                            <?php endif; ?>
+                                        <?php else: ?>
                                         <a href="<?= \App\Core\Controller::url('/m/product_adding/view?id=' . (int)$bill['id']) ?>" class="btn btn-outline-info pa-action-btn" title="View Details">
                                             <i class="bi bi-eye"></i>
                                         </a>
@@ -241,6 +263,7 @@
                                                     <i class="bi bi-trash3"></i>
                                                 </button>
                                             </form>
+                                        <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>

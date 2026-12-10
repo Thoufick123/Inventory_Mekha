@@ -288,8 +288,29 @@ class ProductAddingController extends Controller
             ];
         }
 
+        $headerPrefillBill = null;
+        $headerPrefillItems = [];
+        $isHeaderPrefill = false;
+        if ($billId === 0 && !$draftPrefill && !empty($_GET['prefill_bill_id'])) {
+            $prefillId = (int)$_GET['prefill_bill_id'];
+            $hbSql = "SELECT * FROM purchase_bills WHERE id = ?";
+            $hbParams = [$prefillId];
+            if ($cid) {
+                $hbSql .= " AND concern_id = ?";
+                $hbParams[] = $cid;
+            }
+            $headerPrefillBill = DB::fetch($hbSql, $hbParams) ?: null;
+            if ($headerPrefillBill) {
+                $isHeaderPrefill = true;
+                $firstTaxRow = DB::fetch("SELECT tax_mode, gst_type FROM purchase_bill_items WHERE purchase_bill_id = ? ORDER BY id ASC LIMIT 1", [$prefillId]);
+                if ($firstTaxRow) {
+                    $headerPrefillItems[] = $firstTaxRow;
+                }
+            }
+        }
+
         $this->render('concern/purchase_billing_create', [
-            'pageTitle' => 'Product Adding',
+            'pageTitle' => 'Product Adding/QR',
             'currentModule' => 'product_adding',
             'suppliers' => $suppliers,
             'variants' => $variants,
@@ -322,15 +343,16 @@ class ProductAddingController extends Controller
             'brandDeleteUrl' => \App\Core\Controller::url('/m/product_adding/brands/delete'),
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('product_adding', 'add'),
             'backUrl' => \App\Core\Controller::url('/m/product_adding'),
-            'backLabel' => 'Back to Product Adding',
+            'backLabel' => 'Back to Product Adding/QR',
             'submitLabel' => 'Save Product Purchase',
-            'pageHeading' => 'Product Adding',
+            'pageHeading' => 'Product Adding/QR',
             'pageDescription' => 'Record fabric rolls, garment supplies/accessories and finished goods received from vendors.',
             'savedBill' => $savedBill,
             'savedBillItems' => $savedBillItems,
-            'bill' => $draftPrefill['bill'] ?? null,
-            'existingItems' => $draftPrefill['items'] ?? [],
+            'bill' => $draftPrefill['bill'] ?? $headerPrefillBill,
+            'existingItems' => $draftPrefill['items'] ?? $headerPrefillItems,
             'isDraftPrefill' => !empty($draftPrefill),
+            'isHeaderPrefill' => $isHeaderPrefill,
             'qtyMismatchModal' => !empty($draftPrefill) ? [
                 'warning' => (string) ($draftPrefill['warning'] ?? ''),
                 'confirmUrl' => \App\Core\Controller::url('/m/product_adding/confirm_mismatch'),
@@ -376,6 +398,15 @@ class ProductAddingController extends Controller
         $summary = DB::fetch($summarySql, $summaryParams) ?: [];
 
         PurchaseBillSourceService::ensureSchema();
+        $listBillsSql = "(pb.source_module = 'product_adding'
+            OR (COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = 'purchase_billing'
+                AND NOT EXISTS (
+                    SELECT 1 FROM purchase_bills pb2
+                    WHERE pb2.concern_id = pb.concern_id
+                      AND COALESCE(pb2.supplier_id, 0) = COALESCE(pb.supplier_id, 0)
+                      AND LOWER(TRIM(COALESCE(pb2.supplier_invoice_no, ''))) = LOWER(TRIM(COALESCE(pb.supplier_invoice_no, '')))
+                      AND pb2.source_module = 'product_adding'
+                )))";
         $billSql = "SELECT pb.id, pb.concern_id, pb.supplier_id, pb.exchange_damage_id, pb.bill_no, pb.supplier_invoice_no, pb.bill_date,
                            pb.total_amount, pb.tax_amount, pb.net_amount, pb.payment_status, pb.inward_status,
                            s.name AS supplier_name, s.company_name AS supplier_company,
@@ -390,7 +421,7 @@ class ProductAddingController extends Controller
                     LEFT JOIN concerns c ON c.id = pb.concern_id
                     LEFT JOIN purchase_damage_quarantine pdq ON pdq.id = pb.exchange_damage_id
                     LEFT JOIN ({$itemStatsSql}) item_stats ON item_stats.purchase_bill_id = pb.id
-                    WHERE {$eligibleBillsSql}";
+                    WHERE {$listBillsSql}";
         $billParams = [];
         if ($cid) {
             $billSql .= ' AND pb.concern_id = ?';
@@ -398,6 +429,10 @@ class ProductAddingController extends Controller
         }
         $billSql .= ' ORDER BY pb.id DESC';
         $bills = PurchaseBillSourceService::attachInvoiceSyncStatus(DB::fetchAll($billSql, $billParams), $cid);
+        foreach ($bills as &$billRow) {
+            $billRow['is_cross_module_pending'] = (($billRow['source_module'] ?? 'purchase_billing') !== 'product_adding');
+        }
+        unset($billRow);
 
         // Fetch 3-Tier Hierarchy, Attributes & HSN Master for Product Adding
         if ($cid) {
@@ -466,7 +501,7 @@ class ProductAddingController extends Controller
         $variantDetails = \App\Services\VariantService::getVariantDetailsList($cid);
 
         $this->render('concern/product_adding_list', [
-            'pageTitle' => 'Product Adding',
+            'pageTitle' => 'Product Adding/QR',
             'currentModule' => 'product_adding',
             'selectedCid' => $cid,
             'summary' => $summary,

@@ -1,6 +1,7 @@
 <?php
-$hasPrefill = !empty($bill);
-$isEdit = !empty($bill) && empty($isDraftPrefill);
+$hasHeaderPrefill = !empty($bill);
+$hasPrefill = !empty($bill) && empty($isHeaderPrefill);
+$isEdit = !empty($bill) && empty($isDraftPrefill) && empty($isHeaderPrefill);
 $formAction = $formAction ?? ($isEdit ? \App\Core\Controller::url('/m/purchase_billing/update') : \App\Core\Controller::url('/m/purchase_billing/store'));
 $hsnSaveUrl = $hsnSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_hsn');
 $rollSpecSaveUrl = $rollSpecSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_roll_spec');
@@ -56,7 +57,7 @@ if (!empty($savedBill)) {
     }
     $existingAttachments = $savedBillAttachments;
 }
-if ($hasPrefill) {
+if ($hasHeaderPrefill) {
     $decodedAttachments = json_decode((string) ($bill['attachment_paths'] ?? ''), true);
     if (is_array($decodedAttachments)) {
         $existingAttachments = array_values(array_filter($decodedAttachments, static function ($path): bool {
@@ -782,7 +783,7 @@ if ($hasPrefill && !empty($existingItems)) {
         <?php if ($isEdit): ?>
             <input type="hidden" name="bill_id" value="<?= (int) $bill['id'] ?>">
         <?php endif; ?>
-        <?php if (!empty($isDraftPrefill) && !empty($existingAttachments)): ?>
+        <?php if ((!empty($isDraftPrefill) || !empty($isHeaderPrefill)) && !empty($existingAttachments)): ?>
             <?php foreach ($existingAttachments as $existingAttPath): ?>
                 <input type="hidden" name="existing_attachment_paths[]" value="<?= htmlspecialchars((string) $existingAttPath) ?>">
             <?php endforeach; ?>
@@ -813,7 +814,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <select name="concern_id" id="billConcernId" class="form-select form-select-sm" required>
                                 <option value="">-- Choose Concern --</option>
                                 <?php foreach ($allConcerns ?? [] as $con): ?>
-                                    <option value="<?= $con['id'] ?>" <?= ($hasPrefill && ($bill['concern_id'] ?? 0) == $con['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= $con['id'] ?>" <?= ($hasHeaderPrefill && ($bill['concern_id'] ?? 0) == $con['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                     </option>
                                 <?php endforeach; ?>
@@ -833,7 +834,7 @@ if ($hasPrefill && !empty($existingItems)) {
                         <label class="form-label small fw-semibold mb-1">Supplier <?= $supplierIsOptional ? '<span class="text-muted">(optional)</span>' : '<span class="text-danger">*</span>' ?></label>
                         <?php
                         $selectedSupplierLabel = '';
-                        if ($hasPrefill && !empty($bill['supplier_id'])) {
+                        if ($hasHeaderPrefill && !empty($bill['supplier_id'])) {
                             foreach ($suppliers as $sup) {
                                 if ((int) $sup['id'] === (int) $bill['supplier_id']) {
                                     $selectedSupplierLabel = $sup['name'] . (!empty($sup['company_name']) ? ' (' . $sup['company_name'] . ')' : '');
@@ -846,7 +847,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <select name="supplier_id" id="supplierSelect" class="d-none" <?= $supplierIsOptional ? '' : 'required' ?>>
                                 <option value=""><?= $supplierIsOptional ? '-- No supplier --' : '-- Select registered supplier --' ?></option>
                                 <?php foreach ($suppliers as $sup): ?>
-                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($hasPrefill && ($bill['supplier_id'] ?? 0) == $sup['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($hasHeaderPrefill && ($bill['supplier_id'] ?? 0) == $sup['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($sup['name']) ?> <?= !empty($sup['company_name']) ? ('(' . htmlspecialchars($sup['company_name']) . ')') : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -874,11 +875,11 @@ if ($hasPrefill && !empty($existingItems)) {
 
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold mb-1">Purchase Date <span class="text-danger">*</span></label>
-                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($hasPrefill ? ($bill['bill_date'] ?? date('Y-m-d')) : date('Y-m-d')) ?>" required>
+                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($hasHeaderPrefill ? ($bill['bill_date'] ?? date('Y-m-d')) : date('Y-m-d')) ?>" required>
                         <div class="invalid-feedback">Valid purchase date is required.</div>
                     </div>
 
-                    <?php $attachmentRequired = !($hasPrefill && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
+                    <?php $attachmentRequired = !($hasHeaderPrefill && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
                         <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
@@ -915,7 +916,7 @@ if ($hasPrefill && !empty($existingItems)) {
                 $defaultGlobalTaxMode = 'Exclude GST';
                 $defaultGlobalGstType = 'Exempted';
                 $defaultGlobalTaxInputType = 'Percentage';
-                if ($hasPrefill && !empty($existingItems)) {
+                if ($hasHeaderPrefill && !empty($existingItems)) {
                     $firstItem = $existingItems[0];
                     $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Exclude GST';
                     $defaultGlobalGstType = $firstItem['gst_type'] ?? 'Exempted';
@@ -973,7 +974,7 @@ if ($hasPrefill && !empty($existingItems)) {
                     </div>
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
-                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasPrefill ? ($bill['notes'] ?? '') : '') ?>">
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasHeaderPrefill ? ($bill['notes'] ?? '') : '') ?>">
                     </div>
                 </div>
             </div>
@@ -7405,6 +7406,28 @@ document.addEventListener('DOMContentLoaded', function() {
             checkSupplierInvoiceNumber();
         });
         supplierInput.addEventListener('change', scheduleSupplierInvoiceCheck);
+        if (!isEditMode && !hasPrefillData) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const prefillInv = (urlParams.get('prefill_invoice') || '').trim();
+            const prefillCid = (urlParams.get('prefill_concern_id') || '').trim();
+            const prefillSid = (urlParams.get('prefill_supplier_id') || '').trim();
+            if (prefillCid && concernInput && !concernInput.value) {
+                concernInput.value = prefillCid;
+                concernInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (prefillSid && supplierInput && !supplierInput.value) {
+                supplierInput.value = prefillSid;
+                const selectedOpt = supplierInput.options[supplierInput.selectedIndex];
+                const searchInput = document.getElementById('supplierSearchInput');
+                if (searchInput && selectedOpt) {
+                    searchInput.value = selectedOpt.textContent.trim();
+                }
+            }
+            if (prefillInv && !invoiceInput.value) {
+                invoiceInput.value = prefillInv;
+                checkSupplierInvoiceNumber();
+            }
+        }
         if (isProductAddingForm) {
             const syncQtyAlertIfMatched = function (event) {
                 if (event.target && event.target.matches('.roll-input-rq, .other-input-qty, .fg-variant-qty, .fg-input-qty')) {

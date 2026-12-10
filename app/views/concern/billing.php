@@ -8,18 +8,18 @@ $posPaymentMethodLabels = [
     'credit' => 'CREDIT',
 ];
 $posPaymentMethodLabel = static function ($method) use ($posPaymentMethodLabels): string {
-    $key = strtolower(trim((string)$method));
+    $key = strtolower(trim((string) $method));
     return $posPaymentMethodLabels[$key] ?? strtoupper(str_replace('_', ' ', $key));
 };
 $canEditBilledPrice = $canEditBilledPrice ?? \App\Core\Auth::can('billing', 'edit_price');
 $posCfg = $posSettings ?? \App\Services\SettingsService::getGroup('pos');
 $genCfg = $generalSettings ?? \App\Services\SettingsService::getGroup('general');
-$currencySym = (string)($genCfg['currency_symbol'] ?? '₹');
-$dateFmt = (string)($genCfg['date_format'] ?? 'd/m/y');
-$receiptFooter = trim((string)($genCfg['receipt_footer'] ?? 'Thank you for shopping with us!'));
-$defaultGstType = (string)($posCfg['default_gst_type'] ?? 'both');
-$defaultGstMode = (string)($posCfg['default_gst_mode'] ?? 'exclude');
-$netRoundMode = (string)($posCfg['net_round_mode'] ?? 'ceil');
+$currencySym = (string) ($genCfg['currency_symbol'] ?? '₹');
+$dateFmt = (string) ($genCfg['date_format'] ?? 'd/m/y');
+$receiptFooter = trim((string) ($genCfg['receipt_footer'] ?? 'Thank you for shopping with us!'));
+$defaultGstType = (string) ($posCfg['default_gst_type'] ?? 'both');
+$defaultGstMode = (string) ($posCfg['default_gst_mode'] ?? 'exclude');
+$netRoundMode = (string) ($posCfg['net_round_mode'] ?? 'ceil');
 $thermalWidthMm = ($posCfg['thermal_width_mm'] ?? '80') === '58' ? '58' : '80';
 $thermalBold = ($posCfg['thermal_bold'] ?? '1') === '1';
 $thermalWeight = $thermalBold ? '700' : '400';
@@ -73,7 +73,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <input type="hidden" name="cart_items_json" id="cart_items_json" value="[]">
         <input type="hidden" name="payment_method" id="input_payment_method" value="<?= htmlspecialchars($editData['payment_method'] ?? 'cash', ENT_QUOTES, 'UTF-8') ?>">
-        <input type="hidden" name="invoice_id" id="editing_invoice_id" value="<?= (int)($editData['id'] ?? 0) ?>">
+        <input type="hidden" name="invoice_id" id="editing_invoice_id" value="<?= (int) ($editData['id'] ?? 0) ?>">
 
         <?php if (!empty($editData)): ?>
         <div class="alert alert-warning border-warning-subtle mb-3">
@@ -129,25 +129,25 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <span class="input-group-text bg-light text-primary"><i class="bi bi-diagram-3"></i></span>
                                 <select name="customer_channel" id="pos_customer_channel" class="d-none">
                                     <?php
-                                        $channelsList = !empty($customerChannels) ? $customerChannels : [
-                                            ['id' => 0, 'channel_key' => 'direct', 'channel_name' => 'Direct Customer', 'is_order_channel' => 0, 'is_default' => 1],
-                                            ['id' => 0, 'channel_key' => 'website', 'channel_name' => 'Website Customer', 'is_order_channel' => 1, 'is_default' => 0],
-                                            ['id' => 0, 'channel_key' => 'whatsapp', 'channel_name' => 'WhatsApp Customer', 'is_order_channel' => 1, 'is_default' => 0],
-                                        ];
-                                        $initialChannelName = $channelsList[0]['channel_name'] ?? 'Direct Customer';
-                                        $hasDirectDefault = false;
-                                        foreach ($channelsList as $chCheck) {
-                                            if ($chCheck['channel_key'] === 'direct') {
-                                                $hasDirectDefault = true;
-                                                $initialChannelName = $chCheck['channel_name'];
-                                                break;
-                                            }
+                                    $channelsList = !empty($customerChannels) ? $customerChannels : [
+                                        ['id' => 0, 'channel_key' => 'direct', 'channel_name' => 'Direct Customer', 'is_order_channel' => 0, 'is_default' => 1],
+                                        ['id' => 0, 'channel_key' => 'website', 'channel_name' => 'Website Customer', 'is_order_channel' => 1, 'is_default' => 0],
+                                        ['id' => 0, 'channel_key' => 'whatsapp', 'channel_name' => 'WhatsApp Customer', 'is_order_channel' => 1, 'is_default' => 0],
+                                    ];
+                                    $initialChannelName = $channelsList[0]['channel_name'] ?? 'Direct Customer';
+                                    $hasDirectDefault = false;
+                                    foreach ($channelsList as $chCheck) {
+                                        if ($chCheck['channel_key'] === 'direct') {
+                                            $hasDirectDefault = true;
+                                            $initialChannelName = $chCheck['channel_name'];
+                                            break;
                                         }
-                                        foreach ($channelsList as $idxCh => $ch):
-                                            $isInitSel = $hasDirectDefault ? ($ch['channel_key'] === 'direct') : ($idxCh === 0);
-                                    ?>
+                                    }
+                                    foreach ($channelsList as $idxCh => $ch):
+                                        $isInitSel = $hasDirectDefault ? ($ch['channel_key'] === 'direct') : ($idxCh === 0);
+                                        ?>
                                         <option value="<?= htmlspecialchars($ch['channel_key']) ?>"
-                                                data-channel-id="<?= (int)($ch['id'] ?? 0) ?>"
+                                                data-channel-id="<?= (int) ($ch['id'] ?? 0) ?>"
                                                 data-order-channel="<?= !empty($ch['is_order_channel']) ? '1' : '0' ?>"
                                                 <?= !empty($editData)
                                                     ? ($ch['channel_key'] === $editData['customer_channel'] ? 'selected' : '')
@@ -268,16 +268,17 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <label for="pos_coupon_select" class="form-label small text-muted mb-1 fw-semibold">Select Coupon</label>
                             <select id="pos_coupon_select" class="form-select form-select-sm">
                                 <option value="">-- No Coupon Applied --</option>
-                                <?php foreach (($activeCoupons ?? []) as $cp):
+                                <?php
+                                foreach (($activeCoupons ?? []) as $cp):
                                     $offerText = $cp['discount_type'] === 'PERCENT'
-                                        ? number_format((float)$cp['discount_value'], 0) . '% OFF'
-                                        : '₹' . number_format((float)$cp['discount_value'], 2) . ' OFF';
-                                ?>
-                                    <option value="<?= (int)$cp['id'] ?>"
+                                        ? number_format((float) $cp['discount_value'], 0) . '% OFF'
+                                        : '₹' . number_format((float) $cp['discount_value'], 2) . ' OFF';
+                                    ?>
+                                    <option value="<?= (int) $cp['id'] ?>"
                                             data-code="<?= htmlspecialchars($cp['code']) ?>"
                                             data-type="<?= htmlspecialchars($cp['discount_type']) ?>"
-                                            data-value="<?= (float)$cp['discount_value'] ?>"
-                                            data-min="<?= (float)$cp['min_redemption_amount'] ?>">
+                                            data-value="<?= (float) $cp['discount_value'] ?>"
+                                            data-min="<?= (float) $cp['min_redemption_amount'] ?>">
                                         <?= htmlspecialchars($cp['code']) ?> — <?= htmlspecialchars($cp['title']) ?> (<?= $offerText ?>)<?= !empty($cp['previously_applied']) ? ' — Currently applied' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -344,23 +345,6 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         </div>
                     </div>
 
-                    <div id="upi_payment_section" class="split-payment-panel rounded-3 p-3 mb-3" style="display: none;">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="fw-bold small text-dark"><i class="bi bi-qr-code me-1 text-primary"></i> UPI / QR Payment Details</span>
-                            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle font-monospace" id="upi_amount_badge">₹0.00</span>
-                        </div>
-                        <div class="row g-2">
-                            <div class="col-12 col-md-6">
-                                <label for="upi_payable_amount" class="form-label small text-muted mb-1"><i class="bi bi-currency-rupee me-1"></i>UPI Amount (₹)</label>
-                                <input type="number" id="upi_payable_amount" class="form-control text-end fw-bold font-monospace bg-light" value="0.00" readonly>
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label for="upi_payment_reference" class="form-label small text-muted mb-1">UPI Ref / Transaction ID</label>
-                                <input type="text" id="upi_payment_reference" name="upi_reference" class="form-control" placeholder="e.g. GPay / PhonePe / Ref #">
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="split_payment_section" class="split-payment-panel rounded-3 p-3 mb-3" style="display: none;">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="fw-bold small text-dark"><i class="bi bi-wallet2 me-1"></i> Cash + UPI Split Breakdown</span>
@@ -371,11 +355,11 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <div class="row g-2">
                             <div class="col-12 col-md-6">
                                 <label for="split_cash_amount" class="form-label small text-muted mb-1"><i class="bi bi-cash me-1"></i>Cash Amount (₹)</label>
-                                <input type="number" id="split_cash_amount" name="split_cash_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float)($editData['split_cash_amount'] ?? 0), 2, '.', '') ?>">
+                                <input type="number" id="split_cash_amount" name="split_cash_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float) ($editData['split_cash_amount'] ?? 0), 2, '.', '') ?>">
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="split_upi_amount" class="form-label small text-muted mb-1"><i class="bi bi-qr-code me-1"></i>UPI Amount (₹)</label>
-                                <input type="number" id="split_upi_amount" name="split_upi_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float)($editData['split_upi_amount'] ?? 0), 2, '.', '') ?>">
+                                <input type="number" id="split_upi_amount" name="split_upi_amount" class="form-control text-end fw-bold font-monospace" min="0" step="0.01" value="<?= number_format((float) ($editData['split_upi_amount'] ?? 0), 2, '.', '') ?>">
                             </div>
                             <div class="col-12">
                                 <label for="split_upi_reference" class="form-label small text-muted mb-1">UPI Ref / Transaction ID / App</label>
@@ -386,14 +370,6 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <span class="text-muted">Split Total: <strong id="split_total_amount" class="text-dark font-monospace">₹0.00</strong></span>
                             <span id="split_balance_status" class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">Balanced (₹0.00)</span>
                         </div>
-                    </div>
-
-                    <div id="pos_upi_screenshot_box" class="rounded-3 p-3 mb-3 border bg-light bg-opacity-50" style="display: none;">
-                        <label for="pos_payment_screenshot" class="form-label small fw-bold text-uppercase text-muted mb-1">
-                            <i class="bi bi-image me-1 text-primary"></i>Payment Screenshot / UPI Image
-                        </label>
-                        <input type="file" id="pos_payment_screenshot" name="payment_screenshot" class="form-control form-control-sm" accept="image/*,.avif">
-                        <div id="pos_payment_screenshot_preview" class="mt-2 d-none"></div>
                     </div>
 
                     <!-- Cash sales can be manually classified as Online. -->
@@ -435,11 +411,14 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <input type="text" id="pos_qr_input" list="pos_catalog_list" class="form-control border-0 shadow-none px-3 text-dark" placeholder="<?= $canMutateTerminal ? 'Point QR scanner or type Product Code / name' : 'View only access - billing terminal disabled' ?>" style="font-size: 0.95rem; border-radius: 0;" autocomplete="off" <?= $canMutateTerminal ? 'autofocus' : 'disabled' ?>>
                         <datalist id="pos_catalog_list">
                             <?php foreach ($variants as $v): ?>
-                                <option value="<?= htmlspecialchars($v['product_code']) ?>"><?= htmlspecialchars($v['name']) ?> (₹<?= number_format((float)$v['price'], 0) ?><?= !empty($v['is_complementary']) ? ' · Complimentary' : '' ?>)</option>
+                                <option value="<?= htmlspecialchars($v['product_code']) ?>"><?= htmlspecialchars($v['name']) ?> (₹<?= number_format((float) $v['price'], 0) ?><?= !empty($v['is_complementary']) ? ' · Complimentary' : '' ?>)</option>
                             <?php endforeach; ?>
                         </datalist>
                         <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: var(--primary); border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
                             <i class="bi bi-arrow-right-circle"></i> Add
+                        </button>
+                        <button type="button" id="btnOpenPosStocksModal" class="btn btn-light text-primary border-start px-3 fw-bold d-flex align-items-center gap-1" style="border-radius: 0; font-size: 0.92rem; white-space: nowrap;" data-bs-toggle="modal" data-bs-target="#modalPosAvailableStocks" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
+                            <i class="bi bi-box-seam"></i> Stocks
                         </button>
                     </div>
                     <div id="pos_inline_error" class="alert alert-danger d-none py-2 px-3 mb-2 small" role="alert" aria-live="polite"></div>
@@ -574,10 +553,6 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-tag text-danger me-1"></i>Discount</span>
                                 <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.7rem;">-₹0.00</span>
                             </div>
-                            <div class="input-group input-group-sm mb-1">
-                                <span class="input-group-text bg-light text-muted px-1.5" style="font-size: 0.72rem;">Overall ₹</span>
-                                <input type="number" id="pos_overall_discount" name="overall_discount" class="form-control form-control-sm text-end fw-bold font-monospace" min="0" step="0.01" placeholder="0.00" value="<?= number_format((float)($editData['overall_discount'] ?? 0), 2, '.', '') ?>" aria-label="Overall discount amount">
-                            </div>
                             <div class="text-muted" style="font-size: 0.72rem;">
                                 Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
                             </div>
@@ -604,13 +579,13 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
 
                 <div id="order_channel_payment_fields" style="display: none;">
                 <div class="row g-2 mb-3">
-                    <div class="col-12 col-md-6">
+                    <div class="col-12 col-md-4">
                         <div class="payment-detail-card h-100">
                             <label for="pos_shipping_amount" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-truck me-1"></i>Shipping (₹)</label>
-                            <input type="number" id="pos_shipping_amount" name="shipping_amount" class="form-control text-end fw-bold font-monospace" min="0" max="9999999999.99" step="0.01" value="<?= number_format((float)($editData['shipping_amount'] ?? 0), 2, '.', '') ?>">
+                            <input type="number" id="pos_shipping_amount" name="shipping_amount" class="form-control text-end fw-bold font-monospace" min="0" max="9999999999.99" step="0.01" value="<?= number_format((float) ($editData['shipping_amount'] ?? 0), 2, '.', '') ?>">
                         </div>
                     </div>
-                    <div class="col-12 col-md-6">
+                    <div class="col-12 col-md-4">
                         <div class="payment-detail-card h-100">
                             <label for="pos_payment_status" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-check-circle me-1"></i>Payment Status</label>
                             <select id="pos_payment_status" name="payment_status" class="form-select fw-semibold">
@@ -620,13 +595,19 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             </select>
                         </div>
                     </div>
+                    <div class="col-12 col-md-4">
+                        <div class="payment-detail-card h-100">
+                            <label for="pos_payment_screenshot" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-image me-1"></i>Payment Screenshot</label>
+                            <input type="file" id="pos_payment_screenshot" class="form-control" accept="image/*">
+                        </div>
+                    </div>
                 </div>
 
                 <div id="advance_payment_section" class="row g-2 mb-3" style="display: none;">
                     <div class="col-12 col-md-6">
                         <div class="payment-detail-card h-100">
                             <label for="advance_paid_amount" class="form-label small fw-bold text-uppercase text-muted"><i class="bi bi-cash-coin me-1"></i>Advance Paid (₹)</label>
-                            <input type="number" id="advance_paid_amount" name="advance_paid" class="form-control text-end fw-bold font-monospace" min="0" max="9999999999.99" step="0.01" value="<?= number_format((float)($editData['paid_amount'] ?? 0), 2, '.', '') ?>">
+                            <input type="number" id="advance_paid_amount" name="advance_paid" class="form-control text-end fw-bold font-monospace" min="0" max="9999999999.99" step="0.01" value="<?= number_format((float) ($editData['paid_amount'] ?? 0), 2, '.', '') ?>">
                         </div>
                     </div>
                     <div class="col-12 col-md-6">
@@ -717,7 +698,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         </td>
                                         <td class="fw-semibold text-dark"><?= htmlspecialchars($inv['customer_name']) ?></td>
                                         <td class="small text-muted font-monospace"><?= date('d/m/y', strtotime($inv['invoice_date'])) ?></td>
-                                        <td><span class="badge bg-light text-dark border"><?= (int)$inv['items_count'] ?> items</span></td>
+                                        <td><span class="badge bg-light text-dark border"><?= (int) $inv['items_count'] ?> items</span></td>
                                         <td class="fw-bold text-success font-monospace">₹<?= number_format($inv['net_amount'], 2) ?></td>
                                         <td><span class="badge bg-primary bg-opacity-10 text-primary text-uppercase"><?= htmlspecialchars($posPaymentMethodLabel($inv['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></td>
                                         <td class="text-end">
@@ -773,19 +754,19 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     'unpaid' => 'UNPAID / COD',
                 ];
                 $paymentStatusLabel = $paymentStatusLabels[$printInvoice['payment_status']] ?? 'UNPAID / COD';
-                $printCouponDiscountAmount = max(0, (float)($printInvoice['coupon_discount_amount'] ?? 0));
-                $printItemDiscountAmount = max(0, (float)$printInvoice['discount_amount'] - $printCouponDiscountAmount);
+                $printCouponDiscountAmount = max(0, (float) ($printInvoice['coupon_discount_amount'] ?? 0));
+                $printItemDiscountAmount = max(0, (float) $printInvoice['discount_amount'] - $printCouponDiscountAmount);
                 $printGstType = 'both';
-                if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string)($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
+                if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string) ($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
                     $printGstType = strtolower($gstTypeMatch[1]);
                 }
-                $printGstAmount = max(0, (float)$printInvoice['tax_amount']);
+                $printGstAmount = max(0, (float) $printInvoice['tax_amount']);
                 $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
                 $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
                 $formatPosGstRate = static function (array $item): string {
-                    $rate = max(0, (float)($item['gst_rate'] ?? 0));
-                    $taxableAmount = (float)($item['total_price'] ?? 0);
-                    $taxAmount = (float)($item['line_gst_amount'] ?? 0);
+                    $rate = max(0, (float) ($item['gst_rate'] ?? 0));
+                    $taxableAmount = (float) ($item['total_price'] ?? 0);
+                    $taxAmount = (float) ($item['line_gst_amount'] ?? 0);
                     if ($taxableAmount <= 0 || $taxAmount <= 0) {
                         $rate = 0;
                     } elseif ($rate <= 0) {
@@ -854,30 +835,30 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         <?php endif; ?>
                                         <?php if (!empty($it['batch_no'])): ?><small class="d-block">Batch <?= htmlspecialchars($it['batch_no']) ?></small><?php endif; ?>
                                     </td>
-                                    <?php if ($receiptOptions['receipt_show_quantity']): ?><td class="text-center"><?= (int)$it['qty'] ?></td><?php endif; ?>
-                                    <?php if ($receiptOptions['receipt_show_mrp']): ?><td class="text-end">₹<?= number_format((float)$it['mrp_price'], 2) ?></td><?php endif; ?>
+                                    <?php if ($receiptOptions['receipt_show_quantity']): ?><td class="text-center"><?= (int) $it['qty'] ?></td><?php endif; ?>
+                                    <?php if ($receiptOptions['receipt_show_mrp']): ?><td class="text-end">₹<?= number_format((float) $it['mrp_price'], 2) ?></td><?php endif; ?>
                                     <?php
-                                    $isGstIncludedMode = stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false;
-                                    $lineQty = max(1, (int)($it['qty'] ?? 1));
+                                    $isGstIncludedMode = stripos((string) ($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false;
+                                    $lineQty = max(1, (int) ($it['qty'] ?? 1));
                                     $lineEffectiveTotal = $isGstIncludedMode
-                                        ? ((float)($it['total_price'] ?? 0) + (float)($it['line_gst_amount'] ?? 0))
-                                        : (float)($it['total_price'] ?? 0);
-                                    $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
+                                        ? ((float) ($it['total_price'] ?? 0) + (float) ($it['line_gst_amount'] ?? 0))
+                                        : (float) ($it['total_price'] ?? 0);
+                                    $itemDiscountPerUnit = max(0.0, round(((float) $it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                                     ?>
-                                    <?php if ($receiptOptions['receipt_show_selling']): ?><td class="text-end thermal-receipt-selling-price">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($receiptOptions['receipt_show_discounts'] && $itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td><?php endif; ?>
+                                    <?php if ($receiptOptions['receipt_show_selling']): ?><td class="text-end thermal-receipt-selling-price">₹<?= number_format((float) $it['selling_price'], 2) ?><?php if ($receiptOptions['receipt_show_discounts'] && $itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td><?php endif; ?>
                                     <?php if ($receiptOptions['receipt_show_gst']): ?><td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
-                                    <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
+                                    <td class="text-end">₹<?= number_format((float) $it['total_price'] + (float) $it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
 
-                <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int)($it['qty'] ?? 0), 0); ?>
+                <?php $totalReceiptQty = array_reduce($printItems, static fn($c, $it) => $c + (int) ($it['qty'] ?? 0), 0); ?>
                 <div class="py-2 border-bottom" style="font-size: 0.78rem; font-weight: 700;">
                     <?php if ($receiptOptions['receipt_show_quantity'] || $receiptOptions['receipt_show_discounts']): ?>
                     <div class="d-flex justify-content-between">
-                        <?php if ($receiptOptions['receipt_show_quantity']): ?><span>Total Qty: <?= (int)$totalReceiptQty ?></span><?php endif; ?>
+                        <?php if ($receiptOptions['receipt_show_quantity']): ?><span>Total Qty: <?= (int) $totalReceiptQty ?></span><?php endif; ?>
                         <?php if ($receiptOptions['receipt_show_discounts'] && $printItemDiscountAmount > 0): ?>
                             <span class="text-danger">Discount: ₹<?= number_format($printItemDiscountAmount, 2) ?></span>
                         <?php endif; ?>
@@ -913,25 +894,25 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <span>-₹<?= number_format($printCouponDiscountAmount, 2) ?></span>
                         </div>
                     <?php endif; ?>
-                    <?php if ($receiptOptions['receipt_show_shipping'] && (float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
+                    <?php if ($receiptOptions['receipt_show_shipping'] && (float) ($printInvoice['shipping_amount'] ?? 0) > 0): ?>
                         <div class="d-flex justify-content-between">
                             <span>Shipping:</span>
-                            <span>₹<?= number_format((float)$printInvoice['shipping_amount'], 2) ?></span>
+                            <span>₹<?= number_format((float) $printInvoice['shipping_amount'], 2) ?></span>
                         </div>
                     <?php endif; ?>
                     <hr class="my-1">
                     <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: <?= $thermalBold ? '900' : '700' ?>;">
                         <span>NET AMOUNT:</span>
-                        <span><?= htmlspecialchars($currencySym, ENT_QUOTES, 'UTF-8') ?><?= $formatNetAmount((float)$printInvoice['net_amount']) ?></span>
+                        <span><?= htmlspecialchars($currencySym, ENT_QUOTES, 'UTF-8') ?><?= $formatNetAmount((float) $printInvoice['net_amount']) ?></span>
                     </div>
                     <?php if ($receiptOptions['receipt_show_balance'] && $paymentStatusLabel !== 'PAID'): ?>
                         <div class="d-flex justify-content-between">
                             <span>Advance Paid:</span>
-                            <span>₹<?= number_format((float)($printInvoice['paid_amount'] ?? 0), 2) ?></span>
+                            <span>₹<?= number_format((float) ($printInvoice['paid_amount'] ?? 0), 2) ?></span>
                         </div>
                         <div class="d-flex justify-content-between fw-bold">
                             <span>Pending / COD:</span>
-                            <span>₹<?= number_format(max(0, (float)$printInvoice['net_amount'] - (float)($printInvoice['paid_amount'] ?? 0)), 2) ?></span>
+                            <span>₹<?= number_format(max(0, (float) $printInvoice['net_amount'] - (float) ($printInvoice['paid_amount'] ?? 0)), 2) ?></span>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -975,7 +956,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <div>Email: <?= htmlspecialchars($printInvoice['customer_email'] ?: '-') ?></div>
                         <div>Address: <?= nl2br(htmlspecialchars($printInvoice['customer_address'] ?: '-')) ?></div>
                         <div>GSTIN: <?= htmlspecialchars($printInvoice['customer_gstin'] ?: '-') ?></div>
-                        <div>Billing For: <?= stripos((string)($printInvoice['notes'] ?? ''), 'Billing For: company') !== false ? 'Company' : 'Customer' ?></div>
+                        <div>Billing For: <?= stripos((string) ($printInvoice['notes'] ?? ''), 'Billing For: company') !== false ? 'Company' : 'Customer' ?></div>
                     </section>
                     <section class="a4-invoice-meta">
                         <h3>Invoice Details</h3>
@@ -983,7 +964,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <div><strong>Invoice Date</strong><span><?= htmlspecialchars(date($dateFmt, strtotime($printInvoice['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>Payment Method</strong><span><?= htmlspecialchars($posPaymentMethodLabel($printInvoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></div>
                         <div><strong>Payment Status</strong><span><?= htmlspecialchars($paymentStatusLabel, ENT_QUOTES, 'UTF-8') ?></span></div>
-                        <div><strong>GST Pricing</strong><span><?= stripos((string)($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false ? 'GST Included' : 'GST Excluded' ?></span></div>
+                        <div><strong>GST Pricing</strong><span><?= stripos((string) ($printInvoice['notes'] ?? ''), 'GST Price Mode: include') !== false ? 'GST Included' : 'GST Excluded' ?></span></div>
                         <?php if (!empty($printInvoice['is_direct_bill'])): ?>
                             <div><strong>Bill Type</strong><span>Direct Bill</span></div>
                         <?php endif; ?>
@@ -995,8 +976,10 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <tr>
                             <th>#</th>
                             <th>Item Description</th>
+                            <th>HSN</th>
                             <th>Size</th>
                             <th class="number">Qty</th>
+                            <th class="number">MRP</th>
                             <th class="number">Selling Price</th>
                             <th class="number">GST %</th>
                             <th class="number">Taxable Amount</th>
@@ -1018,11 +1001,13 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         <small>Batch <?= htmlspecialchars($it['batch_no']) ?></small>
                                     <?php endif; ?>
                                 </td>
+                                <td><?= htmlspecialchars((string) ($it['hsn_code'] ?? '') !== '' ? $it['hsn_code'] : '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
-                                <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
-                                <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                <td class="number"><?= number_format((float) $it['qty'], 0) ?></td>
+                                <td class="number">₹<?= number_format((float) ($it['mrp_price'] ?? 0), 2) ?></td>
+                                <td class="number">₹<?= number_format((float) $it['unit_price'], 2) ?></td>
                                 <td class="number"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
-                                <td class="number">₹<?= number_format((float)$it['total_price'], 2) ?></td>
+                                <td class="number">₹<?= number_format((float) $it['total_price'], 2) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -1035,7 +1020,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <?php endif; ?>
                     </div>
                     <table>
-                        <tr><th>Taxable Subtotal</th><td>₹<?= number_format((float)$printInvoice['total_amount'], 2) ?></td></tr>
+                        <tr><th>Taxable Subtotal</th><td>₹<?= number_format((float) $printInvoice['total_amount'], 2) ?></td></tr>
                         <?php if ($printGstType === 'both'): ?>
                             <tr><th>CGST</th><td>₹<?= number_format($printCgstAmount, 2) ?></td></tr>
                             <tr><th>SGST</th><td>₹<?= number_format($printSgstAmount, 2) ?></td></tr>
@@ -1048,12 +1033,12 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <?php if ($printCouponDiscountAmount > 0): ?>
                             <tr><th>Coupon Discount</th><td>-₹<?= number_format($printCouponDiscountAmount, 2) ?></td></tr>
                         <?php endif; ?>
-                        <?php if ((float)($printInvoice['shipping_amount'] ?? 0) > 0): ?>
-                            <tr><th>Shipping</th><td>₹<?= number_format((float)$printInvoice['shipping_amount'], 2) ?></td></tr>
+                        <?php if ((float) ($printInvoice['shipping_amount'] ?? 0) > 0): ?>
+                            <tr><th>Shipping</th><td>₹<?= number_format((float) $printInvoice['shipping_amount'], 2) ?></td></tr>
                         <?php endif; ?>
-                        <tr class="a4-invoice-total"><th>Invoice Total</th><td>₹<?= number_format((float)$printInvoice['net_amount'], 2) ?></td></tr>
-                        <tr><th>Amount Paid</th><td>₹<?= number_format((float)($printInvoice['paid_amount'] ?? 0), 2) ?></td></tr>
-                        <tr><th>Balance Due</th><td>₹<?= number_format(max(0, (float)$printInvoice['net_amount'] - (float)($printInvoice['paid_amount'] ?? 0)), 2) ?></td></tr>
+                        <tr class="a4-invoice-total"><th>Invoice Total</th><td>₹<?= number_format((float) $printInvoice['net_amount'], 2) ?></td></tr>
+                        <tr><th>Amount Paid</th><td>₹<?= number_format((float) ($printInvoice['paid_amount'] ?? 0), 2) ?></td></tr>
+                        <tr><th>Balance Due</th><td>₹<?= number_format(max(0, (float) $printInvoice['net_amount'] - (float) ($printInvoice['paid_amount'] ?? 0)), 2) ?></td></tr>
                     </table>
                 </div>
 
@@ -1073,8 +1058,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 <button type="button" class="btn btn-primary fw-bold shadow-sm" onclick="printReceiptArea('pos')" style="border-radius: 9999px; background: var(--primary);">
                     <i class="bi bi-printer me-1"></i> POS Format
                 </button>
-                <?php if (stripos((string)($printInvoice['notes'] ?? ''), 'Billing For: company') !== false || !empty($printInvoice['billing_company_name'])): ?>
-                    <a href="<?= \App\Core\Controller::url('/production/outward?pos_invoice_id=' . (int)$printInvoice['id']) ?>" class="btn btn-success fw-bold shadow-sm" style="border-radius: 9999px;">
+                <?php if (stripos((string) ($printInvoice['notes'] ?? ''), 'Billing For: company') !== false || !empty($printInvoice['billing_company_name'])): ?>
+                    <a href="<?= \App\Core\Controller::url('/production/outward?pos_invoice_id=' . (int) $printInvoice['id']) ?>" class="btn btn-success fw-bold shadow-sm" style="border-radius: 9999px;">
                         <i class="bi bi-box-arrow-up-right me-1"></i> Move to Outward
                     </a>
                 <?php endif; ?>
@@ -1116,6 +1101,134 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <i class="bi bi-receipt me-1"></i> Billed (<span id="compChoiceBilledBtnPrice">₹0.00</span>)
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL: AVAILABLE STOCKS SELECTION & FILTERS              -->
+<!-- ======================================================== -->
+<div class="modal fade" id="modalPosAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="posAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterCategory" list="posFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." autocomplete="off">
+                        <datalist id="posFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterSubcategory" list="posFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." autocomplete="off">
+                        <datalist id="posFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterSubSubcategory" list="posFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." autocomplete="off">
+                        <datalist id="posFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterProduct" list="posFilterProductList" class="form-control form-control-sm" placeholder="Product name..." autocomplete="off">
+                        <datalist id="posFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterAttribute" list="posFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." autocomplete="off">
+                        <datalist id="posFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="posFilterPrice" list="posFilterPriceList" class="form-control form-control-sm" placeholder="Price..." autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" id="btnClearPosStockFilters" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="posFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="posAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="posStockSelectAll" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="posAvailableStockTbody">
+                                <?php
+                                foreach ($variants as $pv):
+                                    $pvQty = (int) ($pv['available_qty'] ?? 0);
+                                    if ($pvQty <= 0)
+                                        continue;
+                                    $pvPriceNum = (float) ($pv['price'] ?? 0);
+                                    $pvPriceStr = rtrim(rtrim(number_format($pvPriceNum, 2, '.', ''), '0'), '.');
+                                    $rawPvCode = trim((string)($pv['product_code'] ?? ''));
+                                    $fullPvCode = preg_match('/^\d+$/', $rawPvCode)
+                                        ? (\App\Services\QrService::formatBrandVariantCode((int)$pv['id']) ?: ('GRMV' . str_pad($rawPvCode, 3, '0', STR_PAD_LEFT)))
+                                        : ($rawPvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$pv['id']));
+                                    $pvCatParts = array_filter([
+                                        trim((string) ($pv['category_name'] ?? '')),
+                                        trim((string) ($pv['subcategory_name'] ?? '')),
+                                        trim((string) ($pv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                    ?>
+                                    <tr class="pos-stock-row"
+                                        data-variant-id="<?= (int)$pv['id'] ?>"
+                                        data-concern-id="<?= (int)($pv['concern_id'] ?? 0) ?>"
+                                        data-sku="<?= htmlspecialchars((string)($pv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string)$fullPvCode) ?>"
+                                        data-name="<?= htmlspecialchars((string)($pv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string)($pv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string)($pv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($pv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($pv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($pv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($pvPriceStr) ?>"
+                                        data-mrp="<?= htmlspecialchars((string) ($pv['mrp'] ?? 0)) ?>"
+                                        data-gst="<?= htmlspecialchars((string) ($pv['gst_pct'] ?? 0)) ?>"
+                                        data-stock="<?= $pvQty ?>"
+                                        style="cursor: pointer;">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input pos-stock-row-check m-0" value="<?= (int) $pv['id'] ?>" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($pv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)$fullPvCode) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($pvCatParts) ? implode(' / ', $pvCatParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string) (($pv['attributes_text'] ?? '') !== '' ? $pv['attributes_text'] : ($pv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $pvPriceNum > 0 ? ('₹' . htmlspecialchars($pvPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= $pvQty ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="posAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
             </div>
         </div>
     </div>
@@ -1336,7 +1449,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const displaySavings = document.getElementById('display_savings');
     const displayNetPayable = document.getElementById('display_net_payable');
     const shippingAmountInput = document.getElementById('pos_shipping_amount');
-    const overallDiscountInput = document.getElementById('pos_overall_discount');
     const paymentStatusSelect = document.getElementById('pos_payment_status');
     const advancePaymentSection = document.getElementById('advance_payment_section');
     const advancePaidInput = document.getElementById('advance_paid_amount');
@@ -2270,7 +2382,164 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         calculateCartTotals();
+        if (typeof syncPosAvailableStockCheckboxes === 'function') {
+            syncPosAvailableStockCheckboxes();
+        }
     };
+
+    const posFilterIds = ['posFilterCategory', 'posFilterSubcategory', 'posFilterSubSubcategory', 'posFilterProduct', 'posFilterAttribute', 'posFilterPrice'];
+    function populatePosFilterDatalist(listId, values) {
+        const dl = document.getElementById(listId);
+        if (!dl) return;
+        dl.innerHTML = '';
+        Array.from(new Set(values.filter(v => String(v || '').trim() !== '')))
+            .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
+            .forEach(val => {
+                const opt = document.createElement('option');
+                opt.value = val;
+                dl.appendChild(opt);
+            });
+    }
+
+    function syncPosAvailableStockCheckboxes() {
+        const rows = Array.from(document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row'));
+        let visibleCount = 0;
+        let checkedVisibleCount = 0;
+        rows.forEach(row => {
+            const vid = String(row.dataset.variantId || '');
+            const cb = row.querySelector('.pos-stock-row-check');
+            if (!cb) return;
+            cb.checked = cart.some(it => !it.batch_id && String(it.id) === vid);
+            if (row.style.display !== 'none') {
+                visibleCount++;
+                if (cb.checked) checkedVisibleCount++;
+            }
+        });
+        const selectAll = document.getElementById('posStockSelectAll');
+        if (selectAll) {
+            selectAll.checked = visibleCount > 0 && checkedVisibleCount === visibleCount;
+            selectAll.indeterminate = checkedVisibleCount > 0 && checkedVisibleCount < visibleCount;
+        }
+    }
+
+    function filterPosAvailableStocks() {
+        const rows = Array.from(document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row'));
+        const qCat = (document.getElementById('posFilterCategory')?.value || '').trim().toLowerCase();
+        const qSub = (document.getElementById('posFilterSubcategory')?.value || '').trim().toLowerCase();
+        const qSsub = (document.getElementById('posFilterSubSubcategory')?.value || '').trim().toLowerCase();
+        const qProd = (document.getElementById('posFilterProduct')?.value || '').trim().toLowerCase();
+        const qAttr = (document.getElementById('posFilterAttribute')?.value || '').trim().toLowerCase();
+        const qPrice = (document.getElementById('posFilterPrice')?.value || '').trim().toLowerCase();
+
+        const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const oCat = row.dataset.category || '';
+            const oSub = row.dataset.subcategory || '';
+            const oSsub = row.dataset.subsubcategory || '';
+            const oName = row.dataset.name || '';
+            const oSku = row.dataset.sku || '';
+            const oFullCode = row.dataset.fullCode || '';
+            const oAttr = row.dataset.attributes || '';
+            const oSize = row.dataset.size || '';
+            const oPrice = row.dataset.price || '';
+
+            if (oCat) cats.push(oCat);
+            if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+            if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
+            if (oName) prods.push(oName);
+            if (oAttr) {
+                oAttr.split(',').forEach(part => { const t = part.trim(); if (t) attrs.push(t); });
+            } else if (oSize) {
+                attrs.push(oSize);
+            }
+            if (oPrice) prices.push(oPrice);
+
+            const isVisible = (!qCat || oCat.toLowerCase().includes(qCat))
+                && (!qSub || oSub.toLowerCase().includes(qSub))
+                && (!qSsub || oSsub.toLowerCase().includes(qSsub))
+                && (!qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd) || oFullCode.toLowerCase().includes(qProd))
+                && (!qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr))
+                && (!qPrice || oPrice.toLowerCase().includes(qPrice));
+            row.style.display = isVisible ? '' : 'none';
+            if (isVisible) visibleCount++;
+        });
+
+        populatePosFilterDatalist('posFilterCategoryList', cats);
+        populatePosFilterDatalist('posFilterSubcategoryList', subs);
+        populatePosFilterDatalist('posFilterSubSubcategoryList', ssubs);
+        populatePosFilterDatalist('posFilterProductList', prods);
+        populatePosFilterDatalist('posFilterAttributeList', attrs);
+        populatePosFilterDatalist('posFilterPriceList', prices);
+
+        const badge = document.getElementById('posAvailableMatchCount');
+        if (badge) badge.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
+        const emptyRow = document.getElementById('posAvailableEmptyRow');
+        if (emptyRow) emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+        syncPosAvailableStockCheckboxes();
+    }
+
+    function addOrRemovePosRowToCart(row, checked) {
+        const vid = row.dataset.variantId || '';
+        const existingIdx = cart.findIndex(it => !it.batch_id && String(it.id) === String(vid));
+        if (checked) {
+            if (existingIdx === -1) {
+                cart.push({
+                    id: Number(vid),
+                    concern_id: Number(row.dataset.concernId || 0),
+                    name: row.dataset.name || '',
+                    product_code: row.dataset.sku || '',
+                    scanned_codes: [row.dataset.sku || String(vid)],
+                    size: row.dataset.size || 'Free',
+                    price: Number(row.dataset.price || 0),
+                    is_complementary: false,
+                    is_complementary_product: false,
+                    complementary_mode: null,
+                    mrp: Number(row.dataset.mrp || 0),
+                    gst_pct: Number(row.dataset.gst || 0),
+                    discount: 0.00,
+                    qty: 1,
+                    available_qty: Number(row.dataset.stock || 0)
+                });
+            }
+        } else if (existingIdx > -1) {
+            cart.splice(existingIdx, 1);
+        }
+    }
+
+    posFilterIds.forEach(fid => {
+        const el = document.getElementById(fid);
+        if (el) {
+            el.addEventListener('input', filterPosAvailableStocks);
+            el.addEventListener('change', filterPosAvailableStocks);
+        }
+    });
+    document.getElementById('btnClearPosStockFilters')?.addEventListener('click', () => {
+        posFilterIds.forEach(fid => { const el = document.getElementById(fid); if (el) el.value = ''; });
+        filterPosAvailableStocks();
+    });
+    document.getElementById('posAvailableStockTbody')?.addEventListener('click', (e) => {
+        const row = e.target.closest('tr.pos-stock-row');
+        if (!row) return;
+        const cb = row.querySelector('.pos-stock-row-check');
+        if (!cb) return;
+        if (e.target !== cb) {
+            cb.checked = !cb.checked;
+        }
+        addOrRemovePosRowToCart(row, cb.checked);
+        renderCart();
+    });
+    document.getElementById('posStockSelectAll')?.addEventListener('change', (e) => {
+        const checked = Boolean(e.target.checked);
+        document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row').forEach(row => {
+            if (row.style.display === 'none') return;
+            addOrRemovePosRowToCart(row, checked);
+        });
+        renderCart();
+    });
+    document.getElementById('modalPosAvailableStocks')?.addEventListener('show.bs.modal', filterPosAvailableStocks);
+    filterPosAvailableStocks();
 
     window.removeCartItem = function(index) {
         cart.splice(index, 1);
@@ -2323,10 +2592,6 @@ document.addEventListener('DOMContentLoaded', function() {
         return netPayable;
     }
 
-    function getDisplayedNetPayable() {
-        return parseFloat((displayNetPayable ? displayNetPayable.textContent : '').replace(/[₹,\s]/g, '')) || 0;
-    }
-
     function updatePaymentStatusDetails(netPayable) {
         const showOrderFields = isOrderChannelSelected();
         const status = showOrderFields && paymentStatusSelect ? paymentStatusSelect.value : 'paid';
@@ -2343,14 +2608,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         const paidAmount = getPaidAmount(netPayable);
         if (pendingCodAmount) pendingCodAmount.value = Math.max(0, netPayable - paidAmount).toFixed(2);
-        const upiPayableInput = document.getElementById('upi_payable_amount');
-        const upiAmountBadge = document.getElementById('upi_amount_badge');
-        if (upiPayableInput) upiPayableInput.value = paidAmount.toFixed(2);
-        if (upiAmountBadge) upiAmountBadge.textContent = '₹' + paidAmount.toFixed(2);
-        const upiSection = document.getElementById('upi_payment_section');
-        const screenshotBox = document.getElementById('pos_upi_screenshot_box');
-        if (upiSection) upiSection.style.display = currentPaymentMethod === 'upi' ? 'block' : 'none';
-        if (screenshotBox) screenshotBox.style.display = (currentPaymentMethod === 'upi' || currentPaymentMethod === 'split') ? 'block' : 'none';
         if (cashSection) {
             const requireCashGiven = currentPaymentMethod === 'cash' && status === 'paid';
             cashSection.style.display = requireCashGiven ? 'block' : 'none';
@@ -2486,10 +2743,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const itemsTotal = Math.round((taxableSubtotal + totalGst) * 100) / 100;
         const couponResult = evaluateCouponDiscount(itemsTotal);
         const couponDiscount = couponResult.discount;
-        const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
-        const overallDiscount = Math.min(Math.max(0, itemsTotal - couponDiscount), rawOverallDiscount);
         const shippingAmount = Math.max(0, parseFloat(shippingAmountInput ? shippingAmountInput.value : '0') || 0);
-        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount) * 100) / 100;
+        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount) + shippingAmount) * 100) / 100;
 
         // Update displays
         if (displayItemsCount) displayItemsCount.textContent = totalItemsCount;
@@ -2504,7 +2759,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (displayCgst) displayCgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
         if (displaySgst) displaySgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
 
-        const combinedDiscount = Math.round((totalDiscount + couponDiscount + overallDiscount) * 100) / 100;
+        const combinedDiscount = Math.round((totalDiscount + couponDiscount) * 100) / 100;
         if (badgeDiscount) badgeDiscount.textContent = '-₹' + combinedDiscount.toFixed(2);
         if (displaySavings) displaySavings.textContent = '₹' + combinedDiscount.toFixed(2);
 
@@ -2538,7 +2793,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function balanceSplitForCash() {
         if (!splitCashAmount || !splitUpiAmount || !displayNetPayable) return;
-        const netPayable = getDisplayedNetPayable();
+        const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
         const paidAmount = getPaidAmount(netPayable);
         const cashAmount = Math.max(0, parseFloat(splitCashAmount.value) || 0);
         splitUpiAmount.value = Math.max(0, paidAmount - cashAmount).toFixed(2);
@@ -2554,15 +2809,12 @@ document.addEventListener('DOMContentLoaded', function() {
     if (shippingAmountInput) {
         shippingAmountInput.addEventListener('input', () => renderCart());
     }
-    if (overallDiscountInput) {
-        overallDiscountInput.addEventListener('input', () => calculateCartTotals());
-    }
     if (paymentStatusSelect) {
         paymentStatusSelect.addEventListener('change', () => renderCart());
     }
     if (advancePaidInput) {
         advancePaidInput.addEventListener('input', () => {
-            const currentNet = getDisplayedNetPayable();
+            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
             updatePaymentStatusDetails(currentNet);
         });
     }
@@ -2575,30 +2827,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     updateOnlineClassificationVisibility();
-
-    const posScreenshotInput = document.getElementById('pos_payment_screenshot');
-    const posScreenshotPreview = document.getElementById('pos_payment_screenshot_preview');
-    if (posScreenshotInput && posScreenshotPreview) {
-        posScreenshotInput.addEventListener('change', function() {
-            const file = this.files && this.files[0];
-            posScreenshotPreview.innerHTML = '';
-            if (!file) {
-                posScreenshotPreview.classList.add('d-none');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const img = document.createElement('img');
-                img.src = e.target.result;
-                img.alt = file.name;
-                img.style.maxHeight = '72px';
-                img.className = 'rounded border shadow-sm';
-                posScreenshotPreview.appendChild(img);
-                posScreenshotPreview.classList.remove('d-none');
-            };
-            reader.readAsDataURL(file);
-        });
-    }
 
     document.querySelectorAll('.pay-method-btn').forEach(card => {
         card.addEventListener('click', function() {
@@ -2616,7 +2844,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 splitPaymentSection.style.display = currentPaymentMethod === 'split' ? 'block' : 'none';
             }
 
-            const currentNet = getDisplayedNetPayable();
+            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
             updatePaymentStatusDetails(currentNet);
         });
     });
@@ -2626,7 +2854,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (splitUpiAmount) {
         splitUpiAmount.addEventListener('input', function() {
-            const netPayable = getDisplayedNetPayable();
+            const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
             updateSplitBreakdown(getPaidAmount(netPayable));
         });
     }
@@ -2657,7 +2885,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (cashCustomerGave) {
         cashCustomerGave.addEventListener('input', function() {
-            const currentNet = getDisplayedNetPayable();
+            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
             updateCashChange(currentNet);
         });
     }
@@ -2672,7 +2900,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : 'paid';
-        const currentNet = getDisplayedNetPayable();
+        const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
         const advancePaid = Math.max(0, parseFloat(advancePaidInput ? advancePaidInput.value : '0') || 0);
         if (paymentStatus === 'partial' && (advancePaid <= 0 || advancePaid >= currentNet)) {
             showPosInlineError('For Partially Paid / COD, advance paid must be greater than zero and less than the invoice total.', advancePaidInput);
@@ -2808,7 +3036,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('applied_coupon_mode').value = couponMode;
         if (paymentStatusSelect) paymentStatusSelect.value = posEditData.payment_status;
         if (shippingAmountInput) shippingAmountInput.value = Number(posEditData.shipping_amount).toFixed(2);
-        if (overallDiscountInput) overallDiscountInput.value = Number(posEditData.overall_discount || 0).toFixed(2);
         if (advancePaidInput) advancePaidInput.value = Number(posEditData.paid_amount).toFixed(2);
         if (toggleOnline) toggleOnline.checked = posEditData.is_online;
         const channelOption = customerChannelSelect && customerChannelSelect.options[customerChannelSelect.selectedIndex];

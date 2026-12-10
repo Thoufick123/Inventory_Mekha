@@ -20,7 +20,7 @@
 
     <!-- Quick Metrics Overview Cards -->
     <?php
-    $totalBills = count($bills);
+    $totalBills = 0;
     $sumTaxable = 0.0;
     $sumTax = 0.0;
     $sumNet = 0.0;
@@ -29,6 +29,10 @@
     $otherBillCount = 0;
     $fgBillCount = 0;
     foreach ($bills as $b) {
+        if (!empty($b['is_cross_module_pending'])) {
+            continue;
+        }
+        $totalBills++;
         $sumTaxable += (float)($b['total_amount'] ?? 0);
         $sumTax     += (float)($b['tax_amount'] ?? 0);
         $sumNet     += (float)($b['net_amount'] ?? 0);
@@ -265,12 +269,16 @@
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge bg-secondary-subtle text-secondary border"><?= (int)($b['items_count'] ?? 1) ?> Items</span>
-                                    <div class="text-muted" style="font-size: 0.70rem;">Qty: <?= number_format((float)($b['total_qty'] ?? 0), 2) ?></div>
+                                    <?php if (!empty($b['is_cross_module_pending'])): ?>
+                                        <span class="text-muted small">—</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary-subtle text-secondary border"><?= (int)($b['items_count'] ?? 1) ?> Items</span>
+                                        <div class="text-muted" style="font-size: 0.70rem;">Qty: <?= number_format((float)($b['total_qty'] ?? 0), 2) ?></div>
+                                    <?php endif; ?>
                                 </td>
-                                <td class="text-end text-nowrap">₹<?= number_format($b['total_amount'], 2) ?></td>
-                                <td class="text-end text-nowrap">₹<?= number_format($b['tax_amount'], 2) ?></td>
-                                <td class="text-end text-nowrap table-primary fw-bold text-primary">₹<?= number_format($b['net_amount'], 2) ?></td>
+                                <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['total_amount'], 2)) ?></td>
+                                <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['tax_amount'], 2)) ?></td>
+                                <td class="text-end text-nowrap table-primary fw-bold text-primary"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted fw-normal">—</span>' : ('₹' . number_format($b['net_amount'], 2)) ?></td>
                                 <td class="text-center">
                                     <?php if ($pmtStatus === 'paid'): ?>
                                         <span class="badge bg-success-subtle text-success border border-success">Paid</span>
@@ -292,6 +300,21 @@
                                 <!-- CRUD Actions -->
                                 <td class="text-center pe-3">
                                     <div class="d-inline-flex gap-1">
+                                        <?php if (!empty($b['is_cross_module_pending'])): ?>
+                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('purchase_billing', 'add')): ?>
+                                                <?php
+                                                $pbPrefillUrl = \App\Core\Controller::url('/m/purchase_billing/create?' . http_build_query([
+                                                    'prefill_bill_id' => (int)($b['id'] ?? 0),
+                                                    'prefill_invoice' => (string)($b['supplier_invoice_no'] ?? ''),
+                                                    'prefill_supplier_id' => (int)($b['supplier_id'] ?? 0),
+                                                    'prefill_concern_id' => (int)($b['concern_id'] ?? 0),
+                                                ]));
+                                                ?>
+                                                <a href="<?= htmlspecialchars($pbPrefillUrl) ?>" class="btn btn-sm btn-outline-primary text-nowrap" title="Complete Purchase Billing">
+                                                    <i class="bi bi-plus-circle me-1"></i>Complete Bill
+                                                </a>
+                                            <?php endif; ?>
+                                        <?php else: ?>
                                         <?php if (\App\Core\Auth::can('purchase_billing', 'view')): ?>
                                         <a href="<?= \App\Core\Controller::url('/m/purchase_billing/view?id=' . $b['id']) ?>" class="btn btn-outline-primary purchase-bill-action-btn" title="View Full Details">
                                             <i class="bi bi-eye"></i>
@@ -308,6 +331,7 @@
                                                 onclick="openDeleteBillModal(<?= (int)$b['id'] ?>, '<?= htmlspecialchars(addslashes($b['bill_no'])) ?>', '<?= htmlspecialchars(addslashes($b['supplier_name'])) ?>', <?= (float)$b['net_amount'] ?>)">
                                             <i class="bi bi-trash3"></i>
                                         </button>
+                                        <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>

@@ -519,7 +519,10 @@ class OutwardController extends Controller {
 
         // Outward dispatch consumes Main Store stock for the variant's concern.
         $stockVariantsSql = "
-            SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp,
+            SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp, v.attributes,
+                   COALESCE(c_cat.name, '') AS category_name,
+                   COALESCE(sub.name, '') AS subcategory_name,
+                   COALESCE(ssc.name, '') AS sub_subcategory_name,
                    COALESCE((
                        SELECT SUM(s.qty)
                        FROM stocks s
@@ -528,6 +531,10 @@ class OutwardController extends Controller {
                          AND s.location IN ('Main Store', 'Main Store (WH-01)')
                    ), 0) AS stock_qty
             FROM variants v
+            LEFT JOIN catalogs cat ON cat.id = NULLIF(v.catalog_id, 0)
+            LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+            LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+            LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
             WHERE v.status = 'active'";
         $stockVariantsParams = [];
         if ($cid) {
@@ -542,6 +549,30 @@ class OutwardController extends Controller {
         $stockVariants = DB::fetchAll($stockVariantsSql, $stockVariantsParams);
         foreach ($stockVariants as &$svRow) {
             $svRow['qr_code'] = \App\Services\QrService::formatBrandVariantCode((int)$svRow['id']) ?? '';
+            $attrParts = [];
+            if (!empty($svRow['size'])) {
+                $attrParts[] = trim((string)$svRow['size']);
+            }
+            $decodedAttrs = json_decode((string)($svRow['attributes'] ?? ''), true);
+            if (is_array($decodedAttrs)) {
+                foreach ($decodedAttrs as $attrKey => $attrVal) {
+                    if (in_array(strtolower((string)$attrKey), ['hsn', 'hsn_code', 'weight', 'gst', 'gst_rate'], true)) {
+                        continue;
+                    }
+                    if ($attrKey === 'custom_attributes' && is_array($attrVal)) {
+                        foreach ($attrVal as $cVal) {
+                            if (is_scalar($cVal) && trim((string)$cVal) !== '') {
+                                $attrParts[] = trim((string)$cVal);
+                            }
+                        }
+                        continue;
+                    }
+                    if (is_scalar($attrVal) && trim((string)$attrVal) !== '') {
+                        $attrParts[] = trim((string)$attrVal);
+                    }
+                }
+            }
+            $svRow['attributes_text'] = implode(', ', array_values(array_unique($attrParts)));
         }
         unset($svRow);
 

@@ -461,9 +461,19 @@ class PurchaseController extends Controller
                         FROM purchase_bill_items pbi 
                         WHERE pbi.purchase_bill_id = pb.id) AS bill_types
                 FROM purchase_bills pb
-                JOIN suppliers s ON pb.supplier_id = s.id
+                LEFT JOIN suppliers s ON pb.supplier_id = s.id
                 LEFT JOIN concerns con ON pb.concern_id = con.id";
-        $where = ["COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = 'purchase_billing'"];
+        $where = [
+            "(COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = 'purchase_billing'
+              OR (pb.source_module = 'product_adding'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM purchase_bills pb2
+                      WHERE pb2.concern_id = pb.concern_id
+                        AND COALESCE(pb2.supplier_id, 0) = COALESCE(pb.supplier_id, 0)
+                        AND LOWER(TRIM(COALESCE(pb2.supplier_invoice_no, ''))) = LOWER(TRIM(COALESCE(pb.supplier_invoice_no, '')))
+                        AND COALESCE(NULLIF(pb2.source_module, ''), 'purchase_billing') = 'purchase_billing'
+                  )))"
+        ];
         $params = [];
         if ($cid) {
             $where[] = 'pb.concern_id = ?';
@@ -471,6 +481,10 @@ class PurchaseController extends Controller
         }
         $sql .= ' WHERE ' . implode(' AND ', $where) . ' ORDER BY pb.id DESC';
         $bills = PurchaseBillSourceService::attachInvoiceSyncStatus(DB::fetchAll($sql, $params), $cid);
+        foreach ($bills as &$billRow) {
+            $billRow['is_cross_module_pending'] = (($billRow['source_module'] ?? 'purchase_billing') === 'product_adding');
+        }
+        unset($billRow);
 
         if ($cid) {
             $suppliers = DB::fetchAll("SELECT id, name, company_name FROM suppliers WHERE concern_id = ? AND status = 'active'", [$cid]);
@@ -525,6 +539,27 @@ class PurchaseController extends Controller
             ];
         }
 
+        $headerPrefillBill = null;
+        $headerPrefillItems = [];
+        $isHeaderPrefill = false;
+        if (!$draftPrefill && !empty($_GET['prefill_bill_id'])) {
+            $prefillId = (int)$_GET['prefill_bill_id'];
+            $hbSql = "SELECT * FROM purchase_bills WHERE id = ?";
+            $hbParams = [$prefillId];
+            if ($cid) {
+                $hbSql .= " AND concern_id = ?";
+                $hbParams[] = $cid;
+            }
+            $headerPrefillBill = DB::fetch($hbSql, $hbParams) ?: null;
+            if ($headerPrefillBill) {
+                $isHeaderPrefill = true;
+                $firstTaxRow = DB::fetch("SELECT tax_mode, gst_type FROM purchase_bill_items WHERE purchase_bill_id = ? ORDER BY id ASC LIMIT 1", [$prefillId]);
+                if ($firstTaxRow) {
+                    $headerPrefillItems[] = $firstTaxRow;
+                }
+            }
+        }
+
         $this->render('concern/purchase_billing_create', [
             'pageTitle' => 'Record Production Purchase',
             'currentModule' => 'purchase_billing',
@@ -542,9 +577,10 @@ class PurchaseController extends Controller
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
             'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
-            'bill' => $draftPrefill['bill'] ?? null,
-            'existingItems' => $draftPrefill['items'] ?? [],
+            'bill' => $draftPrefill['bill'] ?? $headerPrefillBill,
+            'existingItems' => $draftPrefill['items'] ?? $headerPrefillItems,
             'isDraftPrefill' => !empty($draftPrefill),
+            'isHeaderPrefill' => $isHeaderPrefill,
             'qtyMismatchModal' => !empty($draftPrefill) ? [
                 'warning' => (string) ($draftPrefill['warning'] ?? ''),
                 'confirmUrl' => \App\Core\Controller::url('/m/purchase_billing/confirm_mismatch'),

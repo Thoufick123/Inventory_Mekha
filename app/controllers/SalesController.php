@@ -1159,8 +1159,17 @@ class SalesController extends Controller {
 
         if ($cid) {
             $variants  = DB::fetchAll(
-                "SELECT v.id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary, COALESCE(s.qty, 0) as available_qty
+                "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary,
+                        COALESCE(cat.gst_rate, c_cat.default_gst_rate, 0) AS gst_pct,
+                        COALESCE(c_cat.name, '') AS category_name,
+                        COALESCE(sub.name, '') AS subcategory_name,
+                        COALESCE(ssc.name, '') AS sub_subcategory_name,
+                        COALESCE(s.qty, 0) as available_qty
                  FROM variants v
+                 LEFT JOIN catalogs cat ON cat.id = NULLIF(v.catalog_id, 0)
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                 LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                  LEFT JOIN stocks s ON v.id = s.variant_id AND s.concern_id = ? AND s.location = 'Main Store'
                  WHERE v.concern_id = ? AND v.status = 'active'
                  ORDER BY v.name ASC",
@@ -1168,13 +1177,49 @@ class SalesController extends Controller {
             );
         } else {
             $variants  = DB::fetchAll(
-                "SELECT v.id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary, COALESCE(s.qty, 0) as available_qty
+                "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary,
+                        COALESCE(cat.gst_rate, c_cat.default_gst_rate, 0) AS gst_pct,
+                        COALESCE(c_cat.name, '') AS category_name,
+                        COALESCE(sub.name, '') AS subcategory_name,
+                        COALESCE(ssc.name, '') AS sub_subcategory_name,
+                        COALESCE(s.qty, 0) as available_qty
                  FROM variants v
+                 LEFT JOIN catalogs cat ON cat.id = NULLIF(v.catalog_id, 0)
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                 LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                  LEFT JOIN (SELECT variant_id, SUM(qty) as qty FROM stocks WHERE location = 'Main Store' GROUP BY variant_id) s ON v.id = s.variant_id
                  WHERE v.status = 'active'
                  ORDER BY v.name ASC"
             );
         }
+        foreach ($variants as &$vRow) {
+            $attrParts = [];
+            if (!empty($vRow['size'])) {
+                $attrParts[] = trim((string)$vRow['size']);
+            }
+            $decodedAttrs = json_decode((string)($vRow['attributes'] ?? ''), true);
+            if (is_array($decodedAttrs)) {
+                foreach ($decodedAttrs as $attrKey => $attrVal) {
+                    if (in_array(strtolower((string)$attrKey), ['hsn', 'hsn_code', 'weight', 'gst', 'gst_rate'], true)) {
+                        continue;
+                    }
+                    if ($attrKey === 'custom_attributes' && is_array($attrVal)) {
+                        foreach ($attrVal as $cVal) {
+                            if (is_scalar($cVal) && trim((string)$cVal) !== '') {
+                                $attrParts[] = trim((string)$cVal);
+                            }
+                        }
+                        continue;
+                    }
+                    if (is_scalar($attrVal) && trim((string)$attrVal) !== '') {
+                        $attrParts[] = trim((string)$attrVal);
+                    }
+                }
+            }
+            $vRow['attributes_text'] = implode(', ', array_values(array_unique($attrParts)));
+        }
+        unset($vRow);
 
         // Print preview if requested
         $printData = $printId > 0 ? $this->loadPosInvoicePrintData($printId, Auth::isSuperAdmin() ? null : Auth::concernId()) : ['invoice' => null, 'items' => []];

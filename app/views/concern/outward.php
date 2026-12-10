@@ -411,35 +411,12 @@
                             <button type="button" class="btn btn-primary px-3 fw-bold" id="outwardScanButton">
                                 <i class="bi bi-plus-lg me-1"></i> Scan / Add
                             </button>
+                            <button type="button" class="btn btn-outline-primary px-3 fw-bold bg-white" id="btnOpenOutwardStocksModal" data-bs-toggle="modal" data-bs-target="#modalOutwardAvailableStocks" onclick="filterFgQuickSelectOptions()">
+                                <i class="bi bi-box-seam me-1"></i> Stocks
+                            </button>
                         </div>
                         <div id="outwardScanFeedback" class="small mt-1 text-muted" style="min-height: 20px;" aria-live="polite">
-                            <i class="bi bi-info-circle me-1"></i> Scan a production batch carton or an available finished-good item.
-                        </div>
-
-                        <!-- Manual Quick Select Dropdown Fallback -->
-                        <div class="mt-2 pt-2 border-top">
-                            <div class="row g-2 align-items-center">
-                                <div class="col-md-8">
-                                    <select id="fgQuickSelect" class="form-select form-select-sm" onchange="quickAddFromSelect(this)">
-                                        <option value="">-- Or Quick Select Finishing Good Product --</option>
-                                        <?php foreach ($stockVariants as $sv):
-                                            $rawSvCode = trim((string)($sv['product_code'] ?? ''));
-                                            $fullSvCode = preg_match('/^\d+$/', $rawSvCode)
-                                                ? (\App\Services\QrService::formatBrandVariantCode((int)$sv['id']) ?: ('GRMV' . str_pad($rawSvCode, 3, '0', STR_PAD_LEFT)))
-                                                : ($rawSvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$sv['id']));
-                                        ?>
-                                            <option value="<?= $sv['id'] ?>" data-concern-id="<?= (int)$sv['concern_id'] ?>" data-sku="<?= htmlspecialchars($fullSvCode) ?>" data-name="<?= htmlspecialchars($sv['name']) ?>" data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>" data-stock="<?= (int)$sv['stock_qty'] ?>">
-                                                <?= htmlspecialchars($sv['name']) ?> (<?= htmlspecialchars($fullSvCode) ?> - <?= htmlspecialchars($sv['size'] ?? 'Free') ?>) &mdash; Available: <?= (int)$sv['stock_qty'] ?> pcs
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                                <div class="col-md-4 text-end">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearAllScanned()">
-                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Clear Scanned
-                                    </button>
-                                </div>
-                            </div>
+                            <i class="bi bi-info-circle me-1"></i> Scan a production batch carton or click Stocks to select available items.
                         </div>
                     </div>
 
@@ -447,7 +424,12 @@
                     <div class="card border rounded-3 overflow-hidden mb-3">
                         <div class="card-header bg-white py-2 border-bottom d-flex justify-content-between align-items-center">
                             <span class="small fw-bold text-dark"><i class="bi bi-list-check me-1 text-primary"></i> Scanned Outward Items (<span id="fgItemsCount">0</span>)</span>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle" id="fgTotalPcsBadge">0 pcs scanned</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" id="fgTotalPcsBadge">0 pcs scanned</span>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.74rem;" onclick="clearAllScanned()">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Clear Scanned
+                                </button>
+                            </div>
                         </div>
                         <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
                             <table class="table table-sm table-hover align-middle mb-0" id="tableFgScanned">
@@ -523,6 +505,126 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Popup Modal: Available Stock Selection with Filters -->
+<div class="modal fade" id="modalOutwardAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="fgAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterCategory" list="fgFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubcategory" list="fgFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubSubcategory" list="fgFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterProduct" list="fgFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterAttribute" list="fgFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="fgFilterPrice" list="fgFilterPriceList" class="form-control form-control-sm" placeholder="Price..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" onclick="clearFgStockFilters()" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="fgFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="fgAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="fgStockSelectAll" onchange="toggleAllVisibleFgStocks(this.checked)" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fgAvailableStockTbody">
+                                <?php foreach ($stockVariants as $sv):
+                                    $rawSvCode = trim((string)($sv['product_code'] ?? ''));
+                                    $fullSvCode = preg_match('/^\d+$/', $rawSvCode)
+                                        ? (\App\Services\QrService::formatBrandVariantCode((int)$sv['id']) ?: ('GRMV' . str_pad($rawSvCode, 3, '0', STR_PAD_LEFT)))
+                                        : ($rawSvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$sv['id']));
+                                    $svPriceNum = (float)($sv['price'] ?? 0);
+                                    $svPriceStr = rtrim(rtrim(number_format($svPriceNum, 2, '.', ''), '0'), '.');
+                                    $catParts = array_filter([
+                                        trim((string)($sv['category_name'] ?? '')),
+                                        trim((string)($sv['subcategory_name'] ?? '')),
+                                        trim((string)($sv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="fg-stock-row"
+                                        data-variant-id="<?= (int)$sv['id'] ?>"
+                                        data-concern-id="<?= (int)$sv['concern_id'] ?>"
+                                        data-sku="<?= htmlspecialchars($fullSvCode) ?>"
+                                        data-name="<?= htmlspecialchars($sv['name']) ?>"
+                                        data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>"
+                                        data-category="<?= htmlspecialchars((string)($sv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($sv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($sv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($sv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($svPriceStr) ?>"
+                                        data-stock="<?= (int)$sv['stock_qty'] ?>"
+                                        style="cursor: pointer;"
+                                        onclick="if(event.target.tagName !== 'INPUT') { const cb = this.querySelector('.fg-stock-row-check'); if(cb) { cb.checked = !cb.checked; onFgStockCheckboxChange(cb); } }">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input fg-stock-row-check m-0" value="<?= (int)$sv['id'] ?>" onchange="onFgStockCheckboxChange(this)" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars($sv['name']) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($fullSvCode) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($catParts) ? implode(' / ', $catParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)(($sv['attributes_text'] ?? '') !== '' ? $sv['attributes_text'] : ($sv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $svPriceNum > 0 ? ('₹' . htmlspecialchars($svPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= (int)$sv['stock_qty'] ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="fgAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
     </div>
 </div>
 <?php endif; ?>
@@ -605,6 +707,126 @@
                 <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm">Save Changes</button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Popup Modal: Available Stock Selection with Filters -->
+<div class="modal fade" id="modalOutwardAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="fgAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterCategory" list="fgFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubcategory" list="fgFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubSubcategory" list="fgFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterProduct" list="fgFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterAttribute" list="fgFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="fgFilterPrice" list="fgFilterPriceList" class="form-control form-control-sm" placeholder="Price..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" onclick="clearFgStockFilters()" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="fgFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="fgAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="fgStockSelectAll" onchange="toggleAllVisibleFgStocks(this.checked)" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fgAvailableStockTbody">
+                                <?php foreach ($stockVariants as $sv):
+                                    $rawSvCode = trim((string)($sv['product_code'] ?? ''));
+                                    $fullSvCode = preg_match('/^\d+$/', $rawSvCode)
+                                        ? (\App\Services\QrService::formatBrandVariantCode((int)$sv['id']) ?: ('GRMV' . str_pad($rawSvCode, 3, '0', STR_PAD_LEFT)))
+                                        : ($rawSvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$sv['id']));
+                                    $svPriceNum = (float)($sv['price'] ?? 0);
+                                    $svPriceStr = rtrim(rtrim(number_format($svPriceNum, 2, '.', ''), '0'), '.');
+                                    $catParts = array_filter([
+                                        trim((string)($sv['category_name'] ?? '')),
+                                        trim((string)($sv['subcategory_name'] ?? '')),
+                                        trim((string)($sv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="fg-stock-row"
+                                        data-variant-id="<?= (int)$sv['id'] ?>"
+                                        data-concern-id="<?= (int)$sv['concern_id'] ?>"
+                                        data-sku="<?= htmlspecialchars($fullSvCode) ?>"
+                                        data-name="<?= htmlspecialchars($sv['name']) ?>"
+                                        data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>"
+                                        data-category="<?= htmlspecialchars((string)($sv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($sv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($sv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($sv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($svPriceStr) ?>"
+                                        data-stock="<?= (int)$sv['stock_qty'] ?>"
+                                        style="cursor: pointer;"
+                                        onclick="if(event.target.tagName !== 'INPUT') { const cb = this.querySelector('.fg-stock-row-check'); if(cb) { cb.checked = !cb.checked; onFgStockCheckboxChange(cb); } }">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input fg-stock-row-check m-0" value="<?= (int)$sv['id'] ?>" onchange="onFgStockCheckboxChange(this)" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars($sv['name']) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($fullSvCode) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($catParts) ? implode(' / ', $catParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)(($sv['attributes_text'] ?? '') !== '' ? $sv['attributes_text'] : ($sv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $svPriceNum > 0 ? ('₹' . htmlspecialchars($svPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= (int)$sv['stock_qty'] ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="fgAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
     </div>
 </div>
 <?php endif; ?>
@@ -705,19 +927,183 @@ function getSelectedFgConcernId() {
     return source ? parseInt(source.value || '0', 10) : 0;
 }
 
-function refreshFgStockAvailability() {
-    const concernId = getSelectedFgConcernId();
-    const quickSelect = document.getElementById('fgQuickSelect');
-    if (quickSelect) {
-        Array.from(quickSelect.options).forEach((option, index) => {
-            if (index === 0) return;
-            const matchesConcern = parseInt(option.dataset.concernId || '0', 10) === concernId;
-            const hasStock = parseInt(option.dataset.stock || '0', 10) > 0;
-            option.disabled = !matchesConcern || !hasStock;
-            option.hidden = !matchesConcern || !hasStock;
+function clearFgStockFilters() {
+    ['fgFilterCategory', 'fgFilterSubcategory', 'fgFilterSubSubcategory', 'fgFilterProduct', 'fgFilterAttribute', 'fgFilterPrice'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    filterFgQuickSelectOptions();
+}
+
+function populateFgFilterDatalist(listId, values) {
+    const dl = document.getElementById(listId);
+    if (!dl) return;
+    dl.innerHTML = '';
+    Array.from(new Set(values.filter(v => String(v || '').trim() !== '')))
+        .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
+        .forEach(val => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            dl.appendChild(opt);
         });
-        quickSelect.value = '';
+}
+
+function filterFgQuickSelectOptions() {
+    const concernId = getSelectedFgConcernId();
+    const rows = Array.from(document.querySelectorAll('#fgAvailableStockTbody tr.fg-stock-row'));
+    if (!rows.length) return;
+
+    const qCat = (document.getElementById('fgFilterCategory')?.value || '').trim().toLowerCase();
+    const qSub = (document.getElementById('fgFilterSubcategory')?.value || '').trim().toLowerCase();
+    const qSsub = (document.getElementById('fgFilterSubSubcategory')?.value || '').trim().toLowerCase();
+    const qProd = (document.getElementById('fgFilterProduct')?.value || '').trim().toLowerCase();
+    const qAttr = (document.getElementById('fgFilterAttribute')?.value || '').trim().toLowerCase();
+    const qPrice = (document.getElementById('fgFilterPrice')?.value || '').trim().toLowerCase();
+
+    const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const matchesConcern = parseInt(row.dataset.concernId || '0', 10) === concernId;
+        const hasStock = parseInt(row.dataset.stock || '0', 10) > 0;
+        if (!matchesConcern || !hasStock) {
+            row.style.display = 'none';
+            return;
+        }
+
+        const oCat = row.dataset.category || '';
+        const oSub = row.dataset.subcategory || '';
+        const oSsub = row.dataset.subsubcategory || '';
+        const oName = row.dataset.name || '';
+        const oSku = row.dataset.sku || '';
+        const oAttr = row.dataset.attributes || '';
+        const oSize = row.dataset.size || '';
+        const oPrice = row.dataset.price || '';
+
+        if (oCat) cats.push(oCat);
+        if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+        if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
+        if (oName) prods.push(oName);
+        if (oAttr) {
+            oAttr.split(',').forEach(part => {
+                const t = part.trim();
+                if (t) attrs.push(t);
+            });
+        } else if (oSize) {
+            attrs.push(oSize);
+        }
+        if (oPrice) prices.push(oPrice);
+
+        const matchCat = !qCat || oCat.toLowerCase().includes(qCat);
+        const matchSub = !qSub || oSub.toLowerCase().includes(qSub);
+        const matchSsub = !qSsub || oSsub.toLowerCase().includes(qSsub);
+        const matchProd = !qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd);
+        const matchAttr = !qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr);
+        const matchPrice = !qPrice || oPrice.toLowerCase().includes(qPrice);
+
+        const isVisible = matchCat && matchSub && matchSsub && matchProd && matchAttr && matchPrice;
+        row.style.display = isVisible ? '' : 'none';
+        if (isVisible) visibleCount++;
+    });
+
+    populateFgFilterDatalist('fgFilterCategoryList', cats);
+    populateFgFilterDatalist('fgFilterSubcategoryList', subs);
+    populateFgFilterDatalist('fgFilterSubSubcategoryList', ssubs);
+    populateFgFilterDatalist('fgFilterProductList', prods);
+    populateFgFilterDatalist('fgFilterAttributeList', attrs);
+    populateFgFilterDatalist('fgFilterPriceList', prices);
+
+    const matchBadge = document.getElementById('fgAvailableMatchCount');
+    if (matchBadge) {
+        matchBadge.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
     }
+    const emptyRow = document.getElementById('fgAvailableEmptyRow');
+    if (emptyRow) {
+        emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+    }
+    syncAvailableStockCheckboxes();
+}
+
+function syncAvailableStockCheckboxes() {
+    const rows = Array.from(document.querySelectorAll('#fgAvailableStockTbody tr.fg-stock-row'));
+    let visibleCount = 0;
+    let checkedVisibleCount = 0;
+    rows.forEach(row => {
+        const vid = parseInt(row.dataset.variantId || '0', 10);
+        const cb = row.querySelector('.fg-stock-row-check');
+        if (!cb) return;
+        cb.checked = Boolean(scannedFgMap[vid]);
+        if (row.style.display !== 'none') {
+            visibleCount++;
+            if (cb.checked) checkedVisibleCount++;
+        }
+    });
+    const selectAllCb = document.getElementById('fgStockSelectAll');
+    if (selectAllCb) {
+        selectAllCb.checked = visibleCount > 0 && checkedVisibleCount === visibleCount;
+        selectAllCb.indeterminate = checkedVisibleCount > 0 && checkedVisibleCount < visibleCount;
+    }
+}
+
+function onFgStockCheckboxChange(cb) {
+    const vId = parseInt(cb.value || '0', 10);
+    if (!vId) return;
+    if (cb.checked) {
+        const selectedConcernId = getSelectedFgConcernId();
+        const match = availableVariants.find(v =>
+            parseInt(v.id, 10) === vId &&
+            parseInt(v.concern_id, 10) === selectedConcernId
+        );
+        if (!match) {
+            cb.checked = false;
+            return;
+        }
+        if (!scannedFgMap[vId]) {
+            addScannedVariant(match);
+        }
+    } else {
+        delete scannedFgMap[vId];
+        renderScannedTable();
+    }
+}
+
+function toggleAllVisibleFgStocks(checked) {
+    const selectedConcernId = getSelectedFgConcernId();
+    document.querySelectorAll('#fgAvailableStockTbody tr.fg-stock-row').forEach(row => {
+        if (row.style.display === 'none') return;
+        const vId = parseInt(row.dataset.variantId || '0', 10);
+        const cb = row.querySelector('.fg-stock-row-check');
+        if (!vId || !cb) return;
+        if (checked) {
+            if (!scannedFgMap[vId]) {
+                const match = availableVariants.find(v =>
+                    parseInt(v.id, 10) === vId &&
+                    parseInt(v.concern_id, 10) === selectedConcernId
+                );
+                if (match) {
+                    const stock = parseInt(match.stock_qty || 0, 10);
+                    if (stock > 0) {
+                        scannedFgMap[vId] = {
+                            variant_id: vId,
+                            concern_id: parseInt(match.concern_id, 10),
+                            name: match.name,
+                            product_code: formatFullVariantCode(match.product_code, match.id),
+                            size: match.size || 'Free',
+                            stock: stock,
+                            qty: 1
+                        };
+                    }
+                }
+            }
+        } else {
+            delete scannedFgMap[vId];
+        }
+    });
+    renderScannedTable();
+}
+
+function refreshFgStockAvailability() {
+    filterFgQuickSelectOptions();
 
     let removedItems = 0;
     let adjustedItems = 0;
@@ -1009,6 +1395,7 @@ function renderScannedTable() {
     pcsBadge.innerText = totalPcs + ' pcs';
 
     jsonInput.value = JSON.stringify(items);
+    syncAvailableStockCheckboxes();
 
     if (items.length === 0 && !batch) {
         tbody.innerHTML = `
