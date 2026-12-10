@@ -1036,7 +1036,12 @@ if (!empty($multiLabels)) {
                             $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
                             $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
-                            $sProdColor = trim((string)($labelData['variant_color'] ?? ($label2Val ?? '')));
+                            $sProdCatalogLabelName = trim((string)($labelData['catalog_label_name'] ?? ''));
+                            $sProdSubcategory = trim((string)($labelData['subcategory_name'] ?? ''));
+                            $sProdLabelMode = (($labelData['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                            $sProdPrefixName = ($sProdLabelMode === 'product' && $sProdCatalogLabelName !== '') ? $sProdCatalogLabelName : $sProdSubcategory;
+                            $sProdColor = $withoutStandardPlaceholder($labelData['variant_color'] ?? ($label2Val ?? ''));
+                            $sSizeClean = $withoutStandardPlaceholder($sSize ?? '');
                             $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
                             $sProdMonthYear = '';
                             if ($sProdDateRaw !== '') {
@@ -1045,21 +1050,21 @@ if (!empty($multiLabels)) {
                                     $sProdMonthYear = chr(64 + (int)date('n', $sProdDateTs)) . date('y', $sProdDateTs);
                                 }
                             }
+                            $sProdSizeWithMonth = implode(' / ', array_filter([$sSizeClean, $sProdMonthYear], static fn($value) => trim((string)$value) !== ''));
+                            $sProdSubcatAndSize = implode(' • ', array_filter([$sProdPrefixName, $sProdSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
                         ?>
                             <?php if ($sProdBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdBrand) ?></span>
                             </div>
                             <?php endif; ?>
-                            <?php if ($sSize !== ''): ?>
+                            <?php if ($sProdSubcatAndSize !== ''): ?>
                             <div class="label-detail-row">
-                                <span class="detail-label">Size:</span>
-                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars(trim($sSize . ($sProdMonthYear !== '' ? ' / ' . $sProdMonthYear : ''))) ?></span>
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdSubcatAndSize) ?></span>
                             </div>
                             <?php endif; ?>
-                            <?php if ($sProdColor !== '' && strcasecmp($sProdColor, 'STANDARD') !== 0): ?>
+                            <?php if ($sProdColor !== ''): ?>
                             <div class="label-detail-row">
-                                <span class="detail-label">Color:</span>
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($sProdColor) ?></span>
                             </div>
                             <?php endif; ?>
@@ -1071,7 +1076,6 @@ if (!empty($multiLabels)) {
                                 <span class="detail-val fw-bold text-success">₹<?= number_format($sDiscPrice, 2) ?></span>
                             </div>
                             <div class="label-detail-row">
-                                <span class="detail-label">QR Code:</span>
                                 <span class="detail-val font-monospace text-primary fw-bold"><?= htmlspecialchars($sBrandCode) ?></span>
                             </div>
                         <?php else: ?>

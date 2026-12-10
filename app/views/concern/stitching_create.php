@@ -5,10 +5,10 @@
  * Matches Image 1 & Image 3 (Stitching Batch Details, Multi-Catalog Dynamic Breakdown, Pricing & Weight Validations)
  */
 ?>
-<div class="container-fluid px-4 py-3">
+<div class="container-fluid px-3 py-2">
 
     <!-- BREADCRUMBS MATCHING IMAGE 1 -->
-    <nav aria-label="breadcrumb" class="mb-3">
+    <nav aria-label="breadcrumb" class="mb-2">
         <ol class="breadcrumb mb-0 small">
             <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/dashboard') ?>" class="text-decoration-none text-muted">Home</a></li>
             <li class="breadcrumb-item"><a href="<?= \App\Core\Controller::url('/production/catalog') ?>" class="text-decoration-none text-muted">Production</a></li>
@@ -27,56 +27,56 @@
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <input type="hidden" name="batch_no" id="inputBatchNo" value="<?= htmlspecialchars($batchNo) ?>">
 
-        <div class="row g-4">
+        <div class="row g-3">
             <!-- ========================================== -->
-            <!-- LEFT COLUMN: 1. STITCHING BATCH DETAILS    -->
+            <!-- TOP CARD: 1. STITCHING BATCH DETAILS       -->
             <!-- ========================================== -->
-            <div class="col-lg-5">
-                <div class="card border-0 shadow-sm rounded-4 mb-4">
-                    <div class="card-header bg-white border-bottom py-3">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-header bg-white border-bottom py-2.5 px-3">
                         <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
                             <i class="bi bi-info-circle text-primary"></i>
                             1. Stitching Batch Details
                         </h6>
                     </div>
-                    <div class="card-body p-4">
-
+                    <div class="card-body p-3">
+                        <div class="row g-3 align-items-start">
                         <!-- Stitching Name * -->
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Stitching Name <span class="text-danger">*</span>
                             </label>
                             <input type="text" name="stitching_name" id="stitchingName" 
-                                   class="form-control text-uppercase fw-semibold" 
+                                   class="form-control form-control-sm text-uppercase fw-semibold" 
                                    placeholder="E.G. STITCHING - LOT A"
                                    oninput="this.value = this.value.toUpperCase();" required>
                             <div class="invalid-feedback">Please enter a Stitching Name.</div>
                         </div>
 
                         <!-- Batch Number -->
-                        <div class="mb-3">
+                        <div class="col-md-2 col-sm-6">
                             <input type="hidden" name="status" value="in_progress">
-                            <label class="form-label fw-semibold text-dark mb-1">Batch Number</label>
-                            <input type="text" class="form-control bg-light fw-bold text-secondary font-monospace" 
+                            <label class="form-label small fw-semibold text-dark mb-1">Batch Number</label>
+                            <input type="text" class="form-control form-control-sm bg-light fw-bold text-secondary font-monospace" 
                                    value="<?= htmlspecialchars($batchNo) ?>" readonly>
                         </div>
 
                         <!-- Stitching Date (Optional) -->
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1" for="stitchingDate">
+                        <div class="col-md-2 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="stitchingDate">
                                 Stitching Date <span class="text-muted fw-normal">(Optional)</span>
                             </label>
                             <input type="date" name="stitching_date" id="stitchingDate"
-                                   class="form-control fw-semibold"
+                                   class="form-control form-control-sm fw-semibold"
                                    value="">
                         </div>
 
                         <!-- Select Cutting Name * -->
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                        <div class="col-md-5 col-sm-6">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 <i class="bi bi-scissors text-danger me-1"></i> Select Cutting Name <span class="text-danger">*</span>
                             </label>
-                            <select name="cutting_id" id="selectCuttingBatch" class="form-select" required>
+                            <select name="cutting_id" id="selectCuttingBatch" class="form-select form-select-sm" required>
                                 <option value="">-- Choose Cutting Name / Batch --</option>
                                 <?php foreach ($cuttingBatches as $cb): ?>
                                     <option value="<?= $cb['id'] ?>" 
@@ -91,41 +91,41 @@
                             <div class="invalid-feedback">Please select a Cutting Batch.</div>
 
                             <?php if (empty($cuttingBatches)): ?>
-                                <div class="alert alert-warning py-2 px-3 small border-0 d-flex align-items-center gap-2 mt-2">
-                                    <i class="bi bi-info-circle fs-5"></i>
-                                    <div>All cutting batches have already been assigned to stitching. <a href="<?= \App\Core\Controller::url('/production/cutting/create') ?>" class="fw-bold text-dark text-decoration-underline">Create a cutting batch.</a></div>
+                                <div class="alert alert-warning py-1.5 px-2 small border-0 d-flex align-items-center gap-2 mt-1 mb-0">
+                                    <i class="bi bi-info-circle"></i>
+                                    <div>All cutting batches have already been assigned. <a href="<?= \App\Core\Controller::url('/production/cutting/create') ?>" class="fw-bold text-dark text-decoration-underline">Create a cutting batch.</a></div>
                                 </div>
                             <?php endif; ?>
 
                             <!-- Source Cutting Batch Card (Dynamically Shown) -->
-                            <div id="cardCuttingSourceDetails" class="card bg-light border-0 rounded-3 p-3 mt-2" style="display:none;">
-                                <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <div class="fw-bold text-dark font-monospace small" id="lblCuttingBatchCodes">
+                            <div id="cardCuttingSourceDetails" class="bg-light border rounded-3 px-2.5 py-1.5 mt-1.5" style="display:none;">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div class="fw-bold text-dark font-monospace" style="font-size: 0.75rem;" id="lblCuttingBatchCodes">
                                         [PRG-XXXX] [CUT-XXXX]
                                     </div>
                                     <span class="badge bg-success-subtle text-success border border-success-subtle" id="lblCuttingUsableWeight">
                                         0.00 kg Usable
                                     </span>
                                 </div>
-                                <div class="text-muted small" id="lblCuttingCatalogs">
+                                <div class="text-muted" style="font-size: 0.72rem;" id="lblCuttingCatalogs">
                                     Assigned Catalog: Loading...
                                 </div>
                             </div>
                         </div>
 
                         <!-- Tailor / Stitching Master -->
-                        <div class="mb-3">
+                        <div class="col-md-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label fw-semibold text-dark mb-0">
-                                    Tailor / Stitching Master <span class="text-muted small">(Optional)</span>
+                                <label class="form-label small fw-semibold text-dark mb-0">
+                                    Tailor / Stitching Master <span class="text-muted">(Optional)</span>
                                 </label>
-                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" 
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.74rem;"
                                         data-bs-toggle="modal" data-bs-target="#modalAddTailor">
                                     <i class="bi bi-plus"></i> Add Tailor
                                 </button>
                             </div>
                             <div class="dropdown" id="tailorMultiDropdown">
-                                <button class="form-select text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="tailorDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     -- Optional --
                                 </button>
                                 <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;" id="tailorDropdownMenu">
@@ -182,22 +182,23 @@
                         </div>
 
                         <!-- Notes & Remarks -->
-                        <div class="mb-2">
-                            <label class="form-label fw-semibold text-dark mb-1">Notes & Remarks</label>
-                            <textarea name="notes" class="form-control" rows="3" 
-                                      placeholder="Stitching instructions, lot details, etc..."></textarea>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold text-dark mb-1">Notes & Remarks</label>
+                            <input type="text" name="notes" class="form-control form-control-sm" 
+                                   placeholder="Stitching instructions, lot details, etc...">
                         </div>
 
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- =============================================================== -->
-            <!-- RIGHT COLUMN: 2. STITCHING QUANTITIES, WEIGHTS & PRICING         -->
+            <!-- FULL-WIDTH TABLE: 2. STITCHING QUANTITIES, WEIGHTS & PRICING     -->
             <!-- =============================================================== -->
-            <div class="col-lg-7">
-                <div class="card border-0 shadow-sm rounded-4 mb-4">
-                    <div class="card-header bg-white border-bottom py-3">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-header bg-white border-bottom py-2.5 px-3">
                         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
                             <div>
                                 <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
@@ -226,18 +227,19 @@
                     </div>
 
                     <!-- CATALOG LABEL NAMES TOOLBAR (Shown when items loaded) -->
-                    <div id="catalogNamesToolbar" class="bg-white px-3 py-2.5 border-bottom" style="display:none;">
+                    <div id="catalogNamesToolbar" class="bg-light bg-opacity-50 px-3 py-2.5 border-bottom" style="display:none;">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div class="small fw-bold text-secondary d-flex align-items-center gap-1">
-                                <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names <span class="text-muted fw-normal">(printed on labels for each catalog)</span>
+                            <div class="small fw-bold text-dark d-flex align-items-center gap-1">
+                                <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names
+                                <span class="text-muted fw-normal d-none d-sm-inline">(printed on labels)</span>
                             </div>
                             <div class="d-flex align-items-center gap-2">
                                 <span class="small text-muted fw-semibold">Show on Label:</span>
                                 <div class="btn-group btn-group-sm" role="group" aria-label="Label name display mode">
                                     <input type="radio" class="btn-check" name="label_name_mode" id="createModeSubcat" value="subcategory" checked>
-                                    <label class="btn btn-outline-primary fw-semibold" for="createModeSubcat">Subcategory</label>
+                                    <label class="btn btn-outline-primary fw-semibold px-2.5" for="createModeSubcat">Subcategory</label>
                                     <input type="radio" class="btn-check" name="label_name_mode" id="createModeProduct" value="product">
-                                    <label class="btn btn-outline-primary fw-semibold" for="createModeProduct">Product Name</label>
+                                    <label class="btn btn-outline-primary fw-semibold px-2.5" for="createModeProduct">Product Name</label>
                                 </div>
                             </div>
                         </div>
@@ -245,35 +247,35 @@
                     </div>
 
                     <!-- BULK CATALOG PRICING TOOLBAR (Shown when items loaded) -->
-                    <div id="pricingToolbar" class="bg-light px-3 py-2.5 border-bottom" style="display:none;">
+                    <div id="pricingToolbar" class="bg-light px-3 py-2 border-bottom" style="display:none;">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small fw-bold text-secondary d-flex align-items-center gap-1 text-nowrap">
                                 <i class="bi bi-tags-fill text-primary"></i> Catalog Pricing:
                             </span>
-                            <div class="flex-grow-1" style="min-width: 180px; max-width: 280px;">
+                            <div class="flex-grow-1" style="min-width: 150px; max-width: 220px;">
                                 <select id="bulkCatalogSelect" class="form-select form-select-sm">
                                     <option value="">-- All Catalogs in Batch --</option>
                                 </select>
                             </div>
-                            <div style="width: 110px;">
+                            <div style="width: 96px;">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text">₹</span>
-                                    <input type="number" step="0.01" min="0" id="bulkPurchaseCost" class="form-control" placeholder="Cost ₹">
+                                    <span class="input-group-text px-1.5">₹</span>
+                                    <input type="number" step="0.01" min="0" id="bulkPurchaseCost" class="form-control px-1.5" placeholder="Cost">
                                 </div>
                             </div>
-                            <div style="width: 110px;">
+                            <div style="width: 96px;">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text">₹</span>
-                                    <input type="number" step="0.01" id="bulkBasePrice" class="form-control" placeholder="Base ₹">
+                                    <span class="input-group-text px-1.5">₹</span>
+                                    <input type="number" step="0.01" id="bulkBasePrice" class="form-control px-1.5" placeholder="Base">
                                 </div>
                             </div>
-                            <div style="width: 110px;">
+                            <div style="width: 96px;">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text">₹</span>
-                                    <input type="number" step="0.01" id="bulkDiscPrice" class="form-control" placeholder="Disc ₹">
+                                    <span class="input-group-text px-1.5">₹</span>
+                                    <input type="number" step="0.01" id="bulkDiscPrice" class="form-control px-1.5" placeholder="Disc">
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-dark fw-semibold text-nowrap px-3" id="btnApplyBulkPricing">
+                            <button type="button" class="btn btn-sm btn-dark fw-semibold text-nowrap px-2.5" id="btnApplyBulkPricing">
                                 Set Prices to Table
                             </button>
                         </div>
@@ -295,16 +297,16 @@
                         <!-- DYNAMIC VARIANTS TABLE -->
                         <div class="table-responsive" id="tableStitchingWrapper" style="display:none;">
                             <table class="table table-hover align-middle mb-0" id="tableStitchingItems">
-                                <thead class="table-light text-uppercase small text-secondary">
+                                <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem;">
                                     <tr>
-                                        <th class="ps-3 py-2.5">Catalog & Variant Attribute</th>
-                                        <th class="text-center py-2.5" style="width: 100px;">Cut Qty</th>
-                                        <th class="text-center py-2.5" style="width: 120px;">Stitching Qty (Pcs) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 110px;">Per Pc Wt (kg) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 110px;">Total Wt (kg) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2.5" style="width: 125px;">Purchase Cost (₹)</th>
-                                        <th class="text-center py-2.5" style="width: 125px;">Base Price (₹) <span class="text-danger">*</span></th>
-                                        <th class="text-center pe-3 py-2.5" style="width: 125px;">Discount Price (₹) <span class="text-danger">*</span></th>
+                                        <th class="ps-3 py-2">Catalog & Variant</th>
+                                        <th class="text-center py-2" style="width: 84px;">Cut Qty</th>
+                                        <th class="text-center py-2" style="width: 104px;">Stitch Qty <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 100px;">Per Pc Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 100px;">Total Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center py-2" style="width: 112px;">Cost (₹)</th>
+                                        <th class="text-center py-2" style="width: 112px;">Base (₹) <span class="text-danger">*</span></th>
+                                        <th class="text-center pe-3 py-2" style="width: 112px;">Disc (₹) <span class="text-danger">*</span></th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbodyStitchingItems">
@@ -535,8 +537,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const col = document.createElement('div');
             col.className = 'col-md-4 col-sm-6';
             col.innerHTML = `
-                <label class="form-label small fw-semibold text-dark mb-1 text-truncate d-block" title="${escapeHtml(g.label)}">${escapeHtml(g.label)}</label>
-                <input type="text" class="form-control form-control-sm catalog-label-name-input" data-cat-group="${escapeHtml(g.key)}" maxlength="255" placeholder="Enter label name for ${escapeHtml(g.label)}">
+                <div class="border rounded-3 p-2 bg-white">
+                    <label class="form-label small fw-semibold text-secondary mb-1 text-truncate d-block" style="font-size: 0.74rem;" title="${escapeHtml(g.label)}">
+                        <i class="bi bi-tag text-primary me-1"></i>${escapeHtml(g.label)}
+                    </label>
+                    <input type="text" class="form-control form-control-sm catalog-label-name-input" data-cat-group="${escapeHtml(g.key)}" maxlength="255" placeholder="Enter label name...">
+                </div>
             `;
             const inp = col.querySelector('input');
             inp.addEventListener('input', function () {

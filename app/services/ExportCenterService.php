@@ -317,6 +317,20 @@ class ExportCenterService {
                 'is_snapshot'      => false,
                 'supports_variant' => true,
             ],
+            'outward_vs_inward' => [
+                'title'            => 'Outward vs Inward',
+                'group'            => 'MODULES',
+                'icon'             => 'bi-arrow-left-right',
+                'module_code'      => 'outward',
+                'alt_module_codes' => ['inward'],
+                'description'      => 'Reconciliation of each outward batch against inward receipts, credited stock, damages & pending quantities.',
+                'table'            => 'outwards',
+                'date_col'         => 'outward_date',
+                'is_datetime'      => false,
+                'unit_col'         => 'production_unit_id',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
             'dispatch' => [
                 'title'            => 'Logistics & Dispatches',
                 'group'            => 'MODULES',
@@ -664,14 +678,31 @@ class ExportCenterService {
                 continue;
             }
             $modCode = $spec['module_code'];
-            if (empty($spec['is_super_admin_only'])
-                && $enabledCodes !== null
-                && !in_array($modCode, $enabledCodes, true)
-                && (!$isSuperAdmin || empty($spec['show_for_super_admin_when_module_disabled']))) {
-                continue;
+            $altCodes = (array)($spec['alt_module_codes'] ?? []);
+            $allCheckCodes = array_values(array_unique(array_merge([$modCode], $altCodes)));
+            if (empty($spec['is_super_admin_only']) && $enabledCodes !== null) {
+                $hasEnabled = false;
+                foreach ($allCheckCodes as $chkCode) {
+                    if (in_array($chkCode, $enabledCodes, true)) {
+                        $hasEnabled = true;
+                        break;
+                    }
+                }
+                if (!$hasEnabled && (!$isSuperAdmin || empty($spec['show_for_super_admin_when_module_disabled']))) {
+                    continue;
+                }
             }
-            if ($enforcePermissions && !$isSuperAdmin && !Auth::can($modCode, 'view')) {
-                continue;
+            if ($enforcePermissions && !$isSuperAdmin) {
+                $hasPerm = false;
+                foreach ($allCheckCodes as $chkCode) {
+                    if (Auth::can($chkCode, 'view')) {
+                        $hasPerm = true;
+                        break;
+                    }
+                }
+                if (!$hasPerm) {
+                    continue;
+                }
             }
 
             $group = strtoupper($spec['group']);
@@ -1668,6 +1699,357 @@ class ExportCenterService {
                          $w ORDER BY o.outward_date DESC, oi.id DESC",
                         $p
                     );
+                }
+                break;
+
+            case 'outward_vs_inward':
+                $conds = ["DATE(COALESCE(o.outward_date, o.created_at)) BETWEEN ? AND ?"];
+                $p = [$startDate, $endDate];
+                if (!empty($concernIds)) {
+                    $cPh = implode(',', array_fill(0, count($concernIds), '?'));
+                    $conds[] = "(o.concern_id IN ($cPh) OR o.destination_concern_id IN ($cPh))";
+                    foreach ($concernIds as $cidVal) {
+                        $p[] = (int)$cidVal;
+                    }
+                    foreach ($concernIds as $cidVal) {
+                        $p[] = (int)$cidVal;
+                    }
+                }
+                if (!empty($unitIds)) {
+                    $uPh = implode(',', array_fill(0, count($unitIds), '?'));
+                    $conds[] = "o.production_unit_id IN ($uPh)";
+                    foreach ($unitIds as $uidVal) {
+                        $p[] = (int)$uidVal;
+                    }
+                }
+                $wOvi = 'WHERE ' . implode(' AND ', $conds);
+                $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
+
+                if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
+                    $grain = 'One row per Outward Consignment (Outward vs Inward Reconciliation)';
+                    $headers = [
+                        'Outward No', 'Outward Date', 'Outward Type', 'Source Concern', 'Destination Concern',
+                        'Batch / Program', 'Inward GRN / Ref', 'Last Inward Date',
+                        'Outward Qty', 'Credited Qty', 'Inward Damaged Qty', 'Pending / Left Qty',
+                        'Match %', 'Status', 'Vehicle No', 'Dispatched By'
+                    ];
+                    $summaryRows = DB::fetchAll(
+                        "SELECT o.id, o.outward_no, COALESCE(o.outward_date, DATE(o.created_at)) AS outward_date,
+                                COALESCE(o.cutting_id, 0) AS cutting_id,
+                                COALESCE(o.damage_transfer, 0) AS damage_transfer,
+                                COALESCE(NULLIF(src_con.name, ''), '—') AS source_concern,
+                                COALESCE(NULLIF(dest_con.name, ''), NULLIF(o.warehouse_name, ''), '—') AS dest_concern,
+                                COALESCE(NULLIF(b.batch_no, ''), NULLIF(cl_src.batch_no, ''), NULLIF(pp.program_no, ''), '—') AS batch_ref,
+                                COALESCE(NULLIF((SELECT SUM(oi.qty) FROM outward_items oi WHERE oi.outward_id = o.id), 0),
+                                         NULLIF(pob_agg.pieces_count, 0),
+                                         NULLIF(b.batch_qty, 0),
+                                         NULLIF(cl_src.cut_pieces, 0),
+                                         NULLIF(oai_agg.asset_count, 0), 0) AS outward_qty,
+                                COALESCE(oai_agg.asset_count, 0) AS asset_count,
+                                COALESCE(inw_agg.accepted_qty, cl_dst_agg.cut_pieces, oai_agg.asset_received_count, 0) AS credited_qty,
+                                COALESCE(inw_agg.rejected_qty, 0) AS damaged_qty,
+                                COALESCE(NULLIF(inw_agg.grn_refs, ''), NULLIF(cl_dst_agg.log_nos, ''), '') AS inward_refs,
+                                COALESCE(inw_agg.last_inward_date, cl_dst_agg.last_date, oai_agg.last_asset_date, '') AS last_inward_date,
+                                COALESCE(NULLIF(o.vehicle_number, ''), '—') AS vehicle_number,
+                                COALESCE(NULLIF(o.dispatched_by_name, ''), '—') AS dispatched_by_name
+                         FROM outwards o
+                         LEFT JOIN concerns src_con ON o.concern_id = src_con.id
+                         LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
+                         LEFT JOIN (
+                             SELECT outward_id, MIN(batch_id) AS batch_id, SUM(pieces_count) AS pieces_count
+                             FROM production_outward_batches GROUP BY outward_id
+                         ) pob_agg ON pob_agg.outward_id = o.id
+                         LEFT JOIN batches b ON pob_agg.batch_id = b.id
+                         LEFT JOIN production_programs pp ON b.program_id = pp.id
+                         LEFT JOIN cutting_logs cl_src ON o.cutting_id = cl_src.id
+                         LEFT JOIN (
+                             SELECT inw.outward_id,
+                                    GROUP_CONCAT(DISTINCT COALESCE(NULLIF(inw.grn_number, ''), inw.inward_no) ORDER BY inw.id SEPARATOR ', ') AS grn_refs,
+                                    MAX(inw.inward_date) AS last_inward_date,
+                                    COALESCE(SUM(ii.accepted_qty), 0) AS accepted_qty,
+                                    COALESCE(SUM(ii.rejected_qty), 0) AS rejected_qty
+                             FROM inwards inw
+                             LEFT JOIN inward_items ii ON ii.inward_id = inw.id
+                             WHERE inw.outward_id IS NOT NULL
+                             GROUP BY inw.outward_id
+                         ) inw_agg ON inw_agg.outward_id = o.id
+                         LEFT JOIN (
+                             SELECT inward_source_outward_id,
+                                    GROUP_CONCAT(DISTINCT log_no ORDER BY id SEPARATOR ', ') AS log_nos,
+                                    SUM(cut_pieces) AS cut_pieces,
+                                    MAX(DATE(created_at)) AS last_date
+                             FROM cutting_logs
+                             WHERE inward_source_outward_id IS NOT NULL
+                             GROUP BY inward_source_outward_id
+                         ) cl_dst_agg ON cl_dst_agg.inward_source_outward_id = o.id
+                         LEFT JOIN (
+                             SELECT oai.outward_id,
+                                    COUNT(*) AS asset_count,
+                                    COUNT(iai.id) AS asset_received_count,
+                                    MAX(inw_a.inward_date) AS last_asset_date
+                             FROM outward_asset_items oai
+                             LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                             LEFT JOIN inwards inw_a ON iai.inward_id = inw_a.id
+                             GROUP BY oai.outward_id
+                         ) oai_agg ON oai_agg.outward_id = o.id
+                         $wOvi
+                         ORDER BY COALESCE(o.outward_date, DATE(o.created_at)) DESC, o.id DESC",
+                        $p
+                    );
+                    foreach ($summaryRows as $sr) {
+                        $outQty = (int)$sr['outward_qty'];
+                        $credQty = (int)$sr['credited_qty'];
+                        $dmgQty = (int)$sr['damaged_qty'];
+                        $leftQty = max(0, $outQty - $credQty - $dmgQty);
+                        $isDmg = (int)$sr['damage_transfer'] === 1;
+                        $typeLabel = (int)$sr['cutting_id'] > 0
+                            ? 'Cutting Outward'
+                            : ($isDmg ? 'Damage Outward' : ((int)$sr['asset_count'] > 0 ? 'Asset Outward' : 'Normal Outward'));
+                        $matchedNum = $isDmg ? $dmgQty : $credQty;
+                        $matchPct = $outQty > 0 ? round(($matchedNum / $outQty) * 100, 1) . '%' : '0%';
+                        if ($outQty > 0 && $leftQty === 0) {
+                            $statusLabel = ($dmgQty > 0 && $credQty === 0) ? 'Damaged' : 'Matched';
+                        } elseif ($credQty > 0 || $dmgQty > 0) {
+                            $statusLabel = 'Partial';
+                        } else {
+                            $statusLabel = 'Pending';
+                        }
+                        $rows[] = [
+                            $sr['outward_no'],
+                            $sr['outward_date'],
+                            $typeLabel,
+                            $sr['source_concern'],
+                            $sr['dest_concern'],
+                            $sr['batch_ref'],
+                            $sr['inward_refs'] !== '' ? $sr['inward_refs'] : '—',
+                            $sr['last_inward_date'] !== '' ? $sr['last_inward_date'] : '—',
+                            $outQty,
+                            $credQty,
+                            $dmgQty,
+                            $leftQty,
+                            $matchPct,
+                            $statusLabel,
+                            $sr['vehicle_number'],
+                            $sr['dispatched_by_name'],
+                        ];
+                    }
+                } else {
+                    $grain = 'One row per Variant / Item inside each Outward (Outward vs Inward Reconciliation)';
+                    $headers = [
+                        'Outward No', 'Outward Date', 'Outward Type', 'Source Concern', 'Destination Concern',
+                        'Inward GRN / Ref', 'Product / Asset Name', 'Product / Asset Code', 'Category',
+                        'Size', 'Color', 'Outward Qty', 'Credited Qty', 'Inward Damaged Qty',
+                        'Pending / Left Qty', 'Item Status'
+                    ];
+                    $outwardList = DB::fetchAll(
+                        "SELECT o.id, o.outward_no, COALESCE(o.outward_date, DATE(o.created_at)) AS outward_date,
+                                COALESCE(o.cutting_id, 0) AS cutting_id,
+                                COALESCE(o.damage_transfer, 0) AS damage_transfer,
+                                o.destination_concern_id,
+                                COALESCE(NULLIF(src_con.name, ''), '—') AS source_concern,
+                                COALESCE(NULLIF(dest_con.name, ''), NULLIF(o.warehouse_name, ''), '—') AS dest_concern
+                         FROM outwards o
+                         LEFT JOIN concerns src_con ON o.concern_id = src_con.id
+                         LEFT JOIN concerns dest_con ON o.destination_concern_id = dest_con.id
+                         $wOvi
+                         ORDER BY COALESCE(o.outward_date, DATE(o.created_at)) DESC, o.id DESC",
+                        $p
+                    );
+                    foreach ($outwardList as $ow) {
+                        $owId = (int)$ow['id'];
+                        $isDmg = (int)$ow['damage_transfer'] === 1;
+                        $isCut = (int)$ow['cutting_id'] > 0;
+
+                        $grnRefs = (string)(DB::fetchValue(
+                            "SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(grn_number, ''), inward_no) ORDER BY id SEPARATOR ', ')
+                             FROM inwards WHERE outward_id = ?",
+                            [$owId]
+                        ) ?? '');
+
+                        $itemRows = DB::fetchAll(
+                            "SELECT oi.variant_id, SUM(oi.qty) AS outward_qty,
+                                    v.name AS product_name, v.product_code, v.size, v.attributes,
+                                    v.category_id, v.subcategory_id, v.sub_sub_category_id,
+                                    COALESCE(NULLIF(c.name, ''), '—') AS category_name,
+                                    COALESCE((SELECT SUM(ii.accepted_qty)
+                                              FROM inwards inw
+                                              JOIN inward_items ii ON inw.id = ii.inward_id
+                                              JOIN variants iv ON ii.variant_id = iv.id
+                                              WHERE inw.outward_id = oi.outward_id
+                                                AND (inw.concern_id = ? OR ? IS NULL)
+                                                AND (ii.variant_id = oi.variant_id OR iv.product_code = v.product_code)), 0) AS credited_qty,
+                                    COALESCE((SELECT SUM(ii.rejected_qty)
+                                              FROM inwards inw
+                                              JOIN inward_items ii ON inw.id = ii.inward_id
+                                              JOIN variants iv ON ii.variant_id = iv.id
+                                              WHERE inw.outward_id = oi.outward_id
+                                                AND (inw.concern_id = ? OR ? IS NULL)
+                                                AND (ii.variant_id = oi.variant_id OR iv.product_code = v.product_code)), 0) AS damaged_qty
+                             FROM outward_items oi
+                             JOIN variants v ON oi.variant_id = v.id
+                             LEFT JOIN categories c ON v.category_id = c.id
+                             WHERE oi.outward_id = ?
+                             GROUP BY oi.outward_id, oi.variant_id, v.name, v.product_code, v.size, v.attributes, v.category_id, v.subcategory_id, v.sub_sub_category_id, c.name",
+                            [$ow['destination_concern_id'], $ow['destination_concern_id'], $ow['destination_concern_id'], $ow['destination_concern_id'], $owId]
+                        );
+                        $typeLabel = $isDmg ? 'Damage Outward' : ($isCut ? 'Cutting Outward' : 'Normal Outward');
+
+                        if (empty($itemRows) && !$isCut) {
+                            $itemRows = DB::fetchAll(
+                                "SELECT b.variant_id, b.batch_qty AS outward_qty,
+                                        v.name AS product_name, v.product_code, v.size, v.attributes,
+                                        v.category_id, v.subcategory_id, v.sub_sub_category_id,
+                                        COALESCE(NULLIF(c.name, ''), '—') AS category_name,
+                                        COALESCE((SELECT SUM(ii.accepted_qty)
+                                                  FROM inwards inw
+                                                  JOIN inward_items ii ON inw.id = ii.inward_id
+                                                  JOIN variants iv ON ii.variant_id = iv.id
+                                                  WHERE inw.outward_id = pob.outward_id
+                                                    AND (ii.variant_id = b.variant_id OR iv.product_code = v.product_code)), 0) AS credited_qty,
+                                        COALESCE((SELECT SUM(ii.rejected_qty)
+                                                  FROM inwards inw
+                                                  JOIN inward_items ii ON inw.id = ii.inward_id
+                                                  JOIN variants iv ON ii.variant_id = iv.id
+                                                  WHERE inw.outward_id = pob.outward_id
+                                                    AND (ii.variant_id = b.variant_id OR iv.product_code = v.product_code)), 0) AS damaged_qty
+                                 FROM production_outward_batches pob
+                                 JOIN batches b ON b.id = pob.batch_id
+                                 JOIN variants v ON v.id = b.variant_id
+                                 LEFT JOIN categories c ON c.id = v.category_id
+                                 WHERE pob.outward_id = ?",
+                                [$owId]
+                            );
+                        }
+
+                        if (empty($itemRows) && $isCut) {
+                            $cutRef = (string)(DB::fetchValue(
+                                "SELECT GROUP_CONCAT(DISTINCT log_no ORDER BY id SEPARATOR ', ') FROM cutting_logs WHERE inward_source_outward_id = ?",
+                                [$owId]
+                            ) ?? '');
+                            if ($cutRef !== '') {
+                                $grnRefs = $cutRef;
+                            }
+                            $itemRows = DB::fetchAll(
+                                "SELECT COALESCE(ci.variant_id, 0) AS variant_id, ci.cut_pieces AS outward_qty,
+                                        COALESCE(NULLIF(ci.variant_name, ''), NULLIF(v.name, ''), NULLIF(cl.cutting_name, ''), 'Cut Garment') AS product_name,
+                                        COALESCE(NULLIF(ci.product_code, ''), NULLIF(v.product_code, ''), NULLIF(cl.batch_no, ''), '') AS product_code,
+                                        COALESCE(NULLIF(ci.size, ''), NULLIF(v.size, ''), '') AS size,
+                                        v.attributes,
+                                        COALESCE(v.category_id, cat.category_id) AS category_id,
+                                        COALESCE(v.subcategory_id, cat.subcategory_id) AS subcategory_id,
+                                        COALESCE(v.sub_sub_category_id, cat.sub_sub_category_id) AS sub_sub_category_id,
+                                        COALESCE(NULLIF(c.name, ''), 'Cutting') AS category_name,
+                                        CASE WHEN EXISTS (SELECT 1 FROM cutting_logs cl_dst WHERE cl_dst.inward_source_outward_id = ?) THEN ci.cut_pieces ELSE 0 END AS credited_qty,
+                                        0 AS damaged_qty
+                                 FROM cutting_items ci
+                                 JOIN cutting_logs cl ON cl.id = ci.cutting_id
+                                 LEFT JOIN program_rolls pr ON pr.id = ci.program_roll_id
+                                 LEFT JOIN catalogs cat ON cat.id = pr.catalog_id
+                                 LEFT JOIN variants v ON v.id = ci.variant_id
+                                 LEFT JOIN categories c ON c.id = COALESCE(v.category_id, cat.category_id)
+                                 WHERE ci.cutting_id = ? AND ci.cut_pieces > 0
+                                 ORDER BY ci.id ASC",
+                                [$owId, (int)$ow['cutting_id']]
+                            );
+                            if (empty($itemRows)) {
+                                $itemRows = DB::fetchAll(
+                                    "SELECT 0 AS variant_id, cl.cut_pieces AS outward_qty,
+                                            COALESCE(NULLIF(cl.cutting_name, ''), cl.batch_no, 'Cut Garment') AS product_name,
+                                            COALESCE(NULLIF(cl.batch_no, ''), NULLIF(cl.log_no, ''), '') AS product_code,
+                                            '' AS size, NULL AS attributes,
+                                            NULL AS category_id, NULL AS subcategory_id, NULL AS sub_sub_category_id,
+                                            'Cutting' AS category_name,
+                                            CASE WHEN EXISTS (SELECT 1 FROM cutting_logs cl_dst WHERE cl_dst.inward_source_outward_id = ?) THEN cl.cut_pieces ELSE 0 END AS credited_qty,
+                                            0 AS damaged_qty
+                                     FROM cutting_logs cl
+                                     WHERE cl.id = ? AND cl.cut_pieces > 0
+                                     LIMIT 1",
+                                    [$owId, (int)$ow['cutting_id']]
+                                );
+                            }
+                        }
+
+                        if (empty($itemRows) && !$hasStockFilter) {
+                            $assetItems = DB::fetchAll(
+                                "SELECT a.name AS product_name, a.asset_code AS product_code,
+                                        COALESCE(NULLIF(a.category, ''), 'Fixed Asset') AS category_name,
+                                        1 AS outward_qty,
+                                        CASE WHEN iai.id IS NOT NULL THEN 1 ELSE 0 END AS credited_qty,
+                                        0 AS damaged_qty,
+                                        COALESCE(NULLIF(inw_a.grn_number, ''), inw_a.inward_no, '') AS asset_grn
+                                 FROM outward_asset_items oai
+                                 JOIN assets a ON a.id = oai.asset_id
+                                 LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
+                                 LEFT JOIN inwards inw_a ON iai.inward_id = inw_a.id
+                                 WHERE oai.outward_id = ?",
+                                [$owId]
+                            );
+                            if (!empty($assetItems)) {
+                                $typeLabel = 'Asset Outward';
+                                foreach ($assetItems as $ai) {
+                                    $oQty = (int)$ai['outward_qty'];
+                                    $cQty = (int)$ai['credited_qty'];
+                                    $dQty = (int)$ai['damaged_qty'];
+                                    $lQty = max(0, $oQty - $cQty - $dQty);
+                                    $rows[] = [
+                                        $ow['outward_no'],
+                                        $ow['outward_date'],
+                                        $typeLabel,
+                                        $ow['source_concern'],
+                                        $ow['dest_concern'],
+                                        ($ai['asset_grn'] !== '' ? $ai['asset_grn'] : ($grnRefs !== '' ? $grnRefs : '—')),
+                                        $ai['product_name'],
+                                        $ai['product_code'],
+                                        $ai['category_name'],
+                                        '—',
+                                        '—',
+                                        $oQty,
+                                        $cQty,
+                                        $dQty,
+                                        $lQty,
+                                        $lQty === 0 ? 'Matched' : 'Pending',
+                                    ];
+                                }
+                                continue;
+                            }
+                        }
+
+                        foreach ($itemRows as $ir) {
+                            if (!empty($stockFilters['category_id']) && (int)($ir['category_id'] ?? 0) !== (int)$stockFilters['category_id']) continue;
+                            if (!empty($stockFilters['subcategory_id']) && (int)($ir['subcategory_id'] ?? 0) !== (int)$stockFilters['subcategory_id']) continue;
+                            if (!empty($stockFilters['sub_sub_category_id']) && (int)($ir['sub_sub_category_id'] ?? 0) !== (int)$stockFilters['sub_sub_category_id']) continue;
+                            if (!empty($stockFilters['variant_id']) && (int)($ir['variant_id'] ?? 0) !== (int)$stockFilters['variant_id']) continue;
+
+                            $attrs = json_decode((string)($ir['attributes'] ?? ''), true) ?: [];
+                            $colorVal = trim((string)($attrs['color'] ?? ($attrs['Color'] ?? '')));
+                            $oQty = (int)$ir['outward_qty'];
+                            $cQty = (int)$ir['credited_qty'];
+                            $dQty = (int)$ir['damaged_qty'];
+                            $lQty = max(0, $oQty - $cQty - $dQty);
+                            $itemStatus = $lQty === 0
+                                ? ($dQty > 0 && $cQty === 0 ? 'Damaged' : 'Matched')
+                                : (($cQty > 0 || $dQty > 0) ? "Short ({$lQty})" : 'Pending');
+
+                            $rows[] = [
+                                $ow['outward_no'],
+                                $ow['outward_date'],
+                                $typeLabel,
+                                $ow['source_concern'],
+                                $ow['dest_concern'],
+                                $grnRefs !== '' ? $grnRefs : '—',
+                                $ir['product_name'],
+                                $ir['product_code'] ?: '—',
+                                $ir['category_name'],
+                                ($ir['size'] ?? '') !== '' ? $ir['size'] : '—',
+                                $colorVal !== '' ? $colorVal : '—',
+                                $oQty,
+                                $cQty,
+                                $dQty,
+                                $lQty,
+                                $itemStatus,
+                            ];
+                        }
+                    }
                 }
                 break;
 
