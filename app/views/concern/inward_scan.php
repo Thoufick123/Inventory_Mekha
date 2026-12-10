@@ -2,6 +2,7 @@
 // app/views/concern/inward_scan.php - Live Cross-Check, QR Scanning & Inward Reconcile
 $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
 $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($items ?? [], 'damage_photo_url'))) > 0;
+$canModifyInward = \App\Core\Auth::can('inward', 'add|edit');
 ?>
 <div class="container-fluid px-0">
     <!-- Breadcrumbs & Header -->
@@ -144,7 +145,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                         <div class="small text-muted mt-1">All received pieces remain quarantined.</div>
                     <?php endif; ?>
                 </div>
-                <?php if (\App\Core\Auth::can('inward', 'add')): ?>
+                <?php if ($canModifyInward): ?>
                     <button type="button" class="btn btn-sm <?= $isDamageTransfer ? 'btn-danger' : 'btn-primary' ?> mt-2 w-100 fw-semibold" onclick="bulkScanOutwardMaster()">
                         <i class="bi bi-qr-code-scan me-1"></i> Scan All (Bulk Inward)
                     </button>
@@ -163,8 +164,8 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
 
                 <div class="input-group input-group-lg my-2 shadow-sm">
                     <span class="input-group-text bg-white border-end-0 text-primary"><i class="bi bi-qr-code fs-4"></i></span>
-                    <input type="text" class="form-control border-start-0 border-end-0 font-monospace fs-6" id="inputQrScanner" placeholder="<?= \App\Core\Auth::can('inward', 'add') ? 'Scan Variant QR / Barcode / Product Code / Master Carton...' : 'View-only access - scanner disabled' ?>" autofocus autocomplete="off" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled' : '' ?>>
-                    <button class="btn btn-primary px-4 fw-bold d-flex align-items-center gap-1" type="button" onclick="processManualScan()" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled' : '' ?>>
+                    <input type="text" class="form-control border-start-0 border-end-0 font-monospace fs-6" id="inputQrScanner" placeholder="<?= $canModifyInward ? 'Scan Variant QR / Barcode / Product Code / Master Carton...' : 'View-only access - scanner disabled' ?>" autofocus autocomplete="off" <?= !$canModifyInward ? 'disabled' : '' ?>>
+                    <button class="btn btn-primary px-4 fw-bold d-flex align-items-center gap-1" type="button" onclick="processManualScan()" <?= !$canModifyInward ? 'disabled' : '' ?>>
                         <i class="bi bi-upc-scan"></i> Scan
                     </button>
                 </div>
@@ -256,10 +257,10 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                         <td class="text-end <?= (int)($it['damaged_qty'] ?? 0) > 0 ? 'text-danger fw-semibold' : 'text-muted' ?> px-2"><?= number_format((int)($it['damaged_qty'] ?? 0)) ?> pcs</td>
                         <td class="text-end text-muted font-monospace px-2"><?= number_format($it['remaining_qty']) ?> pcs</td>
                         <td class="text-center px-2 <?= $isDamageTransfer ? 'd-none' : '' ?>">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled readonly' : '' ?>>
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-success input-verified mx-auto px-1" style="background: #f0fdf4; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !$canModifyInward ? 'disabled readonly' : '' ?>>
                         </td>
                         <td class="text-center px-2">
-                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !\App\Core\Auth::can('inward', 'add') ? 'disabled readonly' : '' ?>>
+                            <input type="number" min="0" max="<?= (int)$it['remaining_qty'] ?>" class="form-control form-control-sm text-center fw-bold border-danger input-damaged mx-auto px-1" style="background: #fef2f2; width: 64px;" value="0" onchange="recalculateTotals()" onkeyup="recalculateTotals()" <?= !$canModifyInward ? 'disabled readonly' : '' ?>>
                         </td>
                         <td class="text-center px-2">
                             <?php $rowRem = (int)($it['remaining_qty'] ?? 0); ?>
@@ -285,7 +286,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
 
     <!-- Bottom CTA Button / Form Submission -->
     <div class="mb-4">
-        <?php if (\App\Core\Auth::can('inward', 'add')): ?>
+        <?php if ($canModifyInward): ?>
         <form action="<?= \App\Core\Controller::url('/m/inward/credit') ?>" method="POST" id="formCreditStock" onsubmit="return validateCreditSubmission(event)">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
             <input type="hidden" name="outward_id" value="<?= (int)$outward['id'] ?>">
@@ -409,7 +410,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
                     </div>
 
                     <!-- Interactive + / - Verification Controls -->
-                    <?php $canAddInwardModal = \App\Core\Auth::can('inward', 'add'); ?>
+                    <?php $canAddInwardModal = $canModifyInward; ?>
                     <div class="p-3 border rounded-3 bg-light">
                         <div class="row g-3">
                             <!-- Good / Intact Verification Controls -->
@@ -538,7 +539,7 @@ $hasItemDamagePhotos = $isDamageTransfer && count(array_filter(array_column($ite
 <script>
 // Global State
 const isDamageTransfer = <?= json_encode($isDamageTransfer) ?>;
-const canModifyInward = <?= json_encode(\App\Core\Auth::can('inward', 'add')) ?>;
+const canModifyInward = <?= json_encode($canModifyInward) ?>;
 let pieceData = [];
 let scanMode = isDamageTransfer ? 'damaged' : 'good';
 let totalDispatchedConst = <?= (int)$totalDispatched ?>;

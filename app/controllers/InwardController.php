@@ -1292,7 +1292,7 @@ class InwardController extends Controller {
     }
 
     public function creditStock(): void {
-        if (!Auth::can('inward', 'add')) {
+        if (!Auth::can('inward', 'add|edit')) {
             $this->flash('error', 'View-only access: you do not have permission to receive or modify inward quantities.');
             $this->redirect('/m/inward');
             return;

@@ -209,8 +209,8 @@ $router->get('/m/inward/scan/{id}', [InwardController::class, 'scanView'], 'inwa
 $router->get('/warehouse/inward/view/{id}', [InwardController::class, 'scanView'], 'inward', 'view');
 $router->get('/production/inward/view/{id}', [InwardController::class, 'scanView'], 'inward', 'view');
 $router->get('/production/inwards/view/{id}', [InwardController::class, 'scanView'], 'inward', 'view');
-$router->post('/m/inward/credit', [InwardController::class, 'creditStock'], 'inward', 'add');
-$router->post('/warehouse/inward/credit', [InwardController::class, 'creditStock'], 'inward', 'add');
+$router->post('/m/inward/credit', [InwardController::class, 'creditStock'], 'inward', 'add|edit');
+$router->post('/warehouse/inward/credit', [InwardController::class, 'creditStock'], 'inward', 'add|edit');
 $router->post('/m/inward/receive-assets', [InwardController::class, 'receiveAssetTransfer'], 'inward', 'add');
 $router->get('/m/inward/pieces/{id}', [InwardController::class, 'piecesJson'], 'inward', 'view');
 $router->get('/warehouse/inward/pieces/{id}', [InwardController::class, 'piecesJson'], 'inward', 'view');

@@ -12,40 +12,54 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     .compact-hierarchy-table {
         table-layout: auto;
         width: 100%;
+        font-size: 0.78rem;
     }
     .compact-hierarchy-table > :not(caption) > * > * {
-        padding: 0.3rem 0.35rem;
+        padding: 0.28rem 0.3rem;
         vertical-align: middle;
+    }
+    .compact-hierarchy-table th:first-child,
+    .compact-hierarchy-table td:first-child {
+        min-width: 0;
+        word-break: break-word;
+        overflow-wrap: anywhere;
     }
     .compact-hierarchy-table tbody .badge {
         font-size: 0.66rem;
-        white-space: normal;
+        white-space: nowrap;
+    }
+    .compact-hierarchy-table .free-toggle-btn {
+        font-size: 0.68rem;
+        padding: 0.14rem 0.36rem;
+        line-height: 1.2;
+        white-space: nowrap;
     }
 </style>
 <div class="row g-3">
 
     <!-- 1. MAIN CATEGORIES (TIER-1) -->
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-folder-fill text-primary me-1.5"></i> 1. Main Categories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-1 Department Level</small>
                 </div>
                 <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
                     <i class="bi bi-plus-circle me-1"></i> Add Tier-1
                 </button>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
+                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
                             <tr>
                                 <th>Category</th>
                                 <th class="text-center">GST</th>
                                 <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
+                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -61,16 +75,16 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
-                                                <?= $c['default_gst_rate'] === null ? 'Rate not set' : number_format((float) $c['default_gst_rate'], 2) . '%' ?>
+                                                <?= $c['default_gst_rate'] === null ? 'Not set' : number_format((float) $c['default_gst_rate'], 2) . '%' ?>
                                             </span>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
-                                                    class="btn btn-sm py-0 px-2 fw-semibold <?= $isCatComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    style="font-size: 0.72rem;"
-                                                    title="<?= $isCatComp ? 'Click to disable complementary pricing' : 'Click to mark all products in this category as complementary (₹0 billed)' ?>"
+                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isCatComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    title="<?= $isCatComp ? 'Complementary active — click to disable' : 'Click to mark all products in this category as complementary (₹0 billed)' ?>"
+                                                    aria-label="<?= $isCatComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
                                                     onclick="toggleHierarchyComplementary('category', <?= (int) $c['id'] ?>, <?= $isCatComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isCatComp ? 'bi-gift-fill' : 'bi-gift' ?> me-1"></i><?= $isCatComp ? 'Complementary' : 'Set Free' ?>
+                                                <i class="bi <?= $isCatComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isCatComp ? 'Free' : '' ?>
                                             </button>
                                         </td>
                                         <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
@@ -98,32 +112,34 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- 2. SUBCATEGORIES (TIER-2) -->
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-2 text-info me-1.5"></i> 2. Subcategories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-2 Product Group</small>
                 </div>
                 <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
+                <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
                     <i class="bi bi-plus-circle me-1"></i> Add Tier-2
                 </button>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
+                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
                             <tr>
                                 <th>Subcategory</th>
                                 <th class="text-center">Code</th>
                                 <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
+                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -142,11 +158,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
-                                                    class="btn btn-sm py-0 px-2 fw-semibold <?= $isSubComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    style="font-size: 0.72rem;"
-                                                    title="<?= $isSubComp ? 'Click to disable complementary pricing' : 'Click to mark all products in this subcategory as complementary (₹0 billed)' ?>"
+                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isSubComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    title="<?= $isSubComp ? 'Complementary active — click to disable' : 'Click to mark all products in this subcategory as complementary (₹0 billed)' ?>"
+                                                    aria-label="<?= $isSubComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
                                                     onclick="toggleHierarchyComplementary('subcategory', <?= (int) $sc['id'] ?>, <?= $isSubComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isSubComp ? 'bi-gift-fill' : 'bi-gift' ?> me-1"></i><?= $isSubComp ? 'Complementary' : 'Set Free' ?>
+                                                <i class="bi <?= $isSubComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isSubComp ? 'Free' : '' ?>
                                             </button>
                                         </td>
                                         <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
@@ -173,32 +189,34 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- 3. SUB-SUBCATEGORIES (TIER-3) -->
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-3 text-success me-1.5"></i> 3. Sub-Subcategories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-3 Garment Style Specification</small>
                 </div>
                 <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-success rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddSubSubcategory">
+                <button type="button" class="btn btn-sm btn-outline-success rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddSubSubcategory">
                     <i class="bi bi-plus-circle me-1"></i> Add Tier-3
                 </button>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
+                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
                             <tr>
                                 <th>Sub-Subcategory</th>
                                 <th class="text-center">Code</th>
                                 <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
+                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -217,11 +235,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
-                                                    class="btn btn-sm py-0 px-2 fw-semibold <?= $isSscComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    style="font-size: 0.72rem;"
-                                                    title="<?= $isSscComp ? 'Click to disable complementary pricing' : 'Click to mark all products in this sub-subcategory as complementary (₹0 billed)' ?>"
+                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isSscComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    title="<?= $isSscComp ? 'Complementary active — click to disable' : 'Click to mark all products in this sub-subcategory as complementary (₹0 billed)' ?>"
+                                                    aria-label="<?= $isSscComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
                                                     onclick="toggleHierarchyComplementary('subsubcategory', <?= (int) $ssc['id'] ?>, <?= $isSscComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isSscComp ? 'bi-gift-fill' : 'bi-gift' ?> me-1"></i><?= $isSscComp ? 'Complementary' : 'Set Free' ?>
+                                                <i class="bi <?= $isSscComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isSscComp ? 'Free' : '' ?>
                                             </button>
                                         </td>
                                         <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
@@ -249,6 +267,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
+                </div>
             </div>
         </div>
     </div>

@@ -2338,12 +2338,22 @@ class StaffController extends Controller {
             if ($allowedConcernSet !== null && !isset($allowedConcernSet[$mid])) {
                 return [0, 0, 0, 0, 0];
             }
-            $v = !empty($rawPerm['view']) && $rawPerm['view'] != '0' ? 1 : 0;
-            $a = !empty($rawPerm['add']) && $rawPerm['add'] != '0' ? 1 : 0;
-            $e = !empty($rawPerm['edit']) && $rawPerm['edit'] != '0' ? 1 : 0;
-            $d = !empty($rawPerm['delete']) && $rawPerm['delete'] != '0' ? 1 : 0;
-            $ep = !empty($rawPerm['edit_price']) && $rawPerm['edit_price'] != '0' ? 1 : 0;
-            if (!$v) {
+            $resolveAct = static function (string $key) use ($rawPerm): ?int {
+                if (array_key_exists($key, $rawPerm)) {
+                    $val = $rawPerm[$key];
+                    if ($val === '' || $val === null) {
+                        return null;
+                    }
+                    return ((string)$val !== '0' && !empty($val)) ? 1 : 0;
+                }
+                return 0;
+            };
+            $v = $resolveAct('view');
+            $a = $resolveAct('add');
+            $e = $resolveAct('edit');
+            $d = $resolveAct('delete');
+            $ep = $resolveAct('edit_price');
+            if ($v === 0) {
                 $a = $e = $d = $ep = 0;
             }
             return [$v, $a, $e, $d, $ep];
