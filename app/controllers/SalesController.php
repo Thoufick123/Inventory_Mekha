@@ -4160,17 +4160,33 @@ class SalesController extends Controller {
             $returns
         ))));
         $scannedCodesByReturnId = [];
+        $inItemsByReturnId = [];
+        $outItemsByReturnId = [];
         if ($productionReturnIds) {
             $placeholders = implode(',', array_fill(0, count($productionReturnIds), '?'));
             $returnItemScans = DB::fetchAll(
-                "SELECT return_id, tag_code, scanned_codes
-                 FROM production_return_exchange_items
-                 WHERE return_id IN ({$placeholders})
-                 ORDER BY return_id ASC, id ASC",
+                "SELECT prei.return_id, prei.direction, prei.qty, prei.tag_code, prei.scanned_codes,
+                        v.name AS variant_name, v.product_code, v.size
+                 FROM production_return_exchange_items prei
+                 LEFT JOIN variants v ON prei.variant_id = v.id
+                 WHERE prei.return_id IN ({$placeholders})
+                 ORDER BY prei.return_id ASC, prei.id ASC",
                 $productionReturnIds
             );
             foreach ($returnItemScans as $returnItemScan) {
                 $returnId = (int)$returnItemScan['return_id'];
+                $dir = strtoupper(trim((string)($returnItemScan['direction'] ?? 'IN')));
+                $itemEntry = [
+                    'name'         => (string)($returnItemScan['variant_name'] ?? 'Item'),
+                    'product_code' => (string)($returnItemScan['product_code'] ?? ($returnItemScan['tag_code'] ?? '-')),
+                    'size'         => (string)($returnItemScan['size'] ?? ''),
+                    'qty'          => (float)($returnItemScan['qty'] ?? 0),
+                ];
+                if ($dir === 'OUT') {
+                    $outItemsByReturnId[$returnId][] = $itemEntry;
+                } else {
+                    $inItemsByReturnId[$returnId][] = $itemEntry;
+                }
                 $codes = json_decode((string)($returnItemScan['scanned_codes'] ?? ''), true);
                 if (is_array($codes)) {
                     foreach ($codes as $code) {
@@ -4184,10 +4200,19 @@ class SalesController extends Controller {
             }
         }
         foreach ($returns as &$return) {
+            $prId = (int)($return['production_return_id'] ?? 0);
             $return['scanned_code_display'] = implode(
                 ', ',
-                $scannedCodesByReturnId[(int)($return['production_return_id'] ?? 0)] ?? []
+                $scannedCodesByReturnId[$prId] ?? []
             );
+            $return['returned_items'] = $inItemsByReturnId[$prId] ?? [];
+            $return['exchange_items'] = $outItemsByReturnId[$prId] ?? [];
+            if (!empty($return['returned_items'])) {
+                $return['returned_qty'] = array_sum(array_column($return['returned_items'], 'qty'));
+            }
+            if (!empty($return['exchange_items'])) {
+                $return['exchange_qty'] = array_sum(array_column($return['exchange_items'], 'qty'));
+            }
         }
         unset($return);
 
