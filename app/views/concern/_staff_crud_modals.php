@@ -621,6 +621,15 @@ function onEditAdminAccessToggle() {
     if (isAdmin) {
         document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = true; });
         grantEditFullAdminPermissions();
+    } else {
+        document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = false; });
+        window.editConcernPerms = {};
+        window.activeEditConcernId = null;
+        document.querySelectorAll('#modalEditStaff .edit-matrix-perm-check').forEach(cb => {
+            cb.checked = false;
+            cb.disabled = false;
+            cb.removeAttribute('title');
+        });
     }
     onEditConcernSelectionChanged();
 }

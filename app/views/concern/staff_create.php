@@ -609,9 +609,21 @@ function onAdminAccessToggle() {
         });
         clearConcernSelectionError();
         grantFullAdminPermissions();
+    } else {
+        document.querySelectorAll('.create-concern-check').forEach(cb => {
+            cb.checked = false;
+        });
+        window.concernPerms = {};
+        window.activeConcernId = null;
+        document.querySelectorAll('.matrix-perm-check').forEach(cb => {
+            cb.checked = false;
+            cb.disabled = false;
+            cb.removeAttribute('title');
+        });
     }
 
     renderConcernTabs();
+    updateHeaderCheckboxesState();
 }
 
 function getSelectedConcernIds() {
