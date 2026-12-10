@@ -515,6 +515,16 @@ class PurchaseController extends Controller
         $savedColors = RollRegistryService::getSavedColors($targetCid);
         $savedDesigns = RollRegistryService::getSavedDesigns($targetCid);
 
+        $draftPrefill = null;
+        if (!empty($_SESSION['_qty_mismatch_pending']) && empty($_SESSION['_qty_mismatch_pending']['isProductAdding'])) {
+            $draftPrefill = $_SESSION['_qty_mismatch_pending'];
+            unset($_SESSION['_qty_mismatch_pending']);
+            $_SESSION['_qty_mismatch_confirm_payload'] = [
+                'post' => $draftPrefill['post'] ?? [],
+                'attachmentPaths' => $draftPrefill['attachmentPaths'] ?? [],
+            ];
+        }
+
         $this->render('concern/purchase_billing_create', [
             'pageTitle' => 'Record Production Purchase',
             'currentModule' => 'purchase_billing',
@@ -532,6 +542,13 @@ class PurchaseController extends Controller
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
             'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
+            'bill' => $draftPrefill['bill'] ?? null,
+            'existingItems' => $draftPrefill['items'] ?? [],
+            'isDraftPrefill' => !empty($draftPrefill),
+            'qtyMismatchModal' => !empty($draftPrefill) ? [
+                'warning' => (string) ($draftPrefill['warning'] ?? ''),
+                'confirmUrl' => \App\Core\Controller::url('/m/purchase_billing/confirm_mismatch'),
+            ] : null,
         ]);
     }
 
@@ -629,19 +646,9 @@ class PurchaseController extends Controller
         $subSubcategories = [];
         $productAttributes = [];
         if ($isProductAddingEdit) {
-            $categoryScope = $cid
-                ? " WHERE cat.concern_id = ? AND cat.status = 'active'"
-                : " WHERE cat.status = 'active'";
-            $subScope = $cid
-                ? " WHERE sub.concern_id = ? AND sub.status = 'active'"
-                : " WHERE sub.status = 'active'";
-            $subSubScope = $cid
-                ? " WHERE ssub.concern_id = ? AND ssub.status = 'active'"
-                : " WHERE ssub.status = 'active'";
-            $categoryParams = $cid ? [$cid] : [];
-            $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id{$categoryScope} ORDER BY cat.name ASC", $categoryParams);
-            $subcategories = DB::fetchAll("SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id{$subScope} ORDER BY sub.name ASC", $categoryParams);
-            $subSubcategories = DB::fetchAll("SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id{$subSubScope} ORDER BY ssub.name ASC", $categoryParams);
+            $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id WHERE cat.status = 'active' ORDER BY cat.name ASC");
+            $subcategories = DB::fetchAll("SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id WHERE sub.status = 'active' ORDER BY sub.name ASC");
+            $subSubcategories = DB::fetchAll("SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id WHERE ssub.status = 'active' ORDER BY ssub.name ASC");
             $productAttributes = DB::fetchAll(
                 $cid
                     ? 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type, sort_order'
@@ -703,8 +710,8 @@ class PurchaseController extends Controller
         $rate = $rateInput === '' ? null : (is_numeric($rateInput) ? (float) $rateInput : -1.0);
 
         if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $code) || strlen($desc) > 255 || strlen($category) > 100 || strlen($rateNote) > 500 || ($rate === null || !is_finite($rate) || $rate < 0 || $rate > 100)) {
-            echo json_encode(['success' => false, 'message' => 'Use a valid 4-, 6-, or 8-digit HSN code and GST percentage from 0 to 100.']);
-            exit;
+            $this->renderJson(['success' => false, 'message' => 'Use a valid 4-, 6-, or 8-digit HSN code and GST percentage from 0 to 100.']);
+            return;
         }
 
         try {
@@ -716,31 +723,29 @@ class PurchaseController extends Controller
                 [$codeType, $code, $cid]
             );
 
-            if (!$existing) {
-                DB::query(
-                    'INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
-                    [$cid, $codeType, $code, $desc, $category, $rate, $rateNote]
-                );
-                $saved = [
-                    'code_type' => $codeType,
-                    'hsn_code' => $code,
-                    'description' => $desc,
-                    'category' => $category,
-                    'gst_rate' => $rate,
-                    'rate_note' => $rateNote,
-                ];
-            } else {
-                $saved = [
-                    'code_type' => $existing['code_type'],
-                    'hsn_code' => $existing['hsn_code'],
-                    'description' => $existing['description'],
-                    'category' => $existing['category'],
-                    'gst_rate' => $existing['gst_rate'],
-                    'rate_note' => $existing['rate_note'],
-                ];
+            if ($existing) {
+                $this->renderJson([
+                    'success' => false,
+                    'duplicate' => true,
+                    'message' => "HSN code '{$code}' already exists in HSN Master.",
+                ]);
+                return;
             }
 
-            echo json_encode([
+            DB::query(
+                'INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+                [$cid, $codeType, $code, $desc, $category, $rate, $rateNote]
+            );
+            $saved = [
+                'code_type' => $codeType,
+                'hsn_code' => $code,
+                'description' => $desc,
+                'category' => $category,
+                'gst_rate' => $rate,
+                'rate_note' => $rateNote,
+            ];
+
+            $this->renderJson([
                 'success' => true,
                 'code_type' => $saved['code_type'],
                 'hsn_code' => $saved['hsn_code'],
@@ -751,7 +756,7 @@ class PurchaseController extends Controller
                 'label' => $saved['hsn_code'] . ($saved['description'] ? ' - ' . $saved['description'] : '')
             ]);
         } catch (\Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            $this->renderJson(['success' => false, 'message' => $e->getMessage()]);
         }
         exit;
     }
@@ -940,7 +945,8 @@ class PurchaseController extends Controller
         $items = DB::fetchAll($itemSql, $itemParams);
         $items = \App\Services\PurchaseStockItemOverrideService::applyToItems($items, false);
 
-        $isProductAddingBill = ($bill['source_module'] ?? 'purchase_billing') === 'product_adding';
+        $isProductAddingBill = str_contains($_SERVER['REQUEST_URI'] ?? '', '/m/product_adding/view')
+            || ($bill['source_module'] ?? 'purchase_billing') === 'product_adding';
         $this->render('concern/purchase_billing_view', [
             'pageTitle' => ($isProductAddingBill ? 'Product Adding Bill #' : 'Purchase Bill #') . $bill['bill_no'],
             'currentModule' => $isProductAddingBill ? 'product_adding' : 'purchase_billing',
@@ -1301,23 +1307,53 @@ class PurchaseController extends Controller
             : [$concernId, $invoiceNo, $otherModule];
         $otherBill = DB::fetch(
             "SELECT pb.id, pb.supplier_id, pb.bill_no,
+                    pb.bill_date, pb.payment_status, pb.payment_method,
+                    MAX(pbi.tax_mode) AS tax_mode, MAX(pbi.gst_type) AS gst_type,
+                    pb.notes, pb.attachment_path, pb.attachment_paths,
                     COALESCE(SUM(pbi.qty), 0) AS invoice_qty
              FROM purchase_bills pb
              LEFT JOIN purchase_bill_items pbi ON pbi.purchase_bill_id = pb.id
              WHERE pb.concern_id = ?{$otherWhereSupplier}
                AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
                AND COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = ?
-             GROUP BY pb.id
+             GROUP BY pb.id, pb.supplier_id, pb.bill_no, pb.bill_date, pb.payment_status, pb.payment_method, pb.notes, pb.attachment_path, pb.attachment_paths
              ORDER BY pb.id DESC LIMIT 1",
             $otherParams
         );
 
         if ($otherBill) {
             $invoiceQty = (float) ($otherBill['invoice_qty'] ?? 0);
+            $rawAttPaths = [];
+            if (!empty($otherBill['attachment_paths'])) {
+                $decodedAtt = json_decode((string)$otherBill['attachment_paths'], true);
+                if (is_array($decodedAtt)) {
+                    $rawAttPaths = $decodedAtt;
+                }
+            }
+            if (empty($rawAttPaths) && !empty($otherBill['attachment_path'])) {
+                $rawAttPaths = [(string)$otherBill['attachment_path']];
+            }
+            $resolvedAtts = [];
+            foreach ($rawAttPaths as $ap) {
+                $apStr = trim((string)$ap);
+                if ($apStr === '') continue;
+                $resolvedAtts[] = [
+                    'url' => \App\Services\CloudinaryService::url($apStr),
+                    'is_pdf' => str_ends_with(strtolower($apStr), '.pdf'),
+                ];
+            }
             $matchedPayload = [
                 'id' => (int) $otherBill['id'],
                 'supplier_id' => (int) $otherBill['supplier_id'],
                 'bill_no' => (string) $otherBill['bill_no'],
+                'bill_date' => (string) ($otherBill['bill_date'] ?? ''),
+                'payment_status' => (string) ($otherBill['payment_status'] ?? ''),
+                'payment_method' => (string) ($otherBill['payment_method'] ?? ''),
+                'tax_mode' => (string) ($otherBill['tax_mode'] ?? ''),
+                'gst_type' => (string) ($otherBill['gst_type'] ?? ''),
+                'notes' => (string) ($otherBill['notes'] ?? ''),
+                'has_attachment' => !empty($resolvedAtts),
+                'attachments' => $resolvedAtts,
                 'source_module' => $otherModule,
                 'invoice_qty' => $invoiceQty,
                 'product_adding_qty' => 0.0,
@@ -1463,6 +1499,7 @@ class PurchaseController extends Controller
         }
 
         $matchedPurchaseBillQty = null;
+        $matchedProductAddingQty = null;
         $alreadyAddedProductAddingQty = 0.0;
         if ($isProductAddingInvoice) {
             $matchedPb = DB::fetch(
@@ -1491,6 +1528,19 @@ class PurchaseController extends Controller
                 $this->flash('error', 'This supplier invoice number has already been recorded for the selected supplier.');
                 $this->redirect($createRedirect);
                 return;
+            }
+        } else {
+            $matchedPa = DB::fetch(
+                "SELECT COALESCE(SUM(pbi.qty), 0) AS pa_qty, COUNT(DISTINCT pb.id) AS pa_count
+                 FROM purchase_bills pb
+                 JOIN purchase_bill_items pbi ON pbi.purchase_bill_id = pb.id
+                 WHERE pb.concern_id = ? AND pb.supplier_id = ?
+                   AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
+                   AND pb.source_module = 'product_adding'",
+                [$cid, $supplierId, $supplierInvoiceNo]
+            );
+            if ($matchedPa && (int) ($matchedPa['pa_count'] ?? 0) > 0) {
+                $matchedProductAddingQty = (float) ($matchedPa['pa_qty'] ?? 0);
             }
         }
         $fabricDescription = trim($_POST['fabric_description'] ?? '');
@@ -1964,6 +2014,11 @@ class PurchaseController extends Controller
             if (abs($totalProductAddingQty - $matchedPurchaseBillQty) > 0.0001) {
                 $qtyMismatchWarning = "Quantity mismatch alert: Product Adding qty ({$totalProductAddingQty}) does not match Purchase Billing invoice qty ({$matchedPurchaseBillQty}) for invoice '{$supplierInvoiceNo}'. Saved with Qty Mismatch status.";
             }
+        } elseif (!$isProductAddingInvoice && $matchedProductAddingQty !== null) {
+            $newPurchaseBillingQty = array_reduce($itemsToInsert, fn($carry, $it) => $carry + (float) ($it['qty'] ?? 0), 0.0);
+            if (abs($newPurchaseBillingQty - $matchedProductAddingQty) > 0.0001) {
+                $qtyMismatchWarning = "Quantity mismatch alert: Purchase Billing invoice qty ({$newPurchaseBillingQty}) does not match Product Adding qty ({$matchedProductAddingQty}) for invoice '{$supplierInvoiceNo}'. Saved with Qty Mismatch status.";
+            }
         }
 
         try {
@@ -1972,6 +2027,29 @@ class PurchaseController extends Controller
             $this->flash('error', $e->getMessage());
             $this->redirect($createRedirect);
             return;
+        }
+        if (empty($attachmentPaths) && !empty($_POST['existing_attachment_paths']) && is_array($_POST['existing_attachment_paths'])) {
+            foreach ($_POST['existing_attachment_paths'] as $existingAttPath) {
+                $existingAttPath = trim((string) $existingAttPath);
+                if ($existingAttPath !== '' && !str_contains($existingAttPath, '..')) {
+                    $attachmentPaths[] = $existingAttPath;
+                }
+            }
+            $attachmentPaths = array_values(array_unique($attachmentPaths));
+        }
+        if (empty($attachmentPaths) && $supplierInvoiceNo !== '') {
+            $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
+            $matchedBillAtt = DB::fetch(
+                "SELECT attachment_path, attachment_paths
+                 FROM purchase_bills
+                 WHERE concern_id = ? AND LOWER(TRIM(supplier_invoice_no)) = LOWER(TRIM(?))
+                   AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') != ?
+                 ORDER BY id DESC LIMIT 1",
+                [$cid, $supplierInvoiceNo, $currentSourceModule]
+            );
+            if ($matchedBillAtt) {
+                $attachmentPaths = $this->getBillAttachmentPaths($matchedBillAtt);
+            }
         }
         if (empty($attachmentPaths)) {
             $this->flash('error', 'Tax Invoice / Bill Attachment is required. Please upload at least one invoice file.');
@@ -1986,6 +2064,56 @@ class PurchaseController extends Controller
         $netAmount = round($totalAmount + $totalTax, 2);
         if ($paymentStatus === 'paid' && $paidAmount <= 0) {
             $paidAmount = $netAmount;
+        }
+
+        $confirmQtyMismatch = ($_POST['confirm_qty_mismatch'] ?? '') === '1';
+        if ($qtyMismatchWarning !== null && !$confirmQtyMismatch) {
+            $draftBill = [
+                'concern_id' => $cid,
+                'supplier_id' => $supplierId,
+                'supplier_invoice_no' => $supplierInvoiceNo,
+                'bill_date' => $billDate,
+                'notes' => $notes,
+                'payment_status' => $paymentStatus,
+                'payment_method' => $paymentMethod,
+                'payment_reference' => $paymentReference,
+                'paid_amount' => $paidAmount,
+                'attachment_path' => $attachmentPath,
+                'attachment_paths' => $attachmentPathsJson,
+            ];
+            $draftItems = [];
+            foreach ($itemsToInsert as $idx => $it) {
+                $row = $it;
+                $row['id'] = 'draft_' . ($idx + 1);
+                if (!empty($it['catalog_draft']) && is_array($it['catalog_draft'])) {
+                    $cd = $it['catalog_draft'];
+                    $row['catalog_style_name'] = $cd['style_name'] ?? ($it['item_name'] ?? '');
+                    $row['catalog_style_code'] = $cd['style_code'] ?? '';
+                    $row['resolved_category_id'] = $cd['category_id'] ?? 0;
+                    $row['resolved_subcategory_id'] = $cd['subcategory_id'] ?? 0;
+                    $row['resolved_sub_sub_category_id'] = $cd['sub_sub_category_id'] ?? 0;
+                    $row['variant_name'] = $cd['variant_name'] ?? ($it['item_name'] ?? '');
+                    $row['variant_size'] = $cd['size'] ?? ($it['size'] ?? '');
+                    $row['variant_cost_price'] = $it['purchase_cost'] ?? 0;
+                    $row['variant_selling_price'] = $cd['selling_price'] ?? ($it['selling_price'] ?? 0);
+                    $row['variant_mrp'] = $cd['mrp'] ?? ($it['mrp'] ?? 0);
+                    $row['variant_weight'] = $cd['weight'] ?? 0;
+                    $row['variant_attributes'] = json_encode($cd['custom_attributes'] ?? new \stdClass());
+                    $row['purchase_date'] = $cd['creation_date'] ?? ($it['purchase_date'] ?? null);
+                    $row['expiry_date'] = $cd['expiry_date'] ?? ($it['expiry_date'] ?? null);
+                }
+                $draftItems[] = $row;
+            }
+            $_SESSION['_qty_mismatch_pending'] = [
+                'post' => $_POST,
+                'attachmentPaths' => $attachmentPaths,
+                'bill' => $draftBill,
+                'items' => $draftItems,
+                'warning' => $qtyMismatchWarning,
+                'isProductAdding' => $isProductAddingInvoice,
+            ];
+            $this->redirect($createRedirect);
+            return;
         }
 
         PurchaseBillSourceService::ensureSchema();
@@ -2177,6 +2305,24 @@ class PurchaseController extends Controller
             $this->flash('error', 'Error recording production purchase: ' . $e->getMessage());
             $this->redirect($createRedirect);
         }
+    }
+
+    public function confirmMismatchBill(): void
+    {
+        $this->validateCsrf();
+        $payload = $_SESSION['_qty_mismatch_confirm_payload'] ?? null;
+        unset($_SESSION['_qty_mismatch_confirm_payload']);
+        if (empty($payload) || empty($payload['post']) || !is_array($payload['post'])) {
+            $this->flash('error', 'Pending submission expired. Please review the form and save again.');
+            $isPa = str_contains((string) ($_SERVER['REQUEST_URI'] ?? ''), 'product_adding');
+            $this->redirect($isPa ? '/m/product_adding/create' : '/m/purchase_billing/create');
+            return;
+        }
+        $_POST = $payload['post'];
+        $_POST['confirm_qty_mismatch'] = '1';
+        $_POST['existing_attachment_paths'] = $payload['attachmentPaths'] ?? [];
+        $_POST['csrf_token'] = Auth::csrfToken();
+        $this->storeBill();
     }
 
     private function createProductAddingCatalogVariant(int $concernId, array $draft, float $supplierCost, array &$catalogCache): array

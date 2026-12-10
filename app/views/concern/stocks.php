@@ -333,7 +333,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                         $color = trim($cm[1]);
                                     }
                                     $hsn = trim((string)($s['resolved_hsn'] ?? ($variantAttributes['hsn'] ?? ($s['catalog_hsn'] ?? ''))));
-                                    $labelVariantId = (int)($s['canonical_variant_id'] ?? $s['variant_id']);
+                                    $labelVariantId = (int)$s['variant_id'];
                                     $fgCode = \App\Services\QrService::formatBrandVariantCode($labelVariantId)
                                         ?: \App\Services\QrService::generateFinishedGoodsCode($labelVariantId);
                                     $qrPayload = !empty($fgCode)
@@ -1202,11 +1202,11 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditPurchaseDate">Purchase Date</label>
-                            <input type="date" class="form-control" id="stockEditPurchaseDate" name="purchase_date">
+                            <input type="date" class="form-control bg-light" id="stockEditPurchaseDate" name="purchase_date" disabled>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditExpiryDate">Expiry Date</label>
-                            <input type="date" class="form-control" id="stockEditExpiryDate" name="expiry_date">
+                            <input type="date" class="form-control bg-light" id="stockEditExpiryDate" name="expiry_date" disabled>
                         </div>
                     </div>
 

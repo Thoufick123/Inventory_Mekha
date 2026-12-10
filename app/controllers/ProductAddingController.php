@@ -278,6 +278,16 @@ class ProductAddingController extends Controller
                 : 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes ORDER BY attribute_type, sort_order',
             $cid ? [$cid] : []
         );
+        $draftPrefill = null;
+        if ($billId === 0 && !empty($_SESSION['_qty_mismatch_pending']) && !empty($_SESSION['_qty_mismatch_pending']['isProductAdding'])) {
+            $draftPrefill = $_SESSION['_qty_mismatch_pending'];
+            unset($_SESSION['_qty_mismatch_pending']);
+            $_SESSION['_qty_mismatch_confirm_payload'] = [
+                'post' => $draftPrefill['post'] ?? [],
+                'attachmentPaths' => $draftPrefill['attachmentPaths'] ?? [],
+            ];
+        }
+
         $this->render('concern/purchase_billing_create', [
             'pageTitle' => 'Product Adding',
             'currentModule' => 'product_adding',
@@ -318,6 +328,13 @@ class ProductAddingController extends Controller
             'pageDescription' => 'Record fabric rolls, garment supplies/accessories and finished goods received from vendors.',
             'savedBill' => $savedBill,
             'savedBillItems' => $savedBillItems,
+            'bill' => $draftPrefill['bill'] ?? null,
+            'existingItems' => $draftPrefill['items'] ?? [],
+            'isDraftPrefill' => !empty($draftPrefill),
+            'qtyMismatchModal' => !empty($draftPrefill) ? [
+                'warning' => (string) ($draftPrefill['warning'] ?? ''),
+                'confirmUrl' => \App\Core\Controller::url('/m/product_adding/confirm_mismatch'),
+            ] : null,
             'productAddingLabelUrl' => \App\Core\Controller::url('/m/product_adding/generate_labels'),
             'productAddingStockUrl' => \App\Core\Controller::url('/m/product_adding/add_to_stock'),
             'productAddingCorrectionUrl' => \App\Core\Controller::url('/m/product_adding/correct_stock_quantity'),
@@ -853,13 +870,13 @@ class ProductAddingController extends Controller
 
         DB::beginTransaction();
         try {
-            $cat = DB::fetch('SELECT * FROM categories WHERE id = ? AND concern_id = ?', [$categoryId, $cid]);
+            $cat = DB::fetch('SELECT * FROM categories WHERE id = ?', [$categoryId]);
             if (!$cat) {
-                throw new Exception('The selected category is not valid for this concern.');
+                throw new Exception('The selected category is not valid.');
             }
 
-            $sub = $subcategoryId ? DB::fetch('SELECT * FROM subcategories WHERE id = ? AND concern_id = ?', [$subcategoryId, $cid]) : null;
-            $subSub = $subSubcategoryId ? DB::fetch('SELECT * FROM sub_subcategories WHERE id = ? AND concern_id = ?', [$subSubcategoryId, $cid]) : null;
+            $sub = $subcategoryId ? DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$subcategoryId]) : null;
+            $subSub = $subSubcategoryId ? DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$subSubcategoryId]) : null;
 
             $mainCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($cat['code'] ?? $cat['name'])) ?: 'XX');
             $subCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($sub['code'] ?? $sub['name'] ?? '')) ?: 'XX');

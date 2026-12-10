@@ -940,7 +940,7 @@
                                             ? 'Damage Restored (+)'
                                             : ($isWriteOff
                                                 ? 'Damage Deleted'
-                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program Issue (-)')));
+                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program')));
                                     ?>
                                     <tr>
                                         <td class="text-nowrap text-muted font-monospace"><?= !empty($pl['txn_date']) ? date('d M Y', strtotime($pl['txn_date'])) : '-' ?></td>
@@ -1095,7 +1095,7 @@
                             <span class="concern-check-icon"><i class="bi bi-check-lg"></i></span>
                             <span class="concern-name-text" id="rollQrConcern"></span>
                         </div>
-                        <span class="ref-pill-badge" id="rollQrRef"></span>
+                        <span class="ref-pill-badge d-none" id="rollQrRef"></span>
                     </div>
                     <div class="label-divider"></div>
                     <div class="label-body-content">

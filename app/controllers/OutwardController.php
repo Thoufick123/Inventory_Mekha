@@ -265,6 +265,11 @@ class OutwardController extends Controller {
             $baseFrom .= " AND o.concern_id = ?";
             $params[] = $selectedConcernId;
         }
+        $destConcernId = (int)($_GET['dest_concern_id'] ?? 0);
+        if ($destConcernId > 0) {
+            $baseFrom .= " AND o.dest_concern_id = ?";
+            $params[] = $destConcernId;
+        }
 
         if ($search !== '') {
             $baseFrom .= " AND (o.outward_no LIKE ? OR b.batch_no LIKE ? OR v.name LIKE ? OR oat.asset_names LIKE ? OR oat.asset_codes LIKE ? OR o.vehicle_number LIKE ? OR o.warehouse_name LIKE ? OR dest_con.name LIKE ? OR c.name LIKE ?)";
@@ -277,6 +282,10 @@ class OutwardController extends Controller {
             if ($selectedConcernId) {
                 $simpleWhere .= " AND o.concern_id = ?";
                 $simpleParams[] = $selectedConcernId;
+            }
+            if ($destConcernId > 0) {
+                $simpleWhere .= " AND o.dest_concern_id = ?";
+                $simpleParams[] = $destConcernId;
             }
             $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) FROM outwards o {$simpleWhere}", $simpleParams);
         }
@@ -549,6 +558,7 @@ class OutwardController extends Controller {
             'totalPages'        => $totalPages,
             'search'            => $search,
             'selectedConcernId' => $selectedConcernId,
+            'destConcernId'     => $destConcernId,
             'currentConcernId'  => $currentConcernId,
             'sourceConcerns'    => $sourceConcerns,
             'allConcerns'       => $allConcerns,
@@ -1658,13 +1668,24 @@ class OutwardController extends Controller {
                    v.size, v.weight, v.weight_unit,
                    v.cost_price, v.price, v.mrp, v.attributes, v.creation_date,
                    cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
-                   c.style_code, c.hsn_code, c.gst_rate, c.hierarchy_path
+                   c.name AS catalog_name, c.style_code, c.hsn_code, c.gst_rate, c.hierarchy_path
             FROM outward_items oi
             JOIN variants v ON oi.variant_id = v.id
-            LEFT JOIN catalogs c ON c.id = v.catalog_id
-            LEFT JOIN categories cat ON cat.id = v.category_id
-            LEFT JOIN subcategories sub ON sub.id = v.subcategory_id
-            LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
+            LEFT JOIN catalogs c ON c.id = COALESCE(
+                NULLIF(v.catalog_id, 0),
+                (SELECT NULLIF(si_c.catalog_id, 0) FROM stitching_items si_c WHERE si_c.variant_id = v.id AND si_c.catalog_id > 0 ORDER BY si_c.id DESC LIMIT 1),
+                (SELECT NULLIF(pr_c.catalog_id, 0) FROM stitching_items si_pr JOIN cutting_items ci_pr ON ci_pr.id = si_pr.cutting_item_id JOIN program_rolls pr_c ON pr_c.id = ci_pr.program_roll_id WHERE si_pr.variant_id = v.id AND pr_c.catalog_id > 0 ORDER BY si_pr.id DESC LIMIT 1),
+                (SELECT NULLIF(pp_c.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_c ON pp_c.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_c.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1)
+            )
+            LEFT JOIN program_rolls pr_h ON pr_h.id = (
+                SELECT ci_h.program_roll_id FROM stitching_items si_h
+                JOIN cutting_items ci_h ON ci_h.id = si_h.cutting_item_id
+                WHERE si_h.variant_id = v.id AND ci_h.program_roll_id > 0
+                ORDER BY si_h.id DESC LIMIT 1
+            )
+            LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(c.sub_sub_category_id, 0), NULLIF(pr_h.sub_sub_category_id, 0))
+            LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(pr_h.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+            LEFT JOIN categories cat ON cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(c.category_id, 0), NULLIF(pr_h.category_id, 0), NULLIF(sub.category_id, 0))
             WHERE oi.outward_id = ?
         ", [$out['id']]);
 

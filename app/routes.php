@@ -107,6 +107,7 @@ $router->get('/m/product_adding/create', [ProductAddingController::class, 'creat
 $router->get('/m/product_adding/edit_purchase_bill', [PurchaseController::class, 'editBillFromProductAdding'], 'product_adding', 'edit');
 $router->post('/m/product_adding/delete_purchase_bill', [PurchaseController::class, 'deleteBillFromProductAdding'], 'product_adding', 'delete');
 $router->post('/m/product_adding/store', [PurchaseController::class, 'storeBill'], 'product_adding', 'add');
+$router->post('/m/product_adding/confirm_mismatch', [PurchaseController::class, 'confirmMismatchBill'], 'product_adding', 'add');
 $router->post('/m/product_adding/update_purchase_bill', [PurchaseController::class, 'updateBill'], 'product_adding', 'edit');
 $router->post('/m/product_adding/check_invoice', [PurchaseController::class, 'checkSupplierInvoiceNumberAjax'], 'product_adding', 'view');
 $router->post('/m/product_adding/generate_labels', [LabelController::class, 'generateProductAddingLabels'], 'product_adding', 'add');
@@ -225,6 +226,7 @@ $router->get('/m/purchase_billing', [PurchaseController::class, 'billing'], 'pur
 $router->get('/m/purchase_billing/export', [PurchaseController::class, 'exportBills'], 'purchase_billing', 'export');
 $router->get('/m/purchase_billing/create', [PurchaseController::class, 'createBill'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/store', [PurchaseController::class, 'storeBill'], 'purchase_billing', 'add');
+$router->post('/m/purchase_billing/confirm_mismatch', [PurchaseController::class, 'confirmMismatchBill'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/check_invoice', [PurchaseController::class, 'checkSupplierInvoiceNumberAjax'], 'purchase_billing', 'view');
 $router->get('/m/purchase_billing/edit', [PurchaseController::class, 'editBill'], 'purchase_billing', 'edit');
 $router->post('/m/purchase_billing/update', [PurchaseController::class, 'updateBill'], 'purchase_billing', 'edit');
@@ -237,6 +239,7 @@ $router->post('/m/purchase_billing/suppliers/store', [PurchaseController::class,
 $router->post('/m/purchase_billing/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'purchase_billing', 'edit');
 $router->post('/m/purchase_billing/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'purchase_billing', 'delete');
 $router->get('/m/purchase_billing/view', [PurchaseController::class, 'viewBill'], 'purchase_billing', 'view');
+$router->get('/m/product_adding/view', [PurchaseController::class, 'viewBill'], 'product_adding', 'view');
 $router->get('/m/purchase_billing/download_items', [PurchaseController::class, 'downloadItems'], 'purchase_billing', 'export');
 
 // Purchase Stocks (3 Sections: Rolls, Trims/Other Garments, Finished Goods)

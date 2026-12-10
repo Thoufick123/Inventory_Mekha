@@ -342,7 +342,8 @@ abstract class Controller {
         $flashSuccess = $_SESSION['flash_success'] ?? null;
         $flashWarning = $_SESSION['flash_warning'] ?? null;
         $flashError   = $_SESSION['flash_error'] ?? null;
-        unset($_SESSION['flash_success'], $_SESSION['flash_warning'], $_SESSION['flash_error']);
+        $flashWarningCancelUrl = $_SESSION['flash_warning_cancel_url'] ?? null;
+        unset($_SESSION['flash_success'], $_SESSION['flash_warning'], $_SESSION['flash_error'], $_SESSION['flash_warning_cancel_url']);
 
         // Load modules for sidebar
         $sidebarModules = [];
@@ -352,7 +353,16 @@ abstract class Controller {
                 $databaseModules = DB::fetchAll(
                     "SELECT * FROM modules ORDER BY is_super_admin_only DESC, sort_order ASC"
                 );
-                $sidebarModules = ModuleRegistry::merge($databaseModules, true);
+                $sidebarModules = array_values(array_filter(
+                    ModuleRegistry::merge($databaseModules, true),
+                    static function (array $m): bool {
+                        $code = (string)($m['code'] ?? '');
+                        if (in_array($code, ['backup', 'printer_config'], true)) {
+                            return Auth::can($code, 'view');
+                        }
+                        return true;
+                    }
+                ));
                 if ($selectedConcernId !== null) {
                     $enabledConcernModules = DB::fetchAll(
                         "SELECT m.code

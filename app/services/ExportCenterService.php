@@ -2341,7 +2341,6 @@ class ExportCenterService {
         }
         $headers = array_merge($headers, [
             'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
-            'CURRENT STOCK', 'STOCK VALUE',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
             'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
@@ -2367,7 +2366,7 @@ class ExportCenterService {
         $liveStockRows = DB::fetchAll(
             "SELECT s.concern_id, s.variant_id, SUM(s.qty) AS qty,
                     MAX(v.product_code) AS product_code, MAX(v.name) AS variant_name, MAX(v.size) AS size,
-                    MAX(v.hsn_code) AS hsn_code, MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
+                    MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
                     MAX(c.name) AS concern_name
              FROM stocks s
              JOIN variants v ON s.variant_id = v.id
@@ -2377,33 +2376,68 @@ class ExportCenterService {
             $stockParams
         );
         $stockMap = [];
+        $stockByName = [];
         foreach ($liveStockRows as $sr) {
-            $stockMap[(int)$sr['concern_id'] . ':' . (int)$sr['variant_id']] = $sr;
+            $sKey = (int)$sr['concern_id'] . ':' . (int)$sr['variant_id'];
+            $stockMap[$sKey] = $sr;
+            $cNameKey = strtolower(trim((string)($sr['concern_name'] ?? '')));
+            $vNameKey = strtolower(trim((string)($sr['variant_name'] ?? '')));
+            if ($vNameKey !== '') {
+                $nk = $cNameKey . '|' . $vNameKey;
+                if (!isset($stockByName[$nk])) {
+                    $stockByName[$nk] = ['qty' => 0.0, 'keys' => []];
+                }
+                $stockByName[$nk]['qty'] += (float)$sr['qty'];
+                $stockByName[$nk]['keys'][] = $sKey;
+            }
         }
         $seenStockKeys = [];
 
         $rows = [];
+        $extraStockCost = 0.0;
+        $extraStockSelling = 0.0;
+        $extraStockExpPl = 0.0;
         foreach ($detailRows as $row) {
-            $sKey = (int)($row['concern_id'] ?? 0) . ':' . (int)($row['variant_id'] ?? 0);
-            $seenStockKeys[$sKey] = true;
-            $curStock = isset($stockMap[$sKey]) ? (float)$stockMap[$sKey]['qty'] : 0.0;
-            $stockVal = round($curStock * (float)$row['purchase_rate'], 2);
+            $cNameKey = strtolower(trim((string)($row['concern'] ?? '')));
+            $vNameKey = strtolower(trim(explode("\n", (string)($row['product'] ?? ''))[0] ?? ''));
+            $nk = $cNameKey . '|' . $vNameKey;
+            $curStock = 0.0;
+            if (isset($stockByName[$nk])) {
+                $curStock = (float)$stockByName[$nk]['qty'];
+                foreach ($stockByName[$nk]['keys'] as $sk) {
+                    $seenStockKeys[$sk] = true;
+                }
+            }
+            $rateNum = is_numeric($row['purchase_rate']) ? (float)$row['purchase_rate'] : 0.0;
+            $sellNum = is_numeric($row['selling_price']) ? (float)$row['selling_price'] : 0.0;
+            $unitPlNum = is_numeric($row['unit_profit']) ? (float)$row['unit_profit'] : 0.0;
+            $stockVal = round($curStock * $rateNum, 2);
+            $stockSellVal = round($curStock * $sellNum, 2);
+            $stockExpPl = round($curStock * $unitPlNum, 2);
+            $extraStockCost += $stockVal;
+            $extraStockSelling += $stockSellVal;
+            $extraStockExpPl += $stockExpPl;
+            $rowTotalCost = is_numeric($row['total_cost']) ? round((float)$row['total_cost'] + $stockVal, 2) : $row['total_cost'];
+            $rowTotalSelling = round((float)$row['total_selling'] + $stockSellVal, 2);
+            $rowExpectedPl = is_numeric($row['expected_profit']) ? round((float)$row['expected_profit'] + $stockExpPl, 2) : $row['expected_profit'];
+            $genQty = max((float)$row['generated_qty'], (float)$row['sold_qty'] + $curStock);
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
                 'PRODUCT / BRAND / VARIANT' => $row['product'],
                 'HSN CODE' => $row['hsn_code'],
                 'SUPPLIER / BUYERS' => $row['supplier_buyers'],
-                'GEN / SOLD' => $formatQty($row['generated_qty']) . ' / ' . $formatQty($row['sold_qty']),
+                'GEN / SOLD' => $formatQty($genQty) . ' / ' . $formatQty($row['sold_qty']),
                 'CURRENT STOCK' => $formatQty($curStock),
                 'STOCK VALUE' => $stockVal,
+                'STOCK EXPECTED P/L' => $stockExpPl,
                 'PURCHASE RATE' => $row['purchase_rate'],
                 'SELLING PRICE' => $row['selling_price'],
                 'UNIT P/L' => $row['unit_profit'],
                 'MARGIN %' => $row['margin_percent'],
-                'TOTAL COST' => $row['total_cost'],
-                'TOTAL SELLING' => $row['total_selling'],
-                'EXPECTED P/L' => $row['expected_profit'],
+                'TOTAL COST' => $rowTotalCost,
+                'TOTAL SELLING' => $rowTotalSelling,
+                'EXPECTED P/L' => $rowExpectedPl,
                 'REALIZED P/L' => $row['realized_profit'],
                 'STATUS' => $row['status'],
             ]);
@@ -2417,6 +2451,12 @@ class ExportCenterService {
                 $sell = (float)$sr['price'];
                 $unitPl = round($sell - $cost, 2);
                 $margin = $sell > 0 ? round(($unitPl / $sell) * 100, 2) : 0.0;
+                $uCost = round($curStock * $cost, 2);
+                $uSell = round($curStock * $sell, 2);
+                $uExpPl = round($curStock * $unitPl, 2);
+                $extraStockCost += $uCost;
+                $extraStockSelling += $uSell;
+                $extraStockExpPl += $uExpPl;
                 $rows[] = $toRow([
                     'BATCH CODE' => 'UNSOLD STOCK',
                     'CONCERN' => $sr['concern_name'] ?? '',
@@ -2425,19 +2465,23 @@ class ExportCenterService {
                     'SUPPLIER / BUYERS' => 'In Stock (Not Sold)',
                     'GEN / SOLD' => '0 / 0',
                     'CURRENT STOCK' => $formatQty($curStock),
-                    'STOCK VALUE' => round($curStock * $cost, 2),
+                    'STOCK VALUE' => $uCost,
+                    'STOCK EXPECTED P/L' => $uExpPl,
                     'PURCHASE RATE' => $cost,
                     'SELLING PRICE' => $sell,
                     'UNIT P/L' => $unitPl,
                     'MARGIN %' => $margin,
-                    'TOTAL COST' => 0,
-                    'TOTAL SELLING' => 0,
-                    'EXPECTED P/L' => 0,
+                    'TOTAL COST' => $uCost,
+                    'TOTAL SELLING' => $uSell,
+                    'EXPECTED P/L' => $uExpPl,
                     'REALIZED P/L' => 0,
                     'STATUS' => 'In Stock (Unsold)',
                 ]);
             }
         }
+        $overall['total_cost'] += $extraStockCost;
+        $overall['total_selling'] += $extraStockSelling;
+        $overall['expected_profit'] += $extraStockExpPl;
 
         $overallNetProfit = $overall['realized_profit'] - $overall['paid_expenses'];
         $missingCostLabel = $uncostedBatchCount > 0

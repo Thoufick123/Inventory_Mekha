@@ -1151,13 +1151,60 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-dark mb-1">Wastage Category <span class="text-danger">*</span></label>
-                        <select name="wastage_category" class="form-select form-select-sm" required>
-                            <option value="Cutting End-Bits (Short length ends & trims)" selected>Cutting End-Bits (Short length ends & trims)</option>
-                            <option value="Fabric Selvage & Edge Trimmings">Fabric Selvage & Edge Trimmings</option>
-                            <option value="Chindi / Small Fabric Rags">Chindi / Small Fabric Rags</option>
-                            <option value="Defective Fabric Scraps">Defective Fabric Scraps</option>
-                            <option value="Mixed Cutting Lay Waste">Mixed Cutting Lay Waste</option>
-                        </select>
+                        <?php
+                            $cutWasteCats = [
+                                'Cutting End-Bits (Short length ends & trims)',
+                                'Fabric Selvage & Edge Trimmings',
+                                'Chindi / Small Fabric Rags',
+                                'Defective Fabric Scraps',
+                                'Mixed Cutting Lay Waste',
+                            ];
+                        ?>
+                        <div class="dropdown" id="cutWasteCatMultiDropdown">
+                            <button class="form-select form-select-sm text-start text-truncate" type="button" id="cutWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                Cutting End-Bits (Short length ends &amp; trims)
+                            </button>
+                            <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 240px; overflow-y: auto;" id="cutWasteCatDropdownMenu">
+                                <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
+                                    <input type="text" class="form-control form-control-sm" id="cutWasteCatSearchInput" placeholder="Search category..." autocomplete="off">
+                                    <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="cutWasteCatSelectAllBtn">All</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap px-2" id="cutWasteCatClearAllBtn">Clear</button>
+                                </div>
+                                <?php foreach ($cutWasteCats as $idx => $cwc): ?>
+                                    <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 cut-cat-opt-item" style="cursor:pointer;">
+                                        <input type="checkbox" class="form-check-input mt-0 cut-cat-cb" name="wastage_categories[]" value="<?= htmlspecialchars($cwc) ?>" <?= $idx === 0 ? 'checked' : '' ?>>
+                                        <span class="small text-wrap"><?= htmlspecialchars($cwc) ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            const menu = document.getElementById('cutWasteCatDropdownMenu');
+                            const btn = document.getElementById('cutWasteCatDropdownBtn');
+                            if (!menu || !btn) return;
+                            const syncCat = () => {
+                                const checked = Array.from(menu.querySelectorAll('.cut-cat-cb:checked')).map(cb => cb.value);
+                                btn.textContent = checked.length ? checked.join(', ') : '-- Select Wastage Category --';
+                            };
+                            menu.addEventListener('change', syncCat);
+                            document.getElementById('cutWasteCatSearchInput')?.addEventListener('input', function() {
+                                const q = this.value.trim().toLowerCase();
+                                menu.querySelectorAll('.cut-cat-opt-item').forEach(item => {
+                                    item.classList.toggle('d-none', q !== '' && !item.textContent.toLowerCase().includes(q));
+                                });
+                            });
+                            document.getElementById('cutWasteCatSelectAllBtn')?.addEventListener('click', function() {
+                                menu.querySelectorAll('.cut-cat-opt-item:not(.d-none) .cut-cat-cb').forEach(cb => { cb.checked = true; });
+                                syncCat();
+                            });
+                            document.getElementById('cutWasteCatClearAllBtn')?.addEventListener('click', function() {
+                                menu.querySelectorAll('.cut-cat-cb').forEach(cb => { cb.checked = false; });
+                                syncCat();
+                            });
+                            syncCat();
+                        });
+                        </script>
                     </div>
                 </div>
 

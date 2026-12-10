@@ -1,10 +1,9 @@
 <?php
 // Group operational modules to match concern provisioning hierarchy & sidebar order
-$groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
+$groupOrder = ['Super Admin', 'Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
 $groupedModules = [];
 foreach ($modules as $m) {
     if (in_array($m['code'], ['cash', 'expense'], true)) continue;
-    if ($m['group_name'] === 'Super Admin') continue;
     if ($m['code'] === 'concern_dashboard' || $m['group_name'] === 'Dashboard') continue;
     if ($m['code'] === 'variants' || $m['group_name'] === 'Masters') continue;
     if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
@@ -15,7 +14,6 @@ foreach ($modules as $m) {
     $groupedModules[$grp][] = $m;
 }
 foreach (array_keys($groupedModules) as $grpKey) {
-    if ($grpKey === 'Super Admin') continue;
     if (!in_array($grpKey, $groupOrder, true)) {
         $groupOrder[] = $grpKey;
     }
@@ -120,13 +118,13 @@ unset($grpMods);
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary mb-1">
-                                Email Address <span class="text-danger">*</span>
+                                Email Address <span class="text-muted fw-normal">(Optional)</span>
                             </label>
                             <div class="input-group staff-input-group">
                                 <span class="input-group-text bg-light border-end-0 text-muted">
                                     <i class="bi bi-envelope"></i>
                                 </span>
-                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="staff@company.com" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" required autocomplete="off">
+                                <input type="email" name="email" id="staff_create_email" class="form-control border-start-0 <?= !empty($fieldErrors['email']) ? 'is-invalid' : '' ?>" aria-describedby="staff_create_email_error" placeholder="staff@company.com (optional)" value="<?= htmlspecialchars($oldInput['email'] ?? '') ?>" autocomplete="off">
                             </div>
                             <div id="staff_create_email_error" class="invalid-feedback <?= !empty($fieldErrors['email']) ? 'd-block' : '' ?>"><?= htmlspecialchars($fieldErrors['email'] ?? '') ?></div>
                         </div>
@@ -213,6 +211,18 @@ unset($grpMods);
                             Choose which business units or retail outlets this staff member can access and operate:
                         </p>
                         <div class="row g-2 mb-1" id="create_concern_checkboxes_grid">
+                            <?php if (!empty($canAssignAdmin)): ?>
+                                <?php $isAdminOld = !empty($oldInput['is_admin_access']); ?>
+                                <div class="col-md-6" data-name="Admin Super Admin Full Access" data-code="ADMIN">
+                                    <div class="p-3 border rounded-3 bg-white d-flex align-items-center gap-3 concern-check-card <?= $isAdminOld ? 'border-danger bg-danger bg-opacity-10' : '' ?>" id="box_cid_admin" style="transition: all 0.18s ease; cursor: pointer;" onclick="if(event.target.tagName !== 'INPUT') { const cb = document.getElementById('create_cid_admin'); if(cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } }">
+                                        <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="is_admin_access" value="1" id="create_cid_admin" <?= $isAdminOld ? 'checked' : '' ?> style="width: 18px; height: 18px; cursor: pointer;">
+                                        <label class="form-check-label flex-grow-1 mb-0 small d-flex justify-content-between align-items-center gap-2 text-truncate" for="create_cid_admin" style="cursor: pointer;">
+                                            <span class="fw-bold text-dark text-truncate" style="font-size: 0.86rem;"><i class="bi bi-shield-lock-fill text-danger me-2"></i>Admin</span>
+                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 font-monospace flex-shrink-0" style="font-size: 0.72rem;">SUPER ADMIN</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
                             <?php foreach ($allConcerns as $c): ?>
                                 <?php 
                                     $isChecked = !empty($oldInput['concern_ids']) 
@@ -533,8 +543,88 @@ window.allConcerns = <?= json_encode($allConcerns ?? []) ?>;
 window.allRolePerms = <?= json_encode($allRolePerms ?? []) ?>;
 window.concernModules = <?= json_encode($concernModules ?? []) ?>;
 window.allModules = <?= json_encode(array_map(fn($m) => ['id' => (int)$m['id'], 'code' => $m['code']], $modules)) ?>;
+window.allModuleIds = <?= json_encode(array_map(fn($m) => (int)$m['id'], $modules)) ?>;
 window.activeConcernId = null;
 window.concernPerms = <?= json_encode(!empty($oldInput['perms']) ? $oldInput['perms'] : new stdClass()) ?>;
+
+const ADMIN_OPTIONAL_MODULE_CODES = ['backup', 'printer_config'];
+
+function getAdminOptionalModuleIds() {
+    return (window.allModules || [])
+        .filter(m => ADMIN_OPTIONAL_MODULE_CODES.includes(m.code))
+        .map(m => parseInt(m.id));
+}
+
+function isAdminAccessSelected() {
+    const adminCb = document.getElementById('create_cid_admin');
+    return Boolean(adminCb && adminCb.checked);
+}
+
+function grantFullAdminPermissions() {
+    const cids = getSelectedConcernIds();
+    const allMids = (window.allModuleIds || []).map(Number);
+    const optionalIds = getAdminOptionalModuleIds();
+    cids.forEach(cid => {
+        if (!window.concernPerms[cid]) {
+            window.concernPerms[cid] = {};
+        }
+        allMids.forEach(mid => {
+            if (optionalIds.includes(mid)) {
+                if (!window.concernPerms[cid][mid]) {
+                    window.concernPerms[cid][mid] = {
+                        view: 0,
+                        add: 0,
+                        edit: 0,
+                        delete: 0,
+                        edit_price: 0,
+                    };
+                }
+            } else {
+                window.concernPerms[cid][mid] = {
+                    view: 1,
+                    add: 1,
+                    edit: 1,
+                    delete: 1,
+                    edit_price: 0,
+                };
+            }
+        });
+    });
+}
+
+function onAdminAccessToggle() {
+    const adminCb = document.getElementById('create_cid_admin');
+    const adminBox = document.getElementById('box_cid_admin');
+    const isAdmin = Boolean(adminCb && adminCb.checked);
+
+    if (adminBox) {
+        adminBox.classList.toggle('border-danger', isAdmin);
+        adminBox.classList.toggle('bg-danger', isAdmin);
+        adminBox.classList.toggle('bg-opacity-10', isAdmin);
+    }
+
+    if (isAdmin) {
+        document.querySelectorAll('.create-concern-check').forEach(cb => {
+            cb.checked = true;
+        });
+        clearConcernSelectionError();
+        grantFullAdminPermissions();
+    } else {
+        document.querySelectorAll('.create-concern-check').forEach(cb => {
+            cb.checked = false;
+        });
+        window.concernPerms = {};
+        window.activeConcernId = null;
+        document.querySelectorAll('.matrix-perm-check').forEach(cb => {
+            cb.checked = false;
+            cb.disabled = false;
+            cb.removeAttribute('title');
+        });
+    }
+
+    renderConcernTabs();
+    updateHeaderCheckboxesState();
+}
 
 function getSelectedConcernIds() {
     const cids = [];
@@ -588,7 +678,9 @@ function renderConcernTabs() {
         const c = (window.allConcerns || []).find(item => parseInt(item.id) === cid);
         const name = c ? c.name : 'Concern #' + cid;
         const code = c ? c.code : 'CON';
-        const modCount = (window.concernModules[cid] || []).length;
+        const modCount = isAdminAccessSelected()
+            ? (window.allModuleIds || []).length
+            : (window.concernModules[cid] || []).length;
         const isActive = (cid === window.activeConcernId);
 
         const li = document.createElement('li');
@@ -622,7 +714,7 @@ function saveActiveTabPerms() {
     if (!window.concernPerms[window.activeConcernId]) {
         window.concernPerms[window.activeConcernId] = {};
     }
-    const allowed = window.concernModules[window.activeConcernId] || [];
+    const allowed = getEffectiveAllowedModulesForConcern(window.activeConcernId);
     allowed.forEach(mid => {
         const epCb = document.getElementById('m_edit_price_' + mid);
         window.concernPerms[window.activeConcernId][mid] = {
@@ -647,6 +739,9 @@ function getSelectedStaffRoleId() {
 }
 
 function getEffectiveAllowedModulesForConcern(cid) {
+    if (isAdminAccessSelected()) {
+        return (window.allModuleIds || []).map(Number);
+    }
     return (window.concernModules && window.concernModules[cid])
         ? window.concernModules[cid].map(Number)
         : [];
@@ -659,7 +754,11 @@ function applyConcernView(cid) {
     const allowed = getEffectiveAllowedModulesForConcern(cid);
     const badge = document.getElementById('active_tab_module_count_badge');
     if (badge) {
-        badge.innerHTML = `<i class="bi bi-shield-check text-success me-1"></i> Showing <strong>${allowed.length}</strong> modules provisioned for <strong>${escapeHtml(name)}</strong>`;
+        if (isAdminAccessSelected()) {
+            badge.innerHTML = `<i class="bi bi-shield-lock-fill text-danger me-1"></i> Super Admin mode: Showing all <strong>${allowed.length}</strong> modules (including Super Admin) for <strong>${escapeHtml(name)}</strong>`;
+        } else {
+            badge.innerHTML = `<i class="bi bi-shield-check text-success me-1"></i> Showing <strong>${allowed.length}</strong> modules provisioned for <strong>${escapeHtml(name)}</strong>`;
+        }
     }
 
     const groupCount = {};
@@ -681,15 +780,24 @@ function applyConcernView(cid) {
 
     // Populate the selected concern's explicit permissions. The role supplies defaults only.
     const perms = window.concernPerms[cid] || {};
+    const adminMode = isAdminAccessSelected();
+    const optionalIds = adminMode ? getAdminOptionalModuleIds() : [];
     allowed.forEach(mid => {
         const p = perms[mid] || {};
+        const isAdminLocked = adminMode && !optionalIds.includes(mid);
         const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_', edit_price: 'm_edit_price_' };
         Object.keys(map).forEach(act => {
             const cb = document.getElementById(map[act] + mid);
             if (!cb) return;
-            cb.disabled = false;
-            cb.checked = isPermissionEnabled(p, act);
-            cb.removeAttribute('title');
+            if (isAdminLocked && act !== 'edit_price') {
+                cb.checked = true;
+                cb.disabled = true;
+                cb.setAttribute('title', 'Always enabled for Admin');
+            } else {
+                cb.disabled = false;
+                cb.checked = isPermissionEnabled(p, act);
+                cb.removeAttribute('title');
+            }
         });
     });
 
@@ -783,12 +891,18 @@ function clearConcernSelectionError() {
 
 document.addEventListener('DOMContentLoaded', function() {
     // Attach listeners to concern checkboxes
+    const adminCb = document.getElementById('create_cid_admin');
+    if (adminCb) {
+        adminCb.addEventListener('change', onAdminAccessToggle);
+    }
     document.querySelectorAll('.create-concern-check').forEach(cb => {
         cb.addEventListener('change', onConcernSelectionChanged);
     });
 
     const roleSelect = document.getElementById('staff_create_role_id');
-    if (roleSelect && roleSelect.value) {
+    if (adminCb && adminCb.checked) {
+        onAdminAccessToggle();
+    } else if (roleSelect && roleSelect.value) {
         onRoleDropdownChange(roleSelect);
     } else {
         renderConcernTabs();
@@ -969,6 +1083,16 @@ function setColumnMatrixPerm(action, checked) {
 }
 
 function selectAllCreateConcerns(check) {
+    if (!check) {
+        const adminCb = document.getElementById('create_cid_admin');
+        if (adminCb && adminCb.checked) {
+            adminCb.checked = false;
+            const adminBox = document.getElementById('box_cid_admin');
+            if (adminBox) {
+                adminBox.classList.remove('border-danger', 'bg-danger', 'bg-opacity-10');
+            }
+        }
+    }
     document.querySelectorAll('.create-concern-check').forEach(cb => {
         const col = cb.closest('.col-md-6');
         if (col && col.style.display !== 'none') {
@@ -1185,9 +1309,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '',
             staff_create_email: input => {
                 const email = input.value.trim();
-                return !email
-                    ? 'Email address is required.'
-                    : (!input.checkValidity() ? 'Enter a valid email address.' : '');
+                return email && !input.checkValidity() ? 'Enter a valid email address.' : '';
             },
             staff_create_password: input => {
                 const password = input.value.trim();
@@ -1245,13 +1367,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (message && !firstInvalidInput) firstInvalidInput = input;
             });
 
-            if (selectedCids.length === 0) {
+            if (selectedCids.length === 0 && !isAdminAccessSelected()) {
                 showConcernSelectionError('Please select at least one business concern for this staff member.');
             } else {
                 clearConcernSelectionError();
             }
 
-            if (firstInvalidInput || selectedCids.length === 0) {
+            if (firstInvalidInput || (selectedCids.length === 0 && !isAdminAccessSelected())) {
                 e.preventDefault();
                 if (firstInvalidInput) {
                     firstInvalidInput.focus();

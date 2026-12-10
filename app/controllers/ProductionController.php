@@ -3687,11 +3687,17 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT ci.*, pr.roll_piece_tag, pr.fabric_name, pr.color,
                     cat.id AS catalog_id, cat.style_code AS catalog_style_code, cat.name AS catalog_name,
-                    cat.hierarchy_path AS catalog_hierarchy
+                    COALESCE(NULLIF(cat.hierarchy_path, ''), CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, ''), NULLIF(ss_t.name, ''))) AS catalog_hierarchy,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name, ss_t.name AS sub_subcategory_name
              FROM cutting_items ci
+             LEFT JOIN cutting_logs cl ON ci.cutting_id = cl.id
+             LEFT JOIN production_programs pp ON cl.program_id = pp.id
              LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN variants v ON ci.variant_id = v.id
-             LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(pr.catalog_id, 0), v.catalog_id)
+             LEFT JOIN catalogs cat ON cat.id = COALESCE(NULLIF(pr.catalog_id, 0), NULLIF(v.catalog_id, 0), NULLIF(pp.catalog_id, 0))
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN sub_subcategories ss_t ON ss_t.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0), NULLIF(v.sub_sub_category_id, 0))
              WHERE ci.cutting_id = ?
              ORDER BY ci.program_roll_id ASC, " . self::sizeOrderSql('ci.size') . ", ci.id ASC",
             [$id]
@@ -3700,12 +3706,15 @@ class ProductionController extends Controller {
         $batchCatalogs = [];
         foreach ($items as $it) {
             $catIdKey = (int)($it['catalog_id'] ?? 0);
-            if ($catIdKey > 0 && !isset($batchCatalogs[$catIdKey])) {
-                $batchCatalogs[$catIdKey] = [
+            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? '')), trim((string)($it['sub_subcategory_name'] ?? ''))]));
+            $dispName = trim((string)($it['catalog_name'] ?? '')) ?: $hierLabel;
+            $groupKey = $catIdKey > 0 ? ('id:' . $catIdKey) : ($dispName !== '' ? ('h:' . $dispName) : '');
+            if ($groupKey !== '' && !isset($batchCatalogs[$groupKey])) {
+                $batchCatalogs[$groupKey] = [
                     'id'         => $catIdKey,
                     'style_code' => $it['catalog_style_code'] ?? '',
-                    'name'       => $it['catalog_name'] ?? '',
-                    'hierarchy'  => $it['catalog_hierarchy'] ?? '',
+                    'name'       => $dispName,
+                    'hierarchy'  => $it['catalog_hierarchy'] ?? $hierLabel,
                 ];
             }
         }
@@ -4459,7 +4468,10 @@ class ProductionController extends Controller {
         $buyerName = trim($_POST['buyer_name'] ?? '');
         $buyerPhone = trim($_POST['buyer_phone'] ?? '');
         $buyerCompany = trim($_POST['buyer_company'] ?? '');
-        $wastageCategory = trim($_POST['wastage_category'] ?? 'Cutting End-Bits (Short length ends & trims)');
+        $rawCutCats = $_POST['wastage_categories'] ?? ($_POST['wastage_category'] ?? ['Cutting End-Bits (Short length ends & trims)']);
+        if (!is_array($rawCutCats)) $rawCutCats = [$rawCutCats];
+        $selectedCutCats = array_values(array_unique(array_filter(array_map('trim', $rawCutCats), static fn($v) => $v !== '')));
+        $wastageCategory = !empty($selectedCutCats) ? implode(', ', $selectedCutCats) : 'Cutting End-Bits (Short length ends & trims)';
         $sellingRate = (float)($_POST['selling_rate'] ?? 0);
         $totalPrice = (float)($_POST['total_price'] ?? 0);
         $amountReceived = (float)($_POST['amount_received'] ?? 0);
@@ -4716,6 +4728,7 @@ class ProductionController extends Controller {
                 'status'           => "ENUM('in_progress', 'planned', 'completed') DEFAULT 'in_progress' AFTER stitching_name",
                 'cutting_id'       => "INT NULL AFTER status",
                 'tailor_id'        => "INT NULL AFTER cutting_id",
+                'tailor_ids'       => "VARCHAR(255) NULL AFTER tailor_id",
                 'stitching_date'   => "DATE NULL DEFAULT NULL AFTER tailor_id",
                 'cut_pieces'       => "INT NOT NULL DEFAULT 0 AFTER input_pieces",
                 'cut_weight'       => "DECIMAL(12,2) DEFAULT 0.00 AFTER stitched_pieces",
@@ -5158,12 +5171,29 @@ class ProductionController extends Controller {
             $perPcWeight = $defaultPerPcWeight;
             $rowTotalWeight = round($cutQty * $perPcWeight, 2);
 
+            $hierarchyInfo = ['category_name' => '', 'subcategory_name' => ''];
+            if ($catId) {
+                $hRow = DB::fetch(
+                    "SELECT cat_t.name AS category_name, sub_t.name AS subcategory_name
+                     FROM catalogs c
+                     LEFT JOIN categories cat_t ON cat_t.id = c.category_id
+                     LEFT JOIN subcategories sub_t ON sub_t.id = c.subcategory_id
+                     WHERE c.id = ?",
+                    [$catId]
+                );
+                if ($hRow) {
+                    $hierarchyInfo['category_name'] = (string)($hRow['category_name'] ?? '');
+                    $hierarchyInfo['subcategory_name'] = (string)($hRow['subcategory_name'] ?? '');
+                }
+            }
             $items[] = [
-                'cutting_item_id' => (int)$it['id'],
-                'variant_id'      => $it['variant_id'] ? (int)$it['variant_id'] : null,
-                'catalog_id'      => $catId,
-                'catalog_name'    => $catName,
-                'catalog_code'    => $catCode,
+                'cutting_item_id'  => (int)$it['id'],
+                'variant_id'       => $it['variant_id'] ? (int)$it['variant_id'] : null,
+                'catalog_id'       => $catId,
+                'catalog_name'     => $catName,
+                'catalog_code'     => $catCode,
+                'category_name'    => $hierarchyInfo['category_name'],
+                'subcategory_name' => $hierarchyInfo['subcategory_name'],
                 'size'            => $it['size'] ?: ($it['var_size'] ?: 'Free Size'),
                 'color'           => $it['roll_color'] ?: 'Standard',
                 'product_code'        => $it['product_code'] ?: ($it['var_product_code'] ?: 'Product Code'),
@@ -5323,7 +5353,11 @@ class ProductionController extends Controller {
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
         $batchNo       = trim($_POST['batch_no'] ?? '');
         $cuttingId     = (int)($_POST['cutting_id'] ?? 0);
-        $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $rawTailorIds  = $_POST['tailor_ids'] ?? ($_POST['tailor_id'] ?? []);
+        if (!is_array($rawTailorIds)) $rawTailorIds = [$rawTailorIds];
+        $tailorIds     = array_values(array_unique(array_filter(array_map('intval', $rawTailorIds), static fn($v) => $v > 0)));
+        $tailorId      = $tailorIds[0] ?? null;
+        $tailorIdsStr  = !empty($tailorIds) ? implode(',', $tailorIds) : null;
         $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : 'in_progress';
         $notes         = trim($_POST['notes'] ?? '');
@@ -5474,13 +5508,13 @@ class ProductionController extends Controller {
             DB::query(
                 "INSERT INTO stitching_logs (
                     concern_id, log_no, batch_no, stitching_name, status,
-                    cutting_id, program_id, tailor_id, stitching_date,
+                    cutting_id, program_id, tailor_id, tailor_ids, stitching_date,
                     input_pieces, cut_pieces, stitched_pieces, wastage_pieces,
                     cut_weight, stitch_weight, wastage_weight, notes,
                     created_by, created_at
                 ) VALUES (
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, NOW()
@@ -5494,6 +5528,7 @@ class ProductionController extends Controller {
                     $cuttingId,
                     $cutting['program_id'],
                     $tailorId,
+                    $tailorIdsStr,
                     $stitchingDate,
                     $totalCutQty,
                     $totalCutQty,
@@ -5621,10 +5656,15 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
+             LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+             LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5680,7 +5720,11 @@ class ProductionController extends Controller {
         }
 
         $stitchingName = strtoupper(trim($_POST['stitching_name'] ?? ''));
-        $tailorId      = !empty($_POST['tailor_id']) ? (int)$_POST['tailor_id'] : null;
+        $rawTailorIds  = $_POST['tailor_ids'] ?? ($_POST['tailor_id'] ?? []);
+        if (!is_array($rawTailorIds)) $rawTailorIds = [$rawTailorIds];
+        $tailorIds     = array_values(array_unique(array_filter(array_map('intval', $rawTailorIds), static fn($v) => $v > 0)));
+        $tailorId      = $tailorIds[0] ?? null;
+        $tailorIdsStr  = !empty($tailorIds) ? implode(',', $tailorIds) : null;
         $stitchingDate = \App\Services\VariantService::normalizeOptionalDate(isset($_POST['stitching_date']) ? (string)$_POST['stitching_date'] : null);
         $status        = in_array($_POST['status'] ?? '', ['in_progress', 'planned', 'completed']) ? $_POST['status'] : $batch['status'];
         $notes         = trim($_POST['notes'] ?? '');
@@ -5791,12 +5835,12 @@ class ProductionController extends Controller {
 
             DB::query(
                 "UPDATE stitching_logs 
-                 SET stitching_name = ?, tailor_id = ?, stitching_date = ?, status = ?,
+                 SET stitching_name = ?, tailor_id = ?, tailor_ids = ?, stitching_date = ?, status = ?,
                      stitched_pieces = ?, stitch_weight = ?, wastage_pieces = ?,
                      wastage_weight = ?, notes = ?, updated_at = NOW()
                  WHERE id = ?",
                 [
-                    $stitchingName, $tailorId, $stitchingDate, $status,
+                    $stitchingName, $tailorId, $tailorIdsStr, $stitchingDate, $status,
                     $totalStitchedQty, $totalStitchWeight, $wastagePieces,
                     $wastageWeight, $notes, $id
                 ]
@@ -5854,10 +5898,15 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
+             LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+             LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
              LEFT JOIN catalogs c ON si.catalog_id = c.id
              LEFT JOIN variants v ON si.variant_id = v.id
+             LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
+             LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5973,11 +6022,18 @@ class ProductionController extends Controller {
         $this->validateCsrf();
         $cid = Auth::concernId();
 
-        $stitchingId     = (int)($_POST['stitching_id'] ?? 0);
+        $rawBatchIds = $_POST['stitching_ids'] ?? ($_POST['stitching_id'] ?? []);
+        if (!is_array($rawBatchIds)) $rawBatchIds = [$rawBatchIds];
+        $stitchingIds = array_values(array_unique(array_filter(array_map('intval', $rawBatchIds), static fn($v) => $v > 0)));
+        $stitchingId = $stitchingIds[0] ?? 0;
+
         $buyerName       = trim($_POST['buyer_name'] ?? '');
         $buyerPhone      = trim($_POST['buyer_phone'] ?? '');
         $buyerCompany    = trim($_POST['buyer_company'] ?? '');
-        $wastageCategory = trim($_POST['wastage_category'] ?? 'Thread & Yarn Waste');
+        $rawCats         = $_POST['wastage_categories'] ?? ($_POST['wastage_category'] ?? ['Thread & Yarn Waste']);
+        if (!is_array($rawCats)) $rawCats = [$rawCats];
+        $selectedCats    = array_values(array_unique(array_filter(array_map('trim', $rawCats), static fn($v) => $v !== '')));
+        $wastageCategory = !empty($selectedCats) ? implode(', ', $selectedCats) : 'Thread & Yarn Waste';
         $unitType        = in_array($_POST['unit_type'] ?? '', ['KG', 'Pcs']) ? $_POST['unit_type'] : 'KG';
         $quantity        = (float)($_POST['quantity'] ?? 0);
         $sellingRate     = (float)($_POST['selling_rate'] ?? 0);
@@ -6080,11 +6136,14 @@ class ProductionController extends Controller {
             );
             $saleId = (int)DB::lastInsertId();
 
-            // Update sold wastage quantity on stitching_logs
-            DB::query(
-                "UPDATE stitching_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
-                [$quantity, $stitchingId]
-            );
+            // Update sold wastage quantity on all selected stitching_logs
+            $qtyPerBatch = count($stitchingIds) > 0 ? round($quantity / count($stitchingIds), 2) : $quantity;
+            foreach ($stitchingIds as $sid) {
+                DB::query(
+                    "UPDATE stitching_logs SET sold_wastage_qty = sold_wastage_qty + ? WHERE id = ?",
+                    [$qtyPerBatch, $sid]
+                );
+            }
 
             // Inward cash transaction if cash account exists
             if ($amountReceived > 0) {
@@ -6581,6 +6640,16 @@ class ProductionController extends Controller {
                        sl.batch_no AS stitching_batch_no, sl.stitching_name,
                        COALESCE(p.program_no, sl.batch_no, qi.batch_no, 'PRG') AS program_no,
                        COALESCE(cat.name, p.program_name, sl.stitching_name, v.name, 'Garment Product') AS product_name,
+                       (SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(cat_i.name, ''), NULLIF(CONCAT_WS(' › ', NULLIF(c_t.name, ''), NULLIF(s_t.name, '')), '')) SEPARATOR ', ')
+                        FROM qc_inspection_items qii_c
+                        LEFT JOIN variants v_i ON qii_c.variant_id = v_i.id
+                        LEFT JOIN stitching_items si_i ON (si_i.stitching_id = qi.stitching_batch_id AND si_i.variant_id = qii_c.variant_id)
+                        LEFT JOIN cutting_items ci_i ON si_i.cutting_item_id = ci_i.id
+                        LEFT JOIN program_rolls pr_i ON ci_i.program_roll_id = pr_i.id
+                        LEFT JOIN catalogs cat_i ON cat_i.id = COALESCE(NULLIF(qii_c.catalog_id, 0), NULLIF(v_i.catalog_id, 0), NULLIF(p.catalog_id, 0))
+                        LEFT JOIN categories c_t ON c_t.id = COALESCE(NULLIF(pr_i.category_id, 0), NULLIF(cat_i.category_id, 0), NULLIF(v_i.category_id, 0))
+                        LEFT JOIN subcategories s_t ON s_t.id = COALESCE(NULLIF(pr_i.subcategory_id, 0), NULLIF(cat_i.subcategory_id, 0), NULLIF(v_i.subcategory_id, 0))
+                        WHERE qii_c.qc_id = qi.id) AS catalog_summary,
                        COALESCE(u.name, 'System Administrator') AS inspector_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM qc_inspection_items WHERE qc_id = qi.id) AS variant_count,
@@ -7808,10 +7877,28 @@ class ProductionController extends Controller {
         );
 
         $items = DB::fetchAll("
-            SELECT qii.*, cat.name AS catalog_name, cat.hierarchy_path
+            SELECT qii.*,
+                   MAX(COALESCE(NULLIF(cat.name, ''), NULLIF(cat_v.name, ''), NULLIF(cat_p.name, ''))) AS catalog_name,
+                   MAX(COALESCE(
+                       NULLIF(cat.hierarchy_path, ''),
+                       NULLIF(cat_v.hierarchy_path, ''),
+                       NULLIF(cat_p.hierarchy_path, ''),
+                       NULLIF(CONCAT_WS(' › ', NULLIF(cat_t.name, ''), NULLIF(sub_t.name, '')), '')
+                   )) AS hierarchy_path
             FROM qc_inspection_items qii
+            LEFT JOIN qc_inspections qi ON qii.qc_id = qi.id
+            LEFT JOIN variants v ON qii.variant_id = v.id
+            LEFT JOIN stitching_items si ON (si.stitching_id = qi.stitching_batch_id AND si.variant_id = qii.variant_id)
+            LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
+            LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
             LEFT JOIN catalogs cat ON qii.catalog_id = cat.id
+            LEFT JOIN catalogs cat_v ON v.catalog_id = cat_v.id
+            LEFT JOIN production_programs pp ON qi.program_id = pp.id
+            LEFT JOIN catalogs cat_p ON pp.catalog_id = cat_p.id
+            LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(cat_v.category_id, 0), NULLIF(v.category_id, 0))
+            LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(cat_v.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
             WHERE qii.qc_id = ?
+            GROUP BY qii.id
             ORDER BY qii.id ASC
         ", [$id]);
 
@@ -8296,6 +8383,16 @@ class ProductionController extends Controller {
                        sl.batch_no AS stitching_batch_no, sl.stitching_name,
                        COALESCE(p.program_no, sl.batch_no, qc.batch_no, 'PRG') AS program_no,
                        COALESCE(cat.name, p.program_name, sl.stitching_name, v.name, 'Garment Product') AS product_name,
+                       (SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(cat_i.name, ''), NULLIF(CONCAT_WS(' › ', NULLIF(c_t.name, ''), NULLIF(s_t.name, '')), '')) SEPARATOR ', ')
+                        FROM qc_inspection_items qii_c
+                        LEFT JOIN variants v_i ON qii_c.variant_id = v_i.id
+                        LEFT JOIN stitching_items si_i ON (si_i.stitching_id = qi.stitching_batch_id AND si_i.variant_id = qii_c.variant_id)
+                        LEFT JOIN cutting_items ci_i ON si_i.cutting_item_id = ci_i.id
+                        LEFT JOIN program_rolls pr_i ON ci_i.program_roll_id = pr_i.id
+                        LEFT JOIN catalogs cat_i ON cat_i.id = COALESCE(NULLIF(qii_c.catalog_id, 0), NULLIF(v_i.catalog_id, 0), NULLIF(p.catalog_id, 0))
+                        LEFT JOIN categories c_t ON c_t.id = COALESCE(NULLIF(pr_i.category_id, 0), NULLIF(cat_i.category_id, 0), NULLIF(v_i.category_id, 0))
+                        LEFT JOIN subcategories s_t ON s_t.id = COALESCE(NULLIF(pr_i.subcategory_id, 0), NULLIF(cat_i.subcategory_id, 0), NULLIF(v_i.subcategory_id, 0))
+                        WHERE qii_c.qc_id = qi.id) AS catalog_summary,
                        COALESCE(u.name, 'System Administrator') AS inspector_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM qc_inspection_items WHERE qc_id = qc.id) AS variant_count,

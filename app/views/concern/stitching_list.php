@@ -388,25 +388,37 @@
                         <label class="form-label fw-semibold text-dark mb-1">
                             Select Stitching Module Batch / Program <span class="text-danger">*</span>
                         </label>
-                        <select name="stitching_id" id="scrapStitchingBatch" class="form-select" required <?= empty($saleEligibleBatches) ? 'disabled' : '' ?>>
-                            <?php if (empty($saleEligibleBatches)): ?>
+                        <?php if (empty($saleEligibleBatches)): ?>
+                            <select name="stitching_id" id="scrapStitchingBatch" class="form-select" disabled>
                                 <option value="" disabled selected>-- No Available Stitching Batches --</option>
-                            <?php else: ?>
-                                <option value="">-- Select Completed / In-Progress Stitching Batch --</option>
-                                <?php foreach ($saleEligibleBatches as $sb): ?>
-                                    <option value="<?= $sb['id'] ?>"
-                                            data-name="<?= htmlspecialchars($sb['stitching_name'] ?: 'Stitching Batch') ?>"
-                                            data-batch="<?= htmlspecialchars($sb['display_batch_no']) ?>"
-                                            data-cut="<?= (int)$sb['cut_pieces'] ?>"
-                                            data-stitched="<?= (int)$sb['stitched_pieces'] ?>"
-                                            data-weight="<?= (float)$sb['stitch_weight'] ?>"
-                                            data-sold="<?= (float)$sb['sold_wastage_qty'] ?>"
-                                            data-wastage="<?= (float)$sb['wastage_weight'] ?>">
-                                        <?= htmlspecialchars($sb['display_batch_no'] . ' - ' . ($sb['stitching_name'] ?: 'Lot') . ' (Cut: ' . (int)$sb['cut_pieces'] . ' pcs | Stitched: ' . (int)$sb['stitched_pieces'] . ' pcs)') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </select>
+                            </select>
+                        <?php else: ?>
+                            <div class="dropdown" id="scrapBatchMultiDropdown">
+                                <button class="form-select text-start text-truncate" type="button" id="scrapBatchDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    -- Select Completed / In-Progress Stitching Batch --
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;" id="scrapBatchDropdownMenu">
+                                    <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
+                                        <input type="text" class="form-control form-control-sm" id="scrapBatchSearchInput" placeholder="Search batch..." autocomplete="off">
+                                        <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapBatchSelectAllBtn">All</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap px-2" id="scrapBatchClearAllBtn">Clear</button>
+                                    </div>
+                                    <?php foreach ($saleEligibleBatches as $sb): ?>
+                                        <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 scrap-batch-opt-item" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 scrap-batch-cb" name="stitching_ids[]" value="<?= $sb['id'] ?>"
+                                                   data-name="<?= htmlspecialchars($sb['stitching_name'] ?: 'Stitching Batch') ?>"
+                                                   data-batch="<?= htmlspecialchars($sb['display_batch_no']) ?>"
+                                                   data-cut="<?= (int)$sb['cut_pieces'] ?>"
+                                                   data-stitched="<?= (int)$sb['stitched_pieces'] ?>"
+                                                   data-weight="<?= (float)$sb['stitch_weight'] ?>"
+                                                   data-sold="<?= (float)$sb['sold_wastage_qty'] ?>"
+                                                   data-wastage="<?= (float)$sb['wastage_weight'] ?>">
+                                            <span class="small text-wrap"><?= htmlspecialchars($sb['display_batch_no'] . ' - ' . ($sb['stitching_name'] ?: 'Lot') . ' (Cut: ' . (int)$sb['cut_pieces'] . ' pcs | Stitched: ' . (int)$sb['stitched_pieces'] . ' pcs)') ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
 
                         <?php if (empty($saleEligibleBatches)): ?>
                             <div class="alert alert-warning border-warning-subtle py-2 px-3 small mt-2 mb-0 d-flex align-items-center gap-2">
@@ -461,13 +473,33 @@
                             <label class="form-label fw-semibold text-dark mb-1">
                                 Stitching Waste Category <span class="text-danger">*</span>
                             </label>
-                            <select name="wastage_category" class="form-select" required>
-                                <option value="Thread & Yarn Waste">Thread & Yarn Waste</option>
-                                <option value="Fabric Trimming / Strips">Fabric Trimming / Strips</option>
-                                <option value="Rejected Cut Pieces / Defective Garments">Rejected Cut Pieces / Defective Garments</option>
-                                <option value="Bale Scrap">Bale Scrap</option>
-                                <option value="General Production Waste">General Production Waste</option>
-                            </select>
+                            <?php
+                                $wasteCats = [
+                                    'Thread & Yarn Waste',
+                                    'Fabric Trimming / Strips',
+                                    'Rejected Cut Pieces / Defective Garments',
+                                    'Bale Scrap',
+                                    'General Production Waste',
+                                ];
+                            ?>
+                            <div class="dropdown" id="scrapWasteCatMultiDropdown">
+                                <button class="form-select text-start text-truncate" type="button" id="scrapWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    Thread &amp; Yarn Waste
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 240px; overflow-y: auto;" id="scrapWasteCatDropdownMenu">
+                                    <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
+                                        <input type="text" class="form-control form-control-sm" id="scrapWasteCatSearchInput" placeholder="Search category..." autocomplete="off">
+                                        <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapWasteCatSelectAllBtn">All</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap px-2" id="scrapWasteCatClearAllBtn">Clear</button>
+                                    </div>
+                                    <?php foreach ($wasteCats as $idx => $wc): ?>
+                                        <label class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 scrap-cat-opt-item" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 scrap-cat-cb" name="wastage_categories[]" value="<?= htmlspecialchars($wc) ?>" <?= $idx === 0 ? 'checked' : '' ?>>
+                                            <span class="small"><?= htmlspecialchars($wc) ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold text-dark mb-1">
@@ -962,7 +994,94 @@ document.addEventListener('DOMContentLoaded', function () {
         if (calcDisplay) calcDisplay.textContent = 'Enter a selling rate or total sale price to calculate.';
     }
 
-    if (batchSelect) {
+    const batchMenu = document.getElementById('scrapBatchDropdownMenu');
+    const batchBtn = document.getElementById('scrapBatchDropdownBtn');
+    const syncScrapBatchSelection = function () {
+        if (!batchMenu || !batchBtn) return;
+        const checked = Array.from(batchMenu.querySelectorAll('.scrap-batch-cb:checked'));
+        if (!checked.length) {
+            batchBtn.textContent = '-- Select Completed / In-Progress Stitching Batch --';
+            if (chipDiv) chipDiv.style.display = 'none';
+            if (infoBox) infoBox.style.display = 'none';
+            pricingMode = null;
+            if (inputRate) inputRate.value = '';
+            clearScrapPricing();
+            return;
+        }
+        const labels = checked.map(cb => cb.dataset.batch || cb.dataset.name);
+        batchBtn.textContent = labels.join(', ');
+        let totalCut = 0, totalStitched = 0, totalWeight = 0, totalSold = 0;
+        checked.forEach(cb => {
+            totalCut += parseFloat(cb.dataset.cut || '0');
+            totalStitched += parseFloat(cb.dataset.stitched || '0');
+            totalWeight += parseFloat(cb.dataset.weight || '0');
+            totalSold += parseFloat(cb.dataset.sold || '0');
+        });
+        if (chipText) chipText.textContent = labels.join(', ');
+        if (chipDiv) chipDiv.style.display = 'inline-block';
+        if (infoReceived) infoReceived.textContent = totalCut + ' pcs';
+        if (infoStitched) infoStitched.textContent = totalStitched + ' pcs';
+        if (infoWeight) infoWeight.textContent = totalWeight.toFixed(2) + ' kg';
+        if (infoSold) infoSold.textContent = totalSold.toFixed(2) + ' kg';
+        if (infoBox) infoBox.style.display = 'block';
+    };
+    if (batchMenu) {
+        batchMenu.addEventListener('change', syncScrapBatchSelection);
+        document.getElementById('scrapBatchSearchInput')?.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            batchMenu.querySelectorAll('.scrap-batch-opt-item').forEach(item => {
+                item.classList.toggle('d-none', q !== '' && !item.textContent.toLowerCase().includes(q));
+            });
+        });
+        document.getElementById('scrapBatchSelectAllBtn')?.addEventListener('click', function () {
+            batchMenu.querySelectorAll('.scrap-batch-opt-item:not(.d-none) .scrap-batch-cb').forEach(cb => { cb.checked = true; });
+            syncScrapBatchSelection();
+        });
+        document.getElementById('scrapBatchClearAllBtn')?.addEventListener('click', function () {
+            batchMenu.querySelectorAll('.scrap-batch-cb').forEach(cb => { cb.checked = false; });
+            syncScrapBatchSelection();
+        });
+    }
+
+    const catMenu = document.getElementById('scrapWasteCatDropdownMenu');
+    const catBtn = document.getElementById('scrapWasteCatDropdownBtn');
+    const syncScrapWasteCat = function () {
+        if (!catMenu || !catBtn) return;
+        const checked = Array.from(catMenu.querySelectorAll('.scrap-cat-cb:checked')).map(cb => cb.value);
+        catBtn.textContent = checked.length ? checked.join(', ') : '-- Select Waste Category --';
+    };
+    if (catMenu) {
+        catMenu.addEventListener('change', syncScrapWasteCat);
+        document.getElementById('scrapWasteCatSearchInput')?.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            catMenu.querySelectorAll('.scrap-cat-opt-item').forEach(item => {
+                item.classList.toggle('d-none', q !== '' && !item.textContent.toLowerCase().includes(q));
+            });
+        });
+        document.getElementById('scrapWasteCatSelectAllBtn')?.addEventListener('click', function () {
+            catMenu.querySelectorAll('.scrap-cat-opt-item:not(.d-none) .scrap-cat-cb').forEach(cb => { cb.checked = true; });
+            syncScrapWasteCat();
+        });
+        document.getElementById('scrapWasteCatClearAllBtn')?.addEventListener('click', function () {
+            catMenu.querySelectorAll('.scrap-cat-cb').forEach(cb => { cb.checked = false; });
+            syncScrapWasteCat();
+        });
+        syncScrapWasteCat();
+    }
+
+    document.getElementById('formSellStitchingWastage')?.addEventListener('submit', function (e) {
+        if (batchMenu && batchMenu.querySelectorAll('.scrap-batch-cb:checked').length === 0) {
+            e.preventDefault();
+            alert('Please select at least one Stitching Module Batch / Program.');
+            return;
+        }
+        if (catMenu && catMenu.querySelectorAll('.scrap-cat-cb:checked').length === 0) {
+            e.preventDefault();
+            alert('Please select at least one Stitching Waste Category.');
+        }
+    });
+
+    if (false && batchSelect) {
         batchSelect.addEventListener('change', function () {
             const opt = this.options[this.selectedIndex];
             if (!opt || !this.value) {

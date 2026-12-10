@@ -233,9 +233,13 @@
                                             <small class="text-muted ms-1"><?= htmlspecialchars($it['fabric_name'] ?? '') ?></small>
                                         </td>
                                         <td>
-                                            <?php if (!empty($it['catalog_name'])): ?>
+                                            <?php
+                                                $cutHier = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? '')), trim((string)($it['sub_subcategory_name'] ?? ''))]));
+                                                $cutCatLabel = !empty($it['catalog_name']) ? $it['catalog_name'] : $cutHier;
+                                            ?>
+                                            <?php if ($cutCatLabel !== ''): ?>
                                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
-                                                    <?= !empty($it['catalog_style_code']) ? '[' . htmlspecialchars($it['catalog_style_code']) . '] ' : '' ?><?= htmlspecialchars($it['catalog_name']) ?>
+                                                    <?= !empty($it['catalog_style_code']) ? '[' . htmlspecialchars($it['catalog_style_code']) . '] ' : '' ?><?= htmlspecialchars($cutCatLabel) ?>
                                                 </span>
                                             <?php else: ?>
                                                 <span class="text-muted">-</span>

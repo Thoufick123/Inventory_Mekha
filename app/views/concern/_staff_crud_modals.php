@@ -72,7 +72,7 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
                             <i class="bi bi-envelope me-1 text-primary"></i> Email Address *
                         </label>
-                        <input type="email" name="email" id="edit_staff_email" class="form-control" required>
+                        <input type="email" name="email" id="edit_staff_email" class="form-control">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1">
@@ -119,6 +119,15 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                         </div>
                     </div>
                     <div class="row g-2">
+                        <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                            <div class="col-md-6">
+                                <label class="border rounded-3 p-2 bg-white d-flex align-items-center gap-2 h-100" id="edit_box_cid_admin" style="cursor: pointer;">
+                                    <input class="form-check-input m-0" type="checkbox" name="is_admin_access" value="1" id="edit_concern_admin" onchange="onEditAdminAccessToggle()">
+                                    <span class="small fw-bold text-dark flex-grow-1"><i class="bi bi-shield-lock-fill text-danger me-1"></i> Admin</span>
+                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 font-monospace">SUPER ADMIN</span>
+                                </label>
+                            </div>
+                        <?php endif; ?>
                         <?php foreach ($allConcerns as $c): ?>
                             <div class="col-md-6">
                                 <label class="border rounded-3 p-2 bg-white d-flex align-items-center gap-2 h-100">
@@ -198,15 +207,13 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
                             </thead>
                             <tbody>
                                 <?php if (!empty($groupedModules)): 
-                                    $modalGroupOrder = $groupOrder ?? ['Purchase', 'Production', 'Stock', 'Sales', 'Shop', 'Finance', 'Staff'];
+                                    $modalGroupOrder = $groupOrder ?? ['Super Admin', 'Purchase', 'Production', 'Stock', 'Sales', 'Shop', 'Finance', 'Staff'];
                                     foreach (array_keys($groupedModules) as $grpKey) {
-                                        if ($grpKey === 'Super Admin') continue;
                                         if (!in_array($grpKey, $modalGroupOrder, true)) {
                                             $modalGroupOrder[] = $grpKey;
                                         }
                                     }
                                     foreach ($modalGroupOrder as $grpName):
-                                        if ($grpName === 'Super Admin') continue;
                                 ?>
                                         <?php if (empty($groupedModules[$grpName])) continue; ?>
                                         <tr class="table-secondary matrix-group-header" data-group="<?= htmlspecialchars($grpName) ?>">
@@ -348,6 +355,7 @@ $staffRoles = $staffRoles ?? $allRoles ?? [];
 
 <script>
 window.concernModules = window.concernModules || <?= json_encode($concernModules ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+window.allModules = window.allModules || <?= json_encode(array_map(fn($m) => ['id' => (int)$m['id'], 'code' => $m['code']], $modules ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 window.staffConcerns = <?= json_encode($allConcerns ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 window.editRolePerms = <?= json_encode($allRolePerms ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 window.editConcernPerms = {};
@@ -569,7 +577,70 @@ function getEditSelectedConcernIds() {
         .filter((id, index, list) => id > 0 && list.indexOf(id) === index);
 }
 
+const ADMIN_EDIT_OPTIONAL_CODES = ['backup', 'printer_config'];
+
+function getEditAdminOptionalModuleIds() {
+    return (window.allModules || [])
+        .filter(m => ADMIN_EDIT_OPTIONAL_CODES.includes(m.code))
+        .map(m => parseInt(m.id));
+}
+
+function isEditAdminSelected() {
+    const adminCb = document.getElementById('edit_concern_admin');
+    return Boolean(adminCb && adminCb.checked);
+}
+
+function grantEditFullAdminPermissions() {
+    const selectedIds = getEditSelectedConcernIds();
+    const allMids = (window.allModules || []).map(m => parseInt(m.id));
+    const optionalIds = getEditAdminOptionalModuleIds();
+    selectedIds.forEach(cid => {
+        if (!window.editConcernPerms[cid]) window.editConcernPerms[cid] = {};
+        allMids.forEach(mid => {
+            if (optionalIds.includes(mid)) {
+                if (!window.editConcernPerms[cid][mid]) {
+                    window.editConcernPerms[cid][mid] = { view: 0, add: 0, edit: 0, delete: 0, edit_price: 0 };
+                }
+            } else {
+                window.editConcernPerms[cid][mid] = { view: 1, add: 1, edit: 1, delete: 1, edit_price: 0 };
+            }
+        });
+    });
+}
+
+function onEditAdminAccessToggle() {
+    markEditPermsDirty();
+    const adminCb = document.getElementById('edit_concern_admin');
+    const adminBox = document.getElementById('edit_box_cid_admin');
+    const isAdmin = Boolean(adminCb && adminCb.checked);
+    if (adminBox) {
+        adminBox.classList.toggle('border-danger', isAdmin);
+        adminBox.classList.toggle('bg-danger', isAdmin);
+        adminBox.classList.toggle('bg-opacity-10', isAdmin);
+    }
+    if (isAdmin) {
+        document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = true; });
+        grantEditFullAdminPermissions();
+    } else {
+        document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = false; });
+        window.editConcernPerms = {};
+        window.activeEditConcernId = null;
+        document.querySelectorAll('#modalEditStaff .edit-matrix-perm-check').forEach(cb => {
+            cb.checked = false;
+            cb.disabled = false;
+            cb.removeAttribute('title');
+        });
+    }
+    onEditConcernSelectionChanged();
+}
+
 function selectAllEditConcerns(checked) {
+    if (!checked) {
+        const adminCb = document.getElementById('edit_concern_admin');
+        if (adminCb) adminCb.checked = false;
+        const adminBox = document.getElementById('edit_box_cid_admin');
+        if (adminBox) adminBox.classList.remove('border-danger', 'bg-danger', 'bg-opacity-10');
+    }
     document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = checked; });
     if (!checked) {
         const first = document.querySelector('#modalEditStaff .edit-concern-check');
@@ -657,8 +728,12 @@ function saveActiveEditConcernPerms() {
 function applyEditConcernView(cid) {
     if (!cid) return;
     const concern = (window.staffConcerns || []).find(c => parseInt(c.id) === cid);
-    const allowedConcern = (window.concernModules[cid] || []).map(Number);
+    const adminMode = isEditAdminSelected();
+    const allowedConcern = adminMode
+        ? (window.allModules || []).map(m => parseInt(m.id))
+        : (window.concernModules[cid] || []).map(Number);
     const allowed = allowedConcern;
+    const optionalIds = adminMode ? getEditAdminOptionalModuleIds() : [];
     const permissions = window.editConcernPerms[cid] || {};
     const groupCounts = {};
     document.querySelectorAll('#modalEditStaff .matrix-mod-row').forEach(row => {
@@ -667,11 +742,19 @@ function applyEditConcernView(cid) {
         const visible = allowed.includes(mid);
         row.style.display = visible ? '' : 'none';
         if (visible) groupCounts[group] = (groupCounts[group] || 0) + 1;
+        const isAdminLocked = adminMode && !optionalIds.includes(mid);
         ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(action => {
             const checkbox = document.getElementById('edit_m_' + action + '_' + mid);
             if (!checkbox) return;
-            checkbox.disabled = false;
-            checkbox.checked = !!(permissions[mid] && permissions[mid][action]);
+            if (isAdminLocked && action !== 'edit_price') {
+                checkbox.checked = true;
+                checkbox.disabled = true;
+                checkbox.setAttribute('title', 'Always enabled for Admin');
+            } else {
+                checkbox.disabled = false;
+                checkbox.checked = !!(permissions[mid] && permissions[mid][action]);
+                checkbox.removeAttribute('title');
+            }
         });
     });
     document.querySelectorAll('#modalEditStaff .matrix-group-header').forEach(header => {
@@ -679,7 +762,11 @@ function applyEditConcernView(cid) {
         header.style.display = groupCounts[group] ? '' : 'none';
     });
     const statusBadge = document.getElementById('edit_matrix_status_badge');
-    if (statusBadge) statusBadge.innerHTML = `<i class="bi bi-shield-check me-1 text-primary"></i> ${allowed.length} modules for ${escapeStaffHtml(concern ? concern.name : 'selected concern')}`;
+    if (statusBadge) {
+        statusBadge.innerHTML = adminMode
+            ? `<i class="bi bi-shield-lock-fill me-1 text-danger"></i> Admin mode: ${allowed.length} modules (${escapeStaffHtml(concern ? concern.name : 'selected concern')})`
+            : `<i class="bi bi-shield-check me-1 text-primary"></i> ${allowed.length} modules for ${escapeStaffHtml(concern ? concern.name : 'selected concern')}`;
+    }
     updateEditHeaderCheckboxesState();
 }
 
@@ -748,6 +835,10 @@ function openEditStaffModal(stf) {
     window.editPrimaryConcernId = parseInt(stf.concern_id) || 0;
     window.activeEditConcernId = null;
     window.editConcernPerms = {};
+    const editAdminCb = document.getElementById('edit_concern_admin');
+    if (editAdminCb) editAdminCb.checked = false;
+    const editAdminBox = document.getElementById('edit_box_cid_admin');
+    if (editAdminBox) editAdminBox.classList.remove('border-danger', 'bg-danger', 'bg-opacity-10');
     document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = false; });
     document.querySelectorAll('#modalEditStaff .edit-matrix-perm-check').forEach(cb => { cb.checked = false; cb.disabled = false; });
     document.querySelectorAll('#modalEditStaff .matrix-mod-row, #modalEditStaff .matrix-group-header').forEach(row => { row.style.display = 'none'; });
@@ -768,6 +859,15 @@ function openEditStaffModal(stf) {
                 }
                 const roleId = parseInt(stf.role_id || (data.user && data.user.role_id) || 0);
                 setVal('edit_staff_role_id', roleId || '');
+                const isAdminAcc = Boolean(data.is_admin_access);
+                const adminCbEl = document.getElementById('edit_concern_admin');
+                const adminBoxEl = document.getElementById('edit_box_cid_admin');
+                if (adminCbEl) adminCbEl.checked = isAdminAcc;
+                if (adminBoxEl) {
+                    adminBoxEl.classList.toggle('border-danger', isAdminAcc);
+                    adminBoxEl.classList.toggle('bg-danger', isAdminAcc);
+                    adminBoxEl.classList.toggle('bg-opacity-10', isAdminAcc);
+                }
                 const concernIds = Array.isArray(data.concern_ids) ? data.concern_ids.map(Number) : [];
                 if (window.editPrimaryConcernId && !concernIds.includes(window.editPrimaryConcernId)) concernIds.unshift(window.editPrimaryConcernId);
                 if (!concernIds.length && window.editPrimaryConcernId) concernIds.push(window.editPrimaryConcernId);

@@ -108,18 +108,25 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
     </div>
 
     <!-- View Mode Switcher -->
-    <ul class="nav nav-pills p-1 bg-light border rounded-3 gap-1 d-inline-flex mb-3 d-print-none" id="viewModeTabs" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active px-3 py-2 fw-semibold d-flex align-items-center gap-2" id="tabInteractiveBtn" data-bs-toggle="pill" data-bs-target="#paneInteractive" type="button" role="tab">
-                <i class="bi bi-layout-text-window-reverse"></i> Interactive Breakdown
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-3 d-print-none">
+        <ul class="nav nav-pills p-1 bg-light border rounded-3 gap-1 d-inline-flex mb-0" id="viewModeTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active px-3 py-2 fw-semibold d-flex align-items-center gap-2" id="tabInteractiveBtn" data-bs-toggle="pill" data-bs-target="#paneInteractive" type="button" role="tab">
+                    <i class="bi bi-layout-text-window-reverse"></i> Interactive Breakdown
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link px-3 py-2 fw-semibold d-flex align-items-center gap-2" id="tabInvoicePrintBtn" data-bs-toggle="pill" data-bs-target="#paneInvoicePrint" type="button" role="tab">
+                    <i class="bi bi-receipt-cutoff"></i> Tax Invoice Print Format
+                </button>
+            </li>
+        </ul>
+        <?php if (($currentModule ?? '') !== 'product_adding' && ($bill['source_module'] ?? 'purchase_billing') !== 'product_adding'): ?>
+            <button type="button" class="btn btn-outline-primary fw-semibold px-3 py-2 d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#productAddingDetailsModal">
+                <i class="bi bi-box-seam"></i> Product Adding Details
             </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link px-3 py-2 fw-semibold d-flex align-items-center gap-2" id="tabInvoicePrintBtn" data-bs-toggle="pill" data-bs-target="#paneInvoicePrint" type="button" role="tab">
-                <i class="bi bi-receipt-cutoff"></i> Tax Invoice Print Format
-            </button>
-        </li>
-    </ul>
+        <?php endif; ?>
+    </div>
 
     <div class="tab-content" id="viewModeTabContent">
         <!-- PANE 1: INTERACTIVE BREAKDOWN -->
@@ -699,9 +706,9 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             ?>
                                 <tr>
                                     <td class="text-center fw-semibold text-muted"><?= $printIdx++ ?></td>
-                                    <td>
-                                        <div class="fw-bold font-monospace text-dark nowrap-num"><?= htmlspecialchars($dispCode) ?></div>
-                                        <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem; font-weight: normal;"><?= $secName ?></span>
+                                    <td style="white-space: normal; word-break: break-word;">
+                                        <div class="fw-bold font-monospace text-dark" style="white-space: normal; line-height: 1.2;"><?= htmlspecialchars($dispCode) ?></div>
+                                        <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem; font-weight: normal; white-space: normal;"><?= $secName ?></span>
                                     </td>
                                     <td class="text-start">
                                         <div class="fw-bold text-dark"><?= $displayTitle ?></div>
@@ -1044,3 +1051,133 @@ function triggerInvoicePrint() {
     }, 200);
 }
 </script>
+
+<?php
+$paBill = null;
+$paItems = [];
+$invNoForPa = trim((string)($bill['supplier_invoice_no'] ?? ''));
+if ($invNoForPa !== '') {
+    $paBill = \App\Core\DB::fetch(
+        "SELECT pb.*, s.name AS supplier_name
+         FROM purchase_bills pb
+         LEFT JOIN suppliers s ON pb.supplier_id = s.id
+         WHERE pb.concern_id = ? AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
+           AND pb.source_module = 'product_adding'
+         ORDER BY pb.id DESC LIMIT 1",
+        [(int)$bill['concern_id'], $invNoForPa]
+    );
+    if ($paBill) {
+        $paItems = \App\Core\DB::fetchAll(
+            "SELECT * FROM purchase_bill_items WHERE purchase_bill_id = ? ORDER BY id ASC",
+            [(int)$paBill['id']]
+        );
+    }
+}
+?>
+<!-- Product Adding Details Modal -->
+<div class="modal fade d-print-none" id="productAddingDetailsModal" tabindex="-1" aria-labelledby="productAddingDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="productAddingDetailsModalLabel">
+                        <i class="bi bi-box-seam text-primary me-2"></i>Product Adding Complete Details
+                    </h5>
+                    <small class="text-muted">Supplier Invoice: <strong><?= htmlspecialchars($invNoForPa ?: '—') ?></strong></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if (!$paBill): ?>
+                    <div class="alert alert-info mb-0">
+                        No matching <strong>Product Adding</strong> record found for invoice <strong><?= htmlspecialchars($invNoForPa ?: '—') ?></strong>.
+                    </div>
+                <?php else: ?>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3">
+                            <div class="border rounded-3 p-2 bg-light">
+                                <div class="small text-muted">Product Adding Bill</div>
+                                <div class="fw-bold"><?= htmlspecialchars($paBill['bill_no'] ?? '—') ?></div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border rounded-3 p-2 bg-light">
+                                <div class="small text-muted">Purchase Date</div>
+                                <div class="fw-bold"><?= htmlspecialchars($paBill['bill_date'] ?? '—') ?></div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border rounded-3 p-2 bg-light">
+                                <div class="small text-muted">Total Items</div>
+                                <div class="fw-bold"><?= count($paItems) ?></div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border rounded-3 p-2 bg-light">
+                                <div class="small text-muted">Net Amount</div>
+                                <div class="fw-bold text-success">₹<?= number_format((float)($paBill['net_amount'] ?? 0), 2) ?></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive border rounded-3">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-dark small">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Type</th>
+                                    <th>Item Name / Code</th>
+                                    <th>Color / Pattern</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Weight (kg)</th>
+                                    <th class="text-end">Unit Price</th>
+                                    <th>HSN / GST</th>
+                                    <th>Purchase / Expiry</th>
+                                    <th class="text-end">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="small">
+                                <?php foreach ($paItems as $idx => $it): ?>
+                                    <tr>
+                                        <td><?= $idx + 1 ?></td>
+                                        <td><span class="badge bg-secondary-subtle text-dark"><?= htmlspecialchars($it['section_type'] ?? '—') ?></span></td>
+                                        <td>
+                                            <div class="fw-semibold"><?= htmlspecialchars($it['item_name'] ?? '—') ?></div>
+                                            <?php if (!empty($it['item_code'])): ?>
+                                                <div class="text-muted" style="font-size: 0.75rem;">Code: <?= htmlspecialchars($it['item_code']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= htmlspecialchars(trim(($it['color'] ?? '') . ' ' . ($it['pattern'] ?? '')) ?: '—') ?></td>
+                                        <?php
+                                            $paWeight = (float)($it['net_weight'] ?? ($it['gross_weight'] ?? ($it['weight_per_roll'] ?? 0)));
+                                            $paTotal = (float)($it['total_price'] ?? 0) + (float)($it['tax_amount'] ?? 0);
+                                            if ($paTotal <= 0) {
+                                                $paTotal = (float)($it['qty'] ?? 0) * (float)($it['unit_price'] ?? 0);
+                                            }
+                                        ?>
+                                        <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 2) ?></td>
+                                        <td class="text-end"><?= number_format($paWeight, 2) ?></td>
+                                        <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 2) ?></td>
+                                        <td>
+                                            <div><?= htmlspecialchars($it['hsn_code'] ?? '—') ?></div>
+                                            <div class="text-muted" style="font-size: 0.75rem;"><?= number_format((float)($it['gst_rate'] ?? 0), 2) ?>%</div>
+                                        </td>
+                                        <td>
+                                            <div><?= htmlspecialchars($it['purchase_date'] ?? '—') ?></div>
+                                            <?php if (!empty($it['expiry_date'])): ?>
+                                                <div class="text-muted" style="font-size: 0.75rem;">Exp: <?= htmlspecialchars($it['expiry_date']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end fw-bold">₹<?= number_format($paTotal, 2) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>

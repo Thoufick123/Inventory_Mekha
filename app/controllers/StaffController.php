@@ -149,7 +149,8 @@ class StaffController extends Controller {
             DB::query("UPDATE modules SET is_super_admin_only = 1, group_name = 'Super Admin' WHERE code IN ('admin_dashboard', 'admin_concerns')");
             DB::query("DELETE cm FROM concern_modules cm JOIN modules m ON cm.module_id = m.id WHERE m.is_super_admin_only = 1");
             DB::query("DELETE rp FROM role_permissions rp JOIN modules m ON rp.module_id = m.id WHERE m.is_super_admin_only = 1 AND rp.role_id > 1");
-            DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1");
+            DB::query("DELETE up FROM user_permissions up JOIN modules m ON up.module_id = m.id WHERE m.is_super_admin_only = 1 AND m.code != 'backup'");
+            $this->ensureBackupModule();
 
             // Purge obsolete modules
             $obsoleteCodes = ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'];
@@ -382,15 +383,29 @@ class StaffController extends Controller {
         ]);
     }
 
+    private function ensureBackupModule(): void {
+        try {
+            $exists = DB::fetchValue("SELECT id FROM modules WHERE code = 'backup' LIMIT 1");
+            if (!$exists) {
+                DB::query(
+                    "INSERT INTO modules (code, name, icon, sort_order, group_name, is_super_admin_only)
+                     VALUES ('backup', 'Backup', 'bi-gear', 3, 'Super Admin', 1)"
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-fatal if modules table is read-only
+        }
+    }
+
     private function buildStaffModuleMatrixContext(): array {
+        $this->ensureBackupModule();
         $modules = DB::fetchAll(
-            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
+            "SELECT * FROM modules WHERE code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
         );
-        $groupOrder = ['Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
+        $groupOrder = ['Super Admin', 'Purchase', 'Production', 'Stock', 'Shop', 'Sales', 'Finance', 'Administration', 'Staff'];
         $groupedModules = [];
         foreach ($modules as &$m) {
             if (in_array($m['code'], ['cash', 'expense'], true)) continue;
-            if (($m['group_name'] ?? '') === 'Super Admin') continue;
             if ($m['code'] === 'concern_dashboard' || ($m['group_name'] ?? '') === 'Dashboard') continue;
             if ($m['code'] === 'variants' || ($m['group_name'] ?? '') === 'Masters') continue;
             if (in_array($m['code'], ['label_generation', 'batch', 'dispatch', 'suppliers', 'purchase_damage', 'staff_create', 'staff_roles', 'admin_reports'], true)) continue;
@@ -475,10 +490,24 @@ class StaffController extends Controller {
              ORDER BY r.name ASC, r.id ASC"
         );
 
-        // Operational modules matching sidebar & concern provisioning
+        // All modules (Super Admin modules are only exposed in UI when "Admin" concern option is selected)
+        $this->ensureBackupModule();
         $modules = DB::fetchAll(
-            "SELECT * FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
+            "SELECT * FROM modules WHERE code NOT IN ('cash', 'expense') ORDER BY sort_order ASC, id ASC"
         );
+        $moduleCodes = array_column($modules, 'code');
+        if (!in_array('backup', $moduleCodes, true)) {
+            $maxModId = !empty($modules) ? max(array_map('intval', array_column($modules, 'id'))) : 0;
+            $modules[] = [
+                'id'                  => max(100001, $maxModId + 1),
+                'code'                => 'backup',
+                'name'                => 'Backup',
+                'icon'                => 'bi-gear',
+                'sort_order'          => 3,
+                'group_name'          => 'Super Admin',
+                'is_super_admin_only' => 1,
+            ];
+        }
 
         // Concern enabled modules mapping
         $concernModules = [];
@@ -510,6 +539,9 @@ class StaffController extends Controller {
         unset($_SESSION['_old_input']);
         unset($_SESSION['_staff_create_field_errors']);
 
+        $canAssignAdmin = Auth::isSuperAdmin();
+        $superAdminRoleId = (int)(DB::fetchValue("SELECT id FROM roles WHERE name = 'Super Admin' LIMIT 1") ?: 1);
+
         $this->render('concern/staff_create', [
             'pageTitle'        => 'Add New Staff Member',
             'currentModule'    => 'staff',
@@ -521,6 +553,8 @@ class StaffController extends Controller {
             'modules'          => $modules,
             'concernModules'   => $concernModules,
             'allRolePerms'     => $allRolePerms,
+            'canAssignAdmin'   => $canAssignAdmin,
+            'superAdminRoleId' => $superAdminRoleId,
             'oldInput'         => $oldInput,
             'fieldErrors'      => $fieldErrors,
         ]);
@@ -529,7 +563,17 @@ class StaffController extends Controller {
     public function store(): void {
         ModuleGuard::enforce('staff', 'create');
         $this->validateCsrf();
+        $isAdminAccess = !empty($_POST['is_admin_access']) && Auth::isSuperAdmin();
         $concernIds = array_map('intval', (array)($_POST['concern_ids'] ?? []));
+        if ($isAdminAccess) {
+            $allActiveCids = array_map('intval', array_column(
+                DB::fetchAll("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC"),
+                'id'
+            ));
+            if (!empty($allActiveCids)) {
+                $concernIds = array_values(array_unique(array_merge($concernIds, $allActiveCids)));
+            }
+        }
         $cid = (int)($_POST['concern_id'] ?? 0);
         if (!$cid && !empty($concernIds)) {
             $cid = $concernIds[0];
@@ -759,19 +803,26 @@ class StaffController extends Controller {
                 $concernIds[] = $cid;
             }
 
+            $userConcernId = $isAdminAccess ? null : $cid;
+            $adminRoleId = $isAdminAccess ? (int)(DB::fetchValue("SELECT id FROM roles WHERE name = 'Super Admin' LIMIT 1") ?: 1) : 0;
+
             // If user already exists in this concern without staff link (e.g. concern admin), update and reuse
             if ($existingUserId) {
                 $userId = $existingUserId;
-                $roleId = $selectedRole ?: (int)DB::fetchValue("SELECT role_id FROM users WHERE id = ?", [$userId]);
-                if (!$roleId) {
-                    $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE concern_id = ? LIMIT 1", [$cid]);
-                }
-                if (!$roleId) {
-                    $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE id != 1 LIMIT 1") ?: 3;
+                if ($isAdminAccess) {
+                    $roleId = $adminRoleId;
+                } else {
+                    $roleId = $selectedRole ?: (int)DB::fetchValue("SELECT role_id FROM users WHERE id = ?", [$userId]);
+                    if (!$roleId) {
+                        $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE concern_id = ? LIMIT 1", [$cid]);
+                    }
+                    if (!$roleId) {
+                        $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE id != 1 LIMIT 1") ?: 3;
+                    }
                 }
                 $uSql = "UPDATE users SET name = ?, employee_id = ?, concern_id = ?, phone = ?, status = ?, role_id = ?";
                 $userNameToSave = $username !== '' ? $username : $name;
-                $uParams = [$userNameToSave, $employeeId, $cid, $phone, $status, $roleId];
+                $uParams = [$userNameToSave, $employeeId, $userConcernId, $phone, $status, $roleId];
                 if ($passwordHash) {
                     $uSql .= ", password_hash = ?";
                     $uParams[] = $passwordHash;
@@ -791,18 +842,22 @@ class StaffController extends Controller {
                 if (!empty($_POST['perms'])) {
                     $this->persistUserPermissions($userId, (array)$_POST['perms'], $concernIds);
                 }
-            } elseif ($email !== '' && ($passwordHash || $selectedRole)) {
+            } elseif ($email !== '' && ($passwordHash || $selectedRole || $isAdminAccess)) {
                 $passHash = $passwordHash ?: password_hash('password123', PASSWORD_BCRYPT);
-                $roleId = $selectedRole ?: (int)DB::fetchValue("SELECT id FROM roles WHERE concern_id = ? LIMIT 1", [$cid]);
-                if (!$roleId) {
-                    $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE id != 1 LIMIT 1") ?: 3;
+                if ($isAdminAccess) {
+                    $roleId = $adminRoleId;
+                } else {
+                    $roleId = $selectedRole ?: (int)DB::fetchValue("SELECT id FROM roles WHERE concern_id = ? LIMIT 1", [$cid]);
+                    if (!$roleId) {
+                        $roleId = (int)DB::fetchValue("SELECT id FROM roles WHERE id != 1 LIMIT 1") ?: 3;
+                    }
                 }
 
                 $userNameToSave = $username !== '' ? $username : $name;
                 DB::query(
                     "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$cid, $roleId, $userNameToSave, $employeeId, $email, $passHash, $phone, $status]
+                    [$userConcernId, $roleId, $userNameToSave, $employeeId, $email, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
 
@@ -907,6 +962,13 @@ class StaffController extends Controller {
         $joiningDate = !empty($_POST['joining_date']) ? $_POST['joining_date'] : $staff['joining_date'];
         $address     = trim($_POST['address'] ?? ($staff['address'] ?? ''));
         $roleId      = !empty($_POST['role_id']) ? (int)$_POST['role_id'] : null;
+        $isAdminAccess = !empty($_POST['is_admin_access']) && Auth::isSuperAdmin();
+        if ($isAdminAccess) {
+            $roleId = (int)(DB::fetchValue("SELECT id FROM roles WHERE name = 'Super Admin' LIMIT 1") ?: 1);
+            if (!$cid) {
+                $cid = (int)(DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: $staff['concern_id']);
+            }
+        }
 
         // Server-side validation
         if (mb_strlen($name) < 2) {
@@ -998,9 +1060,10 @@ class StaffController extends Controller {
                 }
             }
 
+            $userConcernId = $isAdminAccess ? null : $cid;
             if ($userId) {
                 $uSql = "UPDATE users SET name = ?, employee_id = ?, email = ?, concern_id = ?, phone = ?, status = ?";
-                $uParams = [$name, $employeeId !== '' ? $employeeId : null, $email, $cid, $phone, $status];
+                $uParams = [$name, $employeeId !== '' ? $employeeId : null, $email, $userConcernId, $phone, $status];
                 if ($password !== '') {
                     $uSql .= ", password_hash = ?";
                     $uParams[] = $passwordHash;
@@ -1018,7 +1081,7 @@ class StaffController extends Controller {
                 DB::query(
                     "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$cid, $assignedRole, $name, $employeeId !== '' ? $employeeId : null, $email, $passHash, $phone, $status]
+                    [$userConcernId, $assignedRole, $name, $employeeId !== '' ? $employeeId : null, $email, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
             }
@@ -1030,9 +1093,16 @@ class StaffController extends Controller {
             );
 
             if ($userId) {
-                if (isset($_POST['concern_ids'])) {
-                    $updCids = array_map('intval', (array)$_POST['concern_ids']);
-                    if (!in_array($cid, $updCids, true)) {
+                if (isset($_POST['concern_ids']) || $isAdminAccess) {
+                    $updCids = isset($_POST['concern_ids']) ? array_map('intval', (array)$_POST['concern_ids']) : [];
+                    if ($isAdminAccess) {
+                        $allActiveCids = array_map('intval', array_column(
+                            DB::fetchAll("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC"),
+                            'id'
+                        ));
+                        $updCids = array_values(array_unique(array_merge($updCids, $allActiveCids)));
+                    }
+                    if ($cid > 0 && !in_array($cid, $updCids, true)) {
                         $updCids[] = $cid;
                     }
                     DB::query("DELETE FROM user_concerns WHERE user_id = ?", [$userId]);
@@ -1671,7 +1741,8 @@ class StaffController extends Controller {
             }
 
             // 3. Compute effective permissions
-            $modules = DB::fetchAll("SELECT id, name, code, group_name FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin' AND code != 'cash' ORDER BY group_name, sort_order, id");
+            $this->ensureBackupModule();
+            $modules = DB::fetchAll("SELECT id, name, code, group_name FROM modules WHERE code NOT IN ('cash', 'expense') ORDER BY group_name, sort_order, id");
             $effective = [];
             foreach ($modules as $m) {
                 $mid = (int)$m['id'];
@@ -1711,6 +1782,7 @@ class StaffController extends Controller {
                 'csrf_token'       => Auth::csrfToken(),
                 'staff'            => $staff,
                 'concern_ids'      => $authorizedConcernIds,
+                'is_admin_access'  => ($user['concern_id'] === null),
                 'user'             => [
                     'id'        => (int)$user['id'],
                     'name'      => $user['name'],
@@ -2280,14 +2352,17 @@ class StaffController extends Controller {
              ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_add = VALUES(can_add), can_edit = VALUES(can_edit), can_delete = VALUES(can_delete), can_edit_price = VALUES(can_edit_price)"
         );
 
-        $allMods = DB::fetchAll("SELECT id, code, group_name FROM modules WHERE is_super_admin_only = 0 AND group_name != 'Super Admin'");
+        $this->ensureBackupModule();
+        $allMods = DB::fetchAll("SELECT id, code, group_name FROM modules WHERE (is_super_admin_only = 0 AND group_name != 'Super Admin') OR code = 'backup'");
         $cashModId = null;
         $cashFlowModId = null;
         $dashModId = null;
+        $backupModId = null;
         foreach ($allMods as $m) {
             if ($m['code'] === 'cash') $cashModId = (int)$m['id'];
             if ($m['code'] === 'cash_flow') $cashFlowModId = (int)$m['id'];
             if ($m['code'] === 'concern_dashboard') $dashModId = (int)$m['id'];
+            if ($m['code'] === 'backup') $backupModId = (int)$m['id'];
         }
 
         // Clean existing permissions for this user to avoid stale permissions
@@ -2331,9 +2406,12 @@ class StaffController extends Controller {
             }
         }
 
-        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId): array {
+        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId, $backupModId): array {
             if ($dashModId && $mid === $dashModId) {
                 return [1, 0, 0, 0, 0];
+            }
+            if ($backupModId && $mid === $backupModId) {
+                $allowedConcernSet = null;
             }
             if ($allowedConcernSet !== null && !isset($allowedConcernSet[$mid])) {
                 return [0, 0, 0, 0, 0];

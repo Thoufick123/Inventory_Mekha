@@ -161,11 +161,11 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
 
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">Sticker Width (mm)</label>
-                            <input type="number" step="0.5" min="15" max="150" name="sticker_width_mm" id="cfgWidth" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['sticker_width_mm']) ?>" required>
+                            <input type="number" step="0.01" min="15" max="150" name="sticker_width_mm" id="cfgWidth" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['sticker_width_mm']) ?>" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">Sticker Height (mm)</label>
-                            <input type="number" step="0.5" min="15" max="150" name="sticker_height_mm" id="cfgHeight" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['sticker_height_mm']) ?>" required>
+                            <input type="number" step="0.01" min="15" max="150" name="sticker_height_mm" id="cfgHeight" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['sticker_height_mm']) ?>" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">Stickers Per Row (Horizontal)</label>
@@ -174,11 +174,11 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
 
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Horizontal Gap Between Stickers (mm)</label>
-                            <input type="number" step="0.5" min="0" max="20" name="horizontal_gap_mm" id="cfgHGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['horizontal_gap_mm']) ?>" required>
+                            <input type="number" step="0.01" min="0" max="20" name="horizontal_gap_mm" id="cfgHGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['horizontal_gap_mm']) ?>" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Vertical Gap Between Rows (mm)</label>
-                            <input type="number" step="0.5" min="0" max="20" name="vertical_gap_mm" id="cfgVGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['vertical_gap_mm']) ?>" required>
+                            <input type="number" step="0.01" min="0" max="20" name="vertical_gap_mm" id="cfgVGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['vertical_gap_mm']) ?>" required>
                         </div>
 
                         <div class="col-12"><hr class="my-1"></div>
@@ -188,29 +188,29 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
 
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Top Margin</label>
-                            <input type="number" step="0.5" min="0" max="25" name="page_margin_top_mm" id="cfgMTop" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_top_mm']) ?>">
+                            <input type="number" step="0.01" min="0" max="25" name="page_margin_top_mm" id="cfgMTop" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_top_mm']) ?>">
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Right Margin</label>
-                            <input type="number" step="0.5" min="0" max="25" name="page_margin_right_mm" id="cfgMRight" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_right_mm']) ?>">
+                            <input type="number" step="0.01" min="0" max="25" name="page_margin_right_mm" id="cfgMRight" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_right_mm']) ?>">
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Bottom Margin</label>
-                            <input type="number" step="0.5" min="0" max="25" name="page_margin_bottom_mm" id="cfgMBottom" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_bottom_mm']) ?>">
+                            <input type="number" step="0.01" min="0" max="25" name="page_margin_bottom_mm" id="cfgMBottom" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_bottom_mm']) ?>">
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Left Margin</label>
-                            <input type="number" step="0.5" min="0" max="25" name="page_margin_left_mm" id="cfgMLeft" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_left_mm']) ?>">
+                            <input type="number" step="0.01" min="0" max="25" name="page_margin_left_mm" id="cfgMLeft" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['page_margin_left_mm']) ?>">
                         </div>
 
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Horizontal Fine Offset X (mm)</label>
-                            <input type="number" step="0.5" min="-15" max="15" name="offset_x_mm" id="cfgOffX" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['offset_x_mm']) ?>">
+                            <input type="number" step="0.01" min="-15" max="15" name="offset_x_mm" id="cfgOffX" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['offset_x_mm']) ?>">
                             <div class="form-text" style="font-size:.72rem;">Negative shifts left (-), positive shifts right (+).</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Vertical Fine Offset Y (mm)</label>
-                            <input type="number" step="0.5" min="-15" max="15" name="offset_y_mm" id="cfgOffY" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['offset_y_mm']) ?>">
+                            <input type="number" step="0.01" min="-15" max="15" name="offset_y_mm" id="cfgOffY" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)$cfg['offset_y_mm']) ?>">
                             <div class="form-text" style="font-size:.72rem;">Negative shifts up (-), positive shifts down (+).</div>
                         </div>
 
@@ -231,35 +231,35 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Content Width (mm, 0=Auto)</label>
-                            <input type="number" step="0.5" min="0" max="150" name="content_width_mm" id="cfgContentW" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_width_mm'] ?? 0)) ?>">
-                            <input type="range" min="0" max="80" step="0.5" class="form-range cfg-slider mt-1" data-target="cfgContentW" value="<?= htmlspecialchars((string)($cfg['content_width_mm'] ?? 0)) ?>">
+                            <input type="number" step="0.01" min="0" max="150" name="content_width_mm" id="cfgContentW" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_width_mm'] ?? 0)) ?>">
+                            <input type="range" min="0" max="80" step="0.01" class="form-range cfg-slider mt-1" data-target="cfgContentW" value="<?= htmlspecialchars((string)($cfg['content_width_mm'] ?? 0)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Content Height (mm, 0=Auto)</label>
-                            <input type="number" step="0.5" min="0" max="150" name="content_height_mm" id="cfgContentH" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_height_mm'] ?? 0)) ?>">
-                            <input type="range" min="0" max="80" step="0.5" class="form-range cfg-slider mt-1" data-target="cfgContentH" value="<?= htmlspecialchars((string)($cfg['content_height_mm'] ?? 0)) ?>">
+                            <input type="number" step="0.01" min="0" max="150" name="content_height_mm" id="cfgContentH" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_height_mm'] ?? 0)) ?>">
+                            <input type="range" min="0" max="80" step="0.01" class="form-range cfg-slider mt-1" data-target="cfgContentH" value="<?= htmlspecialchars((string)($cfg['content_height_mm'] ?? 0)) ?>">
                         </div>
 
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">QR-to-Text Space (px)</label>
-                            <input type="number" step="1" min="0" max="24" name="qr_text_gap_px" id="cfgQrGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['qr_text_gap_px'] ?? 4)) ?>">
+                            <input type="number" step="0.01" min="0" max="24" name="qr_text_gap_px" id="cfgQrGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['qr_text_gap_px'] ?? 4)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Inner Padding (mm)</label>
-                            <input type="number" step="0.1" min="0" max="10" name="content_padding_mm" id="cfgPad" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_padding_mm'] ?? 0.8)) ?>">
+                            <input type="number" step="0.01" min="0" max="10" name="content_padding_mm" id="cfgPad" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['content_padding_mm'] ?? 0.8)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Heading Font (px)</label>
-                            <input type="number" step="0.5" min="5" max="24" name="heading_font_px" id="cfgHeadFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['heading_font_px'] ?? 8)) ?>">
+                            <input type="number" step="0.01" min="5" max="24" name="heading_font_px" id="cfgHeadFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['heading_font_px'] ?? 8)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Body Font (px)</label>
-                            <input type="number" step="0.5" min="5" max="24" name="body_font_px" id="cfgBodyFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['body_font_px'] ?? 8)) ?>">
+                            <input type="number" step="0.01" min="5" max="24" name="body_font_px" id="cfgBodyFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['body_font_px'] ?? 8)) ?>">
                         </div>
 
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Line Height</label>
-                            <input type="number" step="0.05" min="0.9" max="2.0" name="line_height" id="cfgLineH" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['line_height'] ?? 1.15)) ?>">
+                            <input type="number" step="0.01" min="0.9" max="2.0" name="line_height" id="cfgLineH" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['line_height'] ?? 1.15)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Global Font Scale (%)</label>
@@ -287,11 +287,11 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Code Font Under QR (px)</label>
-                            <input type="number" step="0.5" min="5" max="20" name="code_font_px" id="cfgCodeFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['code_font_px'] ?? 7.5)) ?>">
+                            <input type="number" step="0.01" min="5" max="20" name="code_font_px" id="cfgCodeFont" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['code_font_px'] ?? 7.5)) ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-secondary">Header-to-Body Gap (px)</label>
-                            <input type="number" step="1" min="0" max="20" name="header_body_gap_px" id="cfgHeadGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['header_body_gap_px'] ?? 1)) ?>">
+                            <input type="number" step="0.01" min="0" max="20" name="header_body_gap_px" id="cfgHeadGap" class="form-control form-control-sm cfg-live" value="<?= htmlspecialchars((string)($cfg['header_body_gap_px'] ?? 1)) ?>">
                         </div>
                         <div class="col-md-6 d-flex align-items-end pb-1">
                             <div class="form-check form-switch">
@@ -302,28 +302,48 @@ $canDeletePrinter = $isSuperAdminPrinter || \App\Core\Auth::can('printer_config'
 
                         <div class="col-12"><hr class="my-1"></div>
                         <div class="col-12">
-                            <div class="small fw-bold text-dark mb-1"><i class="bi bi-toggles text-danger me-1"></i> Sticker Element Visibility &amp; Text Wrapping</div>
+                            <div class="small fw-bold text-dark mb-1"><i class="bi bi-toggles text-danger me-1"></i> Sticker Element Visibility, X/Y Offset &amp; Text Wrapping</div>
                         </div>
                         <?php
                         $visToggles = [
-                            'show_header'         => 'Top Header',
-                            'show_qr_frame'       => 'QR Box Frame',
-                            'show_code_under_qr'  => 'Code Under QR',
-                            'show_brand'          => 'Brand / Title',
-                            'show_product_name'   => 'Product Name',
-                            'show_attributes'     => 'Size / Color / Attrs',
-                            'show_mrp'            => 'MRP Price',
-                            'show_discount_price' => 'Discount / Sale Price',
-                            'wrap_long_text'      => 'Wrap Long Text (No ...)',
+                            'show_header'         => ['label' => 'Top Header', 'ox' => 'header_offset_x_mm', 'oy' => 'header_offset_y_mm'],
+                            'show_qr_frame'       => ['label' => 'QR Box Frame', 'ox' => 'qr_offset_x_mm', 'oy' => 'qr_offset_y_mm'],
+                            'show_code_under_qr'  => ['label' => 'Code Under QR', 'ox' => 'code_offset_x_mm', 'oy' => 'code_offset_y_mm'],
+                            'show_brand'          => ['label' => 'Brand / Title', 'ox' => 'brand_offset_x_mm', 'oy' => 'brand_offset_y_mm'],
+                            'show_product_name'   => ['label' => 'Product Name', 'ox' => 'product_offset_x_mm', 'oy' => 'product_offset_y_mm'],
+                            'show_attributes'     => ['label' => 'Size / Color / Attrs', 'ox' => 'attrs_offset_x_mm', 'oy' => 'attrs_offset_y_mm'],
+                            'show_mrp'            => ['label' => 'MRP Price', 'ox' => 'mrp_offset_x_mm', 'oy' => 'mrp_offset_y_mm'],
+                            'show_discount_price' => ['label' => 'Discount / Sale Price', 'ox' => 'discount_offset_x_mm', 'oy' => 'discount_offset_y_mm'],
+                            'wrap_long_text'      => ['label' => 'Wrap Long Text (No ...)', 'ox' => null, 'oy' => null],
                         ];
-                        foreach ($visToggles as $vKey => $vLabel):
+                        foreach ($visToggles as $vKey => $vMeta):
                             $vId = 'vis_' . $vKey;
                             $vChecked = !array_key_exists($vKey, $cfg) || !empty($cfg[$vKey]);
+                            $oxKey = $vMeta['ox'];
+                            $oyKey = $vMeta['oy'];
                         ?>
-                        <div class="col-6 col-md-4">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input cfg-live" type="checkbox" name="<?= htmlspecialchars($vKey) ?>" value="1" id="<?= htmlspecialchars($vId) ?>" <?= $vChecked ? 'checked' : '' ?>>
-                                <label class="form-check-label small" for="<?= htmlspecialchars($vId) ?>"><?= htmlspecialchars($vLabel) ?></label>
+                        <div class="col-12 col-md-4">
+                            <div class="border rounded-3 p-2 bg-light-subtle h-100">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input cfg-live" type="checkbox" name="<?= htmlspecialchars($vKey) ?>" value="1" id="<?= htmlspecialchars($vId) ?>" <?= $vChecked ? 'checked' : '' ?>>
+                                    <label class="form-check-label small fw-semibold" for="<?= htmlspecialchars($vId) ?>"><?= htmlspecialchars($vMeta['label']) ?></label>
+                                </div>
+                                <?php if ($oxKey && $oyKey): ?>
+                                <div class="row g-1 mt-1">
+                                    <div class="col-6">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text px-1" style="font-size:0.7rem;">X</span>
+                                            <input type="number" step="0.01" min="-15" max="15" name="<?= htmlspecialchars($oxKey) ?>" id="cfg_<?= htmlspecialchars($oxKey) ?>" class="form-control form-control-sm px-1 cfg-live" value="<?= htmlspecialchars((string)($cfg[$oxKey] ?? 0)) ?>" title="X Offset (mm)">
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text px-1" style="font-size:0.7rem;">Y</span>
+                                            <input type="number" step="0.01" min="-15" max="15" name="<?= htmlspecialchars($oyKey) ?>" id="cfg_<?= htmlspecialchars($oyKey) ?>" class="form-control form-control-sm px-1 cfg-live" value="<?= htmlspecialchars((string)($cfg[$oyKey] ?? 0)) ?>" title="Y Offset (mm)">
+                                        </div>
+                                    </div>
+                                </div>
+                                <?php endif; ?>
                             </div>
                         </div>
                         <?php endforeach; ?>
@@ -381,14 +401,16 @@ document.addEventListener('DOMContentLoaded', function() {
         const offY = parseFloat(document.getElementById('cfgOffY').value) || 0;
         const qrW = parseInt(document.getElementById('cfgQrW').value || '44', 10);
         const qrH = parseInt(document.getElementById('cfgQrH').value || '44', 10);
-        const qrGap = parseInt(document.getElementById('cfgQrGap').value || '4', 10);
+        const qrGapRaw = parseFloat(document.getElementById('cfgQrGap').value);
+        const qrGap = Number.isNaN(qrGapRaw) ? 4 : qrGapRaw;
         const cW = parseFloat(document.getElementById('cfgContentW').value) || 0;
         const cH = parseFloat(document.getElementById('cfgContentH').value) || 0;
         const pad = parseFloat(document.getElementById('cfgPad').value) || 0;
         const headFont = parseFloat(document.getElementById('cfgHeadFont').value) || 8;
         const bodyFont = parseFloat(document.getElementById('cfgBodyFont').value) || 8;
-        const codeFont = parseFloat(document.getElementById('cfgCodeFont')?.value || '7.5');
-        const headGap = parseInt(document.getElementById('cfgHeadGap')?.value || '1', 10);
+        const codeFont = parseFloat(document.getElementById('cfgCodeFont')?.value || '7.5') || 7.5;
+        const headGapRaw = parseFloat(document.getElementById('cfgHeadGap')?.value);
+        const headGap = Number.isNaN(headGapRaw) ? 1 : headGapRaw;
         const lineH = parseFloat(document.getElementById('cfgLineH').value) || 1.15;
         const vAlign = document.getElementById('cfgVAlign')?.value || 'top';
         const fontScale = parseInt(document.getElementById('cfgFont').value || '100', 10);
@@ -402,6 +424,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const showMrp = document.getElementById('vis_show_mrp')?.checked ?? true;
         const showDisc = document.getElementById('vis_show_discount_price')?.checked ?? true;
         const wrapText = document.getElementById('vis_wrap_long_text')?.checked ?? true;
+        const elOff = (id) => parseFloat(document.getElementById(id)?.value || '0') || 0;
+        const hX = elOff('cfg_header_offset_x_mm'), hY = elOff('cfg_header_offset_y_mm');
+        const qX = elOff('cfg_qr_offset_x_mm'), qY = elOff('cfg_qr_offset_y_mm');
+        const cX = elOff('cfg_code_offset_x_mm'), cY = elOff('cfg_code_offset_y_mm');
+        const bX = elOff('cfg_brand_offset_x_mm'), bY = elOff('cfg_brand_offset_y_mm');
+        const pX = elOff('cfg_product_offset_x_mm'), pY = elOff('cfg_product_offset_y_mm');
+        const aX = elOff('cfg_attrs_offset_x_mm'), aY = elOff('cfg_attrs_offset_y_mm');
+        const mX = elOff('cfg_mrp_offset_x_mm'), mY = elOff('cfg_mrp_offset_y_mm');
+        const dX = elOff('cfg_discount_offset_x_mm'), dY = elOff('cfg_discount_offset_y_mm');
 
         const rowW = (cols * w) + ((cols - 1) * hGap) + mLeft + mRight;
         const rowH = h + mTop + mBottom;
@@ -421,7 +452,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const scaledHead = (headFont * fontScale / 100).toFixed(1);
         const scaledBody = (bodyFont * fontScale / 100).toFixed(1);
         const scaledCode = (codeFont * fontScale / 100).toFixed(1);
-        const wrapCss = wrapText ? 'white-space:normal; word-break:break-word;' : 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+        const wrapCss = 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;';
         for (let i = 1; i <= cols; i++) {
             const card = document.createElement('div');
             card.style.width = `${w}mm`;
@@ -437,23 +468,26 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const innerW = cW > 0 ? `${cW}mm` : '100%';
             const innerH = cH > 0 ? `${cH}mm` : 'auto';
-            const frameCss = showQrFrame ? 'border:1px solid #cbd5e1; padding:1px; border-radius:3px;' : '';
+            const frameCss = '';
+            const innerOverflow = (cW > 0 || cH > 0) ? 'overflow:hidden;' : 'overflow:visible;';
             card.innerHTML = `
-                <div style="width:${innerW}; height:${innerH}; overflow:hidden; position:relative; left:${offX}mm; top:${offY}mm;">
-                    ${showHeader ? `<div style="font-weight:700; font-size:${scaledHead}px; line-height:${lineH}; color:#475569; border-bottom:1px solid #e2e8f0; padding-bottom:1px; margin-bottom:${headGap}px; ${wrapCss}">GRM MATERNITY #${i}</div>` : ''}
-                    <div style="display:flex; align-items:center; gap:${qrGap}px;">
+                <div style="width:${innerW}; height:${innerH}; ${innerOverflow} position:relative; left:${offX}mm; top:${offY}mm;">
+                    ${showHeader ? `<div style="position:relative; left:${hX}mm; top:${hY}mm; font-weight:700; font-size:${scaledHead}px; line-height:${lineH}; color:#475569; border-bottom:1px solid #e2e8f0; padding-bottom:1px; margin-bottom:${headGap}px; ${wrapCss}">GRM MATERNITY #${i}</div>` : ''}
+                    <div style="display:flex; align-items:stretch; gap:${qrGap}px;">
                         <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
-                            <div style="${frameCss}">
+                            <div style="position:relative; left:${qX}mm; top:${qY}mm; ${frameCss}">
                                 <div style="width:${qrW}px; height:${qrH}px; background:#0f172a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:8px;">QR</div>
                             </div>
-                            ${showCode ? `<div style="font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:1px;">COT-P-PR</div>` : ''}
+                            ${showCode ? `<div style="position:relative; left:${cX}mm; top:${cY}mm; font-family:monospace; font-weight:700; font-size:${scaledCode}px; line-height:${lineH}; margin-top:2px; text-align:center;">COT-L-FO</div>` : ''}
                         </div>
-                        <div style="min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
-                            ${showBrand ? `<div style="font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">GRM MATERNITY</div>` : ''}
-                            ${showProd ? `<div style="font-weight:600; ${wrapCss}">COTTON ROLL</div>` : ''}
-                            ${showAttrs ? `<div style="font-weight:700; ${wrapCss}">PINK / M</div>` : ''}
-                            ${showMrp ? `<div style="color:#64748b; text-decoration:line-through;">MRP: ₹700</div>` : ''}
-                            ${showDisc ? `<div style="font-weight:800; color:#15803d;">₹599</div>` : ''}
+                        <div style="display:flex; flex-direction:column; gap:2px; align-self:stretch; min-width:0; flex:1; font-size:${scaledBody}px; line-height:${lineH};">
+                            ${showBrand ? `<div style="position:relative; left:${bX}mm; top:${bY}mm; font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss}">MANGALAM PRODUCTION</div>` : ''}
+                            ${showProd ? `<div style="position:relative; left:${pX}mm; top:${pY}mm; font-weight:600; color:#1e293b; ${wrapCss}">COTTON</div>` : ''}
+                            ${showAttrs ? `<div style="position:relative; left:${aX}mm; top:${aY}mm; font-weight:700; color:#0f172a; ${wrapCss}">LAVENDER / FOX L26</div>` : ''}
+                            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:4px; width:100%; margin-top:auto;">
+                                ${showMrp ? `<div style="position:relative; left:${mX}mm; top:${mY}mm; color:#64748b; text-decoration:line-through; white-space:nowrap;">MRP: ₹3,500</div>` : '<div style="visibility:hidden;"></div>'}
+                                ${showDisc ? `<div style="position:relative; left:${dX}mm; top:${dY}mm; font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0;">${showMrp ? '₹3,000' : 'MRP: ₹3,000'}</div>` : ''}
+                            </div>
                         </div>
                     </div>
                 </div>

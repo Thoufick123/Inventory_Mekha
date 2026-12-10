@@ -217,60 +217,108 @@ class StockController extends Controller {
                            NULLIF((SELECT MIN(v_src.id) FROM variants v_src WHERE v_src.product_code = v.product_code AND v.product_code IS NOT NULL AND v.product_code != ''), 0),
                            v.id
                        ) AS canonical_variant_id,
+                       COALESCE((
+                           SELECT SUM(sl_own.qty_in)
+                           FROM stock_ledger sl_own
+                           WHERE sl_own.concern_id = s.concern_id
+                             AND sl_own.variant_id = s.variant_id
+                             AND sl_own.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')
+                       ), 0) AS own_in_qty,
+                       COALESCE((
+                           SELECT SUM(sl_pur.qty_in)
+                           FROM stock_ledger sl_pur
+                           WHERE sl_pur.concern_id = s.concern_id
+                             AND sl_pur.variant_id = s.variant_id
+                             AND sl_pur.ref_module IN ('Purchase Inward', 'Purchase Inward Item', 'Purchase Stock Adjustment')
+                       ), 0) AS purchase_in_qty,
                        CASE
-                           WHEN v.product_code LIKE 'FG-%'
-                             OR cat.style_code LIKE 'FG-%'
-                             OR cat.code LIKE 'FG-%'
-                             OR cat.source_module = 'product_adding'
-                             OR EXISTS (
-                                 SELECT 1 FROM purchase_bill_items pbi_fg
-                                 WHERE ((pbi_fg.concern_id = s.concern_id AND pbi_fg.variant_id = v.id)
-                                        OR (v.catalog_id IS NOT NULL AND pbi_fg.catalog_id = v.catalog_id)
-                                        OR pbi_fg.item_code = v.product_code
-                                        OR (cat.style_code IS NOT NULL AND pbi_fg.item_code = cat.style_code))
-                                   AND pbi_fg.section_type = 'finished_goods'
-                             )
-                             OR EXISTS (
-                                 SELECT 1 FROM inward_items inwi
-                                 JOIN inwards inw ON inwi.inward_id = inw.id
-                                 WHERE inwi.variant_id = v.id AND inw.inward_type = 'purchase'
-                             )
-                           THEN 'purchase'
-                           ELSE CASE COALESCE(latest_inbound.ref_module, latest_variant_source.ref_module)
-                                WHEN 'Production Inward' THEN 'own'
-                                WHEN 'Production Stock Adjustment' THEN 'own'
-                                WHEN 'Production QC' THEN 'own'
-                                WHEN 'Production QC Rework' THEN 'own'
-                                WHEN 'Purchase Inward' THEN 'purchase'
-                                WHEN 'Purchase Inward Item' THEN 'purchase'
-                                WHEN 'Purchase Stock Adjustment' THEN 'purchase'
-                                ELSE CASE
                            WHEN EXISTS (
-                               SELECT 1 FROM purchase_bill_items pbi_chk
-                               WHERE (pbi_chk.variant_id = v.id OR (v.catalog_id IS NOT NULL AND pbi_chk.catalog_id = v.catalog_id) OR pbi_chk.item_code = v.product_code)
-                           ) THEN 'purchase'
-                           WHEN EXISTS (
-                               SELECT 1 FROM stock_ledger sl_prod 
-                               WHERE sl_prod.concern_id = s.concern_id 
-                                 AND sl_prod.variant_id = s.variant_id 
-                                 AND sl_prod.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment')
+                               SELECT 1 FROM stock_ledger sl_prod
+                               JOIN variants v_prod ON v_prod.id = sl_prod.variant_id
+                               WHERE (sl_prod.variant_id = v.id
+                                      OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_prod.product_code = v.product_code))
+                                 AND sl_prod.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')
+                                 AND (
+                                     sl_prod.concern_id = s.concern_id
+                                     OR EXISTS (
+                                         SELECT 1 FROM inward_items ii_tr
+                                         JOIN inwards inw_tr ON ii_tr.inward_id = inw_tr.id
+                                         WHERE ii_tr.variant_id = v.id
+                                           AND (inw_tr.outward_id IS NOT NULL OR inw_tr.from_concern_id IS NOT NULL)
+                                     )
+                                 )
                            ) THEN 'own'
                            WHEN EXISTS (
-                               SELECT 1 FROM qc_inspection_items qii_chk 
+                               SELECT 1 FROM qc_inspection_items qii_chk
+                               JOIN variants v_qii ON v_qii.id = qii_chk.variant_id
                                WHERE qii_chk.variant_id = s.variant_id
+                                  OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_qii.product_code = v.product_code
+                                      AND EXISTS (
+                                          SELECT 1 FROM inward_items ii_tr
+                                          JOIN inwards inw_tr ON ii_tr.inward_id = inw_tr.id
+                                          WHERE ii_tr.variant_id = v.id
+                                            AND (inw_tr.outward_id IS NOT NULL OR inw_tr.from_concern_id IS NOT NULL)
+                                      ))
                            ) THEN 'own'
                            WHEN EXISTS (
-                               SELECT 1 FROM stitching_items sti_chk 
+                               SELECT 1 FROM stitching_items sti_chk
+                               JOIN variants v_sti ON v_sti.id = sti_chk.variant_id
                                WHERE sti_chk.variant_id = s.variant_id
+                                  OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_sti.product_code = v.product_code
+                                      AND EXISTS (
+                                          SELECT 1 FROM inward_items ii_tr
+                                          JOIN inwards inw_tr ON ii_tr.inward_id = inw_tr.id
+                                          WHERE ii_tr.variant_id = v.id
+                                            AND (inw_tr.outward_id IS NOT NULL OR inw_tr.from_concern_id IS NOT NULL)
+                                      ))
                            ) THEN 'own'
                            WHEN EXISTS (
-                               SELECT 1 FROM batches b_chk 
+                               SELECT 1 FROM batches b_chk
+                               JOIN variants v_bat ON v_bat.id = b_chk.variant_id
                                WHERE b_chk.variant_id = s.variant_id
+                                  OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_bat.product_code = v.product_code
+                                      AND EXISTS (
+                                          SELECT 1 FROM inward_items ii_tr
+                                          JOIN inwards inw_tr ON ii_tr.inward_id = inw_tr.id
+                                          WHERE ii_tr.variant_id = v.id
+                                            AND (inw_tr.outward_id IS NOT NULL OR inw_tr.from_concern_id IS NOT NULL)
+                                      ))
                            ) THEN 'own'
-                           ELSE 'other'
-                                END
-                            END
-                        END AS stock_source
+                           ELSE CASE COALESCE(latest_inbound.ref_module, latest_variant_source.ref_module)
+                               WHEN 'Production Inward' THEN 'own'
+                               WHEN 'Production Stock Adjustment' THEN 'own'
+                               WHEN 'Production QC' THEN 'own'
+                               WHEN 'Production QC Rework' THEN 'own'
+                               WHEN 'Production Inward Damage' THEN 'own'
+                               WHEN 'Purchase Inward' THEN 'purchase'
+                               WHEN 'Purchase Inward Item' THEN 'purchase'
+                               WHEN 'Purchase Stock Adjustment' THEN 'purchase'
+                               ELSE CASE
+                                   WHEN v.product_code LIKE 'FG-%'
+                                     OR cat.style_code LIKE 'FG-%'
+                                     OR cat.code LIKE 'FG-%'
+                                     OR cat.source_module = 'product_adding'
+                                     OR EXISTS (
+                                         SELECT 1 FROM purchase_bill_items pbi_fg
+                                         WHERE ((pbi_fg.concern_id = s.concern_id AND pbi_fg.variant_id = v.id)
+                                                OR pbi_fg.variant_id = v.id
+                                                OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_fg.item_code = v.product_code))
+                                           AND pbi_fg.section_type = 'finished_goods'
+                                     )
+                                     OR EXISTS (
+                                         SELECT 1 FROM inward_items inwi
+                                         JOIN inwards inw ON inwi.inward_id = inw.id
+                                         WHERE inwi.variant_id = v.id AND inw.inward_type = 'purchase'
+                                     )
+                                     OR EXISTS (
+                                         SELECT 1 FROM purchase_bill_items pbi_chk
+                                         WHERE pbi_chk.variant_id = v.id
+                                            OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_chk.item_code = v.product_code)
+                                     ) THEN 'purchase'
+                                   ELSE 'other'
+                               END
+                           END
+                       END AS stock_source
                 FROM stocks s
                 JOIN variants v ON s.variant_id = v.id
                 LEFT JOIN catalogs cat ON cat.id = COALESCE(

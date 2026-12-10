@@ -111,7 +111,7 @@ class PurchaseStockController extends Controller {
 
         // Fetch Consolidated Color & Design Roll Stock Registry (read-only; syncSpecs runs on writes)
         RollRegistryService::ensureSpecsPopulated($selectedCid);
-        $consolidatedRolls = RollRegistryService::getConsolidatedStock($selectedCid, $search);
+        $consolidatedRolls = RollRegistryService::getConsolidatedStock($selectedCid, $search, $supplierFilter);
         $rollViewMode = trim($_GET['view'] ?? 'consolidated');
 
         // 2. Fetch Other Garment Supplies & Trims
@@ -1494,10 +1494,10 @@ class PurchaseStockController extends Controller {
                             pp.program_no AS ref_no,
                             COALESCE(pr.roll_piece_tag, '') AS sub_ref,
                             'rolls' AS section_type,
-                            COALESCE(pr.fabric_name, 'Fabric Roll') AS item_name,
-                            COALESCE(pr.roll_piece_tag, '') AS item_code,
-                            COALESCE(pr.color, '') AS color,
-                            '' AS pattern,
+                            COALESCE(NULLIF(pbi.item_name, ''), pr.fabric_name, 'Fabric Roll') AS item_name,
+                            COALESCE(NULLIF(pbi.item_code, ''), pr.roll_piece_tag, '') AS item_code,
+                            COALESCE(NULLIF(pbi.color, ''), pr.color, '') AS color,
+                            COALESCE(pbi.pattern, '') AS pattern,
                             pr.allocated_qty AS qty,
                             COALESCE(pr.unit, 'rolls') AS unit,
                             COALESCE(pr.roll_weight, 0) AS weight,
@@ -1506,6 +1506,7 @@ class PurchaseStockController extends Controller {
                             'Allocated to production program' AS remarks
                      FROM program_rolls pr
                      JOIN production_programs pp ON pp.id = pr.program_id
+                     LEFT JOIN purchase_bill_items pbi ON pbi.id = pr.purchase_bill_item_id
                      LEFT JOIN concerns c ON c.id = pr.concern_id
                      WHERE " . implode(' AND ', $prWhere) . "
                      ORDER BY pr.created_at DESC, pr.id DESC
@@ -1675,7 +1676,13 @@ class PurchaseStockController extends Controller {
         });
         $runningBalances = [];
         foreach ($ledger as &$row) {
-            $balKey = strtolower(trim((string)($row['concern_name'] ?? '')) . '|' . trim((string)($row['item_code'] ?? '')) . '|' . trim((string)($row['item_name'] ?? '')) . '|' . trim((string)($row['color'] ?? '')) . '|' . trim((string)($row['pattern'] ?? '')));
+            $balKey = strtolower(
+                trim((string)($row['concern_name'] ?? '')) . '|'
+                . trim((string)($row['section_type'] ?? '')) . '|'
+                . trim((string)($row['item_name'] ?? '')) . '|'
+                . trim((string)($row['color'] ?? '')) . '|'
+                . trim((string)($row['pattern'] ?? ''))
+            );
             $before = (float)($runningBalances[$balKey] ?? 0.0);
             $mType = (string)($row['movement_type'] ?? 'INWARD');
             $qty = (float)($row['qty'] ?? 0.0);

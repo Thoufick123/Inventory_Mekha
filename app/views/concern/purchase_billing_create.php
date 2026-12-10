@@ -1,5 +1,6 @@
 <?php
-$isEdit = !empty($bill);
+$hasPrefill = !empty($bill);
+$isEdit = !empty($bill) && empty($isDraftPrefill);
 $formAction = $formAction ?? ($isEdit ? \App\Core\Controller::url('/m/purchase_billing/update') : \App\Core\Controller::url('/m/purchase_billing/store'));
 $hsnSaveUrl = $hsnSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_hsn');
 $rollSpecSaveUrl = $rollSpecSaveUrl ?? \App\Core\Controller::url('/m/purchase_billing/save_roll_spec');
@@ -55,7 +56,7 @@ if (!empty($savedBill)) {
     }
     $existingAttachments = $savedBillAttachments;
 }
-if ($isEdit) {
+if ($hasPrefill) {
     $decodedAttachments = json_decode((string) ($bill['attachment_paths'] ?? ''), true);
     if (is_array($decodedAttachments)) {
         $existingAttachments = array_values(array_filter($decodedAttachments, static function ($path): bool {
@@ -70,7 +71,7 @@ if ($isEdit) {
 $existingRolls = [];
 $existingOther = [];
 $existingFinished = [];
-if ($isEdit && !empty($existingItems)) {
+if ($hasPrefill && !empty($existingItems)) {
     foreach ($existingItems as $it) {
         if ($it['section_type'] === 'rolls') {
             $existingRolls[] = $it;
@@ -781,6 +782,11 @@ if ($isEdit && !empty($existingItems)) {
         <?php if ($isEdit): ?>
             <input type="hidden" name="bill_id" value="<?= (int) $bill['id'] ?>">
         <?php endif; ?>
+        <?php if (!empty($isDraftPrefill) && !empty($existingAttachments)): ?>
+            <?php foreach ($existingAttachments as $existingAttPath): ?>
+                <input type="hidden" name="existing_attachment_paths[]" value="<?= htmlspecialchars((string) $existingAttPath) ?>">
+            <?php endforeach; ?>
+        <?php endif; ?>
 
         <!-- Section 1: Purchase & Supplier Details -->
         <div class="card border-0 shadow-sm rounded-3 mb-3">
@@ -807,7 +813,7 @@ if ($isEdit && !empty($existingItems)) {
                             <select name="concern_id" id="billConcernId" class="form-select form-select-sm" required>
                                 <option value="">-- Choose Concern --</option>
                                 <?php foreach ($allConcerns ?? [] as $con): ?>
-                                    <option value="<?= $con['id'] ?>" <?= ($isEdit && $bill['concern_id'] == $con['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= $con['id'] ?>" <?= ($hasPrefill && ($bill['concern_id'] ?? 0) == $con['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)
                                     </option>
                                 <?php endforeach; ?>
@@ -827,7 +833,7 @@ if ($isEdit && !empty($existingItems)) {
                         <label class="form-label small fw-semibold mb-1">Supplier <?= $supplierIsOptional ? '<span class="text-muted">(optional)</span>' : '<span class="text-danger">*</span>' ?></label>
                         <?php
                         $selectedSupplierLabel = '';
-                        if ($isEdit && !empty($bill['supplier_id'])) {
+                        if ($hasPrefill && !empty($bill['supplier_id'])) {
                             foreach ($suppliers as $sup) {
                                 if ((int) $sup['id'] === (int) $bill['supplier_id']) {
                                     $selectedSupplierLabel = $sup['name'] . (!empty($sup['company_name']) ? ' (' . $sup['company_name'] . ')' : '');
@@ -840,7 +846,7 @@ if ($isEdit && !empty($existingItems)) {
                             <select name="supplier_id" id="supplierSelect" class="d-none" <?= $supplierIsOptional ? '' : 'required' ?>>
                                 <option value=""><?= $supplierIsOptional ? '-- No supplier --' : '-- Select registered supplier --' ?></option>
                                 <?php foreach ($suppliers as $sup): ?>
-                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($isEdit && $bill['supplier_id'] == $sup['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($hasPrefill && ($bill['supplier_id'] ?? 0) == $sup['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($sup['name']) ?> <?= !empty($sup['company_name']) ? ('(' . htmlspecialchars($sup['company_name']) . ')') : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -868,16 +874,17 @@ if ($isEdit && !empty($existingItems)) {
 
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold mb-1">Purchase Date <span class="text-danger">*</span></label>
-                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($isEdit ? $bill['bill_date'] : date('Y-m-d')) ?>" required>
+                        <input type="date" name="bill_date" class="form-control form-control-sm" value="<?= htmlspecialchars($hasPrefill ? ($bill['bill_date'] ?? date('Y-m-d')) : date('Y-m-d')) ?>" required>
                         <div class="invalid-feedback">Valid purchase date is required.</div>
                     </div>
 
-                    <?php $attachmentRequired = !($isEdit && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
+                    <?php $attachmentRequired = !($hasPrefill && (!empty($existingAttachments) || $isDirectStockBill || $isExchangeBill)); ?>
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice Attachment <?= $attachmentRequired ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal">(Optional)</span>' ?></label>
                         <input type="file" name="attachments[]" id="billAttachments" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $attachmentRequired ? 'required' : '' ?>>
                         <div class="invalid-feedback" id="billAttachmentsError">Please choose at least one tax invoice / bill attachment file (JPG, PNG, WEBP, or PDF).</div>
                         <div id="billAttachmentsPreview" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
+                        <div id="matchedAttachmentsPreview" class="mt-2 small d-none"></div>
                         <?php if (!empty($existingAttachments)): ?>
                             <div class="mt-2 small">
                                 <span class="d-block text-muted mb-1">Existing invoice attachment(s):</span>
@@ -908,7 +915,7 @@ if ($isEdit && !empty($existingItems)) {
                 $defaultGlobalTaxMode = 'Exclude GST';
                 $defaultGlobalGstType = 'Exempted';
                 $defaultGlobalTaxInputType = 'Percentage';
-                if ($isEdit && !empty($existingItems)) {
+                if ($hasPrefill && !empty($existingItems)) {
                     $firstItem = $existingItems[0];
                     $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Exclude GST';
                     $defaultGlobalGstType = $firstItem['gst_type'] ?? 'Exempted';
@@ -966,7 +973,7 @@ if ($isEdit && !empty($existingItems)) {
                     </div>
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
-                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($isEdit ? ($bill['notes'] ?? '') : '') ?>">
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasPrefill ? ($bill['notes'] ?? '') : '') ?>">
                     </div>
                 </div>
             </div>
@@ -1048,9 +1055,9 @@ if ($isEdit && !empty($existingItems)) {
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Color <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '8%' : '10%' ?>;">Pattern <span class="text-danger">*</span></th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '6%' : '7%' ?>;">Qty <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Weight (kg) <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '7%' : '9%' ?>;">Price (₹) <span class="text-danger">*</span></th>
-                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '12%' ?>;">HSN</th>
+                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Overall<br>Weight <span class="fw-normal">(kg)</span> <span class="text-danger">*</span></th>
+                                        <th class="px-1 text-center" style="width: <?= $isProductAddingForm ? '8%' : '9%' ?>; line-height: 1.15;">Unit<br>Price <span class="fw-normal">(₹)</span> <span class="text-danger">*</span></th>
+                                        <th class="px-1" style="width: <?= $isProductAddingForm ? '9%' : '12%' ?>;">HSN</th>
                                         <th class="px-1" style="width: <?= $isProductAddingForm ? '10%' : '13%' ?>;">GST</th>
                                         <?php if ($isProductAddingForm): ?>
                                             <th class="px-1" style="width: 10%;">Purchase Date</th>
@@ -2519,6 +2526,7 @@ sort($fgHsnCats);
 
 <script>
 const isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
+const hasPrefillData = <?= $hasPrefill ? 'true' : 'false' ?>;
 const existingRolls = <?= json_encode($existingRolls) ?>;
 const existingOther = <?= json_encode($existingOther) ?>;
 const existingFinished = <?= json_encode($existingFinished) ?>;
@@ -2600,6 +2608,13 @@ function setHsnInputValue(input, row) {
     input.value = row.hsn_code || '';
     input.dataset.hsnGstRate = row.gst_rate ?? '';
     input.dataset.hsnRateNote = row.rate_note || '';
+    const gstTargetSel = input.dataset.hsnGstTarget;
+    if (gstTargetSel) {
+        const gstTarget = document.querySelector(gstTargetSel);
+        if (gstTarget) {
+            gstTarget.value = (row.gst_rate !== null && row.gst_rate !== undefined && row.gst_rate !== '') ? row.gst_rate : '';
+        }
+    }
 }
 
 let unitOptions = [
@@ -2738,6 +2753,8 @@ function saveAndSelectHsn() {
     }
 
     const formData = new FormData();
+    const csrfVal = document.querySelector('input[name="csrf_token"]')?.value || '';
+    if (csrfVal) formData.append('csrf_token', csrfVal);
     formData.append('hsn_code', code);
     formData.append('code_type', 'HSN');
     formData.append('description', desc);
@@ -2750,6 +2767,7 @@ function saveAndSelectHsn() {
 
     fetch('<?= $hsnSaveUrl ?>', {
         method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: formData
     })
     .then(r => {
@@ -2757,6 +2775,19 @@ function saveAndSelectHsn() {
         return r.json();
     })
     .then(data => {
+        if (data.duplicate) {
+            if (window.Swal) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Duplicate HSN Code',
+                    text: data.message || 'This HSN code already exists.',
+                    confirmButtonColor: '#d97706'
+                });
+            } else {
+                showInlineHsnError(data.message || 'This HSN code already exists.');
+            }
+            return;
+        }
         if (!data.success) throw new Error(data.message || 'Unable to save HSN code.');
         applyCreatedHsn(data);
     })
@@ -3339,11 +3370,7 @@ function getProductAddingConcernId() {
 }
 
 function getProductAddingScopedRows(rows) {
-    const concernId = getProductAddingConcernId();
-    return (Array.isArray(rows) ? rows : []).filter(row => {
-        const rowConcernId = parseInt(row.concern_id, 10) || 0;
-        return !concernId || !rowConcernId || rowConcernId === concernId;
-    });
+    return Array.isArray(rows) ? rows : [];
 }
 
 function getProductAddingScopedAttributeRows() {
@@ -4018,9 +4045,6 @@ function buildProductAddingAttributeSelectionControls(cardId) {
             <button type="button" class="btn btn-sm btn-primary" onclick="generateProductAddingVariantRows(${cardId})">
                 <i class="bi bi-grid me-1"></i>Generate combinations
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="promptAddProductAddingAttribute(${cardId})">
-                <i class="bi bi-plus-lg me-1"></i>Add Attribute
-            </button>
             <button type="button" class="btn btn-sm btn-outline-primary" onclick="openQuickAddAttributeValueModal(${cardId})">
                 <i class="bi bi-plus-circle me-1"></i>Add Value
             </button>
@@ -4421,6 +4445,29 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
     const subcategory = panel.querySelector('[data-quick-fill-hierarchy="subcategory"]');
     if (!category || !subcategory) return;
     refreshProductAddingHierarchyDatalists(category.value || '', subcategory.value || '');
+
+    const categoryId = resolveProductAddingCategoryId(category.value || '');
+    const categoryData = categoryId
+        ? getProductAddingScopedRows(productAddingCategories).find(item => String(item.id) === String(categoryId))
+        : null;
+    const quickHsn = document.getElementById(`fgQuickHsn_${fgId}`);
+    const quickGst = document.getElementById(`fgQuickGst_${fgId}`);
+    if (categoryData && quickHsn) {
+        if (categoryData.default_hsn) {
+            const matchedHsn = findHsnMasterRow(categoryData.default_hsn);
+            if (matchedHsn) {
+                setHsnInputValue(quickHsn, matchedHsn);
+            } else {
+                quickHsn.value = categoryData.default_hsn;
+                quickHsn.dataset.hsnGstRate = categoryData.default_gst_rate ?? '';
+                if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
+                    quickGst.value = categoryData.default_gst_rate;
+                }
+            }
+        } else if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
+            quickGst.value = categoryData.default_gst_rate;
+        }
+    }
 }
 
 function setQuickFillInlineError(fgId, message, fieldSelectors = []) {
@@ -5689,7 +5736,7 @@ function addRollRow() {
         <td class="px-1">
             <div class="input-group input-group-sm">
                 <input type="text" name="rolls[${rollCounter}][hsn]" class="form-control form-control-sm px-1 font-monospace roll-input-hsn" placeholder="HSN" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} autocomplete="off" oninput="onRollHsnInput(${rollCounter})" onchange="onRollHsnChange(${rollCounter})">
-                <button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${rollCounter})">+</button>
+                ${isProductAddingForm ? '' : `<button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${rollCounter})">+</button>`}
             </div>
             <small class="hsn-rate-note text-muted d-block"></small>
         </td>
@@ -6050,7 +6097,7 @@ function addOtherRow() {
         <td class="px-1">
             <div class="input-group input-group-sm">
                 <input type="text" name="garment_other[${otherCounter}][hsn]" class="form-control form-control-sm px-1 font-monospace other-input-hsn" placeholder="HSN" data-hsn-autocomplete data-hsn-type="HSN" ${getHsnInputAttributes()} autocomplete="off" oninput="onOtherHsnInput(${otherCounter})" onchange="onOtherHsnChange(${otherCounter})">
-                <button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${otherCounter}, 'other')">+</button>
+                ${isProductAddingForm ? '' : `<button type="button" class="btn btn-outline-primary px-1" title="Add HSN" onclick="promptAddHsn(${otherCounter}, 'other')">+</button>`}
             </div>
             <small class="hsn-rate-note text-muted d-block"></small>
         </td>
@@ -6699,7 +6746,7 @@ function getSavedSimpleTaxComponents(item) {
 }
 
 function loadInitialData() {
-    if (!isEditMode) return;
+    if (!hasPrefillData) return;
 
     if (!isProductAddingForm) {
         const combined = [];
@@ -7006,14 +7053,14 @@ function loadInitialData() {
 
 document.addEventListener('DOMContentLoaded', function() {
     if (isProductAddingForm) {
-        if (isEditMode) {
+        if (hasPrefillData) {
             loadInitialData();
         }
         syncRollsTable();
         syncOtherTable();
         syncFinishedTable();
     } else {
-        if (isEditMode) {
+        if (hasPrefillData) {
             loadInitialData();
         } else {
             addSimplePurchaseRow();
@@ -7053,11 +7100,12 @@ document.addEventListener('DOMContentLoaded', function() {
         };
         if (selectAllLinesButton) {
             selectAllLinesButton.addEventListener('click', function () {
-                bulkLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]').forEach(function (input) {
-                    if (input.dataset.inStock !== '1') {
-                        input.checked = true;
-                    }
+                const allInputs = Array.from(bulkLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]'));
+                const anyUnchecked = allInputs.some(input => !input.checked);
+                allInputs.forEach(function (input) {
+                    input.checked = anyUnchecked;
                 });
+                selectAllLinesButton.textContent = anyUnchecked ? 'Deselect all' : 'Select all';
                 updateBulkStockButton();
                 const feedback = document.getElementById('productAddingBulkLabelFeedback');
                 if (feedback) {
@@ -7274,6 +7322,55 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     supplierInput.setCustomValidity('');
                 }
+                if (!isEditMode) {
+                    const setIfPresent = (selector, val) => {
+                        if (!val) return;
+                        const el = form.querySelector(selector);
+                        if (el) {
+                            el.value = val;
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    };
+                    setIfPresent('[name="bill_date"]', matchedPurchaseBill.bill_date);
+                    setIfPresent('[name="payment_status"]', matchedPurchaseBill.payment_status);
+                    setIfPresent('[name="payment_method"]', matchedPurchaseBill.payment_method);
+                    setIfPresent('#globalTaxMode', matchedPurchaseBill.tax_mode);
+                    setIfPresent('#globalGstType', matchedPurchaseBill.gst_type);
+                    setIfPresent('[name="notes"]', matchedPurchaseBill.notes);
+                    if (typeof syncGlobalTaxControlsToAllRows === 'function') {
+                        syncGlobalTaxControlsToAllRows();
+                    }
+                    if (matchedPurchaseBill.has_attachment && attachmentsInput) {
+                        attachmentsInput.required = false;
+                        attachmentsInput.setCustomValidity('');
+                        attachmentsInput.classList.remove('is-invalid');
+                    }
+                    const matchedAttWrap = document.getElementById('matchedAttachmentsPreview');
+                    if (matchedAttWrap) {
+                        const atts = Array.isArray(matchedPurchaseBill.attachments) ? matchedPurchaseBill.attachments : [];
+                        if (atts.length > 0) {
+                            let attHtml = '<span class="d-block text-muted mb-1">Matched invoice attachment(s):</span><div class="d-flex flex-wrap gap-2">';
+                            atts.forEach((att, idx) => {
+                                const safeUrl = String(att.url || '').replace(/"/g, '&quot;');
+                                if (att.is_pdf) {
+                                    attHtml += `<a href="${safeUrl}" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none text-danger" style="width:68px;" title="Open PDF"><i class="bi bi-file-earmark-pdf fs-4 my-1"></i><span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">PDF #${idx + 1}</span></a>`;
+                                } else {
+                                    attHtml += `<a href="${safeUrl}" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none" style="width:68px;" title="View Attachment ${idx + 1}"><img src="${safeUrl}" alt="Attachment ${idx + 1}" class="rounded-1" style="width:58px;height:44px;object-fit:cover;"><span class="text-muted text-truncate w-100 text-center" style="font-size:0.62rem;">File #${idx + 1}</span></a>`;
+                                }
+                            });
+                            attHtml += '</div>';
+                            matchedAttWrap.innerHTML = attHtml;
+                            matchedAttWrap.classList.remove('d-none');
+                        } else {
+                            matchedAttWrap.innerHTML = '';
+                            matchedAttWrap.classList.add('d-none');
+                        }
+                    }
+                    if (invoiceStatus) {
+                        invoiceStatus.textContent = 'Matched invoice found — supplier, payment, tax & attachment details auto-loaded.';
+                        invoiceStatus.className = 'form-text small text-success';
+                    }
+                }
                 updateProductAddingQtyMismatchAlert();
             } else {
                 if (attachmentsInput && !hasExistingAttachments) {
@@ -7478,7 +7575,8 @@ document.addEventListener('DOMContentLoaded', function() {
             pdf: ['application/pdf', 'application/x-pdf']
         };
         const selectedFiles = Array.from(attachmentsInput.files || []);
-        if (selectedFiles.length === 0 && !hasExistingAttachments) {
+        const hasMatchedAttachment = !!(matchedPurchaseBill && matchedPurchaseBill.has_attachment);
+        if (selectedFiles.length === 0 && !hasExistingAttachments && !hasMatchedAttachment) {
             const msg = 'Please upload at least one tax invoice / bill attachment file.';
             attachmentsInput.setCustomValidity(msg);
             if (showInline) {
@@ -7890,6 +7988,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    const buildBrandOptionsHtml = function (selectedVal = '') {
+        const list = Array.isArray(cachedBrands) ? cachedBrands : [];
+        let opts = '<option value="">-- Concern Default --</option>';
+        list.forEach(function (b) {
+            const bName = String(b.name || '').trim();
+            if (!bName) return;
+            const sel = (selectedVal && selectedVal.toLowerCase() === bName.toLowerCase()) ? ' selected' : '';
+            opts += `<option value="${escapeHtml(bName)}"${sel}>${escapeHtml(bName)}</option>`;
+        });
+        return opts;
+    };
+
+    const syncRowBrandSelects = function () {
+        countRows.querySelectorAll('[data-label-brand-item-id]').forEach(function (sel) {
+            const prev = sel.value;
+            sel.innerHTML = buildBrandOptionsHtml(prev);
+        });
+    };
+
     const openLabelCountModal = function (targetForm, items) {
         pendingLabelForm = targetForm;
         countError.textContent = '';
@@ -7897,19 +8014,23 @@ document.addEventListener('DOMContentLoaded', function () {
         resetBrandEditMode();
         renderBrandList(brandInput ? brandInput.value : '');
         fetchBrandsDynamic('');
+        const defaultTopBrand = brandInput ? brandInput.value.trim() : '';
         countRows.innerHTML = `
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th>Selected line</th><th class="text-end">Copies</th></tr></thead>
+                    <thead><tr><th>Selected line &amp; Brand</th><th class="text-end">Copies</th></tr></thead>
                     <tbody>
                         ${items.map(function (item) {
                             return `
                                 <tr>
                                     <td>
                                         <div class="fw-semibold">${escapeHtml(item.name)}</div>
-                                        <div class="small text-muted">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
+                                        <div class="small text-muted mb-1">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
+                                        <select class="form-select form-select-sm" data-label-brand-item-id="${item.id}" aria-label="Brand for ${escapeHtml(item.name)}">
+                                            ${buildBrandOptionsHtml(defaultTopBrand)}
+                                        </select>
                                     </td>
-                                    <td style="width: 120px">
+                                    <td style="width: 110px">
                                         <input type="number" class="form-control form-control-sm text-end"
                                             data-label-count-item-id="${item.id}"
                                             min="1" max="5000" step="1" required
@@ -8019,19 +8140,31 @@ document.addEventListener('DOMContentLoaded', function () {
                 pendingLabelForm.appendChild(hiddenBrand);
             }
             inputs.forEach(function (input) {
+                const itemId = input.dataset.labelCountItemId;
                 const hiddenItemId = document.createElement('input');
                 hiddenItemId.type = 'hidden';
                 hiddenItemId.name = 'item_ids[]';
-                hiddenItemId.value = input.dataset.labelCountItemId;
+                hiddenItemId.value = itemId;
                 hiddenItemId.dataset.generatedLabelItemId = '1';
                 pendingLabelForm.appendChild(hiddenItemId);
 
                 const hiddenCount = document.createElement('input');
                 hiddenCount.type = 'hidden';
-                hiddenCount.name = `label_counts[${input.dataset.labelCountItemId}]`;
+                hiddenCount.name = `label_counts[${itemId}]`;
                 hiddenCount.value = input.value;
                 hiddenCount.dataset.generatedLabelCount = '1';
                 pendingLabelForm.appendChild(hiddenCount);
+
+                const brandSel = countRows.querySelector(`[data-label-brand-item-id="${itemId}"]`);
+                const itemBrandVal = (brandSel && brandSel.value.trim() !== '') ? brandSel.value.trim() : (brandInput ? brandInput.value.trim() : '');
+                if (itemBrandVal !== '') {
+                    const hiddenRowBrand = document.createElement('input');
+                    hiddenRowBrand.type = 'hidden';
+                    hiddenRowBrand.name = `brand_names[${itemId}]`;
+                    hiddenRowBrand.value = itemBrandVal;
+                    hiddenRowBrand.dataset.generatedLabelBrand = '1';
+                    pendingLabelForm.appendChild(hiddenRowBrand);
+                }
             });
 
             if (confirmCountsButton && typeof confirmCountsButton.blur === 'function') {
@@ -8132,3 +8265,42 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+
+<?php if (!empty($qtyMismatchModal)): ?>
+<div class="modal fade" id="modalQtyMismatchConfirm" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 text-center p-4">
+            <div class="modal-body p-0">
+                <div class="mb-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning-emphasis" style="width: 64px; height: 64px;">
+                        <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-2">Warning</h5>
+                <p class="text-secondary small mb-4">
+                    <?= nl2br(htmlspecialchars($qtyMismatchModal['warning'] ?? '')) ?>
+                </p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary w-50 rounded-pill py-2 fw-semibold" data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+                    <form action="<?= htmlspecialchars($qtyMismatchModal['confirmUrl'] ?? '') ?>" method="POST" class="w-50 m-0">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
+                        <button type="submit" class="btn btn-warning text-dark w-100 rounded-pill py-2 fw-semibold shadow-sm">
+                            OK
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var el = document.getElementById('modalQtyMismatchConfirm');
+        if (el && typeof bootstrap !== 'undefined') {
+            new bootstrap.Modal(el).show();
+        }
+    });
+</script>
+<?php endif; ?>

@@ -295,6 +295,10 @@ else:
                     </div>
                     <div class="d-flex align-items-center gap-3 flex-wrap">
                         <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="include_unsold_stock" value="1" id="toggleIncludeUnsoldStock">
+                            <label class="form-check-label small fw-semibold text-muted" for="toggleIncludeUnsoldStock" title="When ON, Profit &amp; Loss also includes unsold on-hand stock items">Include Unsold Stock (P&amp;L)</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" id="toggleOnlyWithData">
                             <label class="form-check-label small fw-semibold text-muted" for="toggleOnlyWithData">Only With Data</label>
                         </div>
@@ -360,21 +364,13 @@ else:
 
                 <!-- Dedicated Stocks Filter Bar (shown only when Stocks is selected) -->
                 <div id="ecStockFiltersPanel" class="mt-3 p-3 bg-light border rounded-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
                         <div class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.04em;">
                             <i class="bi bi-funnel me-1"></i>Stocks Filter Options
                         </div>
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" name="include_unsold_stock" value="1" id="toggleIncludeUnsoldStock">
-                                <label class="form-check-label small fw-semibold text-dark" for="toggleIncludeUnsoldStock" title="When ON, Profit &amp; Loss also includes unsold on-hand stock items">
-                                    Include Unsold Stock (P&amp;L)
-                                </label>
-                            </div>
-                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
-                                Reset Stock Filters
-                            </button>
-                        </div>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" id="btnResetStockFilters">
+                            Reset Stock Filters
+                        </button>
                     </div>
                     <div class="row g-2">
                         <div class="col-md-3">
