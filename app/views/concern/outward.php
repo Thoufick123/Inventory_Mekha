@@ -2,15 +2,7 @@
 // app/views/concern/outward.php
 // Production Outward & Dispatch View (Unified Batch and Finished-Good Scanner)
 ?>
-<div class="container-fluid px-3 py-2">
-    <?php if (\App\Core\Auth::can('outward', 'create')): ?>
-    <div class="d-flex justify-content-end mb-3">
-        <button type="button" class="btn btn-primary fw-semibold shadow-sm px-3 py-2" onclick="openNewDispatchModal()" style="background:var(--primary); border-color:var(--primary);">
-            <i class="bi bi-upc-scan me-1"></i> New Outward Dispatch
-        </button>
-    </div>
-    <?php endif; ?>
-
+<div class="container-fluid px-3 py-1">
     <!-- Export Toolbar Card -->
     <?php
     $exportTitle = 'Export Production Outward & Dispatch (Excel, PDF, CSV)';
@@ -29,7 +21,8 @@
                 <?= (int)$totalRecords ?> Total dispatches
             </span>
 
-            <!-- Toolbar: Concern Filter and Search -->
+            <!-- Toolbar: Concern Filter, Search and New Dispatch -->
+            <div class="d-flex flex-wrap align-items-center gap-2">
             <form method="GET" action="<?= \App\Core\Controller::url('/production/outward') ?>" class="d-flex flex-wrap align-items-center gap-2 m-0" style="max-width: 500px;">
                 <!-- Concern Selector -->
                 <?php
@@ -73,6 +66,12 @@
                     <?php endif; ?>
                 </div>
             </form>
+            <?php if (\App\Core\Auth::can('outward', 'create')): ?>
+            <button type="button" class="btn btn-primary btn-sm fw-semibold shadow-sm px-3 py-1" onclick="openNewDispatchModal()" style="background:var(--primary); border-color:var(--primary);">
+                <i class="bi bi-upc-scan me-1"></i> New Outward Dispatch
+            </button>
+            <?php endif; ?>
+            </div>
         </div>
 
         <!-- Table Responsive Section (Matches uploaded screenshot media_1795170848846_b64fdf16.jpg) -->
