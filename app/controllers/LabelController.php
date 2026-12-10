@@ -1564,6 +1564,7 @@ class LabelController extends Controller {
                             sl.batch_no AS log_no,
                             sl.batch_no,
                             sl.stitching_name,
+                            sl.label_name_mode,
                             sl.stitching_date,
                             sl.created_at AS sl_created_at,
                             sl.concern_id,
@@ -1591,9 +1592,9 @@ class LabelController extends Controller {
                      LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
                      LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                      LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
-                     LEFT JOIN categories c ON cat.category_id = c.id
-                     LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
                      LEFT JOIN variants v ON si.variant_id = v.id
+                     LEFT JOIN categories c ON c.id = COALESCE(NULLIF(cat.category_id, 0), v.category_id)
+                     LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
                      LEFT JOIN brands b ON v.brand_id = b.id
                      WHERE si.stitching_id = ?" . ($cid ? " AND (sl.concern_id = ? OR sl.concern_id = 1 OR sl.concern_id IS NULL)" : "") . "
                      ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
@@ -1632,6 +1633,8 @@ class LabelController extends Controller {
                             'program_no'        => $sl['program_no'] ?? 'Standard Program',
                             'brand_name'        => $sl['brand_name'] ?? $concernName,
                             'category_name'     => $sl['category_name'] ?? 'Apparel',
+                            'subcategory_name'  => $sl['subcategory_name'] ?? '',
+                            'label_name_mode'   => $sl['label_name_mode'] ?? 'subcategory',
                             'product_code'          => $sl['product_code'] ?? 'Product Code',
                             'concern_id'        => $sl['concern_id'] ?? 1
                         ]];
@@ -1759,8 +1762,11 @@ class LabelController extends Controller {
                         'stitching_date' => $resolvedStitchDate,
                         'purchase_date'  => $resolvedStitchDate,
                         'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($bItem['brand_name'] ?: $concernName),
-                        'category_name'  => $bItem['category_name'] ?: 'Apparel',
-                        'cost_or_ref'    => 'Batch #' . $batchNo,
+                        'category_name'      => $bItem['category_name'] ?: 'Apparel',
+                        'subcategory_name'   => $bItem['subcategory_name'] ?? '',
+                        'catalog_label_name' => trim((string)($bItem['catalog_label_name'] ?? '')),
+                        'label_name_mode'    => (($bItem['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory',
+                        'cost_or_ref'        => 'Batch #' . $batchNo,
                     ];
 
                     for ($c = 0; $c < $itemPieces; $c++) {
@@ -1843,6 +1849,7 @@ class LabelController extends Controller {
                         sl.batch_no AS log_no,
                         sl.batch_no,
                         sl.stitching_name,
+                        sl.label_name_mode,
                         sl.stitching_date,
                         sl.created_at AS sl_created_at,
                         sl.concern_id,
@@ -1866,9 +1873,9 @@ class LabelController extends Controller {
                  LEFT JOIN program_rolls pr ON ci.program_roll_id = pr.id
                  LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
                  LEFT JOIN catalogs cat ON cat.id = COALESCE(si.catalog_id, pr.catalog_id, pp.catalog_id)
-                 LEFT JOIN categories c ON cat.category_id = c.id
-                 LEFT JOIN subcategories sc ON cat.subcategory_id = sc.id
                  LEFT JOIN variants v ON si.variant_id = v.id
+                 LEFT JOIN categories c ON c.id = COALESCE(NULLIF(cat.category_id, 0), v.category_id)
+                 LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
                  LEFT JOIN brands b ON v.brand_id = b.id
                  WHERE si.id = ?" . ($cid ? " AND (sl.concern_id = ? OR sl.concern_id = 1 OR sl.concern_id IS NULL)" : ""),
                 $cid ? [$itemId, $cid] : [$itemId]
@@ -2033,8 +2040,11 @@ class LabelController extends Controller {
                 'stitching_date' => $singleStitchDate,
                 'purchase_date'  => $singleStitchDate,
                 'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($item['brand_name'] ?: $concernName),
-                'category_name'  => $item['category_name'] ?: 'Apparel',
-                'cost_or_ref'    => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
+                'category_name'      => $item['category_name'] ?: 'Apparel',
+                'subcategory_name'   => $item['subcategory_name'] ?? '',
+                'catalog_label_name' => trim((string)($item['catalog_label_name'] ?? '')),
+                'label_name_mode'    => (($item['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory',
+                'cost_or_ref'        => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
                 'extra_details'  => [
                     'Program'    => $item['program_no'] ?: 'Standard',
                     'Batch'      => $item['log_no'] ?? $item['batch_no'] ?? '1',

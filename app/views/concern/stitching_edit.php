@@ -245,11 +245,53 @@
                             $gLabel = ($cName !== '' && $cName !== 'Catalog Item') ? ($hLabel ? "$cName ($hLabel)" : $cName) : ($hLabel ?: 'Catalog Item');
                             $gKey = ((int)($it['catalog_id'] ?? 0) > 0) ? (string)(int)$it['catalog_id'] : ('hier:' . $gLabel);
                             if (!isset($editCatalogGroups[$gKey])) {
-                                $editCatalogGroups[$gKey] = ['key' => $gKey, 'label' => $gLabel, 'count' => 0];
+                                $editCatalogGroups[$gKey] = [
+                                    'key'        => $gKey,
+                                    'label'      => $gLabel,
+                                    'count'      => 0,
+                                    'label_name' => trim((string)($it['catalog_label_name'] ?? '')),
+                                ];
+                            } elseif ($editCatalogGroups[$gKey]['label_name'] === '' && !empty($it['catalog_label_name'])) {
+                                $editCatalogGroups[$gKey]['label_name'] = trim((string)$it['catalog_label_name']);
                             }
                             $editCatalogGroups[$gKey]['count']++;
                         }
                     ?>
+                    <?php if (!empty($editCatalogGroups)):
+                        $editLabelNameMode = (($batch['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                    ?>
+                    <div id="catalogNamesToolbar" class="bg-white px-3 py-2.5 border-bottom">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="small fw-bold text-secondary d-flex align-items-center gap-1">
+                                <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names <span class="text-muted fw-normal">(printed on labels for each catalog)</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-muted fw-semibold">Show on Label:</span>
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Label name display mode">
+                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeSubcat" value="subcategory" <?= $editLabelNameMode === 'subcategory' ? 'checked' : '' ?>>
+                                    <label class="btn btn-outline-primary fw-semibold" for="editModeSubcat">Subcategory</label>
+                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeProduct" value="product" <?= $editLabelNameMode === 'product' ? 'checked' : '' ?>>
+                                    <label class="btn btn-outline-primary fw-semibold" for="editModeProduct">Product Name</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <?php foreach ($editCatalogGroups as $cg): ?>
+                                <div class="col-md-4 col-sm-6">
+                                    <label class="form-label small fw-semibold text-dark mb-1 text-truncate d-block" title="<?= htmlspecialchars($cg['label']) ?>">
+                                        <?= htmlspecialchars($cg['label']) ?>
+                                    </label>
+                                    <input type="text"
+                                           class="form-control form-control-sm catalog-label-name-input"
+                                           data-cat-group="<?= htmlspecialchars($cg['key']) ?>"
+                                           value="<?= htmlspecialchars($cg['label_name']) ?>"
+                                           maxlength="255"
+                                           placeholder="Enter label name for <?= htmlspecialchars($cg['label']) ?>">
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                     <div id="pricingToolbar" class="bg-light px-3 py-2.5 border-bottom">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small fw-bold text-secondary d-flex align-items-center gap-1 text-nowrap">
@@ -329,6 +371,7 @@
                                         <tr data-catalog-id="<?= htmlspecialchars($rowGKey) ?>" data-item-id="<?= (int)$it['id'] ?>" data-product-code="<?= htmlspecialchars($it['product_code'] ?: '') ?>">
                                             <td class="ps-3 py-2">
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][cut_qty]" class="input-cut-qty" value="<?= (int)$it['cut_qty'] ?>">
+                                                <input type="hidden" name="items[<?= (int)$it['id'] ?>][catalog_label_name]" class="row-catalog-label-name" data-cat-group="<?= htmlspecialchars($rowGKey) ?>" value="<?= htmlspecialchars((string)($it['catalog_label_name'] ?? '')) ?>">
 
                                                 <div class="d-flex flex-column">
                                                     <span class="badge bg-light text-dark border align-self-start mb-1 text-truncate" style="max-width: 250px;">
@@ -501,6 +544,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnCopyCutQty = document.getElementById('btnCopyCutQty');
     const btnApplyBulkPricing = document.getElementById('btnApplyBulkPricing');
     const bulkCatalogSelect = document.getElementById('bulkCatalogSelect');
+
+    document.querySelectorAll('.catalog-label-name-input').forEach(inp => {
+        inp.addEventListener('input', function () {
+            const grp = this.dataset.catGroup;
+            const val = this.value;
+            document.querySelectorAll('.row-catalog-label-name').forEach(hid => {
+                if (hid.dataset.catGroup === grp) hid.value = val;
+            });
+        });
+    });
 
     const cutWeight = <?= (float)$batch['cut_weight'] ?>;
 

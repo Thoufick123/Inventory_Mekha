@@ -1246,8 +1246,8 @@ $canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('labe
                                                 <div class="flex-grow-1 overflow-hidden" style="line-height:1.35;font-size:0.76rem;">
                                                     <div class="fw-bold text-dark text-uppercase mb-1 text-truncate" style="font-size:0.78rem;letter-spacing:0.02em;" id="prod_preview_title">Production Garment</div>
                                                     <div class="text-truncate"><span class="text-secondary">Product:</span> <strong class="text-dark" id="prod_preview_cat">Apparel</strong></div>
-                                                    <div class="text-truncate"><span class="text-secondary">Color:</span> <strong class="text-dark text-uppercase" id="prod_preview_color">STANDARD</strong></div>
-                                                    <div class="text-truncate"><span class="text-secondary">Size:</span> <strong class="text-dark text-uppercase fw-bold" id="prod_preview_size">FREE</strong></div>
+                                                    <div class="text-truncate"><strong class="text-dark text-uppercase" id="prod_preview_color">STANDARD</strong></div>
+                                                    <div class="text-truncate"><strong class="text-dark text-uppercase fw-bold" id="prod_preview_size">FREE</strong></div>
                                                     <div class="text-truncate"><span class="text-secondary">Price:</span> <strong class="text-success fw-bold" id="prod_preview_price">&#8377;0.00</strong></div>
                                                     <div class="text-truncate"><span class="text-secondary">Product Code:</span> <strong class="font-monospace text-primary fw-bold" id="prod_preview_code_tag">Select variant</strong></div>
                                                 </div>

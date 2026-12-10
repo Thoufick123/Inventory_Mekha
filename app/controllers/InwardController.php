@@ -402,7 +402,7 @@ class InwardController extends Controller {
         $productionUnits = DB::fetchAll($unitSql, $unitParams);
 
         $this->render('concern/inward', [
-            'pageTitle'              => 'Production Inward',
+            'pageTitle'              => 'Inward',
             'currentModule'          => 'inward',
             'inwardBatches'          => $inwardBatches,
             'awaitingBatchesCount'   => $awaitingBatchesCount,
