@@ -59,17 +59,55 @@ class ProductionStockRequestController extends Controller {
 
         // 2. Fetch active variants that have stock in the current concern (source)
         $variants = DB::fetchAll(
-            "SELECT v.id, v.product_code, v.name, v.size, v.price, v.concern_id,
+            "SELECT v.id, v.product_code, v.name, v.size, v.price, v.concern_id, v.attributes,
+                    COALESCE(c_cat.name, '') AS category_name,
+                    COALESCE(sub.name, '') AS subcategory_name,
+                    COALESCE(ssc.name, '') AS sub_subcategory_name,
                     COALESCE(SUM(s.qty), 0) AS current_stock
              FROM variants v
+             LEFT JOIN catalogs cat ON cat.id = NULLIF(v.catalog_id, 0)
+             LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+             LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+             LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
              INNER JOIN stocks s ON s.variant_id = v.id AND s.concern_id = ?
                 AND s.location NOT LIKE '%:DAMAGED%' AND s.location NOT LIKE '%IN_TRANSIT%'
              WHERE v.status = 'active'
-             GROUP BY v.id, v.product_code, v.name, v.size, v.price, v.concern_id
+             GROUP BY v.id, v.product_code, v.name, v.size, v.price, v.concern_id, v.attributes, c_cat.name, sub.name, ssc.name
              HAVING COALESCE(SUM(s.qty), 0) > 0
              ORDER BY v.name ASC",
             [$cid ?? 0]
         );
+        foreach ($variants as &$vRow) {
+            $rawVCode = trim((string)($vRow['product_code'] ?? ''));
+            $vRow['full_code'] = preg_match('/^\d+$/', $rawVCode)
+                ? (\App\Services\QrService::formatBrandVariantCode((int)$vRow['id']) ?: ('GRMV' . str_pad($rawVCode, 3, '0', STR_PAD_LEFT)))
+                : ($rawVCode ?: (\App\Services\QrService::formatBrandVariantCode((int)$vRow['id']) ?: ''));
+            $attrParts = [];
+            if (!empty($vRow['size'])) {
+                $attrParts[] = trim((string)$vRow['size']);
+            }
+            $decodedAttrs = json_decode((string)($vRow['attributes'] ?? ''), true);
+            if (is_array($decodedAttrs)) {
+                foreach ($decodedAttrs as $attrKey => $attrVal) {
+                    if (in_array(strtolower((string)$attrKey), ['hsn', 'hsn_code', 'weight', 'gst', 'gst_rate'], true)) {
+                        continue;
+                    }
+                    if ($attrKey === 'custom_attributes' && is_array($attrVal)) {
+                        foreach ($attrVal as $cVal) {
+                            if (is_scalar($cVal) && trim((string)$cVal) !== '') {
+                                $attrParts[] = trim((string)$cVal);
+                            }
+                        }
+                        continue;
+                    }
+                    if (is_scalar($attrVal) && trim((string)$attrVal) !== '') {
+                        $attrParts[] = trim((string)$attrVal);
+                    }
+                }
+            }
+            $vRow['attributes_text'] = implode(', ', array_values(array_unique($attrParts)));
+        }
+        unset($vRow);
 
         // 3. Precompute stock availability per concern & variant
         $stocksRaw = DB::fetchAll(

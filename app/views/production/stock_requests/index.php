@@ -513,20 +513,27 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                         <small class="text-muted">Stock availability below will dynamically show stock present in this concern.</small>
                     </div>
 
-                    <!-- 2. Search / Select Item to Indent -->
+                    <!-- 2. Scan / Search Item & Stocks Popup -->
                     <div class="mb-3">
-                        <label class="form-label fw-bold small text-uppercase text-secondary">Search / Select Item to Indent</label>
-                        <select id="modalVariantPicker" class="form-select form-select-md" onchange="handleVariantPicked(this)">
-                            <option value="">-- Choose Product Variant --</option>
-                            <?php foreach ($variants as $v): ?>
-                                <option value="<?= $v['id'] ?>" 
-                                        data-name="<?= htmlspecialchars($v['name']) ?>" 
-                                        data-sku="<?= htmlspecialchars($v['product_code']) ?>"
-                                        data-size="<?= htmlspecialchars($v['size'] ?? '') ?>">
-                                    <?= htmlspecialchars($v['name']) ?> (Size: <?= htmlspecialchars($v['size'] ?? '-') ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label class="form-label fw-bold small text-uppercase text-secondary">Scan or Select Item to Indent</label>
+                        <div class="d-flex align-items-stretch" style="border: 1.5px solid var(--primary); border-radius: 12px; overflow: hidden; background: #ffffff;">
+                            <div style="background: var(--primary); color: #ffffff; width: 46px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0;">
+                                <i class="bi bi-qr-code-scan"></i>
+                            </div>
+                            <input type="text" id="indentScanInput" list="indentCatalogDatalist" class="form-control border-0 shadow-none px-3 text-dark" placeholder="Point QR scanner or type Product Code / name" autocomplete="off">
+                            <datalist id="indentCatalogDatalist">
+                                <?php foreach ($variants as $v): ?>
+                                    <option value="<?= htmlspecialchars((string)($v['full_code'] ?: $v['product_code'])) ?>"><?= htmlspecialchars($v['name']) ?> (<?= htmlspecialchars($v['size'] ?? '-') ?> · <?= (int)$v['current_stock'] ?> pcs)</option>
+                                <?php endforeach; ?>
+                            </datalist>
+                            <button type="button" id="btnAddIndentScan" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: var(--primary); border-radius: 0; border: none; white-space: nowrap;" onclick="processIndentScan()">
+                                <i class="bi bi-arrow-right-circle"></i> Add
+                            </button>
+                            <button type="button" id="btnOpenIndentStocksModal" class="btn btn-light text-primary border-start px-3 fw-bold d-flex align-items-center gap-1" style="border-radius: 0; white-space: nowrap;" onclick="openIndentStocksModal()">
+                                <i class="bi bi-box-seam"></i> Stocks
+                            </button>
+                        </div>
+                        <div id="indentScanFeedback" class="small mt-1 text-muted"></div>
                     </div>
 
                     <!-- 3. Selected Items Table with Concern Stock -->
@@ -565,6 +572,122 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
         </div>
     </div>
 </div>
+
+<!-- Popup Modal: Available Stocks Selection with Filters for Indent -->
+<div class="modal fade" id="modalIndentAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="indentAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterCategory" list="indentFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubcategory" list="indentFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterAttribute" list="indentFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="indentFilterPrice" list="indentFilterPriceList" class="form-control form-control-sm" placeholder="Price..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" onclick="clearIndentStockFilters()" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="indentFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="indentAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="indentStockSelectAll" onchange="toggleAllVisibleIndentStocks(this.checked)" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="indentAvailableStockTbody">
+                                <?php foreach ($variants as $iv):
+                                    $ivPriceNum = (float)($iv['price'] ?? 0);
+                                    $ivPriceStr = rtrim(rtrim(number_format($ivPriceNum, 2, '.', ''), '0'), '.');
+                                    $ivCatParts = array_filter([
+                                        trim((string)($iv['category_name'] ?? '')),
+                                        trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="indent-stock-row"
+                                        data-variant-id="<?= (int)$iv['id'] ?>"
+                                        data-sku="<?= htmlspecialchars((string)($iv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?>"
+                                        data-name="<?= htmlspecialchars((string)($iv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($ivPriceStr) ?>"
+                                        data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
+                                        style="cursor: pointer;"
+                                        onclick="if(event.target.tagName !== 'INPUT') { const cb = this.querySelector('.indent-stock-row-check'); if(cb) { cb.checked = !cb.checked; onIndentStockCheckboxChange(cb); } }">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input indent-stock-row-check m-0" value="<?= (int)$iv['id'] ?>" onchange="onIndentStockCheckboxChange(this)" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($iv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($ivCatParts) ? implode(' / ', $ivCatParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)(($iv['attributes_text'] ?? '') !== '' ? $iv['attributes_text'] : ($iv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $ivPriceNum > 0 ? ('₹' . htmlspecialchars($ivPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= (int)($iv['current_stock'] ?? 0) ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="indentAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
 
 <!-- ======================================================= -->
@@ -597,6 +720,122 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Popup Modal: Available Stocks Selection with Filters for Indent -->
+<div class="modal fade" id="modalIndentAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="indentAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterCategory" list="indentFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubcategory" list="indentFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterAttribute" list="indentFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="indentFilterPrice" list="indentFilterPriceList" class="form-control form-control-sm" placeholder="Price..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" onclick="clearIndentStockFilters()" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="indentFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="indentAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="indentStockSelectAll" onchange="toggleAllVisibleIndentStocks(this.checked)" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="indentAvailableStockTbody">
+                                <?php foreach ($variants as $iv):
+                                    $ivPriceNum = (float)($iv['price'] ?? 0);
+                                    $ivPriceStr = rtrim(rtrim(number_format($ivPriceNum, 2, '.', ''), '0'), '.');
+                                    $ivCatParts = array_filter([
+                                        trim((string)($iv['category_name'] ?? '')),
+                                        trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="indent-stock-row"
+                                        data-variant-id="<?= (int)$iv['id'] ?>"
+                                        data-sku="<?= htmlspecialchars((string)($iv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?>"
+                                        data-name="<?= htmlspecialchars((string)($iv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($ivPriceStr) ?>"
+                                        data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
+                                        style="cursor: pointer;"
+                                        onclick="if(event.target.tagName !== 'INPUT') { const cb = this.querySelector('.indent-stock-row-check'); if(cb) { cb.checked = !cb.checked; onIndentStockCheckboxChange(cb); } }">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input indent-stock-row-check m-0" value="<?= (int)$iv['id'] ?>" onchange="onIndentStockCheckboxChange(this)" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($iv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($ivCatParts) ? implode(' / ', $ivCatParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)(($iv['attributes_text'] ?? '') !== '' ? $iv['attributes_text'] : ($iv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $ivPriceNum > 0 ? ('₹' . htmlspecialchars($ivPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= (int)($iv['current_stock'] ?? 0) ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="indentAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
         </div>
     </div>
 </div>
@@ -650,6 +889,122 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
         </div>
     </div>
 </div>
+
+<!-- Popup Modal: Available Stocks Selection with Filters for Indent -->
+<div class="modal fade" id="modalIndentAvailableStocks" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-4" style="background: var(--primary);">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-box-seam me-2"></i> Select Available Stock
+                    <span class="badge bg-white text-primary ms-2" id="indentAvailableMatchCount">0 items</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterCategory" list="indentFilterCategoryList" class="form-control form-control-sm" placeholder="Category..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterCategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubcategory" list="indentFilterSubcategoryList" class="form-control form-control-sm" placeholder="Subcategory..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Sub-subcat..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterProductList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterAttribute" list="indentFilterAttributeList" class="form-control form-control-sm" placeholder="Attribute..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterAttributeList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="indentFilterPrice" list="indentFilterPriceList" class="form-control form-control-sm" placeholder="Price..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary bg-white" onclick="clearIndentStockFilters()" title="Clear stock filters">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <datalist id="indentFilterPriceList"></datalist>
+                    </div>
+                </div>
+                <div class="card border rounded-3 overflow-hidden bg-white">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" id="indentAvailableStockTable" style="font-size: 0.82rem;">
+                            <thead class="bg-light text-muted text-uppercase sticky-top" style="font-size: 0.7rem;">
+                                <tr>
+                                    <th class="ps-3" style="width: 36px;">
+                                        <input type="checkbox" class="form-check-input m-0" id="indentStockSelectAll" onchange="toggleAllVisibleIndentStocks(this.checked)" title="Select all visible items" style="cursor: pointer;">
+                                    </th>
+                                    <th>Product / Code</th>
+                                    <th>Category</th>
+                                    <th>Attribute / Size</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end pe-3">Available</th>
+                                </tr>
+                            </thead>
+                            <tbody id="indentAvailableStockTbody">
+                                <?php foreach ($variants as $iv):
+                                    $ivPriceNum = (float)($iv['price'] ?? 0);
+                                    $ivPriceStr = rtrim(rtrim(number_format($ivPriceNum, 2, '.', ''), '0'), '.');
+                                    $ivCatParts = array_filter([
+                                        trim((string)($iv['category_name'] ?? '')),
+                                        trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
+                                    ]);
+                                ?>
+                                    <tr class="indent-stock-row"
+                                        data-variant-id="<?= (int)$iv['id'] ?>"
+                                        data-sku="<?= htmlspecialchars((string)($iv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?>"
+                                        data-name="<?= htmlspecialchars((string)($iv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
+                                        data-price="<?= htmlspecialchars($ivPriceStr) ?>"
+                                        data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
+                                        style="cursor: pointer;"
+                                        onclick="if(event.target.tagName !== 'INPUT') { const cb = this.querySelector('.indent-stock-row-check'); if(cb) { cb.checked = !cb.checked; onIndentStockCheckboxChange(cb); } }">
+                                        <td class="ps-3">
+                                            <input type="checkbox" class="form-check-input indent-stock-row-check m-0" value="<?= (int)$iv['id'] ?>" onchange="onIndentStockCheckboxChange(this)" style="cursor: pointer;">
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($iv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)($iv['full_code'] ?? '')) ?></div>
+                                        </td>
+                                        <td class="text-secondary"><?= htmlspecialchars(!empty($ivCatParts) ? implode(' / ', $ivCatParts) : '—') ?></td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)(($iv['attributes_text'] ?? '') !== '' ? $iv['attributes_text'] : ($iv['size'] ?? 'Free'))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold"><?= $ivPriceNum > 0 ? ('₹' . htmlspecialchars($ivPriceStr)) : '—' ?></td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><?= (int)($iv['current_stock'] ?? 0) ?> pcs</span>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="indentAvailableEmptyRow" style="display: none;">
+                                    <td colspan="6" class="text-center py-3 text-muted small">
+                                        No available stock items match the selected filters.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
 
 <script>
@@ -686,6 +1041,184 @@ function handleDestinationConcernChange(select) {
     if (titleSpan) {
         titleSpan.textContent = concernName;
     }
+}
+
+const indentVariantsRegistry = <?= json_encode(array_values($variants ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+function openIndentStocksModal() {
+    filterIndentAvailableStocks();
+    const stocksEl = document.getElementById('modalIndentAvailableStocks');
+    if (stocksEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(stocksEl).show();
+    }
+}
+
+document.getElementById('modalIndentAvailableStocks')?.addEventListener('hidden.bs.modal', function() {
+    const indentEl = document.getElementById('modalNewIndent');
+    if (indentEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(indentEl).show();
+    }
+});
+
+function processIndentScan() {
+    const input = document.getElementById('indentScanInput');
+    const feedback = document.getElementById('indentScanFeedback');
+    if (!input) return;
+    const raw = (input.value || '').trim();
+    if (!raw) return;
+    const q = raw.toLowerCase();
+    const match = indentVariantsRegistry.find(v =>
+        String(v.id) === q ||
+        String(v.product_code || '').toLowerCase() === q ||
+        String(v.full_code || '').toLowerCase() === q
+    ) || indentVariantsRegistry.find(v =>
+        String(v.name || '').toLowerCase().includes(q)
+    );
+    if (!match) {
+        if (feedback) feedback.innerHTML = `<span class="text-danger"><i class="bi bi-x-circle me-1"></i> No available stock item matched '${escapeHtml(raw)}'.</span>`;
+        return;
+    }
+    addIndentItemRow(match.id, match.name, match.full_code || match.product_code, match.size || '');
+    syncIndentAvailableStockCheckboxes();
+    if (feedback) feedback.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i> Added: ${escapeHtml(match.name)} (${escapeHtml(match.full_code || match.product_code)}).</span>`;
+    input.value = '';
+    input.focus();
+}
+
+document.getElementById('indentScanInput')?.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        processIndentScan();
+    }
+});
+
+function populateIndentFilterDatalist(listId, values) {
+    const dl = document.getElementById(listId);
+    if (!dl) return;
+    dl.innerHTML = '';
+    Array.from(new Set(values.filter(v => String(v || '').trim() !== '')))
+        .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
+        .forEach(val => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            dl.appendChild(opt);
+        });
+}
+
+function clearIndentStockFilters() {
+    ['indentFilterCategory', 'indentFilterSubcategory', 'indentFilterSubSubcategory', 'indentFilterProduct', 'indentFilterAttribute', 'indentFilterPrice'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    filterIndentAvailableStocks();
+}
+
+function syncIndentAvailableStockCheckboxes() {
+    const tbody = document.getElementById('indentItemsTableBody');
+    const rows = Array.from(document.querySelectorAll('#indentAvailableStockTbody tr.indent-stock-row'));
+    let visibleCount = 0;
+    let checkedVisibleCount = 0;
+    rows.forEach(row => {
+        const vid = String(row.dataset.variantId || '');
+        const cb = row.querySelector('.indent-stock-row-check');
+        if (!cb) return;
+        cb.checked = Boolean(tbody && tbody.querySelector(`tr[data-variant-id="${vid}"]`));
+        if (row.style.display !== 'none') {
+            visibleCount++;
+            if (cb.checked) checkedVisibleCount++;
+        }
+    });
+    const selectAll = document.getElementById('indentStockSelectAll');
+    if (selectAll) {
+        selectAll.checked = visibleCount > 0 && checkedVisibleCount === visibleCount;
+        selectAll.indeterminate = checkedVisibleCount > 0 && checkedVisibleCount < visibleCount;
+    }
+}
+
+function filterIndentAvailableStocks() {
+    const rows = Array.from(document.querySelectorAll('#indentAvailableStockTbody tr.indent-stock-row'));
+    const qCat = (document.getElementById('indentFilterCategory')?.value || '').trim().toLowerCase();
+    const qSub = (document.getElementById('indentFilterSubcategory')?.value || '').trim().toLowerCase();
+    const qSsub = (document.getElementById('indentFilterSubSubcategory')?.value || '').trim().toLowerCase();
+    const qProd = (document.getElementById('indentFilterProduct')?.value || '').trim().toLowerCase();
+    const qAttr = (document.getElementById('indentFilterAttribute')?.value || '').trim().toLowerCase();
+    const qPrice = (document.getElementById('indentFilterPrice')?.value || '').trim().toLowerCase();
+
+    const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const oCat = row.dataset.category || '';
+        const oSub = row.dataset.subcategory || '';
+        const oSsub = row.dataset.subsubcategory || '';
+        const oName = row.dataset.name || '';
+        const oSku = row.dataset.sku || '';
+        const oFullCode = row.dataset.fullCode || '';
+        const oAttr = row.dataset.attributes || '';
+        const oSize = row.dataset.size || '';
+        const oPrice = row.dataset.price || '';
+
+        if (oCat) cats.push(oCat);
+        if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+        if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
+        if (oName) prods.push(oName);
+        if (oAttr) {
+            oAttr.split(',').forEach(part => { const t = part.trim(); if (t) attrs.push(t); });
+        } else if (oSize) {
+            attrs.push(oSize);
+        }
+        if (oPrice) prices.push(oPrice);
+
+        const isVisible = (!qCat || oCat.toLowerCase().includes(qCat))
+            && (!qSub || oSub.toLowerCase().includes(qSub))
+            && (!qSsub || oSsub.toLowerCase().includes(qSsub))
+            && (!qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd) || oFullCode.toLowerCase().includes(qProd))
+            && (!qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr))
+            && (!qPrice || oPrice.toLowerCase().includes(qPrice));
+        row.style.display = isVisible ? '' : 'none';
+        if (isVisible) visibleCount++;
+    });
+
+    populateIndentFilterDatalist('indentFilterCategoryList', cats);
+    populateIndentFilterDatalist('indentFilterSubcategoryList', subs);
+    populateIndentFilterDatalist('indentFilterSubSubcategoryList', ssubs);
+    populateIndentFilterDatalist('indentFilterProductList', prods);
+    populateIndentFilterDatalist('indentFilterAttributeList', attrs);
+    populateIndentFilterDatalist('indentFilterPriceList', prices);
+
+    const badge = document.getElementById('indentAvailableMatchCount');
+    if (badge) badge.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
+    const emptyRow = document.getElementById('indentAvailableEmptyRow');
+    if (emptyRow) emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+    syncIndentAvailableStockCheckboxes();
+}
+
+function onIndentStockCheckboxChange(cb) {
+    const row = cb.closest('tr.indent-stock-row');
+    if (!row) return;
+    const vid = row.dataset.variantId || '';
+    if (cb.checked) {
+        addIndentItemRow(vid, row.dataset.name || '', row.dataset.fullCode || row.dataset.sku || '', row.dataset.size || '');
+    } else {
+        const tbody = document.getElementById('indentItemsTableBody');
+        const target = tbody?.querySelector(`tr[data-variant-id="${vid}"]`);
+        if (target) target.remove();
+        const notice = document.getElementById('noIndentItemsNotice');
+        if (notice && tbody) {
+            notice.style.display = tbody.children.length === 0 ? 'block' : 'none';
+        }
+    }
+    syncIndentAvailableStockCheckboxes();
+}
+
+function toggleAllVisibleIndentStocks(checked) {
+    document.querySelectorAll('#indentAvailableStockTbody tr.indent-stock-row').forEach(row => {
+        if (row.style.display === 'none') return;
+        const cb = row.querySelector('.indent-stock-row-check');
+        if (!cb) return;
+        cb.checked = checked;
+        onIndentStockCheckboxChange(cb);
+    });
 }
 
 // Handle Variant Selection from Dropdown
@@ -753,6 +1286,7 @@ function removeIndentRow(btn) {
     if (tbody && tbody.children.length === 0 && notice) {
         notice.style.display = 'block';
     }
+    syncIndentAvailableStockCheckboxes();
 }
 
 // Staff Reply modal handler

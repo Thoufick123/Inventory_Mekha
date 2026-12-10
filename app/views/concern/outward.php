@@ -392,7 +392,7 @@
                             <button type="button" class="btn btn-primary px-3 fw-bold" id="outwardScanButton">
                                 <i class="bi bi-plus-lg me-1"></i> Scan / Add
                             </button>
-                            <button type="button" class="btn btn-outline-primary px-3 fw-bold bg-white" id="btnOpenOutwardStocksModal" data-bs-toggle="modal" data-bs-target="#modalOutwardAvailableStocks" onclick="filterFgQuickSelectOptions()">
+                            <button type="button" class="btn btn-outline-primary px-3 fw-bold bg-white" id="btnOpenOutwardStocksModal" onclick="openOutwardStocksModal()">
                                 <i class="bi bi-box-seam me-1"></i> Stocks
                             </button>
                         </div>
@@ -1082,6 +1082,21 @@ function toggleAllVisibleFgStocks(checked) {
     });
     renderScannedTable();
 }
+
+function openOutwardStocksModal() {
+    filterFgQuickSelectOptions();
+    const stocksEl = document.getElementById('modalOutwardAvailableStocks');
+    if (stocksEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(stocksEl).show();
+    }
+}
+
+document.getElementById('modalOutwardAvailableStocks')?.addEventListener('hidden.bs.modal', function() {
+    const outwardEl = document.getElementById('modalNewOutward');
+    if (outwardEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(outwardEl).show();
+    }
+});
 
 function refreshFgStockAvailability() {
     filterFgQuickSelectOptions();

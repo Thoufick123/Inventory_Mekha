@@ -156,6 +156,7 @@
                         <th>Program &amp; Product</th>
                         <th>Source &rarr; Destination</th>
                         <th class="text-end">Qty (Boxes)</th>
+                        <th>Stocks</th>
                         <th>Dispatch Date &amp; Vehicle</th>
                         <th class="text-center">Status</th>
                         <th class="text-center">Actions</th>
@@ -164,7 +165,7 @@
                 <tbody>
                     <?php if (empty($inwardBatches)): ?>
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="8" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
                                 <div class="fw-bold fs-6 text-dark mb-1">No Incoming Outward Dispatches For This Concern</div>
                                 <div class="small">Only outward consignments specifically dispatched to this destination concern appear here. Use <strong>Receive Inward Consignment</strong> below to record direct vendor receipts.</div>
@@ -202,7 +203,7 @@
                                     <?php endif; ?>
                                     <div>
                                         <?php if (!empty($ib['asset_transfer'])): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">FIXED ASSET OUTWARD</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">ASSET</span>
                                         <?php elseif (!empty($ib['cutting_id'])): ?>
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;">CUTTING OUTWARD</span>
                                         <?php elseif (!empty($ib['damage_transfer'])): ?>
@@ -236,6 +237,35 @@
                                 <?php if (empty($ib['asset_transfer'])): ?>
                                     <span class="text-muted small ms-1">(<?= (int)$ib['total_boxes'] ?>)</span>
                                 <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php
+                                    $isAssetInw = !empty($ib['asset_transfer']);
+                                    $inwUnitLabel = $isAssetInw ? 'asset(s)' : 'pcs';
+                                    $inwTotal = (int)round((float)($ib['total_qty'] ?? 0));
+                                    $inwStockQty = (int)round((float)($ib['credited_qty'] ?? 0));
+                                    $inwDamagedQty = $isAssetInw ? 0 : (int)round((float)($ib['damaged_qty'] ?? 0));
+                                    $inwPendingQty = max(0, $inwTotal - $inwStockQty - $inwDamagedQty);
+                                ?>
+                                <div class="d-flex flex-column gap-1">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle text-start">
+                                        In Stock: <?= $inwStockQty ?> <?= $inwUnitLabel ?>
+                                    </span>
+                                    <?php if ($inwPendingQty > 0): ?>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-start">
+                                            Pending: <?= $inwPendingQty ?> <?= $inwUnitLabel ?>
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="badge bg-light text-muted border text-start">
+                                            Pending: 0 <?= $inwUnitLabel ?>
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ($inwDamagedQty > 0): ?>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-start">
+                                            Damaged: <?= $inwDamagedQty ?> <?= $inwUnitLabel ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                             <td>
                                 <span class="small text-dark"><?= date('d M Y', strtotime($ib['created_at'] ?: $ib['outward_date'])) ?></span>
@@ -551,3 +581,45 @@ function resetFilters() {
     filterBatches();
 }
 </script>
+
+<?php if (!empty($forceDeleteConfirm)): ?>
+<div class="modal fade" id="modalInwardForceDeleteConfirm" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 text-center p-4">
+            <div class="modal-body p-0">
+                <div class="mb-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning-emphasis" style="width: 64px; height: 64px;">
+                        <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-2">Confirm Delete</h5>
+                <p class="text-secondary small mb-4">
+                    <?= htmlspecialchars((string)($forceDeleteConfirm['message'] ?? '')) ?><br>
+                    Do you still want to delete this inward record and reverse the remaining available stock?
+                </p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary w-50 rounded-pill py-2 fw-semibold" data-bs-dismiss="modal">
+                        No
+                    </button>
+                    <form action="<?= \App\Core\Controller::url('/m/inward/delete') ?>" method="POST" class="w-50 m-0">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
+                        <input type="hidden" name="id" value="<?= (int)($forceDeleteConfirm['id'] ?? 0) ?>">
+                        <input type="hidden" name="force_delete" value="1">
+                        <button type="submit" class="btn btn-danger w-100 rounded-pill py-2 fw-semibold shadow-sm">
+                            Yes
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var el = document.getElementById('modalInwardForceDeleteConfirm');
+        if (el && typeof bootstrap !== 'undefined') {
+            new bootstrap.Modal(el).show();
+        }
+    });
+</script>
+<?php endif; ?>

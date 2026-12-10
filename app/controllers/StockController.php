@@ -143,7 +143,7 @@ class StockController extends Controller {
         };
 
         $variantName = trim((string)($values['variant_name'] ?? $values['name'] ?? ''));
-        if (!$preferCatalogName && $isUsableName($variantName)) {
+        if ($isUsableName($variantName)) {
             return $variantName;
         }
 

@@ -267,7 +267,7 @@ class OutwardController extends Controller {
         }
         $destConcernId = (int)($_GET['dest_concern_id'] ?? 0);
         if ($destConcernId > 0) {
-            $baseFrom .= " AND o.dest_concern_id = ?";
+            $baseFrom .= " AND o.destination_concern_id = ?";
             $params[] = $destConcernId;
         }
 
@@ -284,7 +284,7 @@ class OutwardController extends Controller {
                 $simpleParams[] = $selectedConcernId;
             }
             if ($destConcernId > 0) {
-                $simpleWhere .= " AND o.dest_concern_id = ?";
+                $simpleWhere .= " AND o.destination_concern_id = ?";
                 $simpleParams[] = $destConcernId;
             }
             $totalRecords = (int)DB::fetchValue("SELECT COUNT(*) FROM outwards o {$simpleWhere}", $simpleParams);

@@ -401,6 +401,9 @@ class InwardController extends Controller {
         $unitSql .= " ORDER BY name ASC";
         $productionUnits = DB::fetchAll($unitSql, $unitParams);
 
+        $forceDeleteConfirm = $_SESSION['_inward_force_delete_confirm'] ?? null;
+        unset($_SESSION['_inward_force_delete_confirm']);
+
         $this->render('concern/inward', [
             'pageTitle'              => 'Inward',
             'currentModule'          => 'inward',
@@ -416,6 +419,7 @@ class InwardController extends Controller {
             'productionUnits'        => $productionUnits,
             'selectedCid'            => $activeScopeCid,
             'currentConcern'         => $currentConcern,
+            'forceDeleteConfirm'     => $forceDeleteConfirm,
         ]);
     }
 
@@ -1492,6 +1496,23 @@ class InwardController extends Controller {
                 throw new Exception('Please verify or record at least 1 dispatched item.');
             }
 
+            $totalPreviouslyInwarded = (float)(DB::fetchValue(
+                "SELECT COALESCE(SUM(ii.accepted_qty + ii.rejected_qty), 0)
+                 FROM inwards inw
+                 JOIN inward_items ii ON ii.inward_id = inw.id
+                 WHERE inw.outward_id = ? AND inw.concern_id = ?",
+                [$outwardId, $destConcernId]
+            ) ?: 0);
+            $shipmentRemaining = max(0.0, $totalDispatched - $totalPreviouslyInwarded);
+            $requestedTotal = array_reduce(
+                $itemsToInward,
+                static fn(float $carry, array $it): float => $carry + (float)$it['verified_qty'] + (float)$it['damaged_qty'],
+                0.0
+            );
+            if ($requestedTotal > $shipmentRemaining + 0.0001) {
+                throw new Exception("Total received quantity ({$requestedTotal}) exceeds remaining outward quantity ({$shipmentRemaining}).");
+            }
+
             $res = WarehouseService::receiveProductionBatch(
                 $outwardId,
                 $destConcernId,
@@ -1595,6 +1616,7 @@ class InwardController extends Controller {
         AssetTransferSchema::ensure();
         $cid = Auth::concernId();
         $id = (int)($_POST['id'] ?? 0);
+        $forceDelete = ($_POST['force_delete'] ?? '') === '1';
         $inward = $id > 0 ? DB::fetch("SELECT * FROM inwards WHERE id = ?", [$id]) : null;
         if (!$inward) {
             $this->flash('error', 'Inward record not found.');
@@ -1655,17 +1677,53 @@ class InwardController extends Controller {
 
             $items = DB::fetchAll("SELECT * FROM inward_items WHERE inward_id = ? FOR UPDATE", [$id]);
             foreach ($items as $item) {
-                StockService::move(
-                    $inward['concern_id'],
-                    $item['variant_id'],
-                    $inward['location'],
-                    0.00,
-                    (float)$item['qty'],
-                    'Inward',
-                    $id,
-                    "Reversal of deleted Inward [{$inward['inward_no']}]",
-                    Auth::id()
-                );
+                $qtyToReverse = (float)$item['qty'];
+                if ($forceDelete) {
+                    $availQty = (float)(DB::fetchValue(
+                        "SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ?",
+                        [(int)$inward['concern_id'], (int)$item['variant_id'], (string)$inward['location']]
+                    ) ?: 0);
+                    $qtyToReverse = min($availQty, $qtyToReverse);
+                }
+                if ($qtyToReverse > 0) {
+                    StockService::move(
+                        $inward['concern_id'],
+                        $item['variant_id'],
+                        $inward['location'],
+                        0.00,
+                        $qtyToReverse,
+                        'Inward',
+                        $id,
+                        "Reversal of deleted Inward [{$inward['inward_no']}]",
+                        Auth::id()
+                    );
+                }
+            }
+
+            $linkedDamages = DB::fetchAll(
+                "SELECT id, concern_id, variant_id, qty, damage_no, status FROM damages WHERE inward_id = ? FOR UPDATE",
+                [$id]
+            );
+            foreach ($linkedDamages as $dmg) {
+                $dmgAvail = (float)(DB::fetchValue(
+                    "SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store:DAMAGED'",
+                    [(int)$dmg['concern_id'], (int)$dmg['variant_id']]
+                ) ?: 0);
+                $dmgReverse = min($dmgAvail, (float)$dmg['qty']);
+                if ($dmgReverse > 0) {
+                    StockService::move(
+                        (int)$dmg['concern_id'],
+                        (int)$dmg['variant_id'],
+                        'Main Store:DAMAGED',
+                        0.00,
+                        $dmgReverse,
+                        'Inward',
+                        $id,
+                        "Reversal of inward damage [{$dmg['damage_no']}] on deleted Inward [{$inward['inward_no']}]",
+                        Auth::id()
+                    );
+                }
+                DB::query("DELETE FROM damages WHERE id = ?", [(int)$dmg['id']]);
             }
 
             DB::query("DELETE FROM inward_items WHERE inward_id = ?", [$id]);
@@ -1692,8 +1750,26 @@ class InwardController extends Controller {
                          WHERE id = ?",
                         [$outwardStatus, $outwardStatus, $outwardId]
                     );
-                } elseif (!(int)DB::fetchValue("SELECT COUNT(*) FROM inwards WHERE outward_id = ?", [$outwardId])) {
-                    DB::query("UPDATE outwards SET status = 'dispatched' WHERE id = ?", [$outwardId]);
+                } else {
+                    $remainingInwardCount = (int)DB::fetchValue("SELECT COUNT(*) FROM inwards WHERE outward_id = ?", [$outwardId]);
+                    if ($remainingInwardCount === 0) {
+                        DB::query("UPDATE outwards SET status = 'dispatched', received_at = NULL WHERE id = ?", [$outwardId]);
+                    } else {
+                        $totalDispatched = (float)(DB::fetchValue("SELECT COALESCE(SUM(qty), 0) FROM outward_items WHERE outward_id = ?", [$outwardId]) ?: 0);
+                        $totalCredited = (float)(DB::fetchValue(
+                            "SELECT COALESCE(SUM(ii.qty), 0) FROM inward_items ii JOIN inwards i ON i.id = ii.inward_id WHERE i.outward_id = ?",
+                            [$outwardId]
+                        ) ?: 0);
+                        $totalDamaged = (float)(DB::fetchValue(
+                            "SELECT COALESCE(SUM(d.qty), 0) FROM damages d JOIN inwards i ON i.id = d.inward_id WHERE i.outward_id = ?",
+                            [$outwardId]
+                        ) ?: 0);
+                        $nextStatus = ($totalDispatched > 0 && ($totalCredited + $totalDamaged) >= $totalDispatched) ? 'received' : 'partial';
+                        DB::query(
+                            "UPDATE outwards SET status = ?, received_at = CASE WHEN ? = 'received' THEN received_at ELSE NULL END WHERE id = ?",
+                            [$nextStatus, $nextStatus, $outwardId]
+                        );
+                    }
                 }
             }
 
@@ -1703,7 +1779,14 @@ class InwardController extends Controller {
             if (DB::pdo()->inTransaction()) {
                 DB::rollBack();
             }
-            $this->flash('error', 'Failed to delete inward: ' . $e->getMessage());
+            if (!$forceDelete && str_contains($e->getMessage(), 'Insufficient stock')) {
+                $_SESSION['_inward_force_delete_confirm'] = [
+                    'id' => $id,
+                    'message' => $e->getMessage(),
+                ];
+            } else {
+                $this->flash('error', 'Failed to delete inward: ' . $e->getMessage());
+            }
         }
 
         $this->redirect('/m/inward');
