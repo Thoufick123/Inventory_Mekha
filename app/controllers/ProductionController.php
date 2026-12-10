@@ -4883,17 +4883,32 @@ class ProductionController extends Controller {
             $batchIds = array_map(static fn($b) => (int)$b['id'], $batches);
             $placeholders = implode(',', array_fill(0, count($batchIds), '?'));
             $allBatchItems = DB::fetchAll(
-                "SELECT id, stitching_id, variant_name, product_code, size, color, stitching_qty
-                 FROM stitching_items
-                 WHERE stitching_id IN ({$placeholders})
-                 ORDER BY catalog_id ASC, " . self::sizeOrderSql('size') . ", id ASC",
+                "SELECT si.id, si.stitching_id, si.variant_name, si.catalog_label_name,
+                        si.product_code, si.size, si.color, si.stitching_qty,
+                        sc.name AS subcategory_name
+                 FROM stitching_items si
+                 LEFT JOIN catalogs cat ON cat.id = si.catalog_id
+                 LEFT JOIN variants v ON v.id = si.variant_id
+                 LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
+                 WHERE si.stitching_id IN ({$placeholders})
+                 ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
                 $batchIds
             );
             $itemsByBatch = [];
             foreach ($allBatchItems as $bi) {
+                $vTitle = $bi['variant_name'] ?: trim(($bi['size'] ?? '') . ' - ' . ($bi['color'] ?? ''));
+                $labelPrefix = trim((string)($bi['catalog_label_name'] ?? ''));
+                $subcatName = trim((string)($bi['subcategory_name'] ?? ''));
+                if ($labelPrefix !== '') {
+                    $displayName = $labelPrefix . ' — ' . $vTitle . ($subcatName !== '' ? " ({$subcatName})" : '');
+                } elseif ($subcatName !== '') {
+                    $displayName = $subcatName . ' — ' . $vTitle;
+                } else {
+                    $displayName = $vTitle;
+                }
                 $itemsByBatch[(int)$bi['stitching_id']][] = [
                     'id'           => (int)$bi['id'],
-                    'name'         => $bi['variant_name'] ?: trim(($bi['size'] ?? '') . ' - ' . ($bi['color'] ?? '')),
+                    'name'         => $displayName,
                     'product_code' => $bi['product_code'] ?: '-',
                     'qty'          => max(1, (int)$bi['stitching_qty']),
                 ];

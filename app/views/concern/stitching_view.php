@@ -46,9 +46,21 @@
         <div class="d-flex align-items-center gap-2">
             <?php if (\App\Core\Auth::can('label_generation', 'add') || \App\Core\Auth::can('stitching_wastage', 'view')): ?>
             <?php
+                $formatStitchModalName = static function (array $it): string {
+                    $vTitle = $it['variant_name'] ?: trim(($it['size'] ?? '') . ' - ' . ($it['color'] ?? ''));
+                    $labelPrefix = trim((string)($it['catalog_label_name'] ?? ''));
+                    $subcatName = trim((string)($it['subcategory_name'] ?? ''));
+                    if ($labelPrefix !== '') {
+                        return $labelPrefix . ' — ' . $vTitle . ($subcatName !== '' ? " ({$subcatName})" : '');
+                    }
+                    if ($subcatName !== '') {
+                        return $subcatName . ' — ' . $vTitle;
+                    }
+                    return $vTitle;
+                };
                 $batchLabelItems = array_map(static fn($it) => [
                     'id'           => (int)$it['id'],
-                    'name'         => $it['variant_name'] ?: trim(($it['size'] ?? '') . ' - ' . ($it['color'] ?? '')),
+                    'name'         => $formatStitchModalName($it),
                     'product_code' => $it['product_code'] ?: '-',
                     'qty'          => max(1, (int)$it['stitching_qty']),
                 ], $items ?? []);
@@ -189,7 +201,7 @@
                                     <td class="text-center">
                                         <button type="button" class="btn btn-sm btn-outline-dark text-nowrap"
                                                 title="Print Labels for this Variant"
-                                                onclick='openStitchingVariantLabelModal(<?= (int)$it['id'] ?>, <?= htmlspecialchars(json_encode($varLabel), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(max(1, (int)$it['stitching_qty']) . ' pcs'), ENT_QUOTES) ?>, <?= max(1, (int)$it['stitching_qty']) ?>)'>
+                                                onclick='openStitchingVariantLabelModal(<?= (int)$it['id'] ?>, <?= htmlspecialchars(json_encode($formatStitchModalName($it)), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(max(1, (int)$it['stitching_qty']) . ' pcs'), ENT_QUOTES) ?>, <?= max(1, (int)$it['stitching_qty']) ?>)'>
                                             <i class="bi bi-printer me-1"></i>Print
                                         </button>
                                     </td>
