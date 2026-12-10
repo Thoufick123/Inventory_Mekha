@@ -553,8 +553,18 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <span class="fw-bold text-dark" style="font-size: 0.78rem;"><i class="bi bi-tag text-danger me-1"></i>Discount</span>
                                 <span class="badge rounded-pill px-2 py-0.5 fw-bold" id="badge_discount" style="background: #fee2e2; color: #dc2626; font-size: 0.7rem;">-₹0.00</span>
                             </div>
-                            <div class="text-muted" style="font-size: 0.72rem;">
-                                Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
+                            <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
+                                <div class="text-muted" style="font-size: 0.72rem; white-space: nowrap;">
+                                    Savings: <strong id="display_savings" class="text-dark font-monospace">₹0.00</strong>
+                                </div>
+                                <div class="input-group input-group-sm" style="max-width: 120px;">
+                                    <span class="input-group-text bg-light px-1.5" style="font-size: 0.68rem;">₹</span>
+                                    <input type="number" min="0" step="0.01" id="pos_overall_discount" name="overall_discount"
+                                           class="form-control form-control-sm text-end font-monospace"
+                                           placeholder="Overall Disc." title="Overall Bill Discount (₹)"
+                                           value="<?= htmlspecialchars(number_format((float) ($editData['overall_discount'] ?? 0), 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
+                                           style="font-size: 0.72rem; padding: 0.15rem 0.35rem;">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -828,8 +838,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
                                         <?php
-                                            $isCompFree = (float)($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
-                                            $isCompBilled = !empty($it['is_complementary']) && (float)($it['total_price'] ?? 0) > 0.0001;
+                                        $isCompFree = (float) ($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float) ($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
+                                        $isCompBilled = !empty($it['is_complementary']) && (float) ($it['total_price'] ?? 0) > 0.0001;
                                         ?>
                                         <?php if ($isCompFree): ?>
                                             <small class="d-block text-success fw-bold">Complementary (Free)</small>
@@ -1001,8 +1011,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
                                     <?php
-                                        $isCompFreeA4 = (float)($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
-                                        $isCompBilledA4 = !empty($it['is_complementary']) && (float)($it['total_price'] ?? 0) > 0.0001;
+                                    $isCompFreeA4 = (float) ($it['total_price'] ?? 0) <= 0.0001 && (!empty($it['is_complementary']) || ((float) ($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied'])));
+                                    $isCompBilledA4 = !empty($it['is_complementary']) && (float) ($it['total_price'] ?? 0) > 0.0001;
                                     ?>
                                     <?php if ($isCompFreeA4): ?>
                                         <small style="color:#16a34a;font-weight:700;">Complementary (Free)</small>
@@ -1466,6 +1476,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const badgeDiscount = document.getElementById('badge_discount');
     const displaySavings = document.getElementById('display_savings');
     const displayNetPayable = document.getElementById('display_net_payable');
+    const overallDiscountInput = document.getElementById('pos_overall_discount');
     const shippingAmountInput = document.getElementById('pos_shipping_amount');
     const paymentStatusSelect = document.getElementById('pos_payment_status');
     const advancePaymentSection = document.getElementById('advance_payment_section');
@@ -2744,6 +2755,15 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    let latestNetPayable = 0;
+
+    function getCurrentNetPayable() {
+        if (Number.isFinite(latestNetPayable) && latestNetPayable >= 0) {
+            return latestNetPayable;
+        }
+        return parseFloat((displayNetPayable ? displayNetPayable.textContent : '0').replace(/[₹,\s]/g, '')) || 0;
+    }
+
     function calculateCartTotals() {
         let taxableSubtotal = 0.00;
         let totalGst = 0.00;
@@ -2761,8 +2781,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const itemsTotal = Math.round((taxableSubtotal + totalGst) * 100) / 100;
         const couponResult = evaluateCouponDiscount(itemsTotal);
         const couponDiscount = couponResult.discount;
+        const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
+        const overallDiscount = Math.round(Math.min(Math.max(0, itemsTotal - couponDiscount), rawOverallDiscount) * 100) / 100;
         const shippingAmount = Math.max(0, parseFloat(shippingAmountInput ? shippingAmountInput.value : '0') || 0);
-        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount) + shippingAmount) * 100) / 100;
+        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount) * 100) / 100;
+        latestNetPayable = netPayable;
 
         // Update displays
         if (displayItemsCount) displayItemsCount.textContent = totalItemsCount;
@@ -2777,7 +2800,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (displayCgst) displayCgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
         if (displaySgst) displaySgst.textContent = '₹' + (totalGst / 2.0).toFixed(2);
 
-        const combinedDiscount = Math.round((totalDiscount + couponDiscount) * 100) / 100;
+        const combinedDiscount = Math.round((totalDiscount + couponDiscount + overallDiscount) * 100) / 100;
         if (badgeDiscount) badgeDiscount.textContent = '-₹' + combinedDiscount.toFixed(2);
         if (displaySavings) displaySavings.textContent = '₹' + combinedDiscount.toFixed(2);
 
@@ -2811,7 +2834,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function balanceSplitForCash() {
         if (!splitCashAmount || !splitUpiAmount || !displayNetPayable) return;
-        const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+        const netPayable = getCurrentNetPayable();
         const paidAmount = getPaidAmount(netPayable);
         const cashAmount = Math.max(0, parseFloat(splitCashAmount.value) || 0);
         splitUpiAmount.value = Math.max(0, paidAmount - cashAmount).toFixed(2);
@@ -2824,6 +2847,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (gstPriceModeSelect) {
         gstPriceModeSelect.addEventListener('change', () => renderCart());
     }
+    if (overallDiscountInput) {
+        overallDiscountInput.addEventListener('input', () => renderCart());
+    }
     if (shippingAmountInput) {
         shippingAmountInput.addEventListener('input', () => renderCart());
     }
@@ -2832,7 +2858,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (advancePaidInput) {
         advancePaidInput.addEventListener('input', () => {
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getCurrentNetPayable();
             updatePaymentStatusDetails(currentNet);
         });
     }
@@ -2862,7 +2888,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 splitPaymentSection.style.display = currentPaymentMethod === 'split' ? 'block' : 'none';
             }
 
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getCurrentNetPayable();
             updatePaymentStatusDetails(currentNet);
         });
     });
@@ -2872,7 +2898,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (splitUpiAmount) {
         splitUpiAmount.addEventListener('input', function() {
-            const netPayable = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const netPayable = getCurrentNetPayable();
             updateSplitBreakdown(getPaidAmount(netPayable));
         });
     }
@@ -2903,12 +2929,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (cashCustomerGave) {
         cashCustomerGave.addEventListener('input', function() {
-            const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+            const currentNet = getCurrentNetPayable();
             updateCashChange(currentNet);
         });
     }
 
     function validatePaymentDetails() {
+        const overallDiscRaw = overallDiscountInput ? overallDiscountInput.value.trim() : '0';
+        const overallDiscVal = overallDiscRaw === '' ? 0 : Number(overallDiscRaw);
+        if ((overallDiscRaw !== '' && !/^\d+(?:\.\d{1,2})?$/.test(overallDiscRaw))
+            || !Number.isFinite(overallDiscVal) || overallDiscVal < 0 || overallDiscVal > 9999999999.99) {
+            showPosInlineError('Enter a valid non-negative overall discount amount.', overallDiscountInput);
+            return false;
+        }
+
         const shippingRaw = shippingAmountInput ? shippingAmountInput.value.trim() : '0';
         const shippingAmount = shippingRaw === '' ? 0 : Number(shippingRaw);
         if ((shippingRaw !== '' && !/^\d+(?:\.\d{1,2})?$/.test(shippingRaw))
@@ -2918,7 +2952,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : 'paid';
-        const currentNet = parseFloat(displayNetPayable.textContent.replace('₹', '')) || 0;
+        const currentNet = getCurrentNetPayable();
         const advancePaid = Math.max(0, parseFloat(advancePaidInput ? advancePaidInput.value : '0') || 0);
         if (paymentStatus === 'partial' && (advancePaid <= 0 || advancePaid >= currentNet)) {
             showPosInlineError('For Partially Paid / COD, advance paid must be greater than zero and less than the invoice total.', advancePaidInput);
@@ -3053,6 +3087,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('applied_coupon_id').value = appliedCouponId ? String(appliedCouponId) : '';
         document.getElementById('applied_coupon_mode').value = couponMode;
         if (paymentStatusSelect) paymentStatusSelect.value = posEditData.payment_status;
+        if (overallDiscountInput) overallDiscountInput.value = Number(posEditData.overall_discount || 0).toFixed(2);
         if (shippingAmountInput) shippingAmountInput.value = Number(posEditData.shipping_amount).toFixed(2);
         if (advancePaidInput) advancePaidInput.value = Number(posEditData.paid_amount).toFixed(2);
         if (toggleOnline) toggleOnline.checked = posEditData.is_online;
