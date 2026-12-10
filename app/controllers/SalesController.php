@@ -4002,7 +4002,7 @@ class SalesController extends Controller {
                     v.size AS current_variant_size,
                     sii.mrp_price AS saved_mrp_price,
                     COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
-                    v.name AS variant_name, v.size, b.batch_no
+                    v.name AS variant_name, v.size, v.is_complementary, b.batch_no
              FROM sales_invoice_items sii
              JOIN sales_invoices si ON si.id = sii.sales_invoice_id
              JOIN variants v ON sii.variant_id = v.id

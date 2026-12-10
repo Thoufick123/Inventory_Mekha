@@ -827,6 +827,9 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <tr>
                                     <td style="overflow-wrap: anywhere;">
                                         <strong class="d-block"><?= htmlspecialchars($it['item_name']) ?></strong>
+                                        <?php if ((!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied']))) && (float)($it['total_price'] ?? 0) <= 0.0001): ?>
+                                            <small class="d-block text-success fw-bold">Complementary</small>
+                                        <?php endif; ?>
                                         <?php if (!empty($it['scanned_code_display'])): ?>
                                             <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                         <?php endif; ?>
@@ -991,6 +994,9 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <td><?= $index + 1 ?></td>
                                 <td>
                                     <?= htmlspecialchars($it['item_name']) ?>
+                                    <?php if ((!empty($it['is_complementary']) || ((float)($it['unit_price'] ?? 0) <= 0.0001 && empty($it['is_coupon_applied']))) && (float)($it['total_price'] ?? 0) <= 0.0001): ?>
+                                        <small style="color:#16a34a;font-weight:700;">Complementary</small>
+                                    <?php endif; ?>
                                     <?php if (!empty($it['scanned_code_display'])): ?>
                                         <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                                     <?php endif; ?>
@@ -1174,10 +1180,10 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         continue;
                                     $pvPriceNum = (float) ($pv['price'] ?? 0);
                                     $pvPriceStr = rtrim(rtrim(number_format($pvPriceNum, 2, '.', ''), '0'), '.');
-                                    $rawPvCode = trim((string)($pv['product_code'] ?? ''));
+                                    $rawPvCode = trim((string) ($pv['product_code'] ?? ''));
                                     $fullPvCode = preg_match('/^\d+$/', $rawPvCode)
-                                        ? (\App\Services\QrService::formatBrandVariantCode((int)$pv['id']) ?: ('GRMV' . str_pad($rawPvCode, 3, '0', STR_PAD_LEFT)))
-                                        : ($rawPvCode ?: \App\Services\QrService::formatBrandVariantCode((int)$pv['id']));
+                                        ? (\App\Services\QrService::formatBrandVariantCode((int) $pv['id']) ?: ('GRMV' . str_pad($rawPvCode, 3, '0', STR_PAD_LEFT)))
+                                        : ($rawPvCode ?: \App\Services\QrService::formatBrandVariantCode((int) $pv['id']));
                                     $pvCatParts = array_filter([
                                         trim((string) ($pv['category_name'] ?? '')),
                                         trim((string) ($pv['subcategory_name'] ?? '')),
@@ -1185,16 +1191,16 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                     ]);
                                     ?>
                                     <tr class="pos-stock-row"
-                                        data-variant-id="<?= (int)$pv['id'] ?>"
-                                        data-concern-id="<?= (int)($pv['concern_id'] ?? 0) ?>"
-                                        data-sku="<?= htmlspecialchars((string)($pv['product_code'] ?? '')) ?>"
-                                        data-full-code="<?= htmlspecialchars((string)$fullPvCode) ?>"
-                                        data-name="<?= htmlspecialchars((string)($pv['name'] ?? '')) ?>"
-                                        data-size="<?= htmlspecialchars((string)($pv['size'] ?? 'Free')) ?>"
-                                        data-category="<?= htmlspecialchars((string)($pv['category_name'] ?? '')) ?>"
-                                        data-subcategory="<?= htmlspecialchars((string)($pv['subcategory_name'] ?? '')) ?>"
-                                        data-subsubcategory="<?= htmlspecialchars((string)($pv['sub_subcategory_name'] ?? '')) ?>"
-                                        data-attributes="<?= htmlspecialchars((string)($pv['attributes_text'] ?? '')) ?>"
+                                        data-variant-id="<?= (int) $pv['id'] ?>"
+                                        data-concern-id="<?= (int) ($pv['concern_id'] ?? 0) ?>"
+                                        data-sku="<?= htmlspecialchars((string) ($pv['product_code'] ?? '')) ?>"
+                                        data-full-code="<?= htmlspecialchars((string) $fullPvCode) ?>"
+                                        data-name="<?= htmlspecialchars((string) ($pv['name'] ?? '')) ?>"
+                                        data-size="<?= htmlspecialchars((string) ($pv['size'] ?? 'Free')) ?>"
+                                        data-category="<?= htmlspecialchars((string) ($pv['category_name'] ?? '')) ?>"
+                                        data-subcategory="<?= htmlspecialchars((string) ($pv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string) ($pv['sub_subcategory_name'] ?? '')) ?>"
+                                        data-attributes="<?= htmlspecialchars((string) ($pv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($pvPriceStr) ?>"
                                         data-mrp="<?= htmlspecialchars((string) ($pv['mrp'] ?? 0)) ?>"
                                         data-gst="<?= htmlspecialchars((string) ($pv['gst_pct'] ?? 0)) ?>"
@@ -1204,8 +1210,8 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                             <input type="checkbox" class="form-check-input pos-stock-row-check m-0" value="<?= (int) $pv['id'] ?>" style="cursor: pointer;">
                                         </td>
                                         <td>
-                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string)($pv['name'] ?? '')) ?></div>
-                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string)$fullPvCode) ?></div>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars((string) ($pv['name'] ?? '')) ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars((string) $fullPvCode) ?></div>
                                         </td>
                                         <td class="text-secondary"><?= htmlspecialchars(!empty($pvCatParts) ? implode(' / ', $pvCatParts) : '—') ?></td>
                                         <td>
