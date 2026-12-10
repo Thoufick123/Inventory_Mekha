@@ -12,54 +12,40 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     .compact-hierarchy-table {
         table-layout: auto;
         width: 100%;
-        font-size: 0.78rem;
     }
     .compact-hierarchy-table > :not(caption) > * > * {
-        padding: 0.28rem 0.3rem;
+        padding: 0.3rem 0.35rem;
         vertical-align: middle;
-    }
-    .compact-hierarchy-table th:first-child,
-    .compact-hierarchy-table td:first-child {
-        min-width: 0;
-        word-break: break-word;
-        overflow-wrap: anywhere;
     }
     .compact-hierarchy-table tbody .badge {
         font-size: 0.66rem;
-        white-space: nowrap;
-    }
-    .compact-hierarchy-table .free-toggle-btn {
-        font-size: 0.68rem;
-        padding: 0.14rem 0.36rem;
-        line-height: 1.2;
-        white-space: nowrap;
+        white-space: normal;
     }
 </style>
 <div class="row g-3">
 
     <!-- 1. MAIN CATEGORIES (TIER-1) -->
-    <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-folder-fill text-primary me-1.5"></i> 1. Main Categories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-1 Department Level</small>
                 </div>
                 <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
                     <i class="bi bi-plus-circle me-1"></i> Add Tier-1
                 </button>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
+                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
                                 <th>Category</th>
                                 <th class="text-center">GST</th>
                                 <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
+                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -75,28 +61,28 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
-                                                <?= $c['default_gst_rate'] === null ? 'Not set' : number_format((float) $c['default_gst_rate'], 2) . '%' ?>
+                                                <?= $c['default_gst_rate'] === null ? 'Rate not set' : number_format((float) $c['default_gst_rate'], 2) . '%' ?>
                                             </span>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
-                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isCatComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    title="<?= $isCatComp ? 'Complementary active — click to disable' : 'Click to mark all products in this category as complementary (₹0 billed)' ?>"
-                                                    aria-label="<?= $isCatComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
+                                                    class="btn btn-sm py-0 px-2 fw-semibold <?= $isCatComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    style="font-size: 0.72rem;"
+                                                    title="<?= $isCatComp ? 'Click to disable complementary pricing' : 'Click to mark all products in this category as complementary (₹0 billed)' ?>"
                                                     onclick="toggleHierarchyComplementary('category', <?= (int) $c['id'] ?>, <?= $isCatComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isCatComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isCatComp ? 'Free' : '' ?>
+                                                <i class="bi <?= $isCatComp ? 'bi-gift-fill' : 'bi-gift' ?> me-1"></i><?= $isCatComp ? 'Complementary' : 'Set Free' ?>
                                             </button>
                                         </td>
                                         <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
                                         <td class="text-center text-nowrap">
                                             <?php if ($canEditHierarchy): ?>
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 border-0 shadow-none" title="Edit Main Category" onclick='openEditHierarchyModal("category", <?= json_encode([
-                                                "id" => (int)$c["id"],
-                                                "name" => (string)$c["name"],
-                                                "code" => (string)($c["code"] ?? ""),
-                                                "default_hsn" => (string)($c["default_hsn"] ?? ""),
-                                                "default_gst_rate" => $c["default_gst_rate"] !== null ? (string)$c["default_gst_rate"] : "",
-                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                    'id' => (int) $c['id'],
+                    'name' => (string) $c['name'],
+                    'code' => (string) ($c['code'] ?? ''),
+                    'default_hsn' => (string) ($c['default_hsn'] ?? ''),
+                    'default_gst_rate' => $c['default_gst_rate'] !== null ? (string) $c['default_gst_rate'] : '',
+                ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                 <i class="bi bi-pencil"></i>
                                             </button>
                                             <?php endif; ?>
@@ -112,34 +98,32 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
-                </div>
             </div>
         </div>
     </div>
 
     <!-- 2. SUBCATEGORIES (TIER-2) -->
-    <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-2 text-info me-1.5"></i> 2. Subcategories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-2 Product Group</small>
                 </div>
                 <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
+                <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
                     <i class="bi bi-plus-circle me-1"></i> Add Tier-2
                 </button>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
+                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
                                 <th>Subcategory</th>
                                 <th class="text-center">Code</th>
                                 <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
+                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -158,22 +142,22 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
-                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isSubComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    title="<?= $isSubComp ? 'Complementary active — click to disable' : 'Click to mark all products in this subcategory as complementary (₹0 billed)' ?>"
-                                                    aria-label="<?= $isSubComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
+                                                    class="btn btn-sm py-0 px-2 fw-semibold <?= $isSubComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
+                                                    style="font-size: 0.72rem;"
+                                                    title="<?= $isSubComp ? 'Click to disable complementary pricing' : 'Click to mark all products in this subcategory as complementary (₹0 billed)' ?>"
                                                     onclick="toggleHierarchyComplementary('subcategory', <?= (int) $sc['id'] ?>, <?= $isSubComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isSubComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isSubComp ? 'Free' : '' ?>
+                                                <i class="bi <?= $isSubComp ? 'bi-gift-fill' : 'bi-gift' ?> me-1"></i><?= $isSubComp ? 'Complementary' : 'Set Free' ?>
                                             </button>
                                         </td>
                                         <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
                                         <td class="text-center text-nowrap">
                                             <?php if ($canEditHierarchy): ?>
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 border-0 shadow-none" title="Edit Subcategory" onclick='openEditHierarchyModal("subcategory", <?= json_encode([
-                                                "id" => (int)$sc["id"],
-                                                "category_id" => (int)$sc["category_id"],
-                                                "name" => (string)$sc["name"],
-                                                "code" => (string)($sc["code"] ?? ""),
-                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                    'id' => (int) $sc['id'],
+                    'category_id' => (int) $sc['category_id'],
+                    'name' => (string) $sc['name'],
+                    'code' => (string) ($sc['code'] ?? ''),
+                ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                 <i class="bi bi-pencil"></i>
                                             </button>
                                             <?php endif; ?>
@@ -189,88 +173,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
-                </div>
             </div>
         </div>
     </div>
 
-    <!-- 3. SUB-SUBCATEGORIES (TIER-3) -->
-    <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
-            <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div>
-                    <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-3 text-success me-1.5"></i> 3. Sub-Subcategories</h6>
-                    <small class="text-muted" style="font-size: 0.72rem;">Tier-3 Garment Style Specification</small>
-                </div>
-                <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-success rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddSubSubcategory">
-                    <i class="bi bi-plus-circle me-1"></i> Add Tier-3
-                </button>
-                <?php endif; ?>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
-                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
-                            <tr>
-                                <th>Sub-Subcategory</th>
-                                <th class="text-center">Code</th>
-                                <th class="text-center" title="Complementary">Free</th>
-                                <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($subSubcategories)): ?>
-                                <tr><td colspan="<?= ($canEditHierarchy || $canDeleteHierarchy) ? '4' : '3' ?>" class="text-center py-3 text-muted">No Tier-3 categories created.</td></tr>
-                            <?php else: ?>
-                                <?php foreach ($subSubcategories as $ssc): ?>
-                                    <?php $isSscComp = !empty($ssc['is_complementary']); ?>
-                                    <tr>
-                                        <td>
-                                            <strong class="text-dark"><?= htmlspecialchars($ssc['name']) ?></strong>
-                                            <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($ssc['category_name']) ?> &rsaquo; <?= htmlspecialchars($ssc['subcategory_name'] ?? 'General') ?></div>
-                                        </td>
-                                        <td class="text-center text-nowrap">
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">[<?= htmlspecialchars($ssc['code'] ?: 'SS') ?>]</span>
-                                        </td>
-                                        <td class="text-center text-nowrap">
-                                            <button type="button"
-                                                    class="btn btn-sm fw-semibold free-toggle-btn <?= $isSscComp ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>"
-                                                    title="<?= $isSscComp ? 'Complementary active — click to disable' : 'Click to mark all products in this sub-subcategory as complementary (₹0 billed)' ?>"
-                                                    aria-label="<?= $isSscComp ? 'Disable complementary pricing' : 'Set Free (Complementary)' ?>"
-                                                    onclick="toggleHierarchyComplementary('subsubcategory', <?= (int) $ssc['id'] ?>, <?= $isSscComp ? 0 : 1 ?>)">
-                                                <i class="bi <?= $isSscComp ? 'bi-gift-fill me-1' : 'bi-gift' ?>"></i><?= $isSscComp ? 'Free' : '' ?>
-                                            </button>
-                                        </td>
-                                        <?php if ($canEditHierarchy || $canDeleteHierarchy): ?>
-                                        <td class="text-center text-nowrap">
-                                            <?php if ($canEditHierarchy): ?>
-                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 border-0 shadow-none" title="Edit Tier-3 Sub-Subcategory" onclick='openEditHierarchyModal("subsubcategory", <?= json_encode([
-                                                "id" => (int)$ssc["id"],
-                                                "category_id" => (int)($ssc["category_id"] ?? 0),
-                                                "subcategory_id" => (int)($ssc["subcategory_id"] ?? 0),
-                                                "name" => (string)$ssc["name"],
-                                                "code" => (string)($ssc["code"] ?? ""),
-                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
-                                                <i class="bi bi-pencil"></i>
-                                            </button>
-                                            <?php endif; ?>
-                                            <?php if ($canDeleteHierarchy): ?>
-                                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 border-0 shadow-none" title="Delete Tier-3 Sub-Subcategory" onclick="confirmDeleteHierarchy('subsubcategory', <?= $ssc['id'] ?>, '<?= htmlspecialchars(addslashes($ssc['name'])) ?>')">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                            <?php endif; ?>
-                                        </td>
-                                        <?php endif; ?>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
+<!-- MODAL: ADD PRODUCT ATTRIBUTE -->
 
     <!-- 4. PRODUCT ATTRIBUTES (SIZES, COLORS, FITS) -->
     <div class="col-12">
@@ -484,37 +391,37 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <tbody id="catalogVariantTableBody">
                                 <?php foreach ($variantDetails as $vd): ?>
                                     <?php
-                                        $vdQrCode = trim((string)($vd['qr_code'] ?? '')) ?: \App\Services\QrService::formatBrandVariantCode((int)$vd['variant_id']);
-                                        $vdMonth = (int)($vd['creation_month'] ?? 0);
-                                        $vdYear = (int)($vd['creation_year'] ?? 0);
-                                        $vdRawCreationDate = trim((string)($vd['creation_date'] ?? ''));
-                                        $vdPurchaseTs = $vdRawCreationDate !== '' ? strtotime($vdRawCreationDate) : false;
-                                        if ($vdPurchaseTs === false && $vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
-                                            $vdPurchaseTs = mktime(0, 0, 0, $vdMonth, 1, $vdYear);
-                                        }
-                                        $vdPurchaseCode = '';
-                                        $vdPurchaseLabel = '—';
-                                        if ($vdPurchaseTs !== false) {
-                                            $vdPurchaseCode = chr(64 + (int)date('n', $vdPurchaseTs)) . date('y', $vdPurchaseTs);
-                                            $vdPurchaseLabel = $vdRawCreationDate !== '' && !preg_match('/-01$/', $vdRawCreationDate)
-                                                ? date('d M Y', $vdPurchaseTs)
-                                                : date('M Y', $vdPurchaseTs);
-                                        }
-                                        $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
-                                        $searchHay = strtolower(implode(' ', [
-                                            $vd['variant_id'] ?? '',
-                                            $vdQrCode,
-                                            $vd['product_code'] ?? '',
-                                            $vd['name'] ?? '',
-                                            $vd['hierarchy_path'] ?? '',
-                                            $vd['size'] ?? '',
-                                            $vd['color'] ?? '',
-                                            $vd['hsn_code'] ?? '',
-                                            $vd['concern_name'] ?? '',
-                                            $vdPurchaseCode,
-                                            $vdPurchaseLabel,
-                                            $attrSearch,
-                                        ]));
+                                    $vdQrCode = trim((string) ($vd['qr_code'] ?? '')) ?: \App\Services\QrService::formatBrandVariantCode((int) $vd['variant_id']);
+                                    $vdMonth = (int) ($vd['creation_month'] ?? 0);
+                                    $vdYear = (int) ($vd['creation_year'] ?? 0);
+                                    $vdRawCreationDate = trim((string) ($vd['creation_date'] ?? ''));
+                                    $vdPurchaseTs = $vdRawCreationDate !== '' ? strtotime($vdRawCreationDate) : false;
+                                    if ($vdPurchaseTs === false && $vdMonth >= 1 && $vdMonth <= 12 && $vdYear >= 2000) {
+                                        $vdPurchaseTs = mktime(0, 0, 0, $vdMonth, 1, $vdYear);
+                                    }
+                                    $vdPurchaseCode = '';
+                                    $vdPurchaseLabel = '—';
+                                    if ($vdPurchaseTs !== false) {
+                                        $vdPurchaseCode = chr(64 + (int) date('n', $vdPurchaseTs)) . date('y', $vdPurchaseTs);
+                                        $vdPurchaseLabel = $vdRawCreationDate !== '' && !preg_match('/-01$/', $vdRawCreationDate)
+                                            ? date('d M Y', $vdPurchaseTs)
+                                            : date('M Y', $vdPurchaseTs);
+                                    }
+                                    $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
+                                    $searchHay = strtolower(implode(' ', [
+                                        $vd['variant_id'] ?? '',
+                                        $vdQrCode,
+                                        $vd['product_code'] ?? '',
+                                        $vd['name'] ?? '',
+                                        $vd['hierarchy_path'] ?? '',
+                                        $vd['size'] ?? '',
+                                        $vd['color'] ?? '',
+                                        $vd['hsn_code'] ?? '',
+                                        $vd['concern_name'] ?? '',
+                                        $vdPurchaseCode,
+                                        $vdPurchaseLabel,
+                                        $attrSearch,
+                                    ]));
                                     ?>
                                     <tr class="catalog-variant-row" data-search="<?= htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8') ?>">
                                         <td class="ps-3 text-nowrap">
@@ -523,7 +430,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                         class="btn btn-light border p-1 rounded-2 d-inline-flex align-items-center justify-content-center catalog-variant-qr-btn"
                                                         style="width: 42px; height: 42px;"
                                                         title="View Variant QR"
-                                                        data-variant-id="<?= (int)$vd['variant_id'] ?>"
+                                                        data-variant-id="<?= (int) $vd['variant_id'] ?>"
                                                         data-qr-code="<?= htmlspecialchars($vdQrCode, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-name="<?= htmlspecialchars($vd['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                                         data-purchase-date="<?= htmlspecialchars($vdPurchaseLabel, ENT_QUOTES, 'UTF-8') ?>"
@@ -532,7 +439,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 </button>
                                                 <div class="d-flex flex-column gap-1">
                                                     <div class="d-flex align-items-center gap-1">
-                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold">#<?= (int)$vd['variant_id'] ?></span>
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold">#<?= (int) $vd['variant_id'] ?></span>
                                                         <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;"><?= htmlspecialchars($vdQrCode) ?></span>
                                                     </div>
                                                     <?php if ($vdPurchaseTs !== false): ?>
@@ -630,11 +537,15 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <input type="text" name="name" class="form-control" placeholder="e.g. Menswear, Kids, Maternity" required>
                 </div>
                 <div class="row g-2 mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Short Code</label>
+                        <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. M, K, W" maxlength="10">
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="categoryDefaultHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#categoryDefaultGstRate" autocomplete="off">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">GST Rate (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="default_gst_rate" id="categoryDefaultGstRate" class="form-control font-monospace" placeholder="Optional">
                     </div>
@@ -674,51 +585,14 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <label class="form-label small fw-semibold">Subcategory Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Shirts, Baby Dress, T-Shirts" required>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Short Code</label>
+                    <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. SH, BD, TS" maxlength="10">
+                </div>
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-info text-white btn-sm px-3"><i class="bi bi-check-circle me-1"></i> Save Subcategory</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- MODAL: ADD TIER-3 SUB-SUBCATEGORY -->
-<div class="modal fade" id="modalAddSubSubcategory" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form action="<?= \App\Core\Controller::url($hierarchyPrefix . '/quick-category') ?>" method="POST" class="modal-content border-0 shadow hierarchy-quick-create-form">
-            <input type="hidden" name="csrf_token" value="<?= $csrfVal ?>">
-            <input type="hidden" name="tier" value="subsubcategory">
-            <input type="hidden" name="return_url" value="<?= htmlspecialchars($hierarchyReturn) ?>">
-            <div class="modal-header bg-light">
-                <h6 class="modal-title fw-bold text-dark"><i class="bi bi-diagram-3 text-success me-1.5"></i> Add Tier-3 Sub-Subcategory</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="hierarchy-form-feedback alert py-2 px-3 mb-3 small d-none" role="alert" aria-live="polite"></div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Parent Main Category <span class="text-danger">*</span></label>
-                    <select name="category_id" id="modalTier3CatSelect" class="form-select" required onchange="loadSubcatsForModal(this.value)">
-                        <option value="">-- Select Parent Category --</option>
-                        <?php foreach ($categories as $c): ?>
-                            <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Parent Subcategory <span class="text-danger">*</span></label>
-                    <select name="subcategory_id" id="modalTier3SubcatSelect" class="form-select" required>
-                        <option value="">-- Select Subcategory First --</option>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Sub-Subcategory Name <span class="text-danger">*</span></label>
-                    <input type="text" name="name" class="form-control" placeholder="e.g. Formal, Sleeveless, Printed Frock" required>
-                </div>
-            </div>
-            <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-success btn-sm px-3"><i class="bi bi-check-circle me-1"></i> Save Tier-3</button>
             </div>
         </form>
     </div>
@@ -797,7 +671,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <select name="category_id" id="editHierarchyCatSelect" class="form-select" onchange="loadEditSubcatsForModal(this.value)">
                         <option value="">-- Select Main Category --</option>
                         <?php foreach ($categories as $c): ?>
-                            <option value="<?= (int)$c['id'] ?>"><?= htmlspecialchars($c['name']) ?> (<?= htmlspecialchars($c['code'] ?: 'CAT') ?>)</option>
+                            <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?> (<?= htmlspecialchars($c['code'] ?: 'CAT') ?>)</option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -811,13 +685,16 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <label class="form-label small fw-semibold" id="editHierarchyNameLabel">Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" id="editHierarchyName" class="form-control" required>
                 </div>
-                <input type="hidden" name="code" id="editHierarchyCode">
                 <div class="row g-2">
-                    <div class="col-md-6 d-none" id="editHierarchyHsnWrap">
+                    <div class="col-md-4" id="editHierarchyCodeWrap">
+                        <label class="form-label small fw-semibold">Short Code</label>
+                        <input type="text" name="code" id="editHierarchyCode" class="form-control font-monospace" maxlength="10">
+                    </div>
+                    <div class="col-md-4 d-none" id="editHierarchyHsnWrap">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="editHierarchyHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#editHierarchyGst" autocomplete="off">
                     </div>
-                    <div class="col-md-6 d-none" id="editHierarchyGstWrap">
+                    <div class="col-md-4 d-none" id="editHierarchyGstWrap">
                         <label class="form-label small fw-semibold">GST Rate (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="default_gst_rate" id="editHierarchyGst" class="form-control font-monospace" placeholder="Optional">
                     </div>
@@ -1009,10 +886,10 @@ function toggleHierarchyComplementary(type, id, nextVal) {
     document.getElementById('hierarchyComplementaryForm').submit();
 }
 const allEditSubcategories = <?= json_encode(array_map(static fn($s) => [
-    'id' => (int)$s['id'],
-    'category_id' => (int)$s['category_id'],
-    'name' => (string)$s['name'],
-    'code' => (string)($s['code'] ?? ''),
+    'id' => (int) $s['id'],
+    'category_id' => (int) $s['category_id'],
+    'name' => (string) $s['name'],
+    'code' => (string) ($s['code'] ?? ''),
 ], $subcategories ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
 function loadEditSubcatsForModal(catId, selectedSubId = 0) {
@@ -1057,7 +934,7 @@ function openEditHierarchyModal(tier, data) {
     if (tier === 'category') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-primary me-1.5"></i> Edit Main Category';
         nameLabel.innerHTML = 'Category Name <span class="text-danger">*</span>';
-        if (codeWrap) codeWrap.className = 'col-md-4';
+        codeWrap.className = 'col-md-4';
         hsnWrap.classList.remove('d-none');
         gstWrap.classList.remove('d-none');
         document.getElementById('editHierarchyHsn').value = data.default_hsn || '';
@@ -1065,25 +942,10 @@ function openEditHierarchyModal(tier, data) {
     } else if (tier === 'subcategory') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-info me-1.5"></i> Edit Subcategory';
         nameLabel.innerHTML = 'Subcategory Name <span class="text-danger">*</span>';
-        if (codeWrap) codeWrap.className = 'col-12';
+        codeWrap.className = 'col-12';
         catWrap.classList.remove('d-none');
         catSel.required = true;
         catSel.value = data.category_id || '';
-    } else {
-        titleEl.innerHTML = '<i class="bi bi-pencil-square text-success me-1.5"></i> Edit Sub-Subcategory';
-        nameLabel.innerHTML = 'Sub-Subcategory Name <span class="text-danger">*</span>';
-        if (codeWrap) codeWrap.className = 'col-12';
-        catWrap.classList.remove('d-none');
-        subWrap.classList.remove('d-none');
-        catSel.required = true;
-        subSel.required = true;
-        let derivedCatId = Number(data.category_id || 0);
-        if (!derivedCatId && data.subcategory_id) {
-            const matchedSub = allEditSubcategories.find(s => Number(s.id) === Number(data.subcategory_id));
-            if (matchedSub) derivedCatId = matchedSub.category_id;
-        }
-        catSel.value = derivedCatId || '';
-        loadEditSubcatsForModal(derivedCatId, data.subcategory_id || 0);
     }
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditHierarchy')).show();
@@ -1128,7 +990,6 @@ function confirmDeleteHierarchy(type, id, name, value = '') {
     const typeTitles = {
         'category': 'Main Category',
         'subcategory': 'Subcategory',
-        'subsubcategory': 'Tier-3 Sub-Subcategory',
         'attribute': 'Attribute'
     };
     const titleLabel = typeTitles[type] || 'Item';
@@ -1263,16 +1124,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (variantNoResults) variantNoResults.classList.toggle('d-none', visibleCount > 0);
             if (variantVisibleCount) {
                 variantVisibleCount.textContent = `Showing ${visibleCount} of ${variantRows.length} registered Variant IDs`;
-            }
-        });
-    }
-
-    const modalSubSub = document.getElementById('modalAddSubSubcategory');
-    if (modalSubSub) {
-        modalSubSub.addEventListener('show.bs.modal', function() {
-            const catSelect = document.getElementById('modalTier3CatSelect');
-            if (catSelect && catSelect.value) {
-                loadSubcatsForModal(catSelect.value);
             }
         });
     }

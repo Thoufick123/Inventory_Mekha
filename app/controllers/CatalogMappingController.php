@@ -7,8 +7,6 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\DB;
 use App\Services\AuditLog;
-use App\Services\StockLowStockAlertService;
-use App\Services\StockExpiryAlertService;
 use Exception;
 
 class CatalogMappingController extends Controller
@@ -20,10 +18,8 @@ class CatalogMappingController extends Controller
      */
     protected function ensureSchema(): void
     {
-        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('catalog_mapping')) {
-            self::$schemaEnsured = true;
+        if (self::$schemaEnsured)
             return;
-        }
 
         try {
             // 1. Ensure catalog_id on purchase_bill_items
@@ -146,7 +142,6 @@ class CatalogMappingController extends Controller
             }
 
             self::$schemaEnsured = true;
-            \App\Core\SchemaGuard::markReady('catalog_mapping');
         } catch (\Throwable $e) {
             error_log('CatalogMapping schema check error: ' . $e->getMessage());
         }
@@ -155,100 +150,20 @@ class CatalogMappingController extends Controller
     /**
      * Main View: 3-Tier Category Hierarchy, Product Attributes & HSN Master
      */
-    private function fetchResolvedHsnCodes(?int $cid): array
-    {
-        $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
-                          COALESCE(con.name, 'Global') AS concern_name
-                   FROM hsn_masters hm
-                   LEFT JOIN concerns con ON con.id = hm.concern_id
-                   WHERE hm.code_type = 'HSN'";
-        $hsnParams = [];
-        if ($cid) {
-            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
-            $hsnParams[] = $cid;
-        }
-        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL ASC, hm.id DESC';
-        $rawRows = DB::fetchAll($hsnSql, $hsnParams);
-
-        if (!$cid) {
-            return array_values(array_filter($rawRows, static fn(array $row): bool => (int)($row['is_active'] ?? 0) === 1));
-        }
-
-        // Concern-specific rows (including inactive overrides) supersede Global rows for the same HSN code.
-        $resolvedByCode = [];
-        foreach ($rawRows as $row) {
-            $codeKey = strtoupper(trim((string)($row['hsn_code'] ?? '')));
-            if ($codeKey === '' || isset($resolvedByCode[$codeKey])) {
-                continue;
-            }
-            $resolvedByCode[$codeKey] = $row;
-        }
-
-        return array_values(array_filter($resolvedByCode, static fn(array $row): bool => (int)($row['is_active'] ?? 0) === 1));
-    }
-
-    private function upsertConcernHsnOverride(
-        int $concernId,
-        string $hsnCode,
-        ?string $description,
-        ?string $category,
-        ?float $gstRate,
-        int $isActive
-    ): void {
-        $existing = DB::fetch(
-            "SELECT id FROM hsn_masters WHERE concern_id = ? AND code_type = 'HSN' AND hsn_code = ? LIMIT 1",
-            [$concernId, $hsnCode]
-        );
-        if ($existing) {
-            DB::query(
-                "UPDATE hsn_masters
-                 SET description = ?, category = ?, gst_rate = ?, is_active = ?
-                 WHERE id = ?",
-                [$description, $category, $gstRate, $isActive, (int)$existing['id']]
-            );
-            return;
-        }
-
-        DB::query(
-            "INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, category, gst_rate, rate_note, is_active)
-             VALUES (?, 'HSN', ?, ?, ?, ?, NULL, ?)",
-            [$concernId, $hsnCode, $description, $category, $gstRate, $isActive]
-        );
-    }
-
     public function index(): void
     {
         $this->ensureSchema();
         $cid = Auth::concernId();
-        $stockAlertConcerns = Auth::isSuperAdmin() ? Auth::allConcerns() : [];
-        $stockAlertConcernId = $cid;
-        if (Auth::isSuperAdmin()) {
-            $availableConcernIds = array_map('intval', array_column($stockAlertConcerns, 'id'));
-            $requestedConcernIdRaw = $_GET['stock_alert_concern_id'] ?? null;
-            $requestedConcernId = is_scalar($requestedConcernIdRaw) ? (int)$requestedConcernIdRaw : 0;
-            if ($requestedConcernId > 0 && in_array($requestedConcernId, $availableConcernIds, true)) {
-                $stockAlertConcernId = $requestedConcernId;
-            } elseif ($cid && in_array($cid, $availableConcernIds, true)) {
-                $stockAlertConcernId = $cid;
-            } else {
-                $stockAlertConcernId = $availableConcernIds[0] ?? 0;
-            }
-        }
-        $lowStockAlertThreshold = $stockAlertConcernId > 0
-            ? StockLowStockAlertService::getThreshold($stockAlertConcernId)
-            : StockLowStockAlertService::DEFAULT_THRESHOLD;
-        $canEditLowStockAlert = Auth::isSuperAdmin() || Auth::can('catalog_mapping', 'edit');
 
-        // Load 3-Tier Hierarchy (shared across all concerns), Attributes & HSN Master
+        // Load 2-Tier Hierarchy (shared across all concerns), Attributes & HSN Master
         if ($cid) {
             $categories = DB::fetchAll('SELECT * FROM categories ORDER BY name ASC');
             $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC');
-            $subSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id ORDER BY ss.name ASC');
+            $subSubcategories = [];
             $attributes = DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]);
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
             $rawSubcategories = DB::fetchAll('SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
-            $rawSubSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
 
             $categories = [];
             $seenCat = [];
@@ -271,19 +186,22 @@ class CatalogMappingController extends Controller
             }
 
             $subSubcategories = [];
-            $seenSubSub = [];
-            foreach ($rawSubSubcategories as $row) {
-                $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenSubSub[$key])) {
-                    $seenSubSub[$key] = true;
-                    $subSubcategories[] = $row;
-                }
-            }
 
             $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
 
-        $hsnCodes = $this->fetchResolvedHsnCodes($cid ?: null);
+        $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
+                          COALESCE(con.name, 'Global') AS concern_name
+                   FROM hsn_masters hm
+                   LEFT JOIN concerns con ON con.id = hm.concern_id
+                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
+        $hsnParams = [];
+        if ($cid) {
+            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
+            $hsnParams[] = $cid;
+        }
+        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL DESC, hm.concern_id ASC';
+        $hsnCodes = DB::fetchAll($hsnSql, $hsnParams);
 
         $hsnCategories = array_values(array_filter(array_unique(array_column($hsnCodes, 'category'))));
         sort($hsnCategories);
@@ -305,215 +223,8 @@ class CatalogMappingController extends Controller
             'attributeTypes' => $attributeTypes,
             'variantDetails' => $variantDetails,
             'selectedCid' => $cid,
-            'stockAlertConcerns' => $stockAlertConcerns,
-            'stockAlertConcernId' => $stockAlertConcernId,
-            'lowStockAlertThreshold' => $lowStockAlertThreshold,
-            'canEditLowStockAlert' => $canEditLowStockAlert,
-            'canEditExpiryAlert' => $canEditLowStockAlert,
-            'expiryAlertDays' => StockExpiryAlertService::alertDays($stockAlertConcernId > 0 ? $stockAlertConcernId : ($cid ?: null)),
-            'allConcerns' => $stockAlertConcerns,
+            'allConcerns' => Auth::isSuperAdmin() ? Auth::allConcerns() : [],
         ]);
-    }
-
-    public function exportCatalog(): void
-    {
-        $this->ensureSchema();
-        $cid = Auth::concernId();
-        $format = strtolower((string)($_GET['format'] ?? 'excel'));
-        $headers = [
-            'Record Type', 'Concern', 'Category', 'Subcategory', 'Sub-Subcategory',
-            'Name / Value', 'Code / Type', 'Attribute Name', 'Default HSN',
-            'GST Rate (%)', 'Description / Note', 'Status',
-        ];
-        $rows = [];
-        $params = [];
-        $concernFilter = '';
-        if ($cid) {
-            $concernFilter = ' WHERE c.concern_id = ?';
-            $params[] = $cid;
-        }
-
-        $categories = DB::fetchAll(
-            "SELECT c.name, c.code, c.default_hsn, c.default_gst_rate, c.status,
-                    COALESCE(con.name, 'Global') AS concern_name
-             FROM categories c
-             LEFT JOIN concerns con ON con.id = c.concern_id{$concernFilter}
-             ORDER BY c.name ASC",
-            $params
-        );
-        foreach ($categories as $category) {
-            $rows[] = [
-                'Category', $category['concern_name'], $category['name'], '', '', '',
-                $category['code'] ?? '', '', $category['default_hsn'] ?? '',
-                $category['default_gst_rate'] ?? '', '', strtoupper((string)($category['status'] ?? 'active')),
-            ];
-        }
-
-        $params = [];
-        $concernFilter = '';
-        if ($cid) {
-            $concernFilter = ' WHERE s.concern_id = ?';
-            $params[] = $cid;
-        }
-        $subcategories = DB::fetchAll(
-            "SELECT s.name, s.code, s.status, c.name AS category_name,
-                    COALESCE(con.name, 'Global') AS concern_name
-             FROM subcategories s
-             JOIN categories c ON c.id = s.category_id
-             LEFT JOIN concerns con ON con.id = s.concern_id{$concernFilter}
-             ORDER BY c.name ASC, s.name ASC",
-            $params
-        );
-        foreach ($subcategories as $subcategory) {
-            $rows[] = [
-                'Subcategory', $subcategory['concern_name'], $subcategory['category_name'],
-                $subcategory['name'], '', '', $subcategory['code'] ?? '', '', '', '', '',
-                strtoupper((string)($subcategory['status'] ?? 'active')),
-            ];
-        }
-
-        $params = [];
-        $concernFilter = '';
-        if ($cid) {
-            $concernFilter = ' WHERE ss.concern_id = ?';
-            $params[] = $cid;
-        }
-        $subSubcategories = DB::fetchAll(
-            "SELECT ss.name, ss.code, ss.status, s.name AS subcategory_name,
-                    c.name AS category_name, COALESCE(con.name, 'Global') AS concern_name
-             FROM sub_subcategories ss
-             LEFT JOIN subcategories s ON s.id = ss.subcategory_id
-             LEFT JOIN categories c ON c.id = s.category_id
-             LEFT JOIN concerns con ON con.id = ss.concern_id{$concernFilter}
-             ORDER BY c.name ASC, s.name ASC, ss.name ASC",
-            $params
-        );
-        foreach ($subSubcategories as $subSubcategory) {
-            $rows[] = [
-                'Sub-Subcategory', $subSubcategory['concern_name'], $subSubcategory['category_name'] ?? '',
-                $subSubcategory['subcategory_name'] ?? '', $subSubcategory['name'], '',
-                $subSubcategory['code'] ?? '', '', '', '', '',
-                strtoupper((string)($subSubcategory['status'] ?? 'active')),
-            ];
-        }
-
-        $attributeSql = "SELECT pa.concern_id, pa.attribute_type, pa.attribute_name, pa.attribute_value,
-                                COALESCE(con.name, 'Global') AS concern_name
-                         FROM product_attributes pa
-                         LEFT JOIN concerns con ON con.id = pa.concern_id";
-        $attributeParams = [];
-        if ($cid) {
-            $attributeSql .= ' WHERE pa.concern_id = ? OR pa.concern_id = 1 OR pa.concern_id IS NULL';
-            $attributeParams[] = $cid;
-        }
-        $attributeSql .= ' ORDER BY pa.attribute_type ASC, pa.sort_order ASC';
-        foreach (DB::fetchAll($attributeSql, $attributeParams) as $attribute) {
-            $rows[] = [
-                'Attribute', $attribute['concern_name'], '', '', '', $attribute['attribute_value'],
-                $attribute['attribute_type'], $attribute['attribute_name'], '', '', '', 'ACTIVE',
-            ];
-        }
-
-        foreach ($this->fetchResolvedHsnCodes($cid ?: null) as $hsn) {
-            $rows[] = [
-                'HSN', $hsn['concern_name'], $hsn['category'] ?? '', '', '', $hsn['hsn_code'],
-                $hsn['code_type'], '', '', $hsn['gst_rate'], trim((string)($hsn['description'] ?? '') . ' ' . (string)($hsn['rate_note'] ?? '')),
-                'ACTIVE',
-            ];
-        }
-
-        $metadata = [
-            'Report Title' => 'Catalog Management Master Data',
-            'Scope' => $cid ? 'Current concern' : 'All concerns',
-            'Generated At' => date('d M Y, h:i A'),
-            'Total Records' => count($rows),
-        ];
-        $filename = 'catalog_management_' . date('Ymd_His');
-        $totals = ['Total Records: ' . count($rows), '', '', '', '', '', '', '', '', '', '', ''];
-
-        if ($format === 'pdf') {
-            \App\Services\ExportService::renderPdfView('Catalog Management Master Data', $metadata, $headers, $rows, $totals);
-        } elseif ($format === 'csv') {
-            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
-        } else {
-            \App\Services\ExportService::downloadExcel($filename, 'Catalog Management Master Data', $metadata, $headers, $rows, $totals);
-        }
-    }
-
-    public function updateExpiryAlertDays(): void
-    {
-        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
-
-        $token = $_POST['csrf_token'] ?? null;
-        if (!Auth::verifyCsrfToken(is_string($token) ? $token : null)) {
-            $this->flash('error', 'Your session token is invalid. Please try again.');
-            $this->redirect('/production/catalog-mapping');
-            return;
-        }
-
-        $concernId = Auth::concernId();
-        $redirectUrl = '/production/catalog-mapping';
-        if (Auth::isSuperAdmin()) {
-            $requestedConcernId = $_POST['concern_id'] ?? null;
-            $parsedConcernId = is_scalar($requestedConcernId) ? (int)$requestedConcernId : 0;
-            $concernId = $parsedConcernId > 0 ? $parsedConcernId : null;
-            if ($concernId !== null) {
-                $redirectUrl .= '?stock_alert_concern_id=' . $concernId;
-            }
-        } elseif (!$concernId || $concernId <= 0) {
-            $this->flash('error', 'Select a concern before updating the expiry alert window.');
-            $this->redirect($redirectUrl);
-            return;
-        }
-
-        $rawDays = $_POST['expiry_alert_days'] ?? null;
-        $days = is_scalar($rawDays) ? filter_var((string)$rawDays, FILTER_VALIDATE_INT) : false;
-        if ($days === false || $days < 0 || $days > 3650) {
-            $this->flash('error', 'Expiry alert days must be a whole number between 0 and 3650.');
-            $this->redirect($redirectUrl);
-            return;
-        }
-
-        StockExpiryAlertService::saveAlertDays($days, $concernId);
-        $this->flash('success', $concernId ? 'Concern expiry alert window saved.' : 'Global expiry alert window saved.');
-        $this->redirect($redirectUrl);
-    }
-
-    public function updateLowStockAlertThreshold(): void
-    {
-        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
-
-        $token = $_POST['csrf_token'] ?? null;
-        if (!Auth::verifyCsrfToken(is_string($token) ? $token : null)) {
-            $this->flash('error', 'Your session token is invalid. Please try again.');
-            $this->redirect('/production/catalog-mapping');
-            return;
-        }
-
-        $concernId = Auth::concernId();
-        if (Auth::isSuperAdmin()) {
-            $requestedConcernId = $_POST['concern_id'] ?? null;
-            $concernId = is_scalar($requestedConcernId) ? (int)$requestedConcernId : 0;
-        }
-        if (!$concernId || !DB::fetchValue(
-            "SELECT id FROM concerns WHERE id = ? AND (status = 'active' OR status IS NULL OR status = '')",
-            [$concernId]
-        )) {
-            $this->flash('error', 'Choose an active concern before setting its low-stock threshold.');
-            $this->redirect('/production/catalog-mapping');
-            return;
-        }
-
-        try {
-            StockLowStockAlertService::saveThreshold($concernId, $_POST['low_stock_threshold'] ?? null);
-        } catch (\InvalidArgumentException $exception) {
-            $this->flash('error', $exception->getMessage());
-            $this->redirect('/production/catalog-mapping?stock_alert_concern_id=' . $concernId);
-            return;
-        }
-
-        $this->flash('success', 'Low-stock threshold saved for the selected concern.');
-        $this->redirect('/production/catalog-mapping?stock_alert_concern_id=' . $concernId);
     }
 
     /**
@@ -629,10 +340,10 @@ class CatalogMappingController extends Controller
         $conCode = Auth::concern()['code'] ?? 'GRM';
         $suggestedStyleCode = sprintf('%s-STY-%04d', $conCode, $styleCount);
 
-        // Fetch Categories & Attributes (Categories shared across all concerns)
-        $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-        $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
-        $subSubcategories = DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
+        // Fetch Categories & Attributes
+        $categories = $cid ? DB::fetchAll("SELECT * FROM categories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
+        $subcategories = $cid ? DB::fetchAll("SELECT * FROM subcategories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
+        $subSubcategories = $cid ? DB::fetchAll('SELECT * FROM sub_subcategories WHERE concern_id = ? ORDER BY name ASC', [$cid]) : DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
         $attributes = $cid ? DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]) : DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         $allSizes = [];
         foreach ($attributes as $attribute) {
@@ -816,7 +527,7 @@ class CatalogMappingController extends Controller
             $styleName = trim($_POST['style_name'] ?? '');
             $categoryId = (int) ($_POST['category_id'] ?? 0);
             $subcategoryId = !empty($_POST['subcategory_id']) ? (int) $_POST['subcategory_id'] : null;
-            $subSubcategoryId = !empty($_POST['sub_sub_category_id']) ? (int) $_POST['sub_sub_category_id'] : null;
+            $subSubcategoryId = null;
 
             if (empty($styleCode)) {
                 throw new Exception('Product Style Code is required.');
@@ -830,10 +541,10 @@ class CatalogMappingController extends Controller
 
             $mainCatCode = strtoupper(trim($_POST['main_category_code'] ?? ''));
             $subCatCode = strtoupper(trim($_POST['sub_category_code'] ?? ''));
-            $subSubCatCode = strtoupper(trim($_POST['sub_sub_category_code'] ?? ''));
+            $subSubCatCode = '';
             $wholeCode = strtoupper(trim($_POST['whole_code'] ?? ''));
             if (empty($wholeCode)) {
-                $wholeCode = $mainCatCode . $subCatCode . $subSubCatCode;
+                $wholeCode = $mainCatCode . $subCatCode;
             }
 
             $hsnCode = trim($_POST['hsn_code'] ?? ($item['hsn_code'] ?? ''));
@@ -869,11 +580,6 @@ class CatalogMappingController extends Controller
                 $sub = DB::fetch('SELECT name FROM subcategories WHERE id = ?', [$subcategoryId]);
                 if ($sub)
                     $pathParts[] = $sub['name'];
-            }
-            if ($subSubcategoryId) {
-                $subsub = DB::fetch('SELECT name FROM sub_subcategories WHERE id = ?', [$subSubcategoryId]);
-                if ($subsub)
-                    $pathParts[] = $subsub['name'];
             }
             $hierarchyPath = implode(' > ', array_filter($pathParts));
 
@@ -1089,7 +795,6 @@ class CatalogMappingController extends Controller
                         ]
                     );
                     $newVarId = (int) DB::lastInsertId();
-                    \App\Services\VariantAttributeService::syncFromAttributes($newVarId, $varAttrJson);
                     if (!$primaryVariantId)
                         $primaryVariantId = $newVarId;
                     $createdVariantQtys[$newVarId] = $varQty;
@@ -1098,7 +803,6 @@ class CatalogMappingController extends Controller
                         "UPDATE variants SET product_code = ?, name = ?, weight = ?, weight_unit = 'kg', price = ?, mrp = ?, attributes = ?, status = 'active' WHERE id = ?",
                         [$sku, $varName, $varWeight, $varPrice, $varMrp, $varAttrJson, $existVar['id']]
                     );
-                    \App\Services\VariantAttributeService::syncFromAttributes((int)$existVar['id'], $varAttrJson);
                     if (!$primaryVariantId)
                         $primaryVariantId = (int) $existVar['id'];
                     $createdVariantQtys[(int) $existVar['id']] = $varQty;
@@ -1127,7 +831,7 @@ class CatalogMappingController extends Controller
                      WHERE id = ?",
                     [
                         $catalogId, $primaryVariantId,
-                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, $_POST['sub_sub_category_id'] ?? null,
+                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, null,
                         json_encode($cleanSizes), $color,
                         $existMap['id']
                     ]
@@ -1141,7 +845,7 @@ class CatalogMappingController extends Controller
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'mapped', ?, NOW())",
                     [
                         $cid, $itemId, $catalogId, $primaryVariantId,
-                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, $_POST['sub_sub_category_id'] ?? null,
+                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, null,
                         json_encode($cleanSizes), $color,
                         Auth::id()
                     ]
@@ -1383,58 +1087,6 @@ class CatalogMappingController extends Controller
                 );
                 $newId = (int) DB::lastInsertId();
                 $msg = "Subcategory '{$name}' created successfully.";
-            } elseif ($tier === 'subsubcategory') {
-                $subcatId = (int) ($_POST['subcategory_id'] ?? 0);
-                if (!$subcatId)
-                    throw new Exception('Parent Subcategory is required for Tier-3 category.');
-                $parentSubcategory = DB::fetch(
-                    "SELECT s.concern_id, s.category_id FROM subcategories s WHERE s.id = ? AND s.status = 'active'",
-                    [$subcatId]
-                );
-                if (!$parentSubcategory) {
-                    throw new Exception('Selected parent subcategory was not found or is inactive.');
-                }
-                $catId = (int) ($_POST['category_id'] ?? 0);
-                $parentCid = (int) $parentSubcategory['concern_id'];
-                if (!$catId || $catId !== (int) $parentSubcategory['category_id']) {
-                    throw new Exception('Selected subcategory does not belong to the selected main category.');
-                }
-                if (($userCid !== null && $parentCid !== $userCid) ||
-                        ($itemCid !== null && $parentCid !== $itemCid)) {
-                    throw new Exception('Selected parent subcategory belongs to a different concern.');
-                }
-                if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
-                    throw new Exception('Selected parent subcategory has an invalid concern.');
-                }
-                $cid = $parentCid;
-                if (empty($code))
-                    $code = strtoupper(substr($name, 0, 2));
-
-                // Strict duplicate validation: name under parent subcategory and short code
-                $dupSubSub = DB::fetch(
-                    "SELECT id FROM sub_subcategories WHERE subcategory_id = ? AND concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                    [$subcatId, $cid, $name]
-                );
-                if ($dupSubSub) {
-                    throw new Exception("Duplicate Error: Sub-Subcategory '{$name}' already exists under the selected parent subcategory. Duplicates are not allowed.");
-                }
-                if (!empty($code)) {
-                    $dupSubSubCode = DB::fetch(
-                        "SELECT id, code FROM sub_subcategories WHERE concern_id = ? AND LOWER(TRIM(code)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                        [$cid, $code]
-                    );
-                    if ($dupSubSubCode) {
-                        throw new Exception("Duplicate Error: Sub-Subcategory code '{$code}' already exists. Duplicates are not allowed.");
-                    }
-                }
-
-                DB::query(
-                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status, created_at)
-                     VALUES (?, ?, ?, ?, 'active', NOW())",
-                    [$cid, $subcatId, $name, $code]
-                );
-                $newId = (int) DB::lastInsertId();
-                $msg = "Tier-3 Sub-Subcategory '{$name}' created successfully.";
             } else {
                 throw new Exception('Invalid category tier.');
             }
@@ -1616,9 +1268,6 @@ class CatalogMappingController extends Controller
      */
     public static function ensureComplementarySchema(): void
     {
-        if (\App\Core\SchemaGuard::isReady('catalog_complementary_schema')) {
-            return;
-        }
         foreach (['categories', 'subcategories', 'sub_subcategories', 'variants'] as $table) {
             try {
                 $cols = array_column(DB::fetchAll("DESCRIBE {$table}"), 'Field');
@@ -1629,7 +1278,6 @@ class CatalogMappingController extends Controller
                 // Ignore if table does not exist yet
             }
         }
-        \App\Core\SchemaGuard::markReady('catalog_complementary_schema');
     }
 
     public function toggleHierarchyComplementary(): void
@@ -1646,7 +1294,6 @@ class CatalogMappingController extends Controller
         $tableMap = [
             'category' => ['table' => 'categories', 'var_col' => 'category_id', 'label' => 'Main Category'],
             'subcategory' => ['table' => 'subcategories', 'var_col' => 'subcategory_id', 'label' => 'Subcategory'],
-            'subsubcategory' => ['table' => 'sub_subcategories', 'var_col' => 'sub_sub_category_id', 'label' => 'Sub-Subcategory'],
         ];
 
         if ($id <= 0 || !isset($tableMap[$type])) {
@@ -1684,13 +1331,13 @@ class CatalogMappingController extends Controller
         $this->validateCsrf();
         $userCid = Auth::concernId();
 
-        $tier = trim((string)($_POST['tier'] ?? ''));
-        $id = (int)($_POST['id'] ?? 0);
-        $name = trim((string)($_POST['name'] ?? ''));
-        $code = strtoupper(trim((string)($_POST['code'] ?? '')));
-        $returnUrl = trim((string)($_POST['return_url'] ?? '')) ?: '/production/catalog-mapping?tab=hierarchy';
+        $tier = trim((string) ($_POST['tier'] ?? ''));
+        $id = (int) ($_POST['id'] ?? 0);
+        $name = trim((string) ($_POST['name'] ?? ''));
+        $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+        $returnUrl = trim((string) ($_POST['return_url'] ?? '')) ?: '/production/catalog-mapping?tab=hierarchy';
 
-        if ($id <= 0 || $name === '' || !in_array($tier, ['category', 'subcategory', 'subsubcategory'], true)) {
+        if ($id <= 0 || $name === '' || !in_array($tier, ['category', 'subcategory'], true)) {
             $this->flash('error', 'Valid tier, ID, and name are required.');
             $this->redirect($returnUrl);
             return;
@@ -1699,13 +1346,13 @@ class CatalogMappingController extends Controller
         try {
             if ($tier === 'category') {
                 $existing = DB::fetch('SELECT * FROM categories WHERE id = ?', [$id]);
-                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                if (!$existing || ($userCid !== null && (int) $existing['concern_id'] !== $userCid)) {
                     throw new Exception('Main Category not found or unauthorized.');
                 }
-                $rowCid = (int)$existing['concern_id'];
-                $hsn = trim((string)($_POST['default_hsn'] ?? ''));
-                $gstInput = trim((string)($_POST['default_gst_rate'] ?? ''));
-                $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float)$gstInput : -1.0);
+                $rowCid = (int) $existing['concern_id'];
+                $hsn = trim((string) ($_POST['default_hsn'] ?? ''));
+                $gstInput = trim((string) ($_POST['default_gst_rate'] ?? ''));
+                $gst = $gstInput === '' ? null : (is_numeric($gstInput) ? (float) $gstInput : -1.0);
                 if (($hsn !== '' && !preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsn)) || ($gst !== null && ($gst < 0 || $gst > 100))) {
                     throw new Exception('Enter a valid HSN code and GST rate, or leave these optional defaults blank.');
                 }
@@ -1726,11 +1373,11 @@ class CatalogMappingController extends Controller
                 $this->flash('success', "Main Category '{$name}' updated successfully.");
             } elseif ($tier === 'subcategory') {
                 $existing = DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$id]);
-                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                if (!$existing || ($userCid !== null && (int) $existing['concern_id'] !== $userCid)) {
                     throw new Exception('Subcategory not found or unauthorized.');
                 }
-                $rowCid = (int)$existing['concern_id'];
-                $catId = (int)($_POST['category_id'] ?? $existing['category_id']);
+                $rowCid = (int) $existing['concern_id'];
+                $catId = (int) ($_POST['category_id'] ?? $existing['category_id']);
                 $parentCat = DB::fetch('SELECT id FROM categories WHERE id = ? AND concern_id = ?', [$catId, $rowCid]);
                 if (!$parentCat) {
                     throw new Exception('Selected parent Main Category is invalid.');
@@ -1750,32 +1397,6 @@ class CatalogMappingController extends Controller
                     [$catId, $name, $code, $id]
                 );
                 $this->flash('success', "Subcategory '{$name}' updated successfully.");
-            } else {
-                $existing = DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$id]);
-                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
-                    throw new Exception('Sub-Subcategory not found or unauthorized.');
-                }
-                $rowCid = (int)$existing['concern_id'];
-                $subcatId = (int)($_POST['subcategory_id'] ?? $existing['subcategory_id']);
-                $parentSub = DB::fetch('SELECT id FROM subcategories WHERE id = ? AND concern_id = ?', [$subcatId, $rowCid]);
-                if (!$parentSub) {
-                    throw new Exception('Selected parent Subcategory is invalid.');
-                }
-                if ($code === '') {
-                    $code = strtoupper(substr($name, 0, 2));
-                }
-                $dup = DB::fetch(
-                    'SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
-                    [$subcatId, $id, $name, $code]
-                );
-                if ($dup) {
-                    throw new Exception("Duplicate Sub-Subcategory: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
-                }
-                DB::query(
-                    'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ? WHERE id = ?',
-                    [$subcatId, $name, $code, $id]
-                );
-                $this->flash('success', "Sub-Subcategory '{$name}' updated successfully.");
             }
         } catch (\Throwable $e) {
             $this->flash('error', $e->getMessage());
@@ -1821,13 +1442,6 @@ class CatalogMappingController extends Controller
                 DB::query('DELETE FROM sub_subcategories WHERE subcategory_id = ?', [$id]);
                 DB::query('DELETE FROM subcategories WHERE id = ?', [$id]);
                 $this->flash('success', 'Subcategory was deleted successfully.');
-            } elseif ($type === 'subsubcategory') {
-                $used = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE sub_sub_category_id = ?', [$id]);
-                if ($used > 0) {
-                    throw new Exception("Cannot delete sub-subcategory: It is currently linked to {$used} catalog style(s).");
-                }
-                DB::query('DELETE FROM sub_subcategories WHERE id = ?', [$id]);
-                $this->flash('success', 'Tier-3 Sub-Subcategory was deleted successfully.');
             } elseif ($type === 'attribute') {
                 $subVal = trim($_POST['value'] ?? '');
                 $attr = DB::fetch('SELECT * FROM product_attributes WHERE id = ?', [$id]);
@@ -2037,17 +1651,14 @@ class CatalogMappingController extends Controller
         }
 
         // Access check for concern-scoped users
-        $isGlobalRowEditByConcern = false;
-        $userCid = Auth::concernId();
         if (!Auth::isSuperAdmin()) {
+            $userCid = Auth::concernId();
             if ($hsn['concern_id'] === null) {
-                if (!$userCid) {
-                    $this->flash('error', 'Select a concern before editing HSN codes.');
-                    $this->redirect($returnUrl);
-                    return;
-                }
-                $isGlobalRowEditByConcern = true;
-            } elseif ((int) $hsn['concern_id'] !== (int) $userCid) {
+                $this->flash('error', 'Only Super Admin can edit Global HSN codes.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            if ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to edit HSN codes belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -2085,31 +1696,6 @@ class CatalogMappingController extends Controller
         }
 
         try {
-            if ($isGlobalRowEditByConcern && $userCid) {
-                $oldCode = (string) $hsn['hsn_code'];
-                $this->upsertConcernHsnOverride(
-                    (int) $userCid,
-                    $hsnCode,
-                    $description ?: null,
-                    $category ?: null,
-                    $gstRate,
-                    $isActive
-                );
-                if ($oldCode !== $hsnCode) {
-                    $this->upsertConcernHsnOverride(
-                        (int) $userCid,
-                        $oldCode,
-                        $hsn['description'] ?: null,
-                        $hsn['category'] ?: null,
-                        $hsn['gst_rate'] !== null ? (float) $hsn['gst_rate'] : null,
-                        0
-                    );
-                }
-                $this->flash('success', "{$codeType} Code '{$hsnCode}' updated for your concern.");
-                $this->redirect($returnUrl);
-                return;
-            }
-
             // Check duplicate code if code, type or scope changed
             $dupSql = 'SELECT id FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND id != ? AND '
                 . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
@@ -2170,17 +1756,14 @@ class CatalogMappingController extends Controller
             return;
         }
 
-        $isGlobalRowDeleteByConcern = false;
-        $userCid = Auth::concernId();
         if (!Auth::isSuperAdmin()) {
+            $userCid = Auth::concernId();
             if ($hsn['concern_id'] === null) {
-                if (!$userCid) {
-                    $this->flash('error', 'Select a concern before removing HSN codes.');
-                    $this->redirect($returnUrl);
-                    return;
-                }
-                $isGlobalRowDeleteByConcern = true;
-            } elseif ((int) $hsn['concern_id'] !== (int) $userCid) {
+                $this->flash('error', 'Only Super Admin can delete Global HSN codes.');
+                $this->redirect($returnUrl);
+                return;
+            }
+            if ((int) $hsn['concern_id'] !== (int) $userCid) {
                 $this->flash('error', 'Unauthorized to delete HSN code belonging to another concern.');
                 $this->redirect($returnUrl);
                 return;
@@ -2189,19 +1772,6 @@ class CatalogMappingController extends Controller
 
         try {
             $code = $hsn['hsn_code'];
-            if ($isGlobalRowDeleteByConcern && $userCid) {
-                $this->upsertConcernHsnOverride(
-                    (int) $userCid,
-                    (string) $code,
-                    $hsn['description'] ?: null,
-                    $hsn['category'] ?: null,
-                    $hsn['gst_rate'] !== null ? (float) $hsn['gst_rate'] : null,
-                    0
-                );
-                $this->flash('success', "HSN Code '{$code}' removed for your concern.");
-                $this->redirect($returnUrl);
-                return;
-            }
             $catalogCount = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE hsn_code = ?', [$code]);
             $categoryCount = (int) DB::fetchValue('SELECT COUNT(*) FROM categories WHERE default_hsn = ?', [$code]);
 

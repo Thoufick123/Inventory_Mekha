@@ -1730,7 +1730,6 @@ class OutwardController extends Controller {
                 $it['hierarchy_path'] = implode(' > ', array_filter([
                     $it['category_name'] ?? '',
                     $it['subcategory_name'] ?? '',
-                    $it['sub_subcategory_name'] ?? '',
                 ]));
             }
             $custom = $attrs['custom_attributes'] ?? [];
