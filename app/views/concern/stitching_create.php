@@ -225,6 +225,14 @@
                         </div>
                     </div>
 
+                    <!-- CATALOG LABEL NAMES TOOLBAR (Shown when items loaded) -->
+                    <div id="catalogNamesToolbar" class="bg-white px-3 py-2.5 border-bottom" style="display:none;">
+                        <div class="small fw-bold text-secondary mb-2 d-flex align-items-center gap-1">
+                            <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names <span class="text-muted fw-normal">(printed on labels for each catalog)</span>
+                        </div>
+                        <div class="row g-2" id="catalogNamesContainer"></div>
+                    </div>
+
                     <!-- BULK CATALOG PRICING TOOLBAR (Shown when items loaded) -->
                     <div id="pricingToolbar" class="bg-light px-3 py-2.5 border-bottom" style="display:none;">
                         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -460,9 +468,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
 
                 renderItemsTable(itemsList);
+                renderCatalogNameInputs(itemsList);
                 emptyState.style.display = 'none';
                 tableWrapper.style.display = 'block';
                 pricingToolbar.style.display = 'block';
+                const catNamesToolbar = document.getElementById('catalogNamesToolbar');
+                if (catNamesToolbar) catNamesToolbar.style.display = 'block';
 
                 recalculateTotals();
             })
@@ -477,6 +488,56 @@ document.addEventListener('DOMContentLoaded', function () {
         selectCutting.dispatchEvent(new Event('change'));
     }
 
+    function getItemCatalogGroupKey(it) {
+        if (it.catalog_id && parseInt(it.catalog_id, 10) > 0) {
+            return String(parseInt(it.catalog_id, 10));
+        }
+        const hier = [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
+        const cName = (it.catalog_name || '').trim();
+        const label = (cName && cName !== 'Catalog Item') ? (hier ? `${cName} (${hier})` : cName) : (hier || 'Catalog Item');
+        return 'hier:' + label;
+    }
+
+    function getItemCatalogGroupLabel(it) {
+        const hier = [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
+        const cName = (it.catalog_name || '').trim();
+        return (cName && cName !== 'Catalog Item') ? (hier ? `${cName} (${hier})` : cName) : (hier || 'Catalog Item');
+    }
+
+    function renderCatalogNameInputs(items) {
+        const container = document.getElementById('catalogNamesContainer');
+        const toolbar = document.getElementById('catalogNamesToolbar');
+        if (!container || !toolbar) return;
+        const groups = new Map();
+        (items || []).forEach(it => {
+            const key = getItemCatalogGroupKey(it);
+            if (!groups.has(key)) {
+                groups.set(key, { key, label: getItemCatalogGroupLabel(it) });
+            }
+        });
+        container.innerHTML = '';
+        if (groups.size === 0) {
+            toolbar.style.display = 'none';
+            return;
+        }
+        groups.forEach(g => {
+            const col = document.createElement('div');
+            col.className = 'col-md-4 col-sm-6';
+            col.innerHTML = `
+                <label class="form-label small fw-semibold text-dark mb-1 text-truncate d-block" title="${escapeHtml(g.label)}">${escapeHtml(g.label)}</label>
+                <input type="text" class="form-control form-control-sm catalog-label-name-input" data-cat-group="${escapeHtml(g.key)}" maxlength="255" placeholder="Enter label name for ${escapeHtml(g.label)}">
+            `;
+            const inp = col.querySelector('input');
+            inp.addEventListener('input', function () {
+                const val = this.value;
+                document.querySelectorAll('.row-catalog-label-name').forEach(hid => {
+                    if (hid.dataset.catGroup === g.key) hid.value = val;
+                });
+            });
+            container.appendChild(col);
+        });
+    }
+
     function renderItemsTable(items) {
         tbody.innerHTML = '';
         if (!items || items.length === 0) {
@@ -485,6 +546,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         items.forEach((it, idx) => {
+            const gKey = getItemCatalogGroupKey(it);
             const tr = document.createElement('tr');
             tr.dataset.catalogId = it.catalog_id || '';
             tr.dataset.idx = idx;
@@ -498,6 +560,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input type="hidden" name="items[${idx}][color]" value="${escapeHtml(it.color || '')}">
                     <input type="hidden" name="items[${idx}][product_code]" value="${escapeHtml(it.product_code || '')}">
                     <input type="hidden" name="items[${idx}][variant_name]" value="${escapeHtml(it.variant_name || '')}">
+                    <input type="hidden" name="items[${idx}][catalog_label_name]" class="row-catalog-label-name" data-cat-group="${escapeHtml(gKey)}" value="">
                     <input type="hidden" name="items[${idx}][cut_qty]" class="input-cut-qty" value="${it.cut_qty || 0}">
 
                     <div class="d-flex flex-column">

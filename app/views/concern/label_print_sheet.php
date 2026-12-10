@@ -875,6 +875,7 @@ if (!empty($multiLabels)) {
                             <?php endif; ?>
                         <?php elseif ($isProduction):
                             $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
+                            $prodCatalogLabelName = trim((string)($lbl['catalog_label_name'] ?? ''));
                             $prodSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
                             $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
                             $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
@@ -891,6 +892,11 @@ if (!empty($multiLabels)) {
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
                                 <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodBrand) ?></span>
+                            </div>
+                            <?php endif; ?>
+                            <?php if ($prodCatalogLabelName !== ''): ?>
+                            <div class="label-detail-row">
+                                <span class="detail-val text-uppercase fw-bold"><?= htmlspecialchars($prodCatalogLabelName) ?></span>
                             </div>
                             <?php endif; ?>
                             <?php if ($prodSubcatAndSize !== ''): ?>

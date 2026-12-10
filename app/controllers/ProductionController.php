@@ -4755,6 +4755,7 @@ class ProductionController extends Controller {
                 color VARCHAR(100) NULL,
                 product_code VARCHAR(100) NULL,
                 variant_name VARCHAR(255) NULL,
+                catalog_label_name VARCHAR(255) NULL,
                 cut_qty INT NOT NULL DEFAULT 0,
                 stitching_qty INT NOT NULL DEFAULT 0,
                 per_pc_weight DECIMAL(8,3) DEFAULT 0.000,
@@ -4796,6 +4797,9 @@ class ProductionController extends Controller {
             $siCols = array_column(DB::fetchAll("DESCRIBE stitching_items"), 'Field');
             if (!in_array('purchase_cost', $siCols, true)) {
                 DB::query("ALTER TABLE stitching_items ADD COLUMN purchase_cost DECIMAL(12,2) DEFAULT 0.00 AFTER total_weight");
+            }
+            if (!in_array('catalog_label_name', $siCols, true)) {
+                DB::query("ALTER TABLE stitching_items ADD COLUMN catalog_label_name VARCHAR(255) NULL AFTER variant_name");
             }
             \App\Core\SchemaGuard::markReady('prod_stitching');
         } catch (Exception $e) {
@@ -5476,8 +5480,9 @@ class ProductionController extends Controller {
                     $totalStitchWeight += $totalRowWt;
 
                     $validatedItems[] = [
-                        'cutting_item_id' => !empty($it['cutting_item_id']) ? (int)$it['cutting_item_id'] : null,
-                        'catalog_id'      => !empty($it['catalog_id']) ? (int)$it['catalog_id'] : null,
+                        'cutting_item_id'    => !empty($it['cutting_item_id']) ? (int)$it['cutting_item_id'] : null,
+                        'catalog_id'         => !empty($it['catalog_id']) ? (int)$it['catalog_id'] : null,
+                        'catalog_label_name' => ($lblName = trim((string)($it['catalog_label_name'] ?? ''))) !== '' ? $lblName : null,
                         'variant_id'      => !empty($it['variant_id']) ? (int)$it['variant_id'] : null,
                         'size'            => trim($it['size'] ?? ''),
                         'color'           => trim($it['color'] ?? ''),
@@ -5548,12 +5553,12 @@ class ProductionController extends Controller {
                 DB::query(
                     "INSERT INTO stitching_items (
                         stitching_id, cutting_item_id, catalog_id, variant_id,
-                        size, color, product_code, variant_name,
+                        size, color, product_code, variant_name, catalog_label_name,
                         cut_qty, stitching_qty, per_pc_weight, total_weight,
                         purchase_cost, base_price, discount_price, created_at
                     ) VALUES (
                         ?, ?, ?, ?,
-                        ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?,
                         ?, ?, ?, ?,
                         ?, ?, ?, NOW()
                     )",
@@ -5566,6 +5571,7 @@ class ProductionController extends Controller {
                         $item['color'],
                         $item['product_code'],
                         $item['variant_name'],
+                        $item['catalog_label_name'],
                         $item['cut_qty'],
                         $item['stitching_qty'],
                         $item['per_pc_weight'],
@@ -5785,6 +5791,7 @@ class ProductionController extends Controller {
                     $purchaseCost = max(0.0, (float)($it['purchase_cost'] ?? 0.00));
                     $basePrice  = (float)($it['base_price'] ?? 0.00);
                     $discPrice  = (float)($it['discount_price'] ?? 0.00);
+                    $catalogLabelName = ($lblName = trim((string)($it['catalog_label_name'] ?? ''))) !== '' ? $lblName : null;
 
                     if ($stitchQ > 0 && (($basePrice > 0 && $discPrice >= $basePrice) || ($purchaseCost > 0 && ($purchaseCost >= $discPrice || ($basePrice > 0 && $purchaseCost >= $basePrice))))) {
                         throw new \RuntimeException('Prices must follow: Purchase Cost < Discount Price (Selling) < Base Price (MRP) for every variant.');
@@ -5797,9 +5804,9 @@ class ProductionController extends Controller {
                     DB::query(
                         "UPDATE stitching_items 
                          SET stitching_qty = ?, per_pc_weight = ?, total_weight = ?,
-                             purchase_cost = ?, base_price = ?, discount_price = ?
+                             purchase_cost = ?, base_price = ?, discount_price = ?, catalog_label_name = ?
                          WHERE id = ? AND stitching_id = ?",
-                        [$stitchQ, $perPcWt, $totalRowWt, $purchaseCost, $basePrice, $discPrice, $itemId, $id]
+                        [$stitchQ, $perPcWt, $totalRowWt, $purchaseCost, $basePrice, $discPrice, $catalogLabelName, $itemId, $id]
                     );
 
                     // Update variant prices & stitching month/year if variant_id present

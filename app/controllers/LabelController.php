@@ -1760,9 +1760,10 @@ class LabelController extends Controller {
                         'stitching_date' => $resolvedStitchDate,
                         'purchase_date'  => $resolvedStitchDate,
                         'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($bItem['brand_name'] ?: $concernName),
-                        'category_name'  => $bItem['category_name'] ?: 'Apparel',
-                        'subcategory_name' => $bItem['subcategory_name'] ?? '',
-                        'cost_or_ref'    => 'Batch #' . $batchNo,
+                        'category_name'      => $bItem['category_name'] ?: 'Apparel',
+                        'subcategory_name'   => $bItem['subcategory_name'] ?? '',
+                        'catalog_label_name' => trim((string)($bItem['catalog_label_name'] ?? '')),
+                        'cost_or_ref'        => 'Batch #' . $batchNo,
                     ];
 
                     for ($c = 0; $c < $itemPieces; $c++) {
@@ -2035,9 +2036,10 @@ class LabelController extends Controller {
                 'stitching_date' => $singleStitchDate,
                 'purchase_date'  => $singleStitchDate,
                 'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($item['brand_name'] ?: $concernName),
-                'category_name'  => $item['category_name'] ?: 'Apparel',
-                'subcategory_name' => $item['subcategory_name'] ?? '',
-                'cost_or_ref'    => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
+                'category_name'      => $item['category_name'] ?: 'Apparel',
+                'subcategory_name'   => $item['subcategory_name'] ?? '',
+                'catalog_label_name' => trim((string)($item['catalog_label_name'] ?? '')),
+                'cost_or_ref'        => 'Batch #' . ($item['log_no'] ?? $item['batch_no'] ?? '1'),
                 'extra_details'  => [
                     'Program'    => $item['program_no'] ?: 'Standard',
                     'Batch'      => $item['log_no'] ?? $item['batch_no'] ?? '1',
