@@ -9,23 +9,74 @@ $canDeleteHierarchy = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hie
 $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::csrfToken());
 ?>
 <style>
-    .compact-hierarchy-table {
-        table-layout: auto;
+    .catalog-tables .table {
         width: 100%;
+        font-size: .82rem;
+        font-variant-numeric: tabular-nums;
     }
-    .compact-hierarchy-table > :not(caption) > * > * {
-        padding: 0.3rem 0.35rem;
+    .catalog-tables .table > :not(caption) > tr > * {
+        padding: .3rem .45rem;
+        line-height: 1.25;
         vertical-align: middle;
     }
-    .compact-hierarchy-table tbody .badge {
-        font-size: 0.66rem;
+    .catalog-tables .table th {
+        white-space: nowrap;
+    }
+    .catalog-tables .table .badge {
+        max-width: 100%;
         white-space: normal;
     }
+    .catalog-tables .card-header {
+        flex-wrap: wrap;
+        gap: .35rem;
+    }
+    .catalog-tier {
+        font-family: var(--font-family, system-ui), sans-serif;
+    }
+    .catalog-tier :is(h6, .btn, .badge, .page-link, .font-monospace) {
+        font-family: inherit !important;
+    }
+    .catalog-tier h6 { font-size: 1rem; }
+    .catalog-tier .table { font-size: .875rem; }
+    .catalog-tier .table th {
+        font-size: .73rem;
+        font-weight: 600;
+        letter-spacing: .025em;
+    }
+    .catalog-tier .table .badge {
+        font-size: .73rem;
+        white-space: nowrap;
+    }
+    .catalog-tier .card-body {
+        display: flex;
+        flex-direction: column;
+    }
+    .catalog-tier [data-catalog-pager]:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem;
+        margin-top: auto;
+    }
+    .catalog-tier .pagination-info { font-size: .76rem; }
+    .catalog-tier .pagination-modern { gap: .2rem; }
+    .catalog-tier .pagination-modern .page-link {
+        height: 28px;
+        min-width: 28px;
+        padding: 0 .4rem;
+        font-size: .78rem;
+    }
+    .catalog-tier .pagination-modern .active .page-link {
+        background: #334155 !important;
+        border-color: #334155 !important;
+        box-shadow: none !important;
+    }
 </style>
-<div class="row g-3">
+<div class="row g-3 catalog-tables">
 
     <!-- 1. MAIN CATEGORIES (TIER-1) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -39,6 +90,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -98,12 +150,19 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
+                </div>
+                <?php if (count($categories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Main Categories pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
 
     <!-- 2. SUBCATEGORIES (TIER-2) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -117,6 +176,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -174,12 +234,18 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         </tbody>
                     </table>
                 </div>
+                <?php if (count($subcategories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Subcategories pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
 
     <!-- 3. ITEM NAMES (TIER-3) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
@@ -252,6 +318,12 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         </tbody>
                     </table>
                 </div>
+                <?php if (count($subSubcategories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Item Names pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -541,7 +613,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     </div>
                 <?php else: ?>
                     <div class="table-responsive" style="max-height: 480px;">
-                        <table class="table table-sm table-hover align-middle mb-0">
+                        <table class="table table-sm table-bordered table-hover align-middle mb-0">
                             <thead class="table-light position-sticky top-0" style="z-index: 1;">
                                 <tr>
                                     <th class="ps-3 text-nowrap">Variant ID &amp; QR</th>
@@ -1046,6 +1118,19 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     <input type="hidden" name="attribute_value" id="compHierarchyAttrValue" value="">
 </form>
 
+<script src="<?= \App\Core\Controller::url('/assets/js/pagination.js') ?>"></script>
+<script>
+    document.querySelectorAll('.catalog-tables [data-catalog-pager]').forEach(footer => {
+        const body = footer.previousElementSibling.querySelector('tbody');
+        window.initClientPagination({
+            container: body,
+            itemSelector: 'tr',
+            footer: footer,
+            pageSize: 5
+        });
+        footer.hidden = false;
+    });
+</script>
 <script>
 function toggleHierarchyComplementary(type, id, nextVal, attrType = '', attrValue = '') {
     document.getElementById('compHierarchyType').value = type;
