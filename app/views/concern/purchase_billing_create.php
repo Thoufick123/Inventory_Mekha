@@ -7918,7 +7918,10 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(r => r.json())
             .then(data => {
                 if (data && data.success && Array.isArray(data.brands)) {
-                    if (!query) cachedBrands = data.brands;
+                    if (!query) {
+                        cachedBrands = data.brands;
+                        syncRowBrandSelects();
+                    }
                     renderBrandList(query ? '' : (brandInput ? brandInput.value : ''));
                     if (query && brandListEl) {
                         const tmp = cachedBrands;
@@ -7978,7 +7981,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     showBrandFeedback((data && data.message) || 'Could not save brand.', true);
                     return;
                 }
-                if (Array.isArray(data.brands)) cachedBrands = data.brands;
+                if (Array.isArray(data.brands)) {
+                    cachedBrands = data.brands;
+                    syncRowBrandSelects();
+                }
                 showBrandFeedback(editId ? 'Brand updated.' : 'Brand saved.');
                 resetBrandEditMode();
                 renderBrandList('');
@@ -8022,7 +8028,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 .then(r => r.json())
                 .then(data => {
                     if (data && data.success) {
-                        if (Array.isArray(data.brands)) cachedBrands = data.brands;
+                        if (Array.isArray(data.brands)) {
+                            cachedBrands = data.brands;
+                            syncRowBrandSelects();
+                        }
                         if (brandEditIdInput && brandEditIdInput.value === delId) {
                             resetBrandEditMode();
                             if (brandInput) brandInput.value = '';

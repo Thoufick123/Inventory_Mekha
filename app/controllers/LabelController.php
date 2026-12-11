@@ -667,23 +667,6 @@ class LabelController extends Controller {
             return;
         }
 
-        $requestedBrandId = null;
-        if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
-            $existingBrand = DB::fetch(
-                "SELECT id, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
-                [(int)$bill['concern_id'], $requestedBrandName]
-            );
-            if ($existingBrand) {
-                $requestedBrandId = (int)$existingBrand['id'];
-                if (($existingBrand['status'] ?? 'active') !== 'active') {
-                    DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
-                }
-            } else {
-                DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [(int)$bill['concern_id'], $requestedBrandName]);
-                $requestedBrandId = (int)DB::lastInsertId();
-            }
-        }
-
         $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
         $items = DB::fetchAll(
             "SELECT pbi.*, pb.bill_no, pb.bill_date, s.name AS supplier_name,
@@ -723,6 +706,13 @@ class LabelController extends Controller {
         $batchNo = (string)$bill['bill_no'];
 
         foreach ($items as $item) {
+            $selectedBrand = $requestedBrandNames[(int)$item['id']] ?? $requestedBrandName;
+            if (!is_string($selectedBrand) || mb_strlen(trim($selectedBrand)) > 100) {
+                $this->failProductAddingLabel($billId, 'Choose a brand name of up to 100 characters.');
+                return;
+            }
+            $selectedBrand = trim($selectedBrand);
+            $printBrand = $selectedBrand ?: (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
             $defaultCopies = (int)ceil((float)$item['qty']);
             $rawCopies = $requestedLabelCounts[(int)$item['id']] ?? $defaultCopies;
             if (!is_scalar($rawCopies) || !preg_match('/^\d+$/D', (string)$rawCopies)) {
@@ -839,10 +829,7 @@ class LabelController extends Controller {
                     'section_badge' => 'READY-MADE GARMENT',
                     'item_title' => $variantName,
                     'item_code' => $tagCode,
-                    'brand_name' => (function () use ($requestedBrandNames, $requestedBrandName, $itemId, $concernName) {
-                        $b = trim((string)($requestedBrandNames[$itemId] ?? $requestedBrandName));
-                        return ($b !== '' && strcasecmp($b, $concernName) !== 0) ? ($b . ' (' . $concernName . ')') : ($b ?: $concernName);
-                    })(),
+                    'brand_name' => $printBrand,
                     'stock_tab' => 'finished_goods',
                     'extra_details' => $variantAttributes,
                 ];
@@ -886,10 +873,7 @@ class LabelController extends Controller {
                     'section_badge' => $isRoll ? 'RAW MATERIAL' : 'PURCHASE TRIM',
                     'item_title' => $productName,
                     'item_code' => $tagCode,
-                    'brand_name' => (function () use ($requestedBrandNames, $requestedBrandName, $itemId, $concernName) {
-                        $b = trim((string)($requestedBrandNames[$itemId] ?? $requestedBrandName));
-                        return ($b !== '' && strcasecmp($b, $concernName) !== 0) ? ($b . ' (' . $concernName . ')') : ($b ?: $concernName);
-                    })(),
+                    'brand_name' => $printBrand,
                     'stock_tab' => $isRoll ? 'rolls' : 'garment_other',
                     'extra_details' => [],
                 ];
@@ -910,6 +894,8 @@ class LabelController extends Controller {
             $jobVariantId = (int)($item['variant_id'] ?? 0);
             $labelJobs[] = [
                 'concern_id' => (int)$item['concern_id'],
+                'selected_brand' => $selectedBrand,
+                'print_brand' => $printBrand,
                 'label_type' => $jobType,
                 'item_id' => (int)$item['id'],
                 'variant_id' => $jobVariantId ?: null,
@@ -932,6 +918,23 @@ class LabelController extends Controller {
                         (float)$labelJob['label_price'],
                         (float)$labelJob['label_mrp']
                     );
+                }
+                $requestedBrandName = $labelJob['selected_brand'];
+                $requestedBrandId = null;
+                if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
+                    $existingBrand = DB::fetch(
+                        "SELECT id, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
+                        [(int)$bill['concern_id'], $requestedBrandName]
+                    );
+                    if ($existingBrand) {
+                        $requestedBrandId = (int)$existingBrand['id'];
+                        if (($existingBrand['status'] ?? 'active') !== 'active') {
+                            DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
+                        }
+                    } else {
+                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [(int)$bill['concern_id'], $requestedBrandName]);
+                        $requestedBrandId = (int)DB::lastInsertId();
+                    }
                 }
                 if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
                     if (!empty($labelJob['item_id'])) {
@@ -957,7 +960,7 @@ class LabelController extends Controller {
                         $labelJob['variant_id'],
                         $labelJob['item_title'],
                         $labelJob['item_code'],
-                        $requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100 ? $requestedBrandName : null,
+                        $labelJob['print_brand'],
                         $labelJob['qr_payload'],
                         $labelJob['qty'],
                         Auth::id(),
