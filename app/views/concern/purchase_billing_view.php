@@ -132,11 +132,30 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
         <!-- PANE 1: INTERACTIVE BREAKDOWN -->
         <div class="tab-pane fade show active" id="paneInteractive" role="tabpanel">
 
-    <!-- Overview Cards -->
-    <div class="row g-2 mb-3">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-primary">
-                <span class="text-muted text-uppercase fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.04em;">Supplier Details</span>
+    <style>
+        @media screen {
+            #paneInteractive .table > :not(caption) > tr > * {
+                padding: .35rem .55rem;
+                line-height: 1.35;
+                font-variant-numeric: tabular-nums;
+            }
+            #paneInteractive .bill-overview { min-width: 36rem; table-layout: fixed; }
+            #paneInteractive .bill-overview td { overflow-wrap: anywhere; }
+            #paneInteractive .bill-overview th { font-size: .8rem; }
+        }
+    </style>
+    <div class="table-responsive mb-3">
+        <table class="table table-sm table-bordered bg-white mb-0 bill-overview" aria-label="Purchase bill overview">
+            <thead class="table-light">
+                <tr>
+                        <th scope="col">Supplier Details</th>
+                        <th scope="col">Purchase & Payment Info</th>
+                        <th scope="col">Financial Summary</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="align-top">
+                    <td>
                 <h6 class="fw-bold text-dark mb-0"><?= htmlspecialchars($bill['supplier_name']) ?></h6>
                 <?php if (!empty($bill['supplier_company'])): ?>
                     <div class="small text-secondary"><?= htmlspecialchars($bill['supplier_company']) ?></div>
@@ -146,12 +165,8 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <i class="bi bi-geo-alt me-1"></i> <?= htmlspecialchars($bill['supplier_district'] ?: '-') ?>, <?= htmlspecialchars($bill['supplier_state'] ?: 'Tamil Nadu') ?><br>
                     <span class="font-monospace">GSTIN: <?= htmlspecialchars($bill['supplier_gstin'] ?: 'N/A') ?></span>
                 </div>
-            </div>
-        </div>
-
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-info">
-                <span class="text-muted text-uppercase fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.04em;">Purchase & Payment Info</span>
+                    </td>
+                    <td>
                 <?php if (!empty($bill['fabric_description'])): ?>
                     <div class="fw-semibold text-dark small mb-1"><?= htmlspecialchars($bill['fabric_description']) ?></div>
                 <?php endif; ?>
@@ -171,12 +186,8 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
-            </div>
-        </div>
-
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-success">
-                <span class="text-muted text-uppercase fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.04em;">Financial Summary</span>
+                    </td>
+                    <td>
                 <div class="d-flex justify-content-between small text-secondary mb-1">
                     <span>Subtotal (Base Value):</span>
                     <strong class="text-dark">₹<?= number_format($bill['total_amount'], 2) ?></strong>
@@ -190,10 +201,11 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                     <span class="fw-bold text-dark small text-uppercase">Total Price:</span>
                     <h4 class="fw-bold mb-0" style="color: #16a34a;">₹<?= number_format($bill['net_amount'], 2) ?></h4>
                 </div>
-            </div>
-        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>
-
     <!-- Items Tables -->
     <?php if (($bill['source_module'] ?? 'purchase_billing') !== 'product_adding'): ?>
         <?php
