@@ -16,6 +16,26 @@
             justify-content: center;
             border-radius: 6px !important;
         }
+        #tablePurchaseBills {
+            width: 100%;
+            table-layout: auto;
+            font-variant-numeric: tabular-nums;
+        }
+        #tablePurchaseBills > :not(caption) > tr > * {
+            padding: .45rem .55rem;
+            line-height: 1.35;
+        }
+        #tablePurchaseBills thead th {
+            white-space: nowrap;
+            background-color: var(--bs-tertiary-bg, #f8f9fa);
+        }
+        #tablePurchaseBills tbody td:nth-child(2) {
+            min-width: 9rem;
+            overflow-wrap: anywhere;
+        }
+        #tablePurchaseBills tbody td:nth-child(5) > div {
+            flex-wrap: wrap !important;
+        }
     </style>
 
     <!-- Quick Metrics Overview Cards -->
@@ -191,7 +211,7 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small compact-purchase-bill-table" id="tablePurchaseBills">
+            <table class="table table-bordered table-hover align-middle mb-0 small compact-purchase-bill-table" id="tablePurchaseBills">
                 <thead class="table-light">
                     <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                         <th class="ps-3" style="width: 36px;">#</th>
@@ -202,7 +222,7 @@
                         <th class="text-center">Items / Qty</th>
                         <th class="text-end">Taxable</th>
                         <th class="text-end">Tax</th>
-                        <th class="text-end table-primary text-primary fw-bold">Net Amount</th>
+                        <th class="text-end text-primary fw-bold">Net Amount</th>
                         <th class="text-center">Payment</th>
                         <th class="text-center">Status</th>
                         <th class="text-center pe-3" style="width: 108px;">Actions</th>
@@ -278,7 +298,7 @@
                                 </td>
                                 <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['total_amount'], 2)) ?></td>
                                 <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['tax_amount'], 2)) ?></td>
-                                <td class="text-end text-nowrap table-primary fw-bold text-primary"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted fw-normal">—</span>' : ('₹' . number_format($b['net_amount'], 2)) ?></td>
+                                <td class="text-end text-nowrap fw-bold text-primary"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted fw-normal">—</span>' : ('₹' . number_format($b['net_amount'], 2)) ?></td>
                                 <td class="text-center">
                                     <?php if ($pmtStatus === 'paid'): ?>
                                         <span class="badge bg-success-subtle text-success border border-success">Paid</span>
