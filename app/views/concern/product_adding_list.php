@@ -94,8 +94,9 @@
     </div>
 
     <style>
-        .compact-product-adding-table > :not(caption) > * > * {
-            padding: 0.38rem 0.45rem;
+        #product-purchase-register > :not(caption) > tr > * {
+            padding: .3rem .45rem;
+            line-height: 1.3;
             vertical-align: middle;
         }
         .compact-product-adding-table tbody .badge {
@@ -119,6 +120,16 @@
             border-radius: 6px !important;
             font-size: 0.74rem !important;
         }
+        #product-purchase-register {
+            font-size: .84rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #product-purchase-register th { white-space: nowrap; }
+        #product-purchase-register .stock-status {
+            max-width: 12rem;
+            white-space: normal;
+            line-height: 1.2;
+        }
     </style>
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -129,7 +140,7 @@
             </div>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small compact-product-adding-table">
+            <table id="product-purchase-register" class="table table-sm table-bordered table-hover align-middle mb-0 small compact-product-adding-table">
                 <thead class="table-light text-secondary small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                     <tr>
                         <th class="ps-3" style="width: 34px;">#</th>
@@ -141,7 +152,7 @@
                         <th class="text-end">Qty</th>
                         <th class="text-end">Taxable</th>
                         <th class="text-end">GST</th>
-                        <th class="text-end table-primary text-primary fw-bold">Net Amount</th>
+                        <th class="text-end text-primary fw-bold">Net Amount</th>
                         <th class="text-center">Payment</th>
                         <th class="text-center">Stock</th>
                         <th class="text-end pe-3">Action</th>
@@ -186,7 +197,7 @@
                                 <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((float)$bill['total_qty'], 2) ?></td>
                                 <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['total_amount'], 2)) ?></td>
                                 <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['tax_amount'], 2)) ?></td>
-                                <td class="text-end text-nowrap table-primary fw-bold text-primary">
+                                <td class="text-end text-nowrap fw-bold text-primary">
                                     <?php if ($isPaCrossPending): ?>
                                         <span class="text-muted fw-normal">—</span>
                                     <?php else: ?>
@@ -202,7 +213,7 @@
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge <?= htmlspecialchars($bill['sync_badge_class'] ?? ($inwardStatus === 'completed' ? 'text-bg-success' : 'text-bg-warning')) ?>">
+                                    <span class="badge stock-status <?= htmlspecialchars($bill['sync_badge_class'] ?? ($inwardStatus === 'completed' ? 'text-bg-success' : 'text-bg-warning')) ?>">
                                         <?php if (!empty($bill['qty_mismatch'])): ?><i class="bi bi-exclamation-triangle-fill me-1"></i><?php endif; ?>
                                         <?= htmlspecialchars($bill['sync_label'] ?? ($inwardStatus === 'completed' ? 'Completed' : ((int)$bill['stocked_count'] . ' / ' . (int)$bill['item_count'] . ' lines'))) ?>
                                     </span>
