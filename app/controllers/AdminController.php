@@ -1025,6 +1025,7 @@ class AdminController extends Controller {
                     'label_code'    => (string)$ur['label_code'],
                     'staff_user_id' => $ur['staff_user_id'] !== null ? (int)$ur['staff_user_id'] : null,
                     'staff_name'    => (string)($ur['staff_name'] ?: ($ur['user_name'] ?? '')),
+                    'status'        => (string)($ur['status'] ?? 'active'),
                     'employee_id'   => (string)($ur['user_employee_id'] ?? ''),
                 ];
             }
@@ -1073,13 +1074,14 @@ class AdminController extends Controller {
             $qty = max(1, (int)($assetRow['quantity'] ?? 1));
             $existingUnits = $unitsByAsset[$aid] ?? [];
             if (empty($existingUnits)) {
-                $this->syncAssetUnitAssignments($aid, (string)$assetRow['asset_code'], $qty);
+                $this->syncAssetUnitAssignments($aid, (string)$assetRow['asset_code'], $qty, null, null, (string)$assetRow['status']);
                 $existingUnits = array_map(static function ($ur) {
                     return [
                         'unit_no'       => (int)$ur['unit_no'],
                         'label_code'    => (string)$ur['label_code'],
                         'staff_user_id' => $ur['staff_user_id'] !== null ? (int)$ur['staff_user_id'] : null,
                         'staff_name'    => (string)($ur['staff_name'] ?? ''),
+                        'status'        => (string)($ur['status'] ?? 'active'),
                         'employee_id'   => '',
                     ];
                 }, DB::fetchAll("SELECT * FROM asset_unit_assignments WHERE asset_id = ? ORDER BY unit_no ASC", [$aid]));
@@ -1149,6 +1151,7 @@ class AdminController extends Controller {
                     `label_code` VARCHAR(80) NOT NULL,
                     `staff_user_id` INT NULL,
                     `staff_name` VARCHAR(120) NULL,
+                    `status` VARCHAR(20) NOT NULL DEFAULT 'active',
                     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     PRIMARY KEY (`id`),
                     UNIQUE KEY `uq_asset_unit` (`asset_id`, `unit_no`),
@@ -1188,6 +1191,7 @@ class AdminController extends Controller {
             ");
             \App\Core\SchemaGuard::markReady('asset_ledger_and_units_schema');
         }
+        \App\Services\AssetTransferSchema::ensureUnitStatusSchema();
         if (!\App\Core\SchemaGuard::isReady('asset_label_concern_schema')) {
             $aCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `assets`"), 'Field');
             if (!in_array('label_concern_name', $aCols, true)) {
@@ -1288,6 +1292,7 @@ class AdminController extends Controller {
             ? ((int)($_POST['concern_id'] ?? 0) ?: (int)(Auth::concernId() ?? 0))
             : (int)(Auth::concernId() ?? 0);
         $notes     = trim($_POST['notes'] ?? '');
+        $unitStatusInput = is_array($_POST['unit_status'] ?? null) ? $_POST['unit_status'] : [];
 
         if ($name === '') {
             $this->flash('error', 'Asset Name is required.');
@@ -1314,13 +1319,15 @@ class AdminController extends Controller {
         }
 
         try {
+            $unitStatusMap = $this->resolveAssetUnitStatuses($unitStatusInput, $quantity, 'active');
+            $assetStatus = $this->summarizeAssetUnitStatuses($unitStatusMap);
             DB::beginTransaction();
             $this->saveAssetCategoryOption($category);
             $concernNameForLabel = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ? LIMIT 1", [$concernId]);
             DB::query(
                 "INSERT INTO assets (concern_id, label_concern_name, asset_code, name, quantity, category, purchase_date, purchase_cost, current_value, location, status, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
-                [$concernId, $concernNameForLabel !== '' ? $concernNameForLabel : null, 'AST-PENDING-' . strtoupper(bin2hex(random_bytes(12))), $name, $quantity, $category, $date, $cost, $value, $location, $notes]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$concernId, $concernNameForLabel !== '' ? $concernNameForLabel : null, 'AST-PENDING-' . strtoupper(bin2hex(random_bytes(12))), $name, $quantity, $category, $date, $cost, $value, $location, $assetStatus, $notes]
             );
             $assetId = (int)DB::lastInsertId();
             if ($assetId <= 0) {
@@ -1329,7 +1336,7 @@ class AdminController extends Controller {
             $code = $this->generatedAssetCode($category, $assetId);
             DB::query("UPDATE assets SET asset_code = ? WHERE id = ?", [$code, $assetId]);
             $unitStaffInput = is_array($_POST['unit_staff'] ?? null) ? $_POST['unit_staff'] : null;
-            $this->syncAssetUnitAssignments($assetId, $code, $quantity, $unitStaffInput);
+            $this->syncAssetUnitAssignments($assetId, $code, $quantity, $unitStaffInput, $unitStatusMap, $assetStatus);
             $regDetails = "Registered {$quantity} unit(s) | Cost: ₹" . number_format($cost, 2) . ($location !== '' ? " | Location: {$location}" : '');
             $this->recordAssetLedger(
                 $assetId,
@@ -1360,7 +1367,9 @@ class AdminController extends Controller {
             DB::commit();
             $this->flash('success', "Asset '{$name}' ({$code}) recorded successfully.");
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
             $this->flash('error', 'Failed to save asset: ' . $e->getMessage());
         }
 
@@ -1393,7 +1402,6 @@ class AdminController extends Controller {
         $concernId = $isSuperAdmin
             ? (int)($_POST['concern_id'] ?? 0)
             : (int)(Auth::concernId() ?? 0);
-        $status    = trim($_POST['status'] ?? $asset['status']);
         $notes     = trim($_POST['notes'] ?? $asset['notes']);
 
         try {
@@ -1422,14 +1430,24 @@ class AdminController extends Controller {
                 throw new \RuntimeException('The assigned concern cannot be changed while this asset is awaiting inward receipt.');
             }
             $unitStaffInput = is_array($_POST['unit_staff'] ?? null) ? $_POST['unit_staff'] : null;
+            $unitStatusInput = is_array($_POST['unit_status'] ?? null) ? $_POST['unit_status'] : [];
             $staffChangeReason = trim((string)($_POST['staff_change_reason'] ?? ''));
-            $existingUnitRows = DB::fetchAll("SELECT unit_no, label_code, staff_name FROM asset_unit_assignments WHERE asset_id = ? ORDER BY unit_no ASC", [$id]);
+            $existingUnitRows = DB::fetchAll("SELECT unit_no, label_code, staff_name, status FROM asset_unit_assignments WHERE asset_id = ? ORDER BY unit_no ASC", [$id]);
             $oldStaffMap = [];
             $oldLabelMap = [];
+            $oldUnitStatusMap = [];
             foreach ($existingUnitRows as $eur) {
                 $oldStaffMap[(int)$eur['unit_no']] = trim((string)($eur['staff_name'] ?? ''));
                 $oldLabelMap[(int)$eur['unit_no']] = trim((string)($eur['label_code'] ?? ''));
+                $oldUnitStatusMap[(int)$eur['unit_no']] = trim((string)($eur['status'] ?? $asset['status']));
             }
+            $unitStatusMap = $this->resolveAssetUnitStatuses(
+                $unitStatusInput,
+                $quantity,
+                (string)$asset['status'],
+                $oldUnitStatusMap
+            );
+            $status = $this->summarizeAssetUnitStatuses($unitStatusMap);
 
             $staffChanges = [];
             if ($unitStaffInput !== null) {
@@ -1480,6 +1498,17 @@ class AdminController extends Controller {
             if ((string)$asset['status'] !== $status) {
                 $fieldChanges[] = 'Status: ' . ucfirst((string)$asset['status']) . ' -> ' . ucfirst($status);
             }
+            foreach ($existingUnitRows as $eur) {
+                $unitNo = (int)$eur['unit_no'];
+                if ($unitNo > $quantity || !isset($unitStatusMap[$unitNo])) {
+                    continue;
+                }
+                $oldUnitStatus = $oldUnitStatusMap[$unitNo] ?? (string)$asset['status'];
+                if ($oldUnitStatus !== $unitStatusMap[$unitNo]) {
+                    $unitLabel = $oldLabelMap[$unitNo] ?? "{$code} - {$unitNo}/{$quantity}";
+                    $fieldChanges[] = "{$unitLabel}: Status " . ucfirst($oldUnitStatus) . ' -> ' . ucfirst($unitStatusMap[$unitNo]);
+                }
+            }
             if (trim((string)($asset['notes'] ?? '')) !== $notes) {
                 $fieldChanges[] = 'Notes updated';
             }
@@ -1490,7 +1519,7 @@ class AdminController extends Controller {
                 "UPDATE assets SET concern_id = ?, asset_code = ?, name = ?, quantity = ?, category = ?, purchase_cost = ?, current_value = ?, purchase_date = ?, location = ?, status = ?, notes = ? WHERE id = ?",
                 [$concernId, $code, $name, $quantity, $category, $cost, $value, $date, $location, $status, $notes, $id]
             );
-            $this->syncAssetUnitAssignments($id, $code, $quantity, $unitStaffInput);
+            $this->syncAssetUnitAssignments($id, $code, $quantity, $unitStaffInput, $unitStatusMap, $status);
             if (!empty($fieldChanges)) {
                 $this->recordAssetLedger(
                     $id,
@@ -1604,6 +1633,7 @@ class AdminController extends Controller {
 
     public function deleteAsset(): void {
         $this->validateCsrf();
+        $this->ensureAssetCategorySchema();
         \App\Services\AssetTransferSchema::ensure();
         $id = (int)($_POST['id'] ?? 0);
         $isSuperAdmin = Auth::isSuperAdmin();
@@ -1640,6 +1670,7 @@ class AdminController extends Controller {
             );
             if ($hasTransferHistory) {
                 DB::query("UPDATE assets SET status = 'disposed' WHERE id = ?", [$id]);
+                DB::query("UPDATE asset_unit_assignments SET status = 'disposed' WHERE asset_id = ?", [$id]);
                 $this->recordAssetLedger(
                     $id,
                     $asset['concern_id'] !== null ? (int)$asset['concern_id'] : null,
@@ -1777,7 +1808,7 @@ class AdminController extends Controller {
         $unitStaffInput = is_array($_POST['unit_staff'] ?? null) ? $_POST['unit_staff'] : [];
         try {
             DB::beginTransaction();
-            $this->syncAssetUnitAssignments($id, (string)$asset['asset_code'], $quantity, $unitStaffInput);
+            $this->syncAssetUnitAssignments($id, (string)$asset['asset_code'], $quantity, $unitStaffInput, null, (string)$asset['status']);
             $assignedRows = DB::fetchAll(
                 "SELECT label_code, staff_name FROM asset_unit_assignments WHERE asset_id = ? AND COALESCE(TRIM(staff_name), '') <> '' ORDER BY unit_no ASC",
                 [$id]
@@ -1806,8 +1837,55 @@ class AdminController extends Controller {
         $this->redirect('/admin/assets');
     }
 
-    private function syncAssetUnitAssignments(int $assetId, string $assetCode, int $quantity, ?array $unitStaffMap = null): void {
+    private function resolveAssetUnitStatuses(array $input, int $quantity, string $fallback, array $existing = []): array {
+        $allowedStatuses = ['active', 'maintenance', 'disposed'];
+        $fallback = strtolower(trim($fallback));
+        if (!in_array($fallback, $allowedStatuses, true)) {
+            $fallback = 'active';
+        }
+
+        $statuses = [];
+        for ($unitNo = 1; $unitNo <= max(1, $quantity); $unitNo++) {
+            $rawStatus = array_key_exists((string)$unitNo, $input)
+                ? $input[(string)$unitNo]
+                : (array_key_exists($unitNo, $input) ? $input[$unitNo] : ($existing[$unitNo] ?? $fallback));
+            $unitStatus = strtolower(trim((string)$rawStatus));
+            if (!in_array($unitStatus, $allowedStatuses, true)) {
+                throw new \RuntimeException("Select a valid status for asset unit {$unitNo}.");
+            }
+            $statuses[$unitNo] = $unitStatus;
+        }
+
+        return $statuses;
+    }
+
+    private function summarizeAssetUnitStatuses(array $unitStatuses): string {
+        $uniqueStatuses = array_values(array_unique(array_values($unitStatuses)));
+        if (count($uniqueStatuses) === 1 && in_array($uniqueStatuses[0], ['active', 'maintenance', 'disposed'], true)) {
+            return $uniqueStatuses[0];
+        }
+        if (in_array('active', $uniqueStatuses, true)) {
+            return 'active';
+        }
+        if (in_array('maintenance', $uniqueStatuses, true)) {
+            return 'maintenance';
+        }
+        return 'disposed';
+    }
+
+    private function syncAssetUnitAssignments(
+        int $assetId,
+        string $assetCode,
+        int $quantity,
+        ?array $unitStaffMap = null,
+        ?array $unitStatusMap = null,
+        string $defaultStatus = 'active'
+    ): void {
         $quantity = max(1, $quantity);
+        $defaultStatus = strtolower(trim($defaultStatus));
+        if (!in_array($defaultStatus, ['active', 'maintenance', 'disposed'], true)) {
+            $defaultStatus = 'active';
+        }
         $existingRows = DB::fetchAll("SELECT id, unit_no, label_code, staff_user_id, staff_name FROM asset_unit_assignments WHERE asset_id = ? ORDER BY unit_no ASC", [$assetId]);
 
         // If quantity was reduced, remove only trailing excess rows
@@ -1838,13 +1916,23 @@ class AdminController extends Controller {
                     [$staffId, $staffName, (int)$ex['id']]
                 );
             }
+            if ($unitStatusMap !== null && (array_key_exists((string)$u, $unitStatusMap) || array_key_exists($u, $unitStatusMap))) {
+                $unitStatus = strtolower(trim((string)($unitStatusMap[(string)$u] ?? $unitStatusMap[$u])));
+                if (!in_array($unitStatus, ['active', 'maintenance', 'disposed'], true)) {
+                    throw new \RuntimeException("Select a valid status for asset unit {$u}.");
+                }
+                DB::query(
+                    "UPDATE asset_unit_assignments SET status = ? WHERE id = ?",
+                    [$unitStatus, (int)$ex['id']]
+                );
+            }
         }
 
         // Add new units if quantity increased beyond existing count
         $needed = $quantity - count($existingRows);
         for ($i = 1; $i <= $needed; $i++) {
             $u = $maxUnitNo + $i;
-            $labelCode = "{$assetCode} - {$u}/{$quantity}";
+            $labelCode = "{$assetCode} - {$u}/" . max($quantity, $u);
             $staffId = null;
             $staffName = null;
             if ($unitStaffMap !== null && (array_key_exists((string)$u, $unitStaffMap) || array_key_exists($u, $unitStaffMap))) {
@@ -1852,9 +1940,15 @@ class AdminController extends Controller {
                 $cleanName = substr(trim((string)$rawName), 0, 120);
                 $staffName = $cleanName !== '' ? $cleanName : null;
             }
+            $unitStatus = $unitStatusMap !== null
+                ? strtolower(trim((string)($unitStatusMap[(string)$u] ?? $unitStatusMap[$u] ?? $defaultStatus)))
+                : $defaultStatus;
+            if (!in_array($unitStatus, ['active', 'maintenance', 'disposed'], true)) {
+                throw new \RuntimeException("Select a valid status for asset unit {$u}.");
+            }
             DB::query(
-                "INSERT INTO asset_unit_assignments (asset_id, unit_no, label_code, staff_user_id, staff_name) VALUES (?, ?, ?, ?, ?)",
-                [$assetId, $u, $labelCode, $staffId, $staffName]
+                "INSERT INTO asset_unit_assignments (asset_id, unit_no, label_code, staff_user_id, staff_name, status) VALUES (?, ?, ?, ?, ?, ?)",
+                [$assetId, $u, $labelCode, $staffId, $staffName, $unitStatus]
             );
         }
     }

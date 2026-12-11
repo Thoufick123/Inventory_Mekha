@@ -75,6 +75,30 @@ final class AssetTransferSchema {
             \App\Core\SchemaGuard::markReady('asset_transfer_qty_schema');
         }
 
+        self::ensureUnitStatusSchema();
         self::$ensured = true;
+    }
+
+    public static function ensureUnitStatusSchema(): void {
+        if (\App\Core\SchemaGuard::isReady('asset_unit_status_schema')) {
+            return;
+        }
+        if (!DB::fetchValue("SHOW TABLES LIKE 'asset_unit_assignments'")) {
+            return;
+        }
+
+        $unitCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `asset_unit_assignments`"), 'Field');
+        if (!in_array('status', $unitCols, true)) {
+            DB::query("ALTER TABLE `asset_unit_assignments` ADD COLUMN `status` VARCHAR(20) NOT NULL DEFAULT 'active' AFTER `staff_name`");
+            DB::query(
+                "UPDATE asset_unit_assignments aua
+                 INNER JOIN assets a ON a.id = aua.asset_id
+                 SET aua.status = CASE
+                     WHEN a.status IN ('active', 'maintenance', 'disposed') THEN a.status
+                     ELSE 'active'
+                 END"
+            );
+        }
+        \App\Core\SchemaGuard::markReady('asset_unit_status_schema');
     }
 }

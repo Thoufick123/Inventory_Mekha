@@ -1399,14 +1399,13 @@ class OutwardController extends Controller {
         $driverContact = trim((string)($_POST['driver_contact'] ?? ''));
 
         $rawUnitCodes = is_array($_POST['asset_unit_codes'] ?? null) ? $_POST['asset_unit_codes'] : [];
-        $unitCodesByBase = [];
+        $postedUnitCodes = [];
         foreach ($rawUnitCodes as $uc) {
             $uc = trim((string)$uc);
             if ($uc === '') {
                 continue;
             }
-            $base = strtoupper(trim((string)(preg_replace('/\s*-\s*\d+\/\d+$/', '', $uc) ?? $uc)));
-            $unitCodesByBase[$base][] = $uc;
+            $postedUnitCodes[strtoupper($uc)] = true;
         }
 
         try {
@@ -1455,15 +1454,54 @@ class OutwardController extends Controller {
                     throw new Exception("Asset {$asset['asset_code']} already has an outward transfer awaiting inward receipt.");
                 }
                 $totalQty = max(1, (int)($asset['quantity'] ?? 1));
-                $baseKey = strtoupper((string)$asset['asset_code']);
-                $selectedUnits = array_values(array_unique($unitCodesByBase[$baseKey] ?? []));
-                if (empty($selectedUnits)) {
+                $unitRows = DB::fetchAll(
+                    "SELECT label_code, status FROM asset_unit_assignments WHERE asset_id = ? ORDER BY unit_no ASC FOR UPDATE",
+                    [$assetId]
+                );
+                if (empty($unitRows)) {
                     for ($u = 1; $u <= $totalQty; $u++) {
-                        $selectedUnits[] = "{$asset['asset_code']} - {$u}/{$totalQty}";
+                        $unitRows[] = [
+                            'label_code' => "{$asset['asset_code']} - {$u}/{$totalQty}",
+                            'status' => (string)$asset['status'],
+                        ];
                     }
                 }
-                $dispatchQty = min($totalQty, count($selectedUnits));
-                $selectedUnits = array_slice($selectedUnits, 0, $dispatchQty);
+                $activeUnitCodes = [];
+                $requestedUnits = [];
+                foreach ($unitRows as $unitRow) {
+                    $unitKey = strtoupper((string)$unitRow['label_code']);
+                    $isUnitActive = (string)($unitRow['status'] ?? $asset['status']) === 'active';
+                    if (isset($postedUnitCodes[$unitKey]) && !$isUnitActive) {
+                        throw new Exception("Asset unit {$unitRow['label_code']} is unavailable or is not active.");
+                    }
+                    if ($isUnitActive) {
+                        $activeUnitCodes[$unitKey] = (string)$unitRow['label_code'];
+                    }
+                    if (isset($postedUnitCodes[$unitKey])) {
+                        $requestedUnits[] = (string)$unitRow['label_code'];
+                    }
+                }
+                if (empty($requestedUnits) && empty($rawUnitCodes)) {
+                    $requestedUnits = array_values($activeUnitCodes);
+                } elseif (empty($requestedUnits)) {
+                    throw new Exception("No valid asset unit was selected for {$asset['asset_code']}.");
+                }
+                $selectedUnits = [];
+                foreach ($requestedUnits as $requestedUnit) {
+                    $unitKey = strtoupper((string)$requestedUnit);
+                    if (!isset($activeUnitCodes[$unitKey])) {
+                        throw new Exception("Asset unit {$requestedUnit} is unavailable or is not active.");
+                    }
+                    $selectedUnits[$unitKey] = $activeUnitCodes[$unitKey];
+                }
+                $selectedUnits = array_values($selectedUnits);
+                if (empty($selectedUnits)) {
+                    throw new Exception("Asset {$asset['asset_code']} has no active units available for dispatch.");
+                }
+                $dispatchQty = count($selectedUnits);
+                if ($dispatchQty > $totalQty) {
+                    throw new Exception("Asset {$asset['asset_code']} has more labeled units than its registered quantity.");
+                }
                 $isPartial = $dispatchQty < $totalQty ? 1 : 0;
 
                 $asset['_dispatch_qty'] = $dispatchQty;
@@ -1513,12 +1551,28 @@ class OutwardController extends Controller {
                 );
 
                 if ($isPartial && $remQty > 0) {
-                    DB::query("UPDATE assets SET quantity = ? WHERE id = ?", [$remQty, $aid]);
                     if ($hasUnitTable) {
                         // Remove only dispatched unit label codes; preserve remaining units' immutable label_code!
                         $phCodes = implode(',', array_fill(0, count($dUnits), '?'));
                         DB::query("DELETE FROM asset_unit_assignments WHERE asset_id = ? AND label_code IN ({$phCodes})", array_merge([$aid], $dUnits));
                     }
+                    $remainingStatus = (string)$asset['status'];
+                    if ($hasUnitTable) {
+                        $remainingStatuses = array_column(
+                            DB::fetchAll("SELECT DISTINCT status FROM asset_unit_assignments WHERE asset_id = ?", [$aid]),
+                            'status'
+                        );
+                        if (count($remainingStatuses) === 1) {
+                            $remainingStatus = (string)$remainingStatuses[0];
+                        } elseif (in_array('active', $remainingStatuses, true)) {
+                            $remainingStatus = 'active';
+                        } elseif (in_array('maintenance', $remainingStatuses, true)) {
+                            $remainingStatus = 'maintenance';
+                        } elseif (in_array('disposed', $remainingStatuses, true)) {
+                            $remainingStatus = 'disposed';
+                        }
+                    }
+                    DB::query("UPDATE assets SET quantity = ?, status = ? WHERE id = ?", [$remQty, $remainingStatus, $aid]);
                 }
                 if ($hasLedgerTable) {
                     foreach ($dUnits as $du) {

@@ -151,9 +151,28 @@ $assetPageMarginCss = sprintf(
                                 <td class="text-end fw-bold text-dark">₹<?= number_format($a['current_value'], 2) ?></td>
                                 <td><?= htmlspecialchars($a['location'] ?: '-') ?></td>
                                 <td>
-                                    <span class="badge <?= $a['status'] === 'active' ? 'bg-success' : 'bg-warning' ?>">
-                                        <?= ucfirst($a['status']) ?>
-                                    </span>
+                                    <?php
+                                        $unitStatusCounts = [];
+                                        foreach ($uAssigns as $unitAssignment) {
+                                            $unitStatus = (string)($unitAssignment['status'] ?? $a['status'] ?? 'active');
+                                            $unitStatusCounts[$unitStatus] = ($unitStatusCounts[$unitStatus] ?? 0) + 1;
+                                        }
+                                        if (empty($unitStatusCounts)) {
+                                            $unitStatusCounts[(string)($a['status'] ?? 'active')] = 1;
+                                        }
+                                        $unitStatusBadges = [
+                                            'active' => 'bg-success',
+                                            'maintenance' => 'bg-warning text-dark',
+                                            'disposed' => 'bg-secondary',
+                                        ];
+                                    ?>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <?php foreach ($unitStatusCounts as $unitStatus => $unitStatusCount): ?>
+                                            <span class="badge <?= $unitStatusBadges[$unitStatus] ?? 'bg-secondary' ?>">
+                                                <?= htmlspecialchars(ucfirst($unitStatus)) ?>: <?= (int)$unitStatusCount ?>
+                                            </span>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </td>
                                 <td class="text-end">
                                     <div class="d-inline-flex align-items-center gap-1">
@@ -354,16 +373,20 @@ $assetPageMarginCss = sprintf(
                                     <?php
                                         $uCode = (string)($uItem['label_code'] ?? ($asset['asset_code'] . ' - 1/1'));
                                         $uStaff = trim((string)($uItem['staff_name'] ?? ''));
+                                        $uStatus = (string)($uItem['status'] ?? $asset['status'] ?? 'active');
                                     ?>
+                                    <?php if ($uStatus === 'active'): ?>
                                     <option value="<?= htmlspecialchars($uCode, ENT_QUOTES, 'UTF-8') ?>"
                                             data-asset-id="<?= (int)$asset['id'] ?>"
                                             data-concern-id="<?= (int)($asset['concern_id'] ?? 0) ?>"
                                             data-asset-name="<?= htmlspecialchars($asset['name'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-asset-code="<?= htmlspecialchars($uCode, ENT_QUOTES, 'UTF-8') ?>"
                                             data-base-code="<?= htmlspecialchars($asset['asset_code'], ENT_QUOTES, 'UTF-8') ?>"
+                                            data-unit-status="<?= htmlspecialchars($uStatus, ENT_QUOTES, 'UTF-8') ?>"
                                             disabled>
                                         <?= htmlspecialchars($asset['name']) ?> (<?= htmlspecialchars($uCode) ?>)<?= $uStaff !== '' ? ' — ' . htmlspecialchars($uStaff) : '' ?>
                                     </option>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             <?php endif; ?>
                         <?php endforeach; ?>
@@ -552,7 +575,7 @@ $assetPageMarginCss = sprintf(
                 </div>
                 <div class="border rounded-3 p-3 bg-light">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels, Status &amp; Staff Assignment</span>
                         <span class="badge bg-secondary-subtle text-dark border" id="add_asset_labels_count">1 label</span>
                     </div>
                     <div id="add_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;"></div>
@@ -658,23 +681,13 @@ $assetPageMarginCss = sprintf(
                         <input type="text" name="location" id="edit_asset_location" class="form-control">
                     </div>
                 </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Status *</label>
-                        <select name="status" id="edit_asset_status" class="form-select" required>
-                            <option value="active">Active</option>
-                            <option value="maintenance">Maintenance</option>
-                            <option value="disposed">Disposed</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Maintenance Notes</label>
-                        <input type="text" name="notes" id="edit_asset_notes" class="form-control">
-                    </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Maintenance Notes</label>
+                    <input type="text" name="notes" id="edit_asset_notes" class="form-control">
                 </div>
                 <div class="border rounded-3 p-3 bg-light">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels, Status &amp; Staff Assignment</span>
                         <span class="badge bg-secondary-subtle text-dark border" id="edit_asset_labels_count">1 label</span>
                     </div>
                     <div id="edit_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;"></div>
@@ -883,7 +896,7 @@ $assetPageMarginCss = sprintf(
 
                 <div class="border rounded-3 p-3 bg-light">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels &amp; Staff Assignment</span>
+                        <span class="small fw-bold text-dark"><i class="bi bi-qr-code text-primary me-1"></i> Asset Labels, Status &amp; Staff Assignment</span>
                         <span class="badge bg-secondary-subtle text-dark border" id="view_asset_labels_count">1 label</span>
                     </div>
                     <div id="view_asset_labels_list" class="d-flex flex-column gap-2" style="max-height: 240px; overflow-y: auto;"></div>
@@ -1497,34 +1510,60 @@ function renderAssetUnitStaffRows(containerId, countBadgeId, assetId, assetCode,
     }
     const existingMap = {};
     const existingLabelMap = {};
+    const existingStatusMap = {};
+    const existingUnits = {};
     container.querySelectorAll('input[data-unit-no]').forEach((inp) => {
         existingMap[inp.dataset.unitNo] = inp.value;
         if (inp.dataset.labelCode) {
             existingLabelMap[inp.dataset.unitNo] = inp.dataset.labelCode;
         }
+        existingUnits[inp.dataset.unitNo] = {
+            unit_no: Number(inp.dataset.unitNo),
+            label_code: inp.dataset.labelCode || ''
+        };
+    });
+    container.querySelectorAll('select[data-unit-status]').forEach((select) => {
+        existingStatusMap[select.dataset.unitStatus] = select.value;
+        if (!(select.dataset.unitStatus in existingUnits)) {
+            existingUnits[select.dataset.unitStatus] = {
+                unit_no: Number(select.dataset.unitStatus),
+                label_code: ''
+            };
+        }
     });
     const assignmentList = Array.isArray(assignments) ? assignments : [];
     assignmentList.forEach((item) => {
         if (item && item.unit_no) {
+            existingUnits[String(item.unit_no)] = item;
             if (!(String(item.unit_no) in existingMap)) {
                 existingMap[String(item.unit_no)] = item.staff_name ? String(item.staff_name) : '';
             }
             if (item.label_code && !(String(item.unit_no) in existingLabelMap)) {
                 existingLabelMap[String(item.unit_no)] = String(item.label_code);
             }
+            if (item.status && !(String(item.unit_no) in existingStatusMap)) {
+                existingStatusMap[String(item.unit_no)] = String(item.status);
+            }
         }
     });
+    const unitItems = Object.values(existingUnits).sort((a, b) => Number(a.unit_no) - Number(b.unit_no)).slice(0, totalQty);
+    let maxUnitNo = unitItems.reduce((max, item) => Math.max(max, Number(item.unit_no) || 0), 0);
+    while (unitItems.length < totalQty) {
+        maxUnitNo += 1;
+        unitItems.push({unit_no: maxUnitNo, label_code: ''});
+    }
     container.innerHTML = '';
-    const renderCount = assignmentList.length > 0 ? assignmentList.length : totalQty;
-    for (let idx = 0; idx < renderCount; idx++) {
-        const u = assignmentList[idx] && assignmentList[idx].unit_no ? Number(assignmentList[idx].unit_no) : (idx + 1);
+    for (let idx = 0; idx < unitItems.length; idx++) {
+        const unitItem = unitItems[idx];
+        const u = Number(unitItem.unit_no) || (idx + 1);
         const row = document.createElement('div');
         row.className = 'd-flex align-items-center justify-content-between gap-2 bg-white border rounded px-2 py-1';
+        row.style.flexWrap = 'wrap';
 
         const leftGroup = document.createElement('div');
         leftGroup.className = 'd-flex align-items-center gap-2';
 
-        const unitLabelCode = existingLabelMap[String(u)] || ((assetCode || 'ASSET') + ' - ' + u + '/' + totalQty);
+        const unitLabelCode = existingLabelMap[String(u)] || ((assetCode || 'ASSET') + ' - ' + u + '/' + Math.max(totalQty, u));
 
         if (String(assetId || '').trim() !== '') {
             const miniQr = document.createElement('div');
@@ -1547,7 +1586,11 @@ function renderAssetUnitStaffRows(containerId, countBadgeId, assetId, assetCode,
             const assignedName = existingMap[String(u)] || '';
             staffBadge.className = assignedName ? 'badge bg-primary bg-opacity-10 text-primary border px-2 py-1' : 'text-muted small';
             staffBadge.textContent = assignedName || 'Unassigned';
-            row.append(leftGroup, staffBadge);
+            const statusBadge = document.createElement('span');
+            const unitStatus = existingStatusMap[String(u)] || 'active';
+            statusBadge.className = 'badge ' + (unitStatus === 'active' ? 'bg-success' : (unitStatus === 'maintenance' ? 'bg-warning text-dark' : 'bg-secondary'));
+            statusBadge.textContent = unitStatus.charAt(0).toUpperCase() + unitStatus.slice(1);
+            row.append(leftGroup, staffBadge, statusBadge);
         } else {
             const input = document.createElement('input');
             input.type = 'text';
@@ -1555,14 +1598,38 @@ function renderAssetUnitStaffRows(containerId, countBadgeId, assetId, assetCode,
             input.dataset.unitNo = String(u);
             input.dataset.labelCode = unitLabelCode;
             input.className = 'form-control form-control-sm';
-            input.style.maxWidth = '260px';
+            input.style.maxWidth = '190px';
+            input.style.flex = '1 1 130px';
             input.maxLength = 120;
             input.placeholder = 'Enter staff name...';
             input.value = existingMap[String(u)] || '';
             if (containerId === 'edit_asset_labels_list') {
                 input.addEventListener('input', checkEditStaffReasonRequired);
             }
-            row.append(leftGroup, input);
+            const unitStatus = document.createElement('select');
+            unitStatus.name = 'unit_status[' + u + ']';
+            unitStatus.dataset.unitStatus = String(u);
+            unitStatus.className = 'form-select form-select-sm';
+            unitStatus.title = 'Status for ' + unitLabelCode;
+            unitStatus.setAttribute('aria-label', 'Status for ' + unitLabelCode);
+            unitStatus.style.width = '130px';
+            unitStatus.style.flexShrink = '0';
+            [
+                ['active', 'Active'],
+                ['maintenance', 'Maintenance'],
+                ['disposed', 'Disposed']
+            ].forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                unitStatus.appendChild(option);
+            });
+            unitStatus.value = existingStatusMap[String(u)] || 'active';
+            const inputsGroup = document.createElement('div');
+            inputsGroup.className = 'd-flex align-items-center justify-content-end gap-2 flex-grow-1';
+            inputsGroup.style.flexWrap = 'wrap';
+            inputsGroup.append(input, unitStatus);
+            row.append(leftGroup, inputsGroup);
         }
         container.appendChild(row);
     }
@@ -1685,7 +1752,6 @@ function openEditAssetModal(a) {
     document.getElementById('edit_asset_current_value').value = parseFloat(a.current_value || 0).toFixed(2);
     document.getElementById('edit_asset_purchase_date').value = a.purchase_date || '';
     document.getElementById('edit_asset_location').value = a.location || '';
-    document.getElementById('edit_asset_status').value = a.status || 'active';
     document.getElementById('edit_asset_notes').value = a.notes || '';
 
     const editList = document.getElementById('edit_asset_labels_list');
