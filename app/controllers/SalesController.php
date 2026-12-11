@@ -4087,11 +4087,22 @@ class SalesController extends Controller {
             return null;
         }
 
+        $invoiceData = !empty($returnRecord['sales_invoice_id'])
+            ? $this->loadPosInvoicePrintData((int)$returnRecord['sales_invoice_id'], $concernId)
+            : ['invoice' => null, 'items' => []];
+        $invoiceItemsById = [];
+        foreach ($invoiceData['items'] as $invoiceItem) {
+            $invoiceItemsById[(int)($invoiceItem['id'] ?? 0)] = $invoiceItem;
+        }
+        $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes((string)($invoiceData['invoice']['notes'] ?? ''));
+
         $rawItems = DB::fetchAll(
             "SELECT prei.*,
                     COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
                     v.name AS variant_name, v.size, v.product_code, v.attributes AS variant_attributes,
-                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn
+                    v.mrp AS variant_mrp, v.price AS variant_selling_price,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
+                    COALESCE(cat.gst_rate, category.default_gst_rate) AS catalog_gst_rate
              FROM production_return_exchange_items prei
              JOIN variants v ON prei.variant_id = v.id
              LEFT JOIN catalogs cat ON cat.id = v.catalog_id
@@ -4115,6 +4126,38 @@ class SalesController extends Controller {
             }
             $item['hsn_code'] = $hsnCode;
 
+            $invoiceItem = $invoiceItemsById[(int)($item['sales_invoice_item_id'] ?? 0)] ?? null;
+            if ($invoiceItem) {
+                $sourceTax = (float)($invoiceItem['line_gst_amount'] ?? 0);
+                $sourceBase = (float)($invoiceItem['total_price'] ?? 0);
+                $sourceQty = max(0.00001, (float)($invoiceItem['qty'] ?? 0));
+                $returnedQty = (float)($item['qty'] ?? 0);
+                $item['mrp_price'] = (float)($invoiceItem['mrp_price'] ?? 0) > 0
+                    ? (float)$invoiceItem['mrp_price']
+                    : (float)($item['variant_mrp'] ?? 0);
+                $item['selling_price'] = (float)($invoiceItem['selling_price'] ?? $item['unit_price']);
+                $item['gst_rate'] = is_numeric($invoiceItem['gst_rate'] ?? null)
+                    ? (float)$invoiceItem['gst_rate']
+                    : ($sourceBase > 0 && $sourceTax > 0 ? round(($sourceTax / $sourceBase) * 100, 2) : 0.0);
+                $item['tax_amount'] = round($sourceTax * $returnedQty / $sourceQty, 2);
+                $item['total_price'] = round($sourceBase * $returnedQty / $sourceQty, 2);
+            } else {
+                $item['mrp_price'] = (float)($item['variant_mrp'] ?? 0);
+                $item['selling_price'] = (float)($item['variant_selling_price'] ?? $item['unit_price']);
+                $gstRate = $invoiceTaxSettings['gst_type'] === 'exempt'
+                    ? 0.0
+                    : ShopReturnTax::resolveGstRate([
+                        'gst_rate' => $item['catalog_gst_rate'] ?? null,
+                        'attributes' => $item['variant_attributes'] ?? '',
+                        'catalog_hsn' => $item['catalog_hsn'] ?? '',
+                    ], (int)$returnRecord['concern_id']);
+                $taxableAmount = max(0.0, (float)($item['total_amount'] ?? 0) - (float)($item['tax_amount'] ?? 0));
+                $item['gst_rate'] = $gstRate
+                    ?? ($taxableAmount > 0 && (float)($item['tax_amount'] ?? 0) > 0
+                        ? round(((float)$item['tax_amount'] / $taxableAmount) * 100, 2)
+                        : 0.0);
+            }
+
             $scannedLabels = [];
             $decodedCodes = json_decode((string)($item['scanned_codes'] ?? ''), true);
             if (is_array($decodedCodes)) {
@@ -4137,10 +4180,6 @@ class SalesController extends Controller {
 
         $returnRecord['in_items'] = $inItems;
         $returnRecord['out_items'] = $outItems;
-
-        $invoiceData = !empty($returnRecord['sales_invoice_id'])
-            ? $this->loadPosInvoicePrintData((int)$returnRecord['sales_invoice_id'], $concernId)
-            : ['invoice' => null, 'items' => []];
 
         return [
             'return' => $returnRecord,

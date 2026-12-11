@@ -5,6 +5,19 @@
  *          $totalInVal, $totalOutVal, $refundAmount, $extraCharge,
  *          $isCancelledReturn, $headerSource, $posPaymentMethodLabel.
  */
+$formatReceiptGstRate = static function (array $item): string {
+    $rate = max(0.0, (float)($item['gst_rate'] ?? 0));
+    $tax = max(0.0, (float)($item['line_gst_amount'] ?? $item['tax_amount'] ?? 0));
+    $base = (float)($item['total_price'] ?? 0);
+    if ($base <= 0) {
+        $base = max(0.0, (float)($item['total_amount'] ?? 0) - $tax);
+    }
+    if ($rate <= 0 && $base > 0 && $tax > 0) {
+        $rate = round(($tax / $base) * 100, 2);
+    }
+
+    return rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%';
+};
 ?>
 <div class="text-center pb-2 border-bottom">
     <?php if (!empty($headerSource['concern_logo'])): ?>
@@ -52,12 +65,13 @@
     <div class="py-2 border-bottom pos-original-bill-only">
         <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
             <colgroup>
-                <col style="width: 29%;">
-                <col style="width: 12%;">
-                <col style="width: 8%;">
-                <col style="width: 16%;">
-                <col style="width: 17%;">
-                <col style="width: 18%;">
+                <col style="width: 25%;">
+                <col style="width: 10%;">
+                <col style="width: 7%;">
+                <col style="width: 14%;">
+                <col style="width: 15%;">
+                <col style="width: 10%;">
+                <col style="width: 19%;">
             </colgroup>
             <thead>
                 <tr class="text-muted border-bottom">
@@ -66,6 +80,7 @@
                     <th class="text-center">Qty</th>
                     <th class="text-end">MRP<br>Price</th>
                     <th class="text-end">Selling<br>Price</th>
+                    <th class="text-end">GST<br>%</th>
                     <th class="text-end">Bill<br>Amount</th>
                 </tr>
             </thead>
@@ -95,6 +110,7 @@
                         $itemDiscountPerUnit = max(0.0, round(((float)$it['selling_price'] * $lineQty - $lineEffectiveTotal) / $lineQty, 2));
                         ?>
                         <td class="text-end">₹<?= number_format((float)$it['selling_price'], 2) ?><?php if ($itemDiscountPerUnit > 0.05): ?>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)<?php endif; ?></td>
+                        <td class="text-end"><?= htmlspecialchars($formatReceiptGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-end">₹<?= number_format((float)$it['total_price'] + (float)$it['line_gst_amount'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -168,19 +184,25 @@
 
     <?php if (!empty($inItems)): ?>
         <div class="fw-bold mt-2 mb-1 text-danger">Returned Items (IN):</div>
-        <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
+        <table class="w-100 thermal-receipt-items" style="font-size: 0.65rem; table-layout: fixed;">
             <colgroup>
-                <col style="width: 48%;">
+                <col style="width: 25%;">
+                <col style="width: 10%;">
+                <col style="width: 7%;">
                 <col style="width: 14%;">
-                <col style="width: 18%;">
-                <col style="width: 20%;">
+                <col style="width: 15%;">
+                <col style="width: 10%;">
+                <col style="width: 19%;">
             </colgroup>
             <thead>
                 <tr class="text-muted border-bottom">
                     <th>Item</th>
+                    <th class="text-center">HSN</th>
                     <th class="text-center">Qty</th>
-                    <th class="text-end">Rate</th>
-                    <th class="text-end">Amt</th>
+                    <th class="text-end">MRP<br>Price</th>
+                    <th class="text-end">Selling<br>Price</th>
+                    <th class="text-end">GST<br>%</th>
+                    <th class="text-end">Bill<br>Amount</th>
                 </tr>
             </thead>
             <tbody>
@@ -193,8 +215,11 @@
                                 <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                             <?php endif; ?>
                         </td>
+                        <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-center">+<?= number_format((float)$it['qty'], 0) ?></td>
-                        <td class="text-end">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                        <td class="text-end">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
+                        <td class="text-end">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
+                        <td class="text-end"><?= htmlspecialchars($formatReceiptGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-end">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -204,19 +229,25 @@
 
     <?php if (!empty($outItems)): ?>
         <div class="fw-bold mt-2 mb-1 text-success">Exchange Items (OUT):</div>
-        <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
+        <table class="w-100 thermal-receipt-items" style="font-size: 0.65rem; table-layout: fixed;">
             <colgroup>
-                <col style="width: 48%;">
+                <col style="width: 25%;">
+                <col style="width: 10%;">
+                <col style="width: 7%;">
                 <col style="width: 14%;">
-                <col style="width: 18%;">
-                <col style="width: 20%;">
+                <col style="width: 15%;">
+                <col style="width: 10%;">
+                <col style="width: 19%;">
             </colgroup>
             <thead>
                 <tr class="text-muted border-bottom">
                     <th>Item</th>
+                    <th class="text-center">HSN</th>
                     <th class="text-center">Qty</th>
-                    <th class="text-end">Rate</th>
-                    <th class="text-end">Amt</th>
+                    <th class="text-end">MRP<br>Price</th>
+                    <th class="text-end">Selling<br>Price</th>
+                    <th class="text-end">GST<br>%</th>
+                    <th class="text-end">Bill<br>Amount</th>
                 </tr>
             </thead>
             <tbody>
@@ -229,8 +260,11 @@
                                 <small class="d-block font-monospace"><?= htmlspecialchars($it['scanned_code_display']) ?></small>
                             <?php endif; ?>
                         </td>
+                        <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-center">-<?= number_format((float)$it['qty'], 0) ?></td>
-                        <td class="text-end">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                        <td class="text-end">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
+                        <td class="text-end">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
+                        <td class="text-end"><?= htmlspecialchars($formatReceiptGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-end">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>

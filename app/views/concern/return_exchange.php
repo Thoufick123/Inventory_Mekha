@@ -1360,6 +1360,19 @@ $totalInVal = array_reduce($inItems, static fn($c, $it) => $c + (float)($it['tot
 $totalOutVal = array_reduce($outItems, static fn($c, $it) => $c + (float)($it['total_amount'] ?? 0), 0.0);
 $refundAmount = (float)($printReturn['refund_amount'] ?? 0);
 $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
+$formatPrintGstRate = static function (array $item): string {
+    $rate = max(0.0, (float)($item['gst_rate'] ?? 0));
+    $tax = max(0.0, (float)($item['line_gst_amount'] ?? $item['tax_amount'] ?? 0));
+    $base = (float)($item['total_price'] ?? 0);
+    if ($base <= 0) {
+        $base = max(0.0, (float)($item['total_amount'] ?? 0) - $tax);
+    }
+    if ($rate <= 0 && $base > 0 && $tax > 0) {
+        $rate = round(($tax / $base) * 100, 2);
+    }
+
+    return rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%';
+};
 ?>
 <div class="modal fade show d-block" id="modalPrintReturnReceipt" tabindex="-1" style="background: rgba(0,0,0,0.65); overflow-y: auto;" aria-modal="true" role="dialog">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 500px; width: calc(100% - 1rem); margin: 0.5rem auto;">
@@ -1436,7 +1449,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                     <th>HSN</th>
                                     <th>Size</th>
                                     <th class="number">Qty</th>
+                                    <th class="number">MRP Price</th>
                                     <th class="number">Selling Price</th>
+                                    <th class="number">GST %</th>
                                     <th class="number">Taxable Amount</th>
                                 </tr>
                             </thead>
@@ -1459,7 +1474,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                         <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                         <td class="number"><?= number_format((float)$it['qty'], 0) ?></td>
-                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['mrp_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)$it['selling_price'], 2) ?></td>
+                                        <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="number">₹<?= number_format((float)$it['total_price'], 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -1528,8 +1545,10 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                     <th>HSN</th>
                                     <th>Size</th>
                                     <th class="number">Qty</th>
-                                    <th class="number">Unit Price</th>
-                                    <th class="number">Amount</th>
+                                    <th class="number">MRP Price</th>
+                                    <th class="number">Selling Price</th>
+                                    <th class="number">GST %</th>
+                                    <th class="number">Bill Amount</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1547,7 +1566,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                         <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                         <td class="number">+<?= number_format((float)$it['qty'], 0) ?></td>
-                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
+                                        <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -1564,7 +1585,9 @@ $extraCharge = (float)($printReturn['extra_charge'] ?? 0);
                                         <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
                                         <td class="number">-<?= number_format((float)$it['qty'], 0) ?></td>
-                                        <td class="number">₹<?= number_format((float)$it['unit_price'], 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
+                                        <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>

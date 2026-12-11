@@ -1361,14 +1361,74 @@ class ProductionReturnController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT prei.*, COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
-                    v.product_code, v.name AS variant_name, v.size 
+                    v.product_code, v.name AS variant_name, v.size, v.attributes AS variant_attributes,
+                    v.mrp AS variant_mrp, v.price AS variant_selling_price,
+                    cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,
+                    COALESCE(cat.gst_rate, category.default_gst_rate) AS catalog_gst_rate,
+                    sii.unit_price AS invoice_selling_price, sii.mrp_price AS invoice_mrp_price,
+                    sii.gst_rate AS invoice_gst_rate, sii.gst_amount AS invoice_gst_amount,
+                    sii.total_price AS invoice_taxable_amount, sii.qty AS invoice_sold_qty
              FROM production_return_exchange_items prei
              JOIN variants v ON prei.variant_id = v.id
              LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories category ON category.id = COALESCE(v.category_id, cat.category_id)
+             LEFT JOIN sales_invoice_items sii ON sii.id = prei.sales_invoice_item_id
              WHERE prei.return_id = ?
              ORDER BY prei.direction ASC, prei.id ASC",
             [$id]
         );
+        $invoiceNotes = !empty($return['sales_invoice_id'])
+            ? (string)DB::fetchValue('SELECT notes FROM sales_invoices WHERE id = ?', [(int)$return['sales_invoice_id']])
+            : '';
+        $invoiceTaxSettings = ShopReturnTax::settingsFromInvoiceNotes($invoiceNotes);
+        foreach ($items as &$item) {
+            $variantAttributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
+            $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
+            $item['hsn_code'] = trim((string)($variantAttributes['hsn'] ?? ''))
+                ?: trim((string)($item['catalog_hsn'] ?? ''))
+                ?: trim((string)($item['category_hsn'] ?? ''));
+            $savedMrp = (float)($item['invoice_mrp_price'] ?? 0);
+            $item['mrp_price'] = $savedMrp > 0 ? $savedMrp : (float)($item['variant_mrp'] ?? 0);
+            $item['selling_price'] = (float)($item['invoice_selling_price'] ?? 0) > 0
+                ? (float)$item['invoice_selling_price']
+                : (float)($item['variant_selling_price'] ?? $item['unit_price']);
+
+            if (($item['direction'] ?? '') === 'IN' && (float)($item['invoice_sold_qty'] ?? 0) > 0) {
+                $sourceBase = (float)($item['invoice_taxable_amount'] ?? 0);
+                $savedRate = $item['invoice_gst_rate'] ?? null;
+                $gstRate = $invoiceTaxSettings['gst_type'] === 'exempt'
+                    ? 0.0
+                    : (is_numeric($savedRate)
+                        ? (float)$savedRate
+                        : ShopReturnTax::resolveGstRate([
+                            'gst_rate' => $item['catalog_gst_rate'] ?? null,
+                            'attributes' => $item['variant_attributes'] ?? '',
+                            'catalog_hsn' => $item['catalog_hsn'] ?? '',
+                        ], (int)$return['concern_id']));
+                $sourceTax = is_numeric($item['invoice_gst_amount'] ?? null)
+                    ? (float)$item['invoice_gst_amount']
+                    : $sourceBase * (($gstRate ?? 0.0) / 100);
+                $sourceQty = (float)$item['invoice_sold_qty'];
+                $returnedQty = (float)$item['qty'];
+                $item['gst_rate'] = $gstRate ?? 0.0;
+                $item['tax_amount'] = round($sourceTax * $returnedQty / $sourceQty, 2);
+                $item['total_price'] = round($sourceBase * $returnedQty / $sourceQty, 2);
+            } else {
+                $gstRate = $invoiceTaxSettings['gst_type'] === 'exempt'
+                    ? 0.0
+                    : ShopReturnTax::resolveGstRate([
+                        'gst_rate' => $item['catalog_gst_rate'] ?? null,
+                        'attributes' => $item['variant_attributes'] ?? '',
+                        'catalog_hsn' => $item['catalog_hsn'] ?? '',
+                    ], (int)$return['concern_id']);
+                $taxableAmount = max(0.0, (float)$item['total_amount'] - (float)$item['tax_amount']);
+                $item['gst_rate'] = $gstRate
+                    ?? ($taxableAmount > 0 && (float)$item['tax_amount'] > 0
+                        ? round(((float)$item['tax_amount'] / $taxableAmount) * 100, 2)
+                        : 0.0);
+            }
+        }
+        unset($item);
         $items = $this->withScannedCodeDisplay($items);
 
         $printInvoice = null;

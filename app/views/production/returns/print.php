@@ -186,9 +186,13 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
                     <tr>
                         <th>Type</th>
                         <th>Item Description</th>
+                        <th>HSN</th>
+                        <th>Size</th>
                         <th class="number">Qty</th>
-                        <th class="number">Unit Price</th>
-                        <th class="number">Amount</th>
+                        <th class="number">MRP Price</th>
+                        <th class="number">Selling Price</th>
+                        <th class="number">GST %</th>
+                        <th class="number">Bill Amount</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -206,8 +210,12 @@ $settlementLabel = (float)($return['refund_amount'] ?? 0) > 0
                                     <small>Scanned codes: <?= htmlspecialchars($item['scanned_code_display']) ?></small>
                                 <?php endif; ?>
                             </td>
+                            <td><?= htmlspecialchars(trim((string)($item['hsn_code'] ?? '')) ?: '-') ?></td>
+                            <td><?= htmlspecialchars($item['size'] ?: 'Standard') ?></td>
                             <td class="number"><?= number_format((float)$item['qty'], 2) ?></td>
-                            <td class="number">₹<?= number_format((float)$item['unit_price'], 2) ?></td>
+                            <td class="number">₹<?= number_format((float)($item['mrp_price'] ?? 0), 2) ?></td>
+                            <td class="number">₹<?= number_format((float)($item['selling_price'] ?? $item['unit_price']), 2) ?></td>
+                            <td class="number"><?= htmlspecialchars(rtrim(rtrim(number_format((float)($item['gst_rate'] ?? 0), 2, '.', ''), '0'), '.') . '%') ?></td>
                             <td class="number">₹<?= number_format((float)$item['total_amount'], 2) ?></td>
                         </tr>
                     <?php endforeach; ?>
