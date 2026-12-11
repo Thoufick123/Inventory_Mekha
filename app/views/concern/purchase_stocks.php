@@ -76,6 +76,27 @@
             padding: .2rem .4rem !important;
             line-height: 1.2;
         }
+    #damageAvailableStock .modal-header,
+    #damageAvailableStock .modal-footer { padding: .45rem .8rem; }
+    #damageAvailableStock .modal-body { padding: .65rem .8rem; }
+    #damageAvailableStock .table-responsive:last-child { margin-bottom: 0 !important; }
+    #damageAvailableStock .table th,
+    #damageAvailableStock .table td {
+        padding: .3rem .5rem;
+        line-height: 1.25;
+        vertical-align: middle;
+    }
+    #damageAvailableStock th[scope="col"] { width: 1%; }
+    #damageAvailableStock details:not([open]) {
+        display: inline-block;
+        margin: 0 0 0 .3rem !important;
+    }
+    #damageAvailableStock details dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: .15rem .5rem;
+    }
+    #damageAvailableStock details dd { margin: 0 !important; }
 </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
