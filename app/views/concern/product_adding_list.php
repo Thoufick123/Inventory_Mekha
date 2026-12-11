@@ -124,11 +124,13 @@
             font-size: .84rem;
             font-variant-numeric: tabular-nums;
         }
-        #product-purchase-register th { white-space: nowrap; }
+        #product-purchase-register th,
+        #product-purchase-register td:not([colspan]),
         #product-purchase-register .stock-status {
-            max-width: 12rem;
-            white-space: normal;
-            line-height: 1.2;
+            white-space: nowrap;
+        }
+        #product-purchase-register td:not([colspan]) > div:not(.d-inline-flex) {
+            display: inline;
         }
     </style>
     <div class="card border-0 shadow-sm rounded-3">
