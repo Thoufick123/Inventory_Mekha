@@ -386,6 +386,12 @@ else:
                             </select>
                         </div>
                         <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ecStockSubSubcategory">Item Name</label>
+                            <select class="form-select form-select-sm" name="stock_sub_sub_category_id" id="ecStockSubSubcategory">
+                                <option value="">All Item Names</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1" for="ecStockProduct">Product</label>
                             <select class="form-select form-select-sm" name="stock_variant_id" id="ecStockProduct">
                                 <option value="">All Products</option>
@@ -453,6 +459,11 @@ else:
                         <div class="col-md-3">
                             <select class="form-select form-select-sm" id="pvStockSubcategory">
                                 <option value="">All Sub Categories</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="pvStockSubSubcategory">
+                                <option value="">All Item Names</option>
                             </select>
                         </div>
                         <div class="col-md-3">

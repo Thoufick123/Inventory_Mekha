@@ -196,6 +196,20 @@ class CatalogMappingController extends Controller
         }
 
         $subSubcategories = [];
+        $rawSubSubcategories = $cid
+            ? DB::fetchAll(
+                'SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id ORDER BY ss.name ASC, (ss.concern_id = ?) DESC, ss.id ASC',
+                [$cid]
+            )
+            : DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
+        $seenSubSub = [];
+        foreach ($rawSubSubcategories as $row) {
+            $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenSubSub[$key])) {
+                $seenSubSub[$key] = true;
+                $subSubcategories[] = $row;
+            }
+        }
 
         $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
                           COALESCE(con.name, 'Global') AS concern_name
@@ -534,7 +548,7 @@ class CatalogMappingController extends Controller
             $styleName = trim($_POST['style_name'] ?? '');
             $categoryId = (int) ($_POST['category_id'] ?? 0);
             $subcategoryId = !empty($_POST['subcategory_id']) ? (int) $_POST['subcategory_id'] : null;
-            $subSubcategoryId = null;
+            $subSubcategoryId = !empty($_POST['sub_sub_category_id']) ? (int) $_POST['sub_sub_category_id'] : null;
 
             if (empty($styleCode)) {
                 throw new Exception('Product Style Code is required.');
@@ -545,13 +559,16 @@ class CatalogMappingController extends Controller
             if ($categoryId <= 0) {
                 throw new Exception('Main Category is required.');
             }
+            if (!$subSubcategoryId) {
+                throw new Exception('Item Name is required.');
+            }
 
             $mainCatCode = strtoupper(trim($_POST['main_category_code'] ?? ''));
             $subCatCode = strtoupper(trim($_POST['sub_category_code'] ?? ''));
-            $subSubCatCode = '';
+            $subSubCatCode = strtoupper(trim($_POST['sub_sub_category_code'] ?? ''));
             $wholeCode = strtoupper(trim($_POST['whole_code'] ?? ''));
             if (empty($wholeCode)) {
-                $wholeCode = $mainCatCode . $subCatCode;
+                $wholeCode = $mainCatCode . $subCatCode . $subSubCatCode;
             }
 
             $hsnCode = trim($_POST['hsn_code'] ?? ($item['hsn_code'] ?? ''));
@@ -587,6 +604,11 @@ class CatalogMappingController extends Controller
                 $sub = DB::fetch('SELECT name FROM subcategories WHERE id = ?', [$subcategoryId]);
                 if ($sub)
                     $pathParts[] = $sub['name'];
+            }
+            if ($subSubcategoryId) {
+                $subsub = DB::fetch('SELECT name FROM sub_subcategories WHERE id = ?', [$subSubcategoryId]);
+                if ($subsub)
+                    $pathParts[] = $subsub['name'];
             }
             $hierarchyPath = implode(' > ', array_filter($pathParts));
 
@@ -838,7 +860,7 @@ class CatalogMappingController extends Controller
                      WHERE id = ?",
                     [
                         $catalogId, $primaryVariantId,
-                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, null,
+                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, $_POST['sub_sub_category_id'] ?? null,
                         json_encode($cleanSizes), $color,
                         $existMap['id']
                     ]
@@ -852,7 +874,7 @@ class CatalogMappingController extends Controller
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'mapped', ?, NOW())",
                     [
                         $cid, $itemId, $catalogId, $primaryVariantId,
-                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, null,
+                        $_POST['category_id'] ?? null, $_POST['subcategory_id'] ?? null, $_POST['sub_sub_category_id'] ?? null,
                         json_encode($cleanSizes), $color,
                         Auth::id()
                     ]
@@ -1094,6 +1116,57 @@ class CatalogMappingController extends Controller
                 );
                 $newId = (int) DB::lastInsertId();
                 $msg = "Subcategory '{$name}' created successfully.";
+            } elseif ($tier === 'subsubcategory') {
+                $subcatId = (int) ($_POST['subcategory_id'] ?? 0);
+                if (!$subcatId)
+                    throw new Exception('Parent Subcategory is required for Item Name.');
+                $parentSubcategory = DB::fetch(
+                    "SELECT s.concern_id, s.category_id FROM subcategories s WHERE s.id = ? AND s.status = 'active'",
+                    [$subcatId]
+                );
+                if (!$parentSubcategory) {
+                    throw new Exception('Selected parent subcategory was not found or is inactive.');
+                }
+                $catId = (int) ($_POST['category_id'] ?? 0);
+                $parentCid = (int) $parentSubcategory['concern_id'];
+                if (!$catId || $catId !== (int) $parentSubcategory['category_id']) {
+                    throw new Exception('Selected subcategory does not belong to the selected main category.');
+                }
+                if (($userCid !== null && $parentCid !== $userCid) ||
+                        ($itemCid !== null && $parentCid !== $itemCid)) {
+                    throw new Exception('Selected parent subcategory belongs to a different concern.');
+                }
+                if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
+                    throw new Exception('Selected parent subcategory has an invalid concern.');
+                }
+                $cid = $parentCid;
+                if (empty($code))
+                    $code = strtoupper(substr($name, 0, 2));
+
+                $dupSubSub = DB::fetch(
+                    "SELECT id FROM sub_subcategories WHERE subcategory_id = ? AND concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
+                    [$subcatId, $cid, $name]
+                );
+                if ($dupSubSub) {
+                    throw new Exception("Duplicate Error: Item Name '{$name}' already exists under the selected parent subcategory. Duplicates are not allowed.");
+                }
+                if (!empty($code)) {
+                    $dupSubSubCode = DB::fetch(
+                        "SELECT id, code FROM sub_subcategories WHERE concern_id = ? AND LOWER(TRIM(code)) = LOWER(TRIM(?)) AND status != 'deleted'",
+                        [$cid, $code]
+                    );
+                    if ($dupSubSubCode) {
+                        throw new Exception("Duplicate Error: Item Name code '{$code}' already exists. Duplicates are not allowed.");
+                    }
+                }
+
+                DB::query(
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status, created_at)
+                     VALUES (?, ?, ?, ?, 'active', NOW())",
+                    [$cid, $subcatId, $name, $code]
+                );
+                $newId = (int) DB::lastInsertId();
+                $msg = "Item Name '{$name}' created successfully.";
             } else {
                 throw new Exception('Invalid category tier.');
             }
@@ -1447,6 +1520,7 @@ class CatalogMappingController extends Controller
         $tableMap = [
             'category' => ['table' => 'categories', 'var_col' => 'category_id', 'label' => 'Main Category'],
             'subcategory' => ['table' => 'subcategories', 'var_col' => 'subcategory_id', 'label' => 'Subcategory'],
+            'subsubcategory' => ['table' => 'sub_subcategories', 'var_col' => 'sub_sub_category_id', 'label' => 'Item Name'],
         ];
 
         if ($id <= 0 || !isset($tableMap[$type])) {
@@ -1490,7 +1564,7 @@ class CatalogMappingController extends Controller
         $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
         $returnUrl = trim((string) ($_POST['return_url'] ?? '')) ?: '/production/catalog-mapping?tab=hierarchy';
 
-        if ($id <= 0 || $name === '' || !in_array($tier, ['category', 'subcategory'], true)) {
+        if ($id <= 0 || $name === '' || !in_array($tier, ['category', 'subcategory', 'subsubcategory'], true)) {
             $this->flash('error', 'Valid tier, ID, and name are required.');
             $this->redirect($returnUrl);
             return;
@@ -1550,6 +1624,32 @@ class CatalogMappingController extends Controller
                     [$catId, $name, $code, $id]
                 );
                 $this->flash('success', "Subcategory '{$name}' updated successfully.");
+            } else {
+                $existing = DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$id]);
+                if (!$existing || ($userCid !== null && (int)$existing['concern_id'] !== $userCid)) {
+                    throw new Exception('Item Name not found or unauthorized.');
+                }
+                $rowCid = (int)$existing['concern_id'];
+                $subcatId = (int)($_POST['subcategory_id'] ?? $existing['subcategory_id']);
+                $parentSub = DB::fetch('SELECT id FROM subcategories WHERE id = ? AND concern_id = ?', [$subcatId, $rowCid]);
+                if (!$parentSub) {
+                    throw new Exception('Selected parent Subcategory is invalid.');
+                }
+                if ($code === '') {
+                    $code = strtoupper(substr($name, 0, 2));
+                }
+                $dup = DB::fetch(
+                    'SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
+                    [$subcatId, $id, $name, $code]
+                );
+                if ($dup) {
+                    throw new Exception("Duplicate Item Name: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
+                }
+                DB::query(
+                    'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ? WHERE id = ?',
+                    [$subcatId, $name, $code, $id]
+                );
+                $this->flash('success', "Item Name '{$name}' updated successfully.");
             }
         } catch (\Throwable $e) {
             $this->flash('error', $e->getMessage());
@@ -1595,6 +1695,13 @@ class CatalogMappingController extends Controller
                 DB::query('DELETE FROM sub_subcategories WHERE subcategory_id = ?', [$id]);
                 DB::query('DELETE FROM subcategories WHERE id = ?', [$id]);
                 $this->flash('success', 'Subcategory was deleted successfully.');
+            } elseif ($type === 'subsubcategory') {
+                $used = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE sub_sub_category_id = ?', [$id]);
+                if ($used > 0) {
+                    throw new Exception("Cannot delete Item Name: It is currently linked to {$used} catalog style(s).");
+                }
+                DB::query('DELETE FROM sub_subcategories WHERE id = ?', [$id]);
+                $this->flash('success', 'Item Name was deleted successfully.');
             } elseif ($type === 'attribute') {
                 $subVal = trim($_POST['value'] ?? '');
                 $attr = DB::fetch('SELECT * FROM product_attributes WHERE id = ?', [$id]);

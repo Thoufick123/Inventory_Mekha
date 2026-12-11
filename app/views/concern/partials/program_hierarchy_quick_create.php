@@ -117,13 +117,13 @@ window.ProgramHierarchyQuickCreate = (function () {
         const subcategoryButton = card.querySelector('[data-tier="subcategory"]');
         const subsubcategoryButton = card.querySelector('[data-tier="subsubcategory"]');
         if (subcategoryButton) subcategoryButton.disabled = !category || !category.value;
-        if (subsubcategoryButton) subsubcategoryButton.disabled = true;
+        if (subsubcategoryButton) subsubcategoryButton.disabled = !subcategory || !subcategory.value;
     }
 
     function open(button) {
         const card = button.closest('.roll-card');
         const tier = button.dataset.tier;
-        if (!card || !['category', 'subcategory'].includes(tier)) return;
+        if (!card || !['category', 'subcategory', 'subsubcategory'].includes(tier)) return;
 
         const categorySelect = selectedFrom(card, categorySelectors);
         const subcategorySelect = selectedFrom(card, subcategorySelectors);
@@ -177,8 +177,8 @@ window.ProgramHierarchyQuickCreate = (function () {
             titleElement.textContent = 'Create Subcategory';
             nameLabel.textContent = 'Subcategory Name';
         } else {
-            titleElement.textContent = 'Create Sub-subcategory';
-            nameLabel.textContent = 'Sub-subcategory Name';
+            titleElement.textContent = 'Create Item Name';
+            nameLabel.textContent = 'Item Name';
         }
         document.getElementById('programHierarchyCategoryDefaults').classList.toggle('d-none', tier !== 'category');
         getModal().show();

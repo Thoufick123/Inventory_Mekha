@@ -356,7 +356,7 @@ function showProgramDetails(id) {
             }
 
             let rollRows = rolls.map((r, idx) => {
-                const hier = [r.category_name, r.subcategory_name].filter(Boolean).join(' > ') || '-';
+                const hier = [r.category_name, r.subcategory_name, r.subsub_name].filter(Boolean).join(' > ') || '-';
                 const styleLabel = r.catalog_style_name ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${r.catalog_style_code ? '[' + r.catalog_style_code + '] ' : ''}${r.catalog_style_name}</span>` : '<span class="text-muted small">General</span>';
                 const allocQtyInt = Math.floor(parseFloat(r.allocated_qty || 0));
                 const totalRollQtyInt = Math.floor(parseFloat(r.total_roll_qty || 0));
@@ -440,7 +440,7 @@ function showProgramDetails(id) {
                                 <th>Roll Weight (kg)</th>
                                 <th>Roll Price (₹)</th>
                                 <th>Target Pieces</th>
-                                <th>Catalog Style & 2-Tier Hierarchy</th>
+                                <th>Catalog Style & 3-Tier Hierarchy</th>
                             </tr>
                         </thead>
                         <tbody>

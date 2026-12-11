@@ -511,6 +511,10 @@
                         <datalist id="fgFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubSubcategory" list="fgFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="fgFilterProduct" list="fgFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
                         <datalist id="fgFilterProductList"></datalist>
                     </div>
@@ -554,6 +558,7 @@
                                     $catParts = array_filter([
                                         trim((string)($sv['category_name'] ?? '')),
                                         trim((string)($sv['subcategory_name'] ?? '')),
+                                        trim((string)($sv['sub_subcategory_name'] ?? '')),
                                     ]);
                                 ?>
                                     <tr class="fg-stock-row"
@@ -564,6 +569,7 @@
                                         data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>"
                                         data-category="<?= htmlspecialchars((string)($sv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string)($sv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($sv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($sv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($svPriceStr) ?>"
                                         data-stock="<?= (int)$sv['stock_qty'] ?>"
@@ -707,6 +713,10 @@
                         <datalist id="fgFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="fgFilterSubSubcategory" list="fgFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
+                        <datalist id="fgFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="fgFilterProduct" list="fgFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterFgQuickSelectOptions()" onchange="filterFgQuickSelectOptions()" autocomplete="off">
                         <datalist id="fgFilterProductList"></datalist>
                     </div>
@@ -750,6 +760,7 @@
                                     $catParts = array_filter([
                                         trim((string)($sv['category_name'] ?? '')),
                                         trim((string)($sv['subcategory_name'] ?? '')),
+                                        trim((string)($sv['sub_subcategory_name'] ?? '')),
                                     ]);
                                 ?>
                                     <tr class="fg-stock-row"
@@ -760,6 +771,7 @@
                                         data-size="<?= htmlspecialchars($sv['size'] ?? 'Free') ?>"
                                         data-category="<?= htmlspecialchars((string)($sv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string)($sv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($sv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($sv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($svPriceStr) ?>"
                                         data-stock="<?= (int)$sv['stock_qty'] ?>"
@@ -897,7 +909,7 @@ function getSelectedFgConcernId() {
 }
 
 function clearFgStockFilters() {
-    ['fgFilterCategory', 'fgFilterSubcategory', 'fgFilterProduct', 'fgFilterAttribute', 'fgFilterPrice'].forEach(id => {
+    ['fgFilterCategory', 'fgFilterSubcategory', 'fgFilterSubSubcategory', 'fgFilterProduct', 'fgFilterAttribute', 'fgFilterPrice'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
@@ -924,11 +936,12 @@ function filterFgQuickSelectOptions() {
 
     const qCat = (document.getElementById('fgFilterCategory')?.value || '').trim().toLowerCase();
     const qSub = (document.getElementById('fgFilterSubcategory')?.value || '').trim().toLowerCase();
+    const qSsub = (document.getElementById('fgFilterSubSubcategory')?.value || '').trim().toLowerCase();
     const qProd = (document.getElementById('fgFilterProduct')?.value || '').trim().toLowerCase();
     const qAttr = (document.getElementById('fgFilterAttribute')?.value || '').trim().toLowerCase();
     const qPrice = (document.getElementById('fgFilterPrice')?.value || '').trim().toLowerCase();
 
-    const cats = [], subs = [], prods = [], attrs = [], prices = [];
+    const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
     let visibleCount = 0;
 
     rows.forEach(row => {
@@ -941,6 +954,7 @@ function filterFgQuickSelectOptions() {
 
         const oCat = row.dataset.category || '';
         const oSub = row.dataset.subcategory || '';
+        const oSsub = row.dataset.subsubcategory || '';
         const oName = row.dataset.name || '';
         const oSku = row.dataset.sku || '';
         const oAttr = row.dataset.attributes || '';
@@ -949,6 +963,7 @@ function filterFgQuickSelectOptions() {
 
         if (oCat) cats.push(oCat);
         if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+        if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
         if (oName) prods.push(oName);
         if (oAttr) {
             oAttr.split(',').forEach(part => {
@@ -962,17 +977,19 @@ function filterFgQuickSelectOptions() {
 
         const matchCat = !qCat || oCat.toLowerCase().includes(qCat);
         const matchSub = !qSub || oSub.toLowerCase().includes(qSub);
+        const matchSsub = !qSsub || oSsub.toLowerCase().includes(qSsub);
         const matchProd = !qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd);
         const matchAttr = !qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr);
         const matchPrice = !qPrice || oPrice.toLowerCase().includes(qPrice);
 
-        const isVisible = matchCat && matchSub && matchProd && matchAttr && matchPrice;
+        const isVisible = matchCat && matchSub && matchSsub && matchProd && matchAttr && matchPrice;
         row.style.display = isVisible ? '' : 'none';
         if (isVisible) visibleCount++;
     });
 
     populateFgFilterDatalist('fgFilterCategoryList', cats);
     populateFgFilterDatalist('fgFilterSubcategoryList', subs);
+    populateFgFilterDatalist('fgFilterSubSubcategoryList', ssubs);
     populateFgFilterDatalist('fgFilterProductList', prods);
     populateFgFilterDatalist('fgFilterAttributeList', attrs);
     populateFgFilterDatalist('fgFilterPriceList', prices);

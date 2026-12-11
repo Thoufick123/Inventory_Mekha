@@ -345,17 +345,22 @@ function createRollCardHtml(index, preselectedRollId = null) {
                 </div>
 
                 <div class="row g-2 mb-2">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Main Category</label>
                         <input type="text" name="rolls[${index}][category_name]" class="form-control form-control-sm select-roll-cat" list="progCategoryDatalist_${index}" placeholder="Enter Main Category..." autocomplete="off">
                         <datalist id="progCategoryDatalist_${index}">
                             ${(typeof categoriesData !== 'undefined' ? categoriesData : []).map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}
                         </datalist>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Sub Category</label>
                         <input type="text" name="rolls[${index}][subcategory_name]" class="form-control form-control-sm select-roll-subcat" list="progSubcategoryDatalist_${index}" placeholder="Enter Sub Category..." autocomplete="off">
                         <datalist id="progSubcategoryDatalist_${index}"></datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Item Name <span class="text-danger">*</span></label>
+                        <input type="text" name="rolls[${index}][sub_subcategory_name]" class="form-control form-control-sm select-roll-subsubcat" list="progSubSubcategoryDatalist_${index}" required placeholder="Enter Item Name..." autocomplete="off">
+                        <datalist id="progSubSubcategoryDatalist_${index}"></datalist>
                     </div>
                 </div>
 
@@ -595,10 +600,27 @@ document.addEventListener('DOMContentLoaded', function() {
                 subcatSelect.value = '';
                 subcatSelect.classList.remove('is-invalid');
             }
+            loadSubSubcatsForCard(subcatSelect, subsubcatSelect);
             updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
         };
         subcatSelect.addEventListener('change', () => onSubcategoryChanged(true));
         subcatSelect.addEventListener('input', () => onSubcategoryChanged(false));
+
+        const onSubSubcategoryChanged = function(validateStrict = false) {
+            if (catalogSelect) catalogSelect.value = '';
+            let subSubItems = [];
+            try { subSubItems = JSON.parse(subsubcatSelect.dataset.subsubItems || '[]'); } catch (e) {}
+            if (validateStrict && !validateCatalogHierarchyInput(subsubcatSelect, 'Item Name', subSubItems)) {
+                alert(`Item Name "${subsubcatSelect.value.trim()}" does not exist in Catalog Management. Please go to Catalog Management and create it first.`);
+                if (subsubcatSelect) subsubcatSelect.value = '';
+                subsubcatSelect.classList.remove('is-invalid');
+            }
+            updateHierarchyBadgeFromCats(catSelect, subcatSelect, subsubcatSelect, catalogBadge, catalogSelect);
+        };
+        if (subsubcatSelect) {
+            subsubcatSelect.addEventListener('change', () => onSubSubcategoryChanged(true));
+            subsubcatSelect.addEventListener('input', () => onSubSubcategoryChanged(false));
+        }
 
         // Remove roll button
         removeBtn.addEventListener('click', function() {
@@ -717,7 +739,33 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadSubSubcatsForCard(subcatSelect, subsubcatSelect, preselectSubSubId = null) {
-        return Promise.resolve();
+        if (!subsubcatSelect) return Promise.resolve();
+        const subVal = String(subcatSelect.value || '').trim().toLowerCase();
+        let subItems = [];
+        try { subItems = JSON.parse(subcatSelect.dataset.subcatItems || '[]'); } catch (e) {}
+        const matchedSub = subItems.find(i => String(i.name || '').trim().toLowerCase() === subVal || String(i.id) === subVal);
+        const subId = matchedSub ? String(matchedSub.id) : '';
+        const subSubDl = document.getElementById(subsubcatSelect.getAttribute('list') || '');
+        if (subSubDl) subSubDl.innerHTML = '';
+
+        if (!subId) {
+            return Promise.resolve();
+        }
+
+        return fetch('<?= \App\Core\Controller::url('/api/categories/subsubcategories?subcategory_id=') ?>' + encodeURIComponent(subId))
+            .then(r => r.json())
+            .then(res => {
+                const items = Array.isArray(res) ? res : (res.data || []);
+                if (subSubDl) {
+                    subSubDl.innerHTML = items.map(item => `<option value="${escapeHtml(item.name)}" data-id="${item.id}"></option>`).join('');
+                }
+                subsubcatSelect.dataset.subsubItems = JSON.stringify(items);
+                if (preselectSubSubId) {
+                    const matched = items.find(i => String(i.id) === String(preselectSubSubId));
+                    if (matched) subsubcatSelect.value = matched.name;
+                }
+            })
+            .catch(() => {});
     }
 
     window.programHierarchyCreated = async function(item, card, tier) {
