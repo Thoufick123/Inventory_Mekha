@@ -962,6 +962,15 @@
         window.qrFinderEndpoint = <?= json_encode(\App\Core\Controller::url('/api/qr-finder/trace'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
         window.qrFinderBaseUrl = <?= json_encode(\App\Core\Controller::url(''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
         window.qrFinderScannerScript = <?= json_encode(\App\Core\Controller::assetUrl('/assets/js/html5-qrcode.min.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        window.qrFinderGenerateLabelUrl = <?= json_encode(\App\Core\Controller::url('/m/label_generation/generate'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        window.qrFinderCsrfToken = <?= json_encode(\App\Core\Auth::csrfToken(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        window.qrFinderCanPrintLabel = <?= json_encode(
+            \App\Core\Auth::isSuperAdmin()
+            || \App\Core\Auth::can('label_generation', 'add')
+            || \App\Core\Auth::can('stitching_wastage', 'view')
+            || \App\Core\Auth::can('product_adding', 'view')
+            || \App\Core\Auth::can('stocks', 'view')
+        ) ?>;
     </script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qr-finder.js') ?>" defer></script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>" defer></script>

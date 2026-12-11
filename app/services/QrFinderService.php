@@ -164,6 +164,7 @@ class QrFinderService {
             'status'      => $verdict,
             'status_tone' => $tone,
             'code'        => (string)$row['tag_code'],
+            'variant_id'  => $variantMeta['variant_id'] ?? null,
             'title'       => (string)($variantMeta['title'] ?? $row['catalog_name'] ?? $row['tag_code']),
             'subtitle'    => 'QC Batch: ' . ($row['qc_no'] ?? '-') . ($variantMeta ? ' • ' . $variantMeta['subtitle'] : ''),
             'concern'     => [
@@ -1059,6 +1060,7 @@ class QrFinderService {
             'status'      => $totalStock > 0 ? 'IN STOCK (' . self::fmtQty($totalStock) . ')' : 'OUT OF STOCK',
             'status_tone' => $totalStock > 0 ? 'success' : 'danger',
             'code'        => (string)($variant['product_code'] ?: ('#' . $vid)),
+            'variant_id'  => $vid,
             'title'       => (string)$variant['name'],
             'subtitle'    => $hierarchy !== '' ? $hierarchy : ($variant['catalog_name'] ?: 'Inventory Product'),
             'concern'     => [

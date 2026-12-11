@@ -117,7 +117,7 @@ class PurchaseStockController extends Controller {
         // 2. Fetch Other Garment Supplies & Trims
         $otherWhere = $buildWhere('garment_other');
         $garmentOther = DB::fetchAll(
-            "SELECT pbi.*, pb.bill_no, pb.bill_date, pb.supplier_invoice_no, COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') AS inward_status, pb.payment_status,
+            "SELECT pbi.*, pb.bill_no, pb.bill_date, DATE(pb.created_at) AS bill_created_date, pb.supplier_invoice_no, COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') AS inward_status, pb.payment_status,
                     COALESCE(damage.damaged_qty, 0) AS damaged_qty,
                     COALESCE(damage.damaged_weight, 0) AS damaged_weight,
                     COALESCE(damage.estimated_loss, 0) AS estimated_loss,

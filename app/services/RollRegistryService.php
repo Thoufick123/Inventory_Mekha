@@ -1168,7 +1168,8 @@ class RollRegistryService {
                     latest_item.specification AS last_item_specification,
                     {$latestItemUnitPrice} AS last_item_unit_price,
                     latest_item.mrp AS last_item_mrp,
-                    latest_item.purchase_bill_id AS last_item_bill_id
+                    latest_item.purchase_bill_id AS last_item_bill_id,
+                    COALESCE(latest_item.purchase_date, latest_bill.bill_date, DATE(latest_bill.created_at)) AS last_item_label_date
              FROM fabric_roll_specs frs
              LEFT JOIN concerns c ON frs.concern_id = c.id
              LEFT JOIN fabric_roll_spec_overrides fro
@@ -1195,6 +1196,7 @@ class RollRegistryService {
                  LIMIT 1
              )
              {$latestItemOverrideJoin}
+             LEFT JOIN purchase_bills latest_bill ON latest_bill.id = latest_item.purchase_bill_id
              {$whereClause}
              ORDER BY COALESCE(fro.qty_adjustment + frs.qty, fro.qty, frs.qty) DESC,
                       COALESCE(fro.design_name, frs.design_name) ASC,

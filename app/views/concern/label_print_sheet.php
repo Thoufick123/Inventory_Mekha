@@ -370,122 +370,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             color: #0f172a;
             font-weight: 600;
         }
-        .label-sticker.pa-label-sticker {
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 10px 14px 12px;
-            min-height: 158px;
-            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
-        }
-        .pa-label-concern-header {
-            text-align: center;
-            font-size: 0.64rem;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            color: #475569;
-            text-transform: uppercase;
-            padding-bottom: 5px;
-            border-bottom: 1px solid #e2e8f0;
-            margin-bottom: 8px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .pa-label-body {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            flex: 1;
-            padding: 2px 0 6px;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        .pa-label-qr-col {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            flex-shrink: 0;
-        }
-        .pa-label-qr-frame {
-            border: none;
-            padding: 0;
-            background: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .pa-label-qr-frame .label-qr-box {
-            width: 56px;
-            height: 56px;
-        }
-        .pa-label-qr-frame .label-qr-box img,
-        .pa-label-qr-frame .label-qr-box canvas {
-            width: 56px !important;
-            height: 56px !important;
-        }
-        .pa-label-code-text {
-            margin-top: 3px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.64rem;
-            font-weight: 700;
-            color: #0f172a;
-            letter-spacing: 0.02em;
-            text-align: center;
-        }
-        .pa-label-info-col {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            min-width: 0;
-            flex: 1;
-        }
-        .pa-label-brand {
-            font-size: 0.74rem;
-            font-weight: 800;
-            color: #881337;
-            text-transform: uppercase;
-            line-height: 1.15;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-        }
-        .pa-label-product {
-            font-size: 0.68rem;
-            font-weight: 600;
-            color: #1e293b;
-            text-transform: uppercase;
-            line-height: 1.2;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .pa-label-attrs {
-            font-size: 0.68rem;
-            font-weight: 700;
-            color: #0f172a;
-            text-transform: uppercase;
-            line-height: 1.2;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .pa-label-mrp {
-            font-size: 0.66rem;
-            color: #64748b;
-            text-decoration: line-through;
-            line-height: 1.2;
-            margin-top: 2px;
-        }
-        .pa-label-disc {
-            font-size: 0.74rem;
-            font-weight: 800;
-            color: #15803d;
-            line-height: 1.2;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-        }
+        <?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
 
         @media print {
             body {
@@ -629,7 +514,7 @@ $finishedGoodsCode = static function (array $data): string {
         $data['sub_subcategory_name'] ?? null
     );
 };
-if ($isFinishedGoods && !empty($labelData['variant_id'])) {
+if ($isFinishedGoods && !empty($labelData['variant_id']) && ($labelLayout ?? '') !== 'product_adding') {
     $tagCode = $finishedGoodsCode($labelData);
     $qrText = $tagCode;
 }
@@ -639,7 +524,8 @@ $isProduction = ($labelType === 'production')
     || (($labelData['stock_tab'] ?? '') === 'production');
 $isPurchaseFinishedGoods = $isFinishedGoods && !$isProduction;
 $multiLabelUnit = ($labelType ?? '') === 'product_adding' ? 'bill lines' : 'variants';
-$isProductAddingLabel = ($labelType ?? '') === 'product_adding';
+$isProductAddingLabel = ($labelType ?? '') === 'product_adding'
+    || (($labelLayout ?? '') === 'product_adding' && !empty($labelData['variant_id']));
 
 // Precalculate variant summary for batch mode
 $variantSummary = [];
@@ -1032,6 +918,66 @@ if (!empty($multiLabels)) {
         }
         ?>
         <?php for ($i = 0; $i < $qty; $i++): ?>
+            <?php if ($isProductAddingLabel):
+                $singlePaBrand = strtoupper(trim((string)($labelData['brand_name'] ?? '')));
+                if ($singlePaBrand === '') {
+                    $singleConcernParts = preg_split('/\s+/', trim((string)$concernName));
+                    $singlePaBrand = strtoupper($singleConcernParts[0] ?? 'GRM');
+                }
+                $singlePaDateRaw = trim((string)($labelData['purchase_date'] ?? ''));
+                $singlePaMonthYear = '';
+                if ($singlePaDateRaw !== '') {
+                    $singlePaDateTs = strtotime($singlePaDateRaw);
+                    if ($singlePaDateTs !== false) {
+                        $singlePaMonthYear = chr(64 + (int)date('n', $singlePaDateTs)) . date('y', $singlePaDateTs);
+                    }
+                }
+                $singlePaProduct = strtoupper(trim((string)($headerTitle ?: $label1Val ?: 'PRODUCT')));
+                $singlePaAttributes = $isPurchaseFinishedGoods
+                    ? [$sSize, $label2Val]
+                    : [$label2Val, $designVal !== '' && strtoupper($designVal) !== 'STANDARD' ? $designVal : ''];
+                $singlePaBaseAttributes = implode(' / ', array_map(
+                    static fn($value) => strtoupper(trim((string)$value)),
+                    array_filter($singlePaAttributes, static fn($value) => trim((string)$value) !== '')
+                ));
+                $singlePaAttributeLine = implode(' ', array_filter(
+                    [$singlePaBaseAttributes, $singlePaMonthYear],
+                    static fn($value) => trim((string)$value) !== ''
+                ));
+                $singlePaMrp = (float)($labelData['price_mrp'] ?? $priceVal);
+                if ($singlePaMrp <= 0) {
+                    $singlePaMrp = $priceVal;
+                }
+                $singlePaHasDiscount = $singlePaMrp > $priceVal;
+            ?>
+                <div class="label-sticker pa-label-sticker">
+                    <div class="pa-label-concern-header"><?= htmlspecialchars($concernName) ?></div>
+                    <div class="pa-label-body">
+                        <div class="pa-label-qr-col">
+                            <div class="pa-label-qr-frame">
+                                <div class="label-qr-box qr-container" data-code="<?= htmlspecialchars($qrText) ?>"></div>
+                            </div>
+                            <div class="pa-label-code-text"><?= htmlspecialchars($qrText) ?></div>
+                        </div>
+                        <div class="pa-label-info-col">
+                            <div class="pa-label-brand"><?= htmlspecialchars($singlePaBrand) ?></div>
+                            <div class="pa-label-product"><?= htmlspecialchars($singlePaProduct) ?></div>
+                            <?php if ($singlePaAttributeLine !== ''): ?>
+                                <div class="pa-label-attrs"><?= htmlspecialchars($singlePaAttributeLine) ?></div>
+                            <?php endif; ?>
+                            <div class="pa-label-price-row">
+                                <?php if ($isPurchaseFinishedGoods && $singlePaHasDiscount): ?>
+                                    <div class="pa-label-mrp">MRP: ₹<?= number_format($singlePaMrp, 0) ?></div>
+                                    <div class="pa-label-disc">₹<?= number_format($priceVal, 0) ?></div>
+                                <?php else: ?>
+                                    <div class="pa-label-mrp" style="visibility:hidden;" aria-hidden="true"></div>
+                                    <div class="pa-label-disc">MRP: ₹<?= number_format($singlePaMrp, 0) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <?php else: ?>
             <div class="label-sticker<?= $isPurchaseFinishedGoods ? ' finished-goods-label' : '' ?>">
                 <!-- Top Header: Concern Name Dynamically -->
                 <div class="label-header-bar">
@@ -1183,6 +1129,7 @@ if (!empty($multiLabels)) {
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
         <?php endfor; ?>
     <?php endif; ?>
     <?php if (!$viewOnly): ?>

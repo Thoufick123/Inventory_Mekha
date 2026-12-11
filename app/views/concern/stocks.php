@@ -57,103 +57,17 @@
     align-items: center;
     justify-content: center;
 }
+<?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
 .stock-quick-label {
-    border: 1px solid #d5deeb;
-    border-radius: 0.5rem;
-    padding: 0.65rem 0.75rem;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    width: 100%;
 }
-.stock-quick-label-header {
-    border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 0.4rem;
-    margin-bottom: 0.5rem;
-    color: #475569;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-align: center;
-    text-transform: uppercase;
-}
-.stock-quick-label-body {
+.stock-quick-label .label-sticker.pa-label-sticker {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-.stock-quick-label-qr-col {
-    display: flex;
-    flex: 0 0 80px;
+    width: 100%;
+    min-height: 158px;
     flex-direction: column;
-    align-items: center;
-}
-.stock-quick-label-qr-frame {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3px;
-    border: 1px solid #cbd5e1;
-    border-radius: 5px;
+    box-sizing: border-box;
     background: #fff;
-}
-.stock-quick-label-qr-frame img,
-.stock-quick-label-qr-frame canvas {
-    width: 72px !important;
-    height: 72px !important;
-}
-.stock-quick-label-code {
-    margin-top: 3px;
-    color: #0f172a;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-align: center;
-}
-.stock-quick-label-info {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    line-height: 1.25;
-}
-.stock-quick-label-brand {
-    overflow: hidden;
-    color: #881337;
-    font-size: 0.85rem;
-    font-weight: 800;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-.stock-quick-label-product,
-.stock-quick-label-attributes {
-    overflow: hidden;
-    color: #1e293b;
-    font-size: 0.78rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-.stock-quick-label-attributes {
-    color: #0f172a;
-    font-weight: 700;
-}
-.stock-quick-label-mrp {
-    margin-top: 2px;
-    color: #15803d;
-    font-size: 0.75rem;
-    font-weight: 800;
-}
-.stock-quick-label-mrp.is-discounted {
-    color: #64748b;
-    font-weight: 500;
-    text-decoration: line-through;
-}
-.stock-quick-label-price {
-    color: #15803d;
-    font-size: 0.86rem;
-    font-weight: 800;
 }
 </style>
 <?php
@@ -584,10 +498,13 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                                         class="btn btn-sm btn-outline-dark stock-qr-trigger"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#quickStockQrModal"
+                                                        data-variant-id="<?= (int)$s['variant_id'] ?>"
+                                                        data-concern-id="<?= (int)$s['concern_id'] ?>"
                                                         data-qr-payload="<?= htmlspecialchars($qrPayload, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-product-code="<?= htmlspecialchars((string)$s['product_code'], ENT_QUOTES, 'UTF-8') ?>"
                                                         data-variant-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
                                                         data-product-name="<?= htmlspecialchars((string)($s['display_name'] ?? $s['product_name'] ?? $s['variant_name']), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-brand-name="<?= htmlspecialchars((string)($s['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-design="<?= htmlspecialchars((string)($s['design_name'] ?? 'STANDARD'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? 'Apparel'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
@@ -1041,24 +958,45 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
             </div>
             <div class="modal-body p-3">
                 <div class="stock-quick-label">
-                    <div class="stock-quick-label-header" id="quickQrConcern">GRM</div>
-                    <div class="stock-quick-label-body">
-                        <div class="stock-quick-label-qr-col">
-                            <div class="stock-quick-label-qr-frame">
-                                <div id="quickQrBox"></div>
+                    <div class="label-sticker pa-label-sticker">
+                        <div class="pa-label-concern-header" id="quickQrConcern">GRM</div>
+                        <div class="pa-label-body">
+                            <div class="pa-label-qr-col">
+                                <div class="pa-label-qr-frame">
+                                    <div class="label-qr-box qr-container" id="quickQrBox"></div>
+                                </div>
+                                <div class="pa-label-code-text" id="quickQrPayload">-</div>
                             </div>
-                            <div class="stock-quick-label-code" id="quickQrPayload">-</div>
-                        </div>
-                        <div class="stock-quick-label-info">
-                            <div class="stock-quick-label-brand" id="quickQrBrand">GRM</div>
-                            <div class="stock-quick-label-product" id="quickQrProduct">Product</div>
-                            <div class="stock-quick-label-attributes" id="quickQrAttributes">FREE / STANDARD</div>
-                            <div class="stock-quick-label-mrp" id="quickQrMrp">MRP: ₹0</div>
-                            <div class="stock-quick-label-price d-none" id="quickQrPrice">Discount Price: ₹0</div>
+                            <div class="pa-label-info-col">
+                                <div class="pa-label-brand" id="quickQrBrand">GRM</div>
+                                <div class="pa-label-product" id="quickQrProduct">Product</div>
+                                <div class="pa-label-attrs" id="quickQrAttributes">FREE / STANDARD</div>
+                                <div class="pa-label-price-row">
+                                    <div class="pa-label-mrp" id="quickQrMrp"></div>
+                                    <div class="pa-label-disc" id="quickQrPrice">MRP: ₹0</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
-
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <form action="<?= \App\Core\Controller::url('/m/label_generation/generate') ?>" method="POST" target="_blank" id="quickStockQrPrintForm" class="d-flex align-items-end gap-2">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
+                    <input type="hidden" name="label_type" value="variant">
+                    <input type="hidden" name="label_layout" value="product_adding">
+                    <input type="hidden" name="item_id" value="0">
+                    <input type="hidden" name="variant_id" id="quickQrVariantId" value="">
+                    <input type="hidden" name="concern_id" id="quickQrConcernId" value="">
+                    <div>
+                        <label for="quickQrPrintCount" class="form-label small fw-semibold mb-1">Print count</label>
+                        <input type="number" class="form-control form-control-sm" name="qty" id="quickQrPrintCount" min="1" max="5000" value="1" required style="width: 90px;">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="bi bi-printer-fill me-1"></i> Print Labels
+                    </button>
+                </form>
             </div>
         </div>
     </div>
@@ -1814,8 +1752,8 @@ function populateQuickQr(d) {
     const formatPrice = value => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value);
     const concern = d.concernName || 'GRM Inventory';
     if (document.getElementById('quickQrConcern')) document.getElementById('quickQrConcern').textContent = concern;
-    if (document.getElementById('quickQrBrand')) document.getElementById('quickQrBrand').textContent = concern;
-    if (document.getElementById('quickQrProduct')) document.getElementById('quickQrProduct').textContent = d.productName || d.variantName || 'Product';
+    if (document.getElementById('quickQrBrand')) document.getElementById('quickQrBrand').textContent = d.brandName || concern.split(/\s+/)[0] || 'GRM';
+    if (document.getElementById('quickQrProduct')) document.getElementById('quickQrProduct').textContent = d.variantName || d.productName || 'Product';
     const color = d.color || 'STANDARD';
     const purchaseCode = String(d.purchaseCode || '').trim().toUpperCase();
     if (document.getElementById('quickQrAttributes')) {
@@ -1825,15 +1763,22 @@ function populateQuickQr(d) {
     const hasDiscount = rawMrp > rawPrice && rawMrp > 0;
     const mrpElement = document.getElementById('quickQrMrp');
     if (mrpElement) {
-        mrpElement.textContent = `MRP: ₹${formatPrice(rawMrp)}`;
-        mrpElement.classList.toggle('is-discounted', hasDiscount);
+        mrpElement.textContent = hasDiscount ? `MRP: ₹${formatPrice(rawMrp)}` : '';
+        mrpElement.style.visibility = hasDiscount ? 'visible' : 'hidden';
     }
     const priceElement = document.getElementById('quickQrPrice');
     if (priceElement) {
-        priceElement.textContent = `Discount Price: ₹${formatPrice(rawPrice)}`;
-        priceElement.classList.toggle('d-none', !hasDiscount);
+        priceElement.textContent = hasDiscount ? `₹${formatPrice(rawPrice)}` : `MRP: ₹${formatPrice(rawMrp)}`;
     }
     if (document.getElementById('quickQrPayload')) document.getElementById('quickQrPayload').textContent = payload || '-';
+    const variantIdInput = document.getElementById('quickQrVariantId');
+    const concernIdInput = document.getElementById('quickQrConcernId');
+    if (variantIdInput) variantIdInput.value = d.variantId || '';
+    if (concernIdInput) concernIdInput.value = d.concernId || '';
+    const printCountInput = document.getElementById('quickQrPrintCount');
+    if (printCountInput) printCountInput.value = '1';
+    const printButton = document.querySelector('#quickStockQrPrintForm button[type="submit"]');
+    if (printButton) printButton.disabled = !(parseInt(d.variantId, 10) > 0);
 
     const box = document.getElementById('quickQrBox');
     if (box) {
@@ -1841,8 +1786,8 @@ function populateQuickQr(d) {
         if (typeof QRCode !== 'undefined' && payload) {
             new QRCode(box, {
                 text: payload,
-                width: 72,
-                height: 72,
+                width: 56,
+                height: 56,
                 colorDark: "#000000",
                 colorLight: "#ffffff",
                 correctLevel: (QRCode.CorrectLevel && QRCode.CorrectLevel.M) ? QRCode.CorrectLevel.M : 0
@@ -1870,22 +1815,6 @@ document.querySelectorAll('.stock-qr-trigger').forEach(btn => {
         }
     });
 });
-
-const quickDownloadBtn = document.getElementById('quickQrDownloadBtn');
-if (quickDownloadBtn) {
-    quickDownloadBtn.addEventListener('click', () => {
-        const box = document.getElementById('quickQrBox');
-        if (!box) return;
-        const img = box.querySelector('img') || box.querySelector('canvas');
-        if (img) {
-            const sku = document.getElementById('quickQrSkuBadge')?.textContent?.trim() || 'product';
-            const a = document.createElement('a');
-            a.download = (sku.replace(/[^a-zA-Z0-9_-]/g, '_')) + '-qr.png';
-            a.href = img.tagName.toLowerCase() === 'canvas' ? img.toDataURL('image/png') : img.src;
-            a.click();
-        }
-    });
-}
 
 // Edit Details Modal Handler
 const stockEditForm = document.querySelector('#stockEditModal form');
