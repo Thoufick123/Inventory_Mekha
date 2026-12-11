@@ -918,6 +918,76 @@
         <?php if ($activeTab === 'damage'): ?>
             <div class="card-body p-4">
                 <?php
+                $stockGroups = [];
+                $listedVariants = [];
+                foreach (['Fabric Rolls' => $consolidatedRolls, 'Other Garments & Trims' => $garmentOther, 'Finished Goods' => $finishedGoods] as $type => $rows) {
+                    foreach ($rows as $row) {
+                        $owner = (int)$row['concern_id'];
+                        if (!$owner || ($selectedCid ? $owner !== (int)$selectedCid : !$isSuperAdmin)) continue;
+                        if ($type === 'Fabric Rolls') {
+                            $qty = (float)$row['qty'];
+                            $name = $row['last_item_name'] ?: 'Fabric Roll';
+                            $details = implode(' · ', array_filter([$row['design_name'], $row['color']]));
+                            $unit = $row['unit'] ?: 'Rolls';
+                        } else {
+                            if ($row['inward_status'] !== 'completed') continue;
+                            $name = $row['item_name'];
+                            $details = $row['item_code'] ?? '';
+                            $unit = $row['unit'] ?: 'Pcs';
+                            if ($type === 'Finished Goods') {
+                                $variant = (int)$row['variant_id'];
+                                if (!$variant || isset($listedVariants[$owner][$variant])) continue;
+                                $listedVariants[$owner][$variant] = true;
+                                $qty = (float)$row['live_variant_stock'];
+                                $details = $row['variant_product_code'] ?: $details;
+                            } else {
+                                $qty = (float)$row['available_qty'];
+                            }
+                        }
+                        if ($qty <= 0) continue;
+                        $stockGroups[$owner]['name'] = $row['concern_name'] ?: ('Concern #' . $owner);
+                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit');
+                    }
+                }
+                uasort($stockGroups, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+                ?>
+                <div class="d-flex justify-content-end mb-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#damageAvailableStock"><i class="bi bi-box-seam me-1"></i>Stock</button>
+                </div>
+                <div class="modal fade" id="damageAvailableStock" tabindex="-1" aria-labelledby="damageAvailableStockTitle" aria-hidden="true">
+                    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="damageAvailableStockTitle">Available purchase stock</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <?php if (!$stockGroups): ?>
+                                    <p class="text-muted mb-0">No available purchase stock for this selection.</p>
+                                <?php endif; ?>
+                                <?php foreach ($stockGroups as $group): ?>
+                                    <h6><?= htmlspecialchars($group['name']) ?></h6>
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light"><tr><th>Type</th><th>Item</th><th>Code / Design</th><th class="text-end">Available</th></tr></thead>
+                                            <tbody>
+                                            <?php foreach ($group['items'] as $stock): ?>
+                                                <tr>
+                                                    <td><?= htmlspecialchars($stock['type']) ?></td>
+                                                    <td><?= htmlspecialchars($stock['name'] ?? '') ?></td>
+                                                    <td><?= htmlspecialchars($stock['details']) ?></td>
+                                                    <td class="text-end text-nowrap"><?= number_format($stock['qty'], 2) ?> <?= htmlspecialchars($stock['unit']) ?></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php
                     $hideDamageHeader = true;
                     require __DIR__ . '/purchase_damage.php';
                 ?>
