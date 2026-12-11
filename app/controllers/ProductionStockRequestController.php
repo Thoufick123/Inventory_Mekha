@@ -242,6 +242,19 @@ class ProductionStockRequestController extends Controller {
             }
         }
 
+        $effectiveSourceCid = (int)($editRequest['source_concern_id'] ?? $editRequest['concern_id'] ?? $cid ?? 0);
+        if ($effectiveSourceCid > 0) {
+            $effectiveSourceStocksMap = $concernStocksMap[$effectiveSourceCid] ?? [];
+        } else {
+            $effectiveSourceStocksMap = [];
+            foreach ($concernStocksMap as $cMap) {
+                if (!is_array($cMap)) continue;
+                foreach ($cMap as $vIdKey => $vQtyVal) {
+                    $effectiveSourceStocksMap[$vIdKey] = ($effectiveSourceStocksMap[$vIdKey] ?? 0.0) + (float)$vQtyVal;
+                }
+            }
+        }
+
         $this->render('production/stock_requests/index', [
             'pageTitle'        => 'Stock Requisitions & Inter-Concern Movement',
             'currentModule'    => 'request',
@@ -252,8 +265,8 @@ class ProductionStockRequestController extends Controller {
             'concerns'         => $concerns,
             'variants'         => $variants,
             'concernStocksMap' => $concernStocksMap,
-            'sourceStocksMap'  => $concernStocksMap[(int)$cid] ?? [],
-            'sourceCid'        => (int)$cid,
+            'sourceStocksMap'  => $effectiveSourceStocksMap,
+            'sourceCid'        => $effectiveSourceCid,
             'search'           => $search,
             'status'           => $status,
             'fromDate'         => $fromDate,
@@ -824,12 +837,19 @@ class ProductionStockRequestController extends Controller {
             [$id]
         );
 
+        $viewSection = strtolower(trim((string)($_GET['section'] ?? '')));
+        $senderCid = (int)($request['source_concern_id'] ?? $request['concern_id'] ?? 0);
+        $destCid = (int)($request['destination_concern_id'] ?? 0);
+        $isSendSectionView = ($viewSection === 'send')
+            || ($viewSection === '' && $cid && $senderCid === (int)$cid && $destCid !== (int)$cid);
+
         $this->render('production/stock_requests/view', [
             'pageTitle'        => "Requisition {$request['request_no']}",
             'currentModule'    => 'request',
             'request'          => $request,
             'items'            => $items,
             'audits'           => $audits,
+            'isSendSectionView' => $isSendSectionView,
             'canViewRequest'   => Auth::can('request', 'view'),
             'canCreateRequest' => Auth::can('request', 'add'),
             'canEditRequest'   => Auth::can('request', 'edit'),

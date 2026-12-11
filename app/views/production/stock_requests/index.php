@@ -242,7 +242,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         ?>
                                         <div class="d-inline-flex gap-1 align-items-center">
                                             <?php if ($canViewRequest): ?>
-                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id'] . '?section=receive') ?>"
                                                    class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
                                                     <i class="bi bi-eye me-1"></i> View
                                                 </a>
@@ -424,7 +424,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                     <td class="text-end">
                                         <div class="d-inline-flex gap-1 align-items-center">
                                             <?php if ($canViewRequest): ?>
-                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id']) ?>"
+                                                <a href="<?= \App\Core\Controller::url('/production/stock-requests/view/' . (int)$req['id'] . '?section=send') ?>"
                                                    class="btn btn-sm btn-outline-secondary fw-semibold" title="View requisition">
                                                     <i class="bi bi-eye me-1"></i> View
                                                 </a>
@@ -998,8 +998,17 @@ const initialIndentItems = <?= $editRequestItemsJson ?: '[]' ?>;
 
 // Get available stock for a given variant from the SOURCE concern
 function getSourceStock(variantId) {
-    variantId = parseInt(variantId);
-    return parseFloat(sourceStocksMap[variantId] ?? 0);
+    variantId = parseInt(variantId, 10);
+    if (sourceStocksMap && sourceStocksMap[variantId] !== undefined) {
+        return parseFloat(sourceStocksMap[variantId]) || 0;
+    }
+    const regItem = Array.isArray(indentVariantsRegistry)
+        ? indentVariantsRegistry.find(v => parseInt(v.id, 10) === variantId)
+        : null;
+    if (regItem && regItem.current_stock !== undefined) {
+        return parseFloat(regItem.current_stock) || 0;
+    }
+    return 0;
 }
 
 // Get available stock for a given concern & variant (kept for other uses)

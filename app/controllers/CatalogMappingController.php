@@ -155,40 +155,47 @@ class CatalogMappingController extends Controller
         $this->ensureSchema();
         $cid = Auth::concernId();
 
-        // Load 2-Tier Hierarchy (shared across all concerns), Attributes & HSN Master
+        // Load 2-Tier Hierarchy (shared across all concerns, deduplicated), Attributes & HSN Master
         if ($cid) {
-            $categories = DB::fetchAll('SELECT * FROM categories ORDER BY name ASC');
-            $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC');
-            $subSubcategories = [];
-            $attributes = DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]);
+            $rawCategories = DB::fetchAll(
+                'SELECT c.* FROM categories c ORDER BY c.name ASC, (c.concern_id = ?) DESC, c.id ASC',
+                [$cid]
+            );
+            $rawSubcategories = DB::fetchAll(
+                'SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC, (s.concern_id = ?) DESC, s.id ASC',
+                [$cid]
+            );
+            $attributes = DB::fetchAll(
+                'SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC',
+                [$cid]
+            );
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
             $rawSubcategories = DB::fetchAll('SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
-
-            $categories = [];
-            $seenCat = [];
-            foreach ($rawCategories as $row) {
-                $key = strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenCat[$key])) {
-                    $seenCat[$key] = true;
-                    $categories[] = $row;
-                }
-            }
-
-            $subcategories = [];
-            $seenSub = [];
-            foreach ($rawSubcategories as $row) {
-                $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenSub[$key])) {
-                    $seenSub[$key] = true;
-                    $subcategories[] = $row;
-                }
-            }
-
-            $subSubcategories = [];
-
             $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
+
+        $categories = [];
+        $seenCat = [];
+        foreach ($rawCategories as $row) {
+            $key = strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenCat[$key])) {
+                $seenCat[$key] = true;
+                $categories[] = $row;
+            }
+        }
+
+        $subcategories = [];
+        $seenSub = [];
+        foreach ($rawSubcategories as $row) {
+            $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenSub[$key])) {
+                $seenSub[$key] = true;
+                $subcategories[] = $row;
+            }
+        }
+
+        $subSubcategories = [];
 
         $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
                           COALESCE(con.name, 'Global') AS concern_name

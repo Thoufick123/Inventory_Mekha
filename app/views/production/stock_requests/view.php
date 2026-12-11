@@ -9,7 +9,7 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
 <div class="container-fluid px-0">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div class="d-flex align-items-center gap-3">
-            <a href="<?= \App\Core\Controller::url('/production/stock-requests') ?>" class="btn btn-outline-secondary btn-sm">
+            <a href="<?= \App\Core\Controller::url('/production/stock-requests' . (!empty($isSendSectionView) ? '?tab=send' : '')) ?>" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-arrow-left"></i>
             </a>
             <div>
@@ -21,11 +21,6 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
             </span>
         </div>
         <div class="d-flex gap-2">
-            <?php if ($canEditRequest && $isEditableReq): ?>
-                <a href="<?= \App\Core\Controller::url('/production/stock-requests/edit/' . (int)$request['id']) ?>" class="btn btn-outline-primary">
-                    <i class="bi bi-pencil me-1"></i> Edit
-                </a>
-            <?php endif; ?>
             <!-- Action: Cancel / Delete -->
             <?php if ($canDeleteRequest && $isCancellableReq): ?>
                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalCancelRequest">
@@ -106,38 +101,6 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
             </table>
         </div>
     </div>
-
-    <!-- Staff Reply / Notes -->
-    <?php
-        $hasReplied = false;
-        foreach ($audits as $a) {
-            if (($a['action'] ?? '') === 'REPLY') {
-                $hasReplied = true;
-                break;
-            }
-        }
-    ?>
-    <?php if ($canEditRequest && !$hasReplied && !in_array($request['status'], ['REPLIED', 'CANCELLED', 'REJECTED'], true)): ?>
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-header bg-white py-3 border-bottom">
-            <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-reply me-2 text-primary"></i>Staff Reply / Notes</h6>
-        </div>
-        <div class="card-body p-3">
-            <form method="POST" action="<?= \App\Core\Controller::url('/production/stock-requests/reply') ?>">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
-                <input type="hidden" name="request_id" value="<?= (int)$request['id'] ?>">
-                <div class="mb-2">
-                    <textarea name="reply_notes" rows="2" class="form-control form-control-sm" placeholder="Enter staff reply or notes..." required></textarea>
-                </div>
-                <div class="d-flex justify-content-end">
-                    <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold">
-                        <i class="bi bi-send me-1"></i> Save Reply
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-    <?php endif; ?>
 
     <!-- Audit Timeline -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">
