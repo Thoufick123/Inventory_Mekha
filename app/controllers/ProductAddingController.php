@@ -261,14 +261,14 @@ class ProductAddingController extends Controller
             $cid ? [$cid] : []
         );
         $subcategories = DB::fetchAll(
-            "SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code
+            "SELECT sub.*, con.name AS concern_name, con.code AS concern_code
              FROM subcategories sub
              LEFT JOIN concerns con ON con.id = sub.concern_id
              ORDER BY sub.name ASC" . ($cid ? ', (sub.concern_id = ?) DESC, sub.id ASC' : ', sub.id ASC'),
             $cid ? [$cid] : []
         );
         $subSubcategories = DB::fetchAll(
-            "SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code
+            "SELECT ssub.*, con.name AS concern_name, con.code AS concern_code
              FROM sub_subcategories ssub
              LEFT JOIN concerns con ON con.id = ssub.concern_id
              ORDER BY ssub.name ASC" . ($cid ? ', (ssub.concern_id = ?) DESC, ssub.id ASC' : ', ssub.id ASC'),

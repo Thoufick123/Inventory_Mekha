@@ -4466,28 +4466,34 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
     if (!category || !subcategory) return;
     refreshProductAddingHierarchyDatalists(category.value || '', subcategory.value || '');
 
-    const categoryId = resolveProductAddingCategoryId(category.value || '');
-    const categoryData = categoryId
-        ? getProductAddingScopedRows(productAddingCategories).find(item => String(item.id) === String(categoryId))
-        : null;
-    const quickHsn = document.getElementById(`fgQuickHsn_${fgId}`);
-    const quickGst = document.getElementById(`fgQuickGst_${fgId}`);
-    if (categoryData && quickHsn) {
-        if (categoryData.default_hsn) {
-            const matchedHsn = findHsnMasterRow(categoryData.default_hsn);
-            if (matchedHsn) {
-                setHsnInputValue(quickHsn, matchedHsn);
-            } else {
-                quickHsn.value = categoryData.default_hsn;
-                quickHsn.dataset.hsnGstRate = categoryData.default_gst_rate ?? '';
-                if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
-                    quickGst.value = categoryData.default_gst_rate;
-                }
-            }
-        } else if (quickGst && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
-            quickGst.value = categoryData.default_gst_rate;
-        }
-    }
+    const item = panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]');
+    applyHierarchyHsn(document.getElementById(`fgQuickHsn_${fgId}`), category.value, subcategory.value, item?.value);
+}
+
+function applyHierarchyHsn(input, categoryName, subcategoryName, itemName) {
+    if (!input) return;
+    const categoryId = resolveProductAddingCategoryId(categoryName);
+    const subId = categoryId && resolveProductAddingSubcategoryId(categoryId, subcategoryName);
+    const itemId = subId && resolveProductAddingSubSubcategoryId(subId, itemName);
+    const category = productAddingCategories.find(row => String(row.id) === categoryId);
+    const sub = productAddingSubcategories.find(row => String(row.id) === subId);
+    const item = productAddingSubSubcategories.find(row => String(row.id) === itemId);
+    const source = [item, sub, category].find(row => String(row?.default_hsn ?? '').trim());
+    const code = String(source?.default_hsn ?? '').trim();
+    if (!code && !input.dataset.hierarchyHsn) return;
+    setHsnInputValue(input, (code && findHsnMasterRow(code)) || {
+        hsn_code: code,
+        gst_rate: source && source === category ? category.default_gst_rate : ''
+    });
+    input.dataset.hierarchyHsn = code;
+}
+
+function applyVariantHierarchyHsn(row, fgId, rowIndex) {
+    applyHierarchyHsn(row.querySelector('.fg-variant-hsn'),
+        row.querySelector('.fg-variant-category')?.value,
+        row.querySelector('.fg-variant-subcategory')?.value,
+        row.querySelector('.fg-variant-sub-subcategory')?.value);
+    onFinishedVariantHsnChange(fgId, rowIndex);
 }
 
 function setQuickFillInlineError(fgId, message, fieldSelectors = []) {
@@ -4779,25 +4785,8 @@ function onFinishedVariantCategoryChange(fgId, rowIndex, showPopup = false) {
     const catVal = catInput?.value || '';
     const subVal = subInput?.value || '';
     refreshProductAddingHierarchyDatalists(catVal, subVal);
-    const catCheck = validateProductAddingHierarchyField(catInput, 'category', '', '', showPopup);
-    const categoryId = catCheck.id || resolveProductAddingCategoryId(catVal);
-    const categoryData = getProductAddingScopedRows(productAddingCategories)
-        .find(item => String(item.id) === categoryId);
-    const hsnInput = sourceRow.querySelector('.fg-variant-hsn');
-    if (categoryData?.default_hsn && hsnInput && !hsnInput.value) {
-        const matchedHsn = findHsnMasterRow(categoryData.default_hsn);
-        if (matchedHsn) {
-            setHsnInputValue(hsnInput, matchedHsn);
-        } else {
-            hsnInput.value = categoryData.default_hsn;
-            hsnInput.dataset.hsnGstRate = categoryData.default_gst_rate ?? '';
-        }
-        if ((hsnInput.dataset.hsnGstRate === '' || hsnInput.dataset.hsnGstRate === undefined)
-            && categoryData.default_gst_rate !== null && categoryData.default_gst_rate !== '') {
-            hsnInput.dataset.hsnGstRate = categoryData.default_gst_rate;
-        }
-        onFinishedVariantHsnChange(fgId, rowIndex);
-    }
+    validateProductAddingHierarchyField(catInput, 'category', '', '', showPopup);
+    applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
 
@@ -4822,6 +4811,7 @@ function onFinishedVariantSubcategoryChange(fgId, rowIndex, showPopup = false) {
     const subVal = subInput?.value || '';
     refreshProductAddingHierarchyDatalists(catVal, subVal);
     validateProductAddingHierarchyField(subInput, 'subcategory', catVal, '', showPopup);
+    applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
 
@@ -4836,6 +4826,7 @@ function onFinishedVariantSubSubcategoryChange(fgId, rowIndex, showPopup = false
     if (nameHidden) {
         nameHidden.value = (subSubInput?.value || '').trim().slice(0, 150);
     }
+    applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
 

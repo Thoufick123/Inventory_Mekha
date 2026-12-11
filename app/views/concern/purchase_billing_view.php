@@ -80,7 +80,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
     $billAttachments[] = (string)$bill['attachment_path'];
 }
 ?>
-<div class="container-fluid px-0">
+<div class="container-fluid px-0<?= ($currentModule ?? '') === 'product_adding' ? ' product-adding-detail' : '' ?>">
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 d-print-none">
         <div>
@@ -138,6 +138,18 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 padding: .35rem .55rem;
                 line-height: 1.35;
                 font-variant-numeric: tabular-nums;
+            }
+            .product-adding-detail > .d-print-none,
+            .product-adding-detail #paneInteractive > .mb-3 {
+                margin-bottom: .5rem !important;
+            }
+            .product-adding-detail #viewModeTabs .nav-link,
+            .product-adding-detail #paneInteractive .card-header {
+                padding: .35rem .65rem !important;
+            }
+            .product-adding-detail #paneInteractive .table > :not(caption) > tr > * {
+                padding: .22rem .4rem;
+                line-height: 1.25;
             }
             #paneInteractive .bill-overview { min-width: 36rem; table-layout: fixed; }
             #paneInteractive .bill-overview td { overflow-wrap: anywhere; }
