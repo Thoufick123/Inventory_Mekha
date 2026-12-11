@@ -9,23 +9,32 @@ $canDeleteHierarchy = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hie
 $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::csrfToken());
 ?>
 <style>
-    .compact-hierarchy-table {
-        table-layout: auto;
+    .catalog-tables .table {
         width: 100%;
+        font-size: .82rem;
+        font-variant-numeric: tabular-nums;
     }
-    .compact-hierarchy-table > :not(caption) > * > * {
-        padding: 0.3rem 0.35rem;
+    .catalog-tables .table > :not(caption) > tr > * {
+        padding: .3rem .45rem;
+        line-height: 1.25;
         vertical-align: middle;
     }
-    .compact-hierarchy-table tbody .badge {
-        font-size: 0.66rem;
+    .catalog-tables .table th {
+        white-space: nowrap;
+    }
+    .catalog-tables .table .badge {
+        max-width: 100%;
         white-space: normal;
     }
+    .catalog-tables .card-header {
+        flex-wrap: wrap;
+        gap: .35rem;
+    }
 </style>
-<div class="row g-3">
+<div class="row g-3 catalog-tables">
 
     <!-- 1. MAIN CATEGORIES (TIER-1) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -39,6 +48,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -98,12 +108,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php endif; ?>
                         </tbody>
                     </table>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- 2. SUBCATEGORIES (TIER-2) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -117,6 +128,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
@@ -179,7 +191,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     </div>
 
     <!-- 3. ITEM NAMES (TIER-3) -->
-    <div class="col-lg-4">
+    <div class="col-12 col-xxl-4">
         <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
@@ -541,7 +553,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     </div>
                 <?php else: ?>
                     <div class="table-responsive" style="max-height: 480px;">
-                        <table class="table table-sm table-hover align-middle mb-0">
+                        <table class="table table-sm table-bordered table-hover align-middle mb-0">
                             <thead class="table-light position-sticky top-0" style="z-index: 1;">
                                 <tr>
                                     <th class="ps-3 text-nowrap">Variant ID &amp; QR</th>
