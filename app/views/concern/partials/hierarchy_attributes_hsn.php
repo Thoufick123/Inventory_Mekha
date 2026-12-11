@@ -195,6 +195,9 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <tr>
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($sc['name']) ?></strong>
+                                            <?php if (!empty($sc['default_hsn'])): ?>
+                                                <small class="text-muted">HSN <?= htmlspecialchars($sc['default_hsn']) ?></small>
+                                            <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;">Parent: <span class="badge bg-light text-dark border"><?= htmlspecialchars($sc['category_name']) ?></span></div>
                                         </td>
                                         <td class="text-center text-nowrap">
@@ -215,6 +218,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 border-0 shadow-none" title="Edit Subcategory" onclick='openEditHierarchyModal("subcategory", <?= json_encode([
                     'id' => (int) $sc['id'],
                     'category_id' => (int) $sc['category_id'],
+                    'default_hsn' => (string) ($sc['default_hsn'] ?? ''),
                     'name' => (string) $sc['name'],
                     'code' => (string) ($sc['code'] ?? ''),
                 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
@@ -278,6 +282,9 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <tr>
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($ssc['name']) ?></strong>
+                                            <?php if (!empty($ssc['default_hsn'])): ?>
+                                                <small class="text-muted">HSN <?= htmlspecialchars($ssc['default_hsn']) ?></small>
+                                            <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($ssc['category_name']) ?> &rsaquo; <?= htmlspecialchars($ssc['subcategory_name'] ?? 'General') ?></div>
                                         </td>
                                         <td class="text-center text-nowrap">
@@ -299,6 +306,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 "id" => (int)$ssc["id"],
                                                 "category_id" => (int)($ssc["category_id"] ?? 0),
                                                 "subcategory_id" => (int)($ssc["subcategory_id"] ?? 0),
+                    'default_hsn' => (string) ($ssc['default_hsn'] ?? ''),
                                                 "name" => (string)$ssc["name"],
                                                 "code" => (string)($ssc["code"] ?? ""),
                                             ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
@@ -359,6 +367,10 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Item Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Formal Shirt, Printed Frock" required>
+                </div>
+                <div class="mb-2">
+                    <label for="itemNameHsn" class="form-label small fw-semibold">HSN Code</label>
+                    <input type="text" name="default_hsn" id="itemNameHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" autocomplete="off" maxlength="8">
                 </div>
             </div>
             <div class="modal-footer bg-light">
@@ -827,6 +839,10 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <label class="form-label small fw-semibold">Short Code</label>
                     <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. SH, BD, TS" maxlength="10">
                 </div>
+                <div class="mb-2">
+                    <label for="subcategoryHsn" class="form-label small fw-semibold">HSN Code</label>
+                    <input type="text" name="default_hsn" id="subcategoryHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" autocomplete="off" maxlength="8">
+                </div>
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
@@ -1181,7 +1197,8 @@ function openEditHierarchyModal(tier, data) {
 
     catWrap.classList.add('d-none');
     subWrap.classList.add('d-none');
-    hsnWrap.classList.add('d-none');
+    hsnWrap.classList.remove('d-none');
+    document.getElementById('editHierarchyHsn').value = data.default_hsn || '';
     gstWrap.classList.add('d-none');
     catSel.required = false;
     subSel.required = false;
@@ -1190,9 +1207,7 @@ function openEditHierarchyModal(tier, data) {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-primary me-1.5"></i> Edit Main Category';
         nameLabel.innerHTML = 'Category Name <span class="text-danger">*</span>';
         codeWrap.className = 'col-md-4';
-        hsnWrap.classList.remove('d-none');
         gstWrap.classList.remove('d-none');
-        document.getElementById('editHierarchyHsn').value = data.default_hsn || '';
         document.getElementById('editHierarchyGst').value = data.default_gst_rate ?? '';
     } else if (tier === 'subcategory') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-info me-1.5"></i> Edit Subcategory';

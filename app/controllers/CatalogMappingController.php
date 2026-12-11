@@ -85,6 +85,12 @@ class CatalogMappingController extends Controller
                 DB::query('ALTER TABLE `subcategories` ADD COLUMN code VARCHAR(20) NULL AFTER name');
             }
 
+            foreach (['subcategories', 'sub_subcategories'] as $table) {
+                if (!DB::fetch("SHOW COLUMNS FROM `{$table}` LIKE 'default_hsn'")) {
+                    DB::query("ALTER TABLE `{$table}` ADD COLUMN default_hsn VARCHAR(50) NULL");
+                }
+            }
+
             // 5. Ensure variant fields used when creating catalog size variants
             $variantColumns = array_column(DB::fetchAll('DESCRIBE `variants`'), 'Field');
             if (!in_array('catalog_id', $variantColumns, true)) {
@@ -1109,10 +1115,11 @@ class CatalogMappingController extends Controller
                     }
                 }
 
+                $hsn = $this->optionalHierarchyHsn($_POST['default_hsn'] ?? '');
                 DB::query(
-                    "INSERT INTO subcategories (concern_id, category_id, name, code, status, created_at)
-                     VALUES (?, ?, ?, ?, 'active', NOW())",
-                    [$cid, $catId, $name, $code]
+                    "INSERT INTO subcategories (concern_id, category_id, name, code, default_hsn, status, created_at)
+                     VALUES (?, ?, ?, ?, ?, 'active', NOW())",
+                    [$cid, $catId, $name, $code, $hsn]
                 );
                 $newId = (int) DB::lastInsertId();
                 $msg = "Subcategory '{$name}' created successfully.";
@@ -1160,10 +1167,11 @@ class CatalogMappingController extends Controller
                     }
                 }
 
+                $hsn = $this->optionalHierarchyHsn($_POST['default_hsn'] ?? '');
                 DB::query(
-                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, status, created_at)
-                     VALUES (?, ?, ?, ?, 'active', NOW())",
-                    [$cid, $subcatId, $name, $code]
+                    "INSERT INTO sub_subcategories (concern_id, subcategory_id, name, code, default_hsn, status, created_at)
+                     VALUES (?, ?, ?, ?, ?, 'active', NOW())",
+                    [$cid, $subcatId, $name, $code, $hsn]
                 );
                 $newId = (int) DB::lastInsertId();
                 $msg = "Item Name '{$name}' created successfully.";
@@ -1552,6 +1560,14 @@ class CatalogMappingController extends Controller
         $this->redirect($returnUrl);
     }
 
+    private function optionalHierarchyHsn($value): ?string
+    {
+        if (!is_string($value) || !preg_match('/^(?:[0-9]{4}(?:[0-9]{2}){0,2})?$/D', trim($value))) {
+            throw new Exception('Enter a 4, 6 or 8 digit HSN code, or leave it blank.');
+        }
+        return trim($value) === '' ? null : trim($value);
+    }
+
     public function updateHierarchy(): void
     {
         $this->ensureSchema();
@@ -1620,8 +1636,8 @@ class CatalogMappingController extends Controller
                     throw new Exception("Duplicate Subcategory: '{$dup['name']}' [{$dup['code']}] already exists under this category.");
                 }
                 DB::query(
-                    'UPDATE subcategories SET category_id = ?, name = ?, code = ? WHERE id = ?',
-                    [$catId, $name, $code, $id]
+                    'UPDATE subcategories SET category_id = ?, name = ?, code = ?, default_hsn = ? WHERE id = ?',
+                    [$catId, $name, $code, $this->optionalHierarchyHsn($_POST['default_hsn'] ?? $existing['default_hsn'] ?? ''), $id]
                 );
                 $this->flash('success', "Subcategory '{$name}' updated successfully.");
             } else {
@@ -1646,8 +1662,8 @@ class CatalogMappingController extends Controller
                     throw new Exception("Duplicate Item Name: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
                 }
                 DB::query(
-                    'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ? WHERE id = ?',
-                    [$subcatId, $name, $code, $id]
+                    'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ?, default_hsn = ? WHERE id = ?',
+                    [$subcatId, $name, $code, $this->optionalHierarchyHsn($_POST['default_hsn'] ?? $existing['default_hsn'] ?? ''), $id]
                 );
                 $this->flash('success', "Item Name '{$name}' updated successfully.");
             }
@@ -1735,7 +1751,7 @@ class CatalogMappingController extends Controller
                 }
                 $code = $hsn['hsn_code'];
                 $catalogCount = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE hsn_code = ?', [$code]);
-                $categoryCount = (int) DB::fetchValue('SELECT COUNT(*) FROM categories WHERE default_hsn = ?', [$code]);
+                $categoryCount = (int) DB::fetchValue('SELECT (SELECT COUNT(*) FROM categories WHERE default_hsn = ?) + (SELECT COUNT(*) FROM subcategories WHERE default_hsn = ?) + (SELECT COUNT(*) FROM sub_subcategories WHERE default_hsn = ?)', [$code, $code, $code]);
                 if ($catalogCount > 0 || $categoryCount > 0) {
                     DB::query('UPDATE hsn_masters SET is_active = 0 WHERE id = ?', [$id]);
                     $this->flash('success', "HSN Code '{$code}' is currently linked and was deactivated rather than deleted.");
