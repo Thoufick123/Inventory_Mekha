@@ -82,6 +82,11 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
                 <thead>
                     <tr>
                         <th>Variant Style</th>
+                        <th scope="col" class="text-end text-nowrap">Requested</th>
+                        <th scope="col" class="text-end text-nowrap">Dispatched</th>
+                        <th scope="col" class="text-end text-nowrap">In transit</th>
+                        <th scope="col" class="text-end text-nowrap">Received</th>
+                        <th scope="col" class="text-end text-nowrap">Shortage</th>
                         <th class="text-center">Source Live Available</th>
                     </tr>
                 </thead>
@@ -92,6 +97,11 @@ $isDeletableReq   = in_array($reqStatusUpper, ['CANCELLED', 'REJECTED'], true) &
                                 <div class="fw-bold text-dark"><?= htmlspecialchars($item['variant_name']) ?></div>
                                 <small class="text-muted">Size: <?= htmlspecialchars($item['size'] ?? 'Standard') ?></small>
                             </td>
+                            <td class="text-end"><?= number_format((float)($item['requested_qty'] ?? 0), 2) ?></td>
+                            <td class="text-end"><?= number_format((float)($item['dispatched_qty'] ?? 0), 2) ?></td>
+                            <td class="text-end"><?= number_format((float)($item['in_transit_qty'] ?? 0), 2) ?></td>
+                            <td class="text-end"><?= number_format((float)($item['received_qty'] ?? 0), 2) ?></td>
+                            <td class="text-end"><?= number_format((float)($item['shortage_qty'] ?? 0), 2) ?></td>
                             <td class="text-center">
                                 <span class="badge bg-light text-dark border"><?= number_format((float)($item['live_source_available'] ?? 0), 2) ?> in store</span>
                             </td>
