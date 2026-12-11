@@ -436,7 +436,7 @@ class ProductionController extends Controller {
                 SELECT pr.*, 
                        pbi.item_code AS original_piece_tag, pbi.item_name AS roll_material, pbi.color AS roll_color, pbi.unit AS roll_unit, pbi.qty AS original_roll_qty,
                        cat.name AS category_name, sub.name AS subcategory_name, subsub.name AS subsub_name,
-                       COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name)) AS catalog_style_name,
+                       COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name, subsub.name)) AS catalog_style_name,
                        c.style_code AS catalog_style_code
                 FROM program_rolls pr
                 LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
@@ -705,7 +705,7 @@ class ProductionController extends Controller {
                 SELECT pr.*, 
                        pbi.item_code AS original_piece_tag, pbi.item_name AS roll_material, pbi.color AS roll_color, pbi.unit AS roll_unit, pbi.qty AS original_roll_qty,
                        cat.name AS category_name, sub.name AS subcategory_name, subsub.name AS subsub_name,
-                       COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name)) AS catalog_style_name,
+                       COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name, subsub.name)) AS catalog_style_name,
                        c.style_code AS catalog_style_code
                 FROM program_rolls pr
                 LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
@@ -1223,10 +1223,11 @@ class ProductionController extends Controller {
     private function resolveOrCreateProgramHierarchy(int $concernId, array $roll): array {
         $catId = !empty($roll['category_id']) ? (int)$roll['category_id'] : null;
         $subcatId = !empty($roll['subcategory_id']) ? (int)$roll['subcategory_id'] : null;
-        $subSubcatId = null;
+        $subSubcatId = !empty($roll['sub_sub_category_id']) ? (int)$roll['sub_sub_category_id'] : null;
 
         $catName = trim((string)($roll['category_name'] ?? ''));
         $subcatName = trim((string)($roll['subcategory_name'] ?? ''));
+        $subSubcatName = trim((string)($roll['sub_subcategory_name'] ?? ''));
 
         if (!$catId && $catName !== '') {
             $existingCat = DB::fetch(
@@ -1259,10 +1260,30 @@ class ProductionController extends Controller {
             $subcatId = (int)$existingSub['id'];
         }
 
+        if (!$subSubcatId && $subSubcatName !== '') {
+            if (!$subcatId) {
+                throw new \InvalidArgumentException("Please select a valid Sub Category from Catalog Management before choosing Item Name '{$subSubcatName}'.");
+            }
+            $existingSubSub = DB::fetch(
+                "SELECT id FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcatId, $subSubcatName, $concernId, $concernId]
+            );
+            if (!$existingSubSub) {
+                throw new \InvalidArgumentException("Item Name '{$subSubcatName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
+            }
+            $subSubcatId = (int)$existingSubSub['id'];
+        }
+        if (!$subSubcatId) {
+            throw new \InvalidArgumentException('Item Name is required. Please select a valid Item Name from Catalog Management.');
+        }
+
         return [
             'category_id' => $catId,
             'subcategory_id' => $subcatId,
-            'sub_sub_category_id' => null,
+            'sub_sub_category_id' => $subSubcatId,
         ];
     }
 
@@ -1665,7 +1686,7 @@ class ProductionController extends Controller {
             "SELECT pr.*, 
                     pbi.item_code AS original_piece_tag, pbi.item_name AS roll_material, pbi.color AS roll_color, pbi.unit AS roll_unit, pbi.qty AS original_roll_qty,
                     cat.name AS category_name, sub.name AS subcategory_name, subsub.name AS subsub_name,
-                    COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name)) AS catalog_style_name,
+                    COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name, subsub.name)) AS catalog_style_name,
                     c.style_code AS catalog_style_code
              FROM program_rolls pr
              LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
@@ -1737,7 +1758,7 @@ class ProductionController extends Controller {
             "SELECT pr.*, 
                     pbi.item_code AS original_piece_tag, pbi.item_name AS roll_material, pbi.color AS roll_color, pbi.unit AS roll_unit, pbi.qty AS original_roll_qty,
                     cat.name AS category_name, sub.name AS subcategory_name, subsub.name AS subsub_name,
-                    COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name)) AS catalog_style_name,
+                    COALESCE(c.name, CONCAT_WS(' > ', cat.name, sub.name, subsub.name)) AS catalog_style_name,
                     c.style_code AS catalog_style_code
              FROM program_rolls pr
              LEFT JOIN purchase_bill_items pbi ON pr.purchase_bill_item_id = pbi.id
@@ -3267,7 +3288,7 @@ class ProductionController extends Controller {
             $totalWeight += $weight;
             $totalPrice += $price;
 
-            $hierParts = array_filter([$r['category_name'] ?? '', $r['subcategory_name'] ?? '']);
+            $hierParts = array_filter([$r['category_name'] ?? '', $r['subcategory_name'] ?? '', $r['subsub_name'] ?? '']);
             $r['hierarchy_display'] = !empty($hierParts) ? implode(' > ', $hierParts) : '';
             if (empty($r['roll_catalog_name']) && !empty($r['hierarchy_display'])) {
                 $r['roll_catalog_name'] = $r['hierarchy_display'];
@@ -3688,7 +3709,7 @@ class ProductionController extends Controller {
         $batchCatalogs = [];
         foreach ($items as $it) {
             $catIdKey = (int)($it['catalog_id'] ?? 0);
-            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? ''))]));
+            $hierLabel = implode(' › ', array_filter([trim((string)($it['category_name'] ?? '')), trim((string)($it['subcategory_name'] ?? '')), trim((string)($it['sub_subcategory_name'] ?? ''))]));
             $dispName = trim((string)($it['catalog_name'] ?? '')) ?: $hierLabel;
             $groupKey = $catIdKey > 0 ? ('id:' . $catIdKey) : ($dispName !== '' ? ('h:' . $dispName) : '');
             if ($groupKey !== '' && !isset($batchCatalogs[$groupKey])) {
@@ -3866,7 +3887,7 @@ class ProductionController extends Controller {
             $sumRollWeight += $weight;
             $sumRollPrice += $price;
 
-            $hierParts = array_filter([$r['category_name'] ?? '', $r['subcategory_name'] ?? '']);
+            $hierParts = array_filter([$r['category_name'] ?? '', $r['subcategory_name'] ?? '', $r['subsub_name'] ?? '']);
             $r['hierarchy_display'] = !empty($hierParts) ? implode(' > ', $hierParts) : '';
             if (empty($r['roll_catalog_name']) && !empty($r['hierarchy_display'])) {
                 $r['roll_catalog_name'] = $r['hierarchy_display'];
@@ -5139,7 +5160,7 @@ class ProductionController extends Controller {
             }
 
             if (!$catName) {
-                $hierParts = array_filter([$it['category_name'] ?? '', $it['subcategory_name'] ?? '']);
+                $hierParts = array_filter([$it['category_name'] ?? '', $it['subcategory_name'] ?? '', $it['subsub_name'] ?? '']);
                 if (!empty($hierParts)) {
                     $catName = implode(' > ', $hierParts);
                     $catCode = 'HIER';

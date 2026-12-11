@@ -884,7 +884,7 @@ class QrFinderService {
                 $subSubName = (string)(DB::fetchValue("SELECT name FROM sub_subcategories WHERE id = ?", [(int)$stitchRow['roll_sub_subcategory_id']]) ?? '');
             }
         }
-        $hierarchy = implode(' / ', array_filter([$catName, $subName]));
+        $hierarchy = implode(' / ', array_filter([$catName, $subName, $subSubName]));
 
         $selling = (float)($variant['price'] ?? 0);
         $mrp = (float)($variant['mrp'] ?? 0);

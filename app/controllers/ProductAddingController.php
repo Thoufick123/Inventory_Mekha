@@ -268,7 +268,10 @@ class ProductAddingController extends Controller
             "SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id{$subScope} ORDER BY sub.name ASC",
             $categoryParams
         );
-        $subSubcategories = [];
+        $subSubcategories = DB::fetchAll(
+            "SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id{$subSubScope} ORDER BY ssub.name ASC",
+            $categoryParams
+        );
         $productAttributes = DB::fetchAll(
             $cid
                 ? 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type, sort_order'
@@ -431,15 +434,16 @@ class ProductAddingController extends Controller
         }
         unset($billRow);
 
-        // Fetch 2-Tier Hierarchy, Attributes & HSN Master for Product Adding
+        // Fetch 3-Tier Hierarchy, Attributes & HSN Master for Product Adding
         if ($cid) {
             $categories = DB::fetchAll('SELECT * FROM categories WHERE concern_id = ? ORDER BY name ASC', [$cid]);
             $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id WHERE s.concern_id = ? ORDER BY s.name ASC', [$cid]);
-            $subSubcategories = [];
+            $subSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id WHERE ss.concern_id = ? ORDER BY ss.name ASC', [$cid]);
             $attributes = DB::fetchAll('SELECT * FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type ASC, sort_order ASC', [$cid]);
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
             $rawSubcategories = DB::fetchAll('SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
+            $rawSubSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
 
             $categories = [];
             $seenCat = [];
@@ -462,6 +466,14 @@ class ProductAddingController extends Controller
             }
 
             $subSubcategories = [];
+            $seenSubSub = [];
+            foreach ($rawSubSubcategories as $row) {
+                $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
+                if (!isset($seenSubSub[$key])) {
+                    $seenSubSub[$key] = true;
+                    $subSubcategories[] = $row;
+                }
+            }
 
             $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
@@ -572,7 +584,7 @@ class ProductAddingController extends Controller
         if (!DB::fetchValue('SELECT id FROM concerns WHERE id = ?', [$concernId])) {
             $respond(false, ['message' => 'The selected concern does not exist.'], 422);
         }
-        if (!in_array($tier, ['category', 'subcategory'], true)) {
+        if (!in_array($tier, ['category', 'subcategory', 'subsubcategory'], true)) {
             $respond(false, ['message' => 'Choose a valid category level.'], 422);
         }
         if ($name === '' || mb_strlen($name) > 100) {
@@ -743,7 +755,7 @@ class ProductAddingController extends Controller
         $value = trim((string) ($_POST['attribute_value'] ?? ''));
         $categoryId = max(0, (int) ($_POST['category_id'] ?? 0));
         $subcategoryId = max(0, (int) ($_POST['subcategory_id'] ?? 0));
-        $subSubcategoryId = 0;
+        $subSubcategoryId = max(0, (int) ($_POST['sub_sub_category_id'] ?? 0));
 
         $respond = static function (bool $success, array $data = [], int $status = 200): void {
             http_response_code($status);
@@ -867,7 +879,7 @@ class ProductAddingController extends Controller
         $styleName = trim($_POST['name'] ?? '');
         $categoryId = (int) ($_POST['category_id'] ?? 0);
         $subcategoryId = (int) ($_POST['subcategory_id'] ?? 0) ?: null;
-        $subSubcategoryId = null;
+        $subSubcategoryId = (int) ($_POST['sub_sub_category_id'] ?? 0) ?: null;
         $hsnCode = trim($_POST['hsn_code'] ?? '');
         $gstRate = (float) ($_POST['gst_rate'] ?? 0);
         $color = trim($_POST['color'] ?? '');
@@ -878,8 +890,8 @@ class ProductAddingController extends Controller
         $sizes = $_POST['sizes'] ?? [];
         $quantities = $_POST['quantities'] ?? [];
 
-        if ($styleCode === '' || $styleName === '' || $categoryId <= 0) {
-            $this->flash('error', 'Style code, product name, and main category are required.');
+        if ($styleCode === '' || $styleName === '' || $categoryId <= 0 || !$subSubcategoryId) {
+            $this->flash('error', 'Style code, product name, main category, and item name are required.');
             $this->redirect('/m/product_adding');
         }
         if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode) || $gstRate < 0 || $gstRate > 100) {
@@ -899,12 +911,13 @@ class ProductAddingController extends Controller
             }
 
             $sub = $subcategoryId ? DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$subcategoryId]) : null;
+            $subSub = $subSubcategoryId ? DB::fetch('SELECT * FROM sub_subcategories WHERE id = ?', [$subSubcategoryId]) : null;
 
             $mainCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($cat['code'] ?? $cat['name'])) ?: 'XX');
             $subCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($sub['code'] ?? $sub['name'] ?? '')) ?: 'XX');
-            $subSubCode = '';
-            $wholeCode = substr($mainCode, 0, 2) . substr($subCode, 0, 2);
-            $path = implode(' > ', array_filter([$cat['name'] ?? '', $sub['name'] ?? '']));
+            $subSubCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($subSub['code'] ?? $subSub['name'] ?? '')) ?: 'XX');
+            $wholeCode = substr($mainCode, 0, 2) . substr($subCode, 0, 2) . substr($subSubCode, 0, 2);
+            $path = implode(' > ', array_filter([$cat['name'] ?? '', $sub['name'] ?? '', $subSub['name'] ?? '']));
 
             $catalogId = (int) DB::fetchValue(
                 "SELECT id FROM catalogs WHERE concern_id = ? AND style_code = ? AND source_module = 'product_adding' LIMIT 1",

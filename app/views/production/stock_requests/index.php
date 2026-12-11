@@ -595,6 +595,10 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                         <datalist id="indentFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
                         <datalist id="indentFilterProductList"></datalist>
                     </div>
@@ -634,6 +638,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                     $ivCatParts = array_filter([
                                         trim((string)($iv['category_name'] ?? '')),
                                         trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
                                     ]);
                                 ?>
                                     <tr class="indent-stock-row"
@@ -644,6 +649,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
                                         data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($ivPriceStr) ?>"
                                         data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
@@ -740,6 +746,10 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                         <datalist id="indentFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
                         <datalist id="indentFilterProductList"></datalist>
                     </div>
@@ -779,6 +789,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                     $ivCatParts = array_filter([
                                         trim((string)($iv['category_name'] ?? '')),
                                         trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
                                     ]);
                                 ?>
                                     <tr class="indent-stock-row"
@@ -789,6 +800,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
                                         data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($ivPriceStr) ?>"
                                         data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
@@ -900,6 +912,10 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                         <datalist id="indentFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="indentFilterSubSubcategory" list="indentFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
+                        <datalist id="indentFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="indentFilterProduct" list="indentFilterProductList" class="form-control form-control-sm" placeholder="Product name..." oninput="filterIndentAvailableStocks()" onchange="filterIndentAvailableStocks()" autocomplete="off">
                         <datalist id="indentFilterProductList"></datalist>
                     </div>
@@ -939,6 +955,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                     $ivCatParts = array_filter([
                                         trim((string)($iv['category_name'] ?? '')),
                                         trim((string)($iv['subcategory_name'] ?? '')),
+                                        trim((string)($iv['sub_subcategory_name'] ?? '')),
                                     ]);
                                 ?>
                                     <tr class="indent-stock-row"
@@ -949,6 +966,7 @@ $canDeleteRequest = $canDeleteRequest ?? \App\Core\Auth::can('request', 'delete'
                                         data-size="<?= htmlspecialchars((string)($iv['size'] ?? 'Free')) ?>"
                                         data-category="<?= htmlspecialchars((string)($iv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string)($iv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string)($iv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($iv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($ivPriceStr) ?>"
                                         data-stock="<?= (int)($iv['current_stock'] ?? 0) ?>"
@@ -1097,7 +1115,7 @@ function populateIndentFilterDatalist(listId, values) {
 }
 
 function clearIndentStockFilters() {
-    ['indentFilterCategory', 'indentFilterSubcategory', 'indentFilterProduct', 'indentFilterAttribute', 'indentFilterPrice'].forEach(id => {
+    ['indentFilterCategory', 'indentFilterSubcategory', 'indentFilterSubSubcategory', 'indentFilterProduct', 'indentFilterAttribute', 'indentFilterPrice'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
@@ -1130,16 +1148,18 @@ function filterIndentAvailableStocks() {
     const rows = Array.from(document.querySelectorAll('#indentAvailableStockTbody tr.indent-stock-row'));
     const qCat = (document.getElementById('indentFilterCategory')?.value || '').trim().toLowerCase();
     const qSub = (document.getElementById('indentFilterSubcategory')?.value || '').trim().toLowerCase();
+    const qSsub = (document.getElementById('indentFilterSubSubcategory')?.value || '').trim().toLowerCase();
     const qProd = (document.getElementById('indentFilterProduct')?.value || '').trim().toLowerCase();
     const qAttr = (document.getElementById('indentFilterAttribute')?.value || '').trim().toLowerCase();
     const qPrice = (document.getElementById('indentFilterPrice')?.value || '').trim().toLowerCase();
 
-    const cats = [], subs = [], prods = [], attrs = [], prices = [];
+    const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
     let visibleCount = 0;
 
     rows.forEach(row => {
         const oCat = row.dataset.category || '';
         const oSub = row.dataset.subcategory || '';
+        const oSsub = row.dataset.subsubcategory || '';
         const oName = row.dataset.name || '';
         const oSku = row.dataset.sku || '';
         const oFullCode = row.dataset.fullCode || '';
@@ -1149,6 +1169,7 @@ function filterIndentAvailableStocks() {
 
         if (oCat) cats.push(oCat);
         if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+        if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
         if (oName) prods.push(oName);
         if (oAttr) {
             oAttr.split(',').forEach(part => { const t = part.trim(); if (t) attrs.push(t); });
@@ -1159,6 +1180,7 @@ function filterIndentAvailableStocks() {
 
         const isVisible = (!qCat || oCat.toLowerCase().includes(qCat))
             && (!qSub || oSub.toLowerCase().includes(qSub))
+            && (!qSsub || oSsub.toLowerCase().includes(qSsub))
             && (!qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd) || oFullCode.toLowerCase().includes(qProd))
             && (!qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr))
             && (!qPrice || oPrice.toLowerCase().includes(qPrice));
@@ -1168,6 +1190,7 @@ function filterIndentAvailableStocks() {
 
     populateIndentFilterDatalist('indentFilterCategoryList', cats);
     populateIndentFilterDatalist('indentFilterSubcategoryList', subs);
+    populateIndentFilterDatalist('indentFilterSubSubcategoryList', ssubs);
     populateIndentFilterDatalist('indentFilterProductList', prods);
     populateIndentFilterDatalist('indentFilterAttributeList', attrs);
     populateIndentFilterDatalist('indentFilterPriceList', prices);

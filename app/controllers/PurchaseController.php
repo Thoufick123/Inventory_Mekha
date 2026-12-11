@@ -684,7 +684,7 @@ class PurchaseController extends Controller
         if ($isProductAddingEdit) {
             $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id WHERE cat.status = 'active' ORDER BY cat.name ASC");
             $subcategories = DB::fetchAll("SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id WHERE sub.status = 'active' ORDER BY sub.name ASC");
-            $subSubcategories = [];
+            $subSubcategories = DB::fetchAll("SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id WHERE ssub.status = 'active' ORDER BY ssub.name ASC");
             $productAttributes = DB::fetchAll(
                 $cid
                     ? 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type, sort_order'
@@ -2369,7 +2369,13 @@ class PurchaseController extends Controller
         $requestedCode = strtoupper(trim((string) ($draft['product_code'] ?? '')));
         $categoryId = (int) ($draft['category_id'] ?? 0);
         $subcategoryId = (int) ($draft['subcategory_id'] ?? 0) ?: null;
-        $subSubcategoryId = null;
+        $subSubcategoryId = (int) ($draft['sub_sub_category_id'] ?? 0) ?: null;
+        if ($variantName === '' && $subSubcategoryNameInput !== '') {
+            $variantName = $subSubcategoryNameInput;
+        }
+        if ($styleName === '' && $subSubcategoryNameInput !== '') {
+            $styleName = $subSubcategoryNameInput;
+        }
         $size = trim((string) ($draft['size'] ?? ''));
         $color = trim((string) ($draft['color'] ?? ''));
         $weight = (float) ($draft['weight'] ?? 0);
@@ -2468,6 +2474,39 @@ class PurchaseController extends Controller
         }
 
         $subSubcategory = null;
+        if ($subSubcategoryId) {
+            if (!$subcategoryId) {
+                throw new Exception('Choose a subcategory before selecting an Item Name.');
+            }
+            $subSubcategory = DB::fetch(
+                'SELECT id, name FROM sub_subcategories
+                 WHERE id = ? AND subcategory_id = ?
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)',
+                [$subSubcategoryId, $subcategoryId, $concernId]
+            );
+            if (!$subSubcategory) {
+                throw new Exception('The selected Item Name does not belong to the chosen subcategory.');
+            }
+        } elseif ($subSubcategoryNameInput !== '') {
+            if (!$subcategoryId) {
+                throw new Exception('Select a subcategory before selecting an Item Name.');
+            }
+            $subSubcategory = DB::fetch(
+                "SELECT id, name FROM sub_subcategories
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$subcategoryId, $subSubcategoryNameInput, $concernId, $concernId]
+            );
+            if ($subSubcategory) {
+                $subSubcategoryId = (int) $subSubcategory['id'];
+            } else {
+                throw new Exception('Select a valid Item Name created in Catalog Management.');
+            }
+        }
+        if (!$subSubcategoryId) {
+            throw new Exception('Item Name is required. Select a valid Item Name created in Catalog Management.');
+        }
 
         $gstRate = 0.0;
         if ($hsnCode !== '') {
@@ -2540,11 +2579,12 @@ class PurchaseController extends Controller
 
             $categoryCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $category['name']) ?: 'CAT');
             $subcategoryCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($subcategory['name'] ?? '')) ?: 'SUB');
-            $subSubcategoryCode = '';
-            $shortCode = substr($categoryCode, 0, 2) . substr($subcategoryCode, 0, 2);
+            $subSubcategoryCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($subSubcategory['name'] ?? '')) ?: 'IN');
+            $shortCode = substr($categoryCode, 0, 2) . substr($subcategoryCode, 0, 2) . substr($subSubcategoryCode, 0, 2);
             $hierarchyPath = implode(' > ', array_filter([
                 $category['name'] ?? '',
                 $subcategory['name'] ?? '',
+                $subSubcategory['name'] ?? '',
             ]));
 
             DB::query(

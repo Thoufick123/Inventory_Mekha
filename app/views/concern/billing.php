@@ -1158,6 +1158,10 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <datalist id="posFilterSubcategoryList"></datalist>
                     </div>
                     <div class="col-6 col-md-2">
+                        <input type="text" id="posFilterSubSubcategory" list="posFilterSubSubcategoryList" class="form-control form-control-sm" placeholder="Item Name..." autocomplete="off">
+                        <datalist id="posFilterSubSubcategoryList"></datalist>
+                    </div>
+                    <div class="col-6 col-md-2">
                         <input type="text" id="posFilterProduct" list="posFilterProductList" class="form-control form-control-sm" placeholder="Product name..." autocomplete="off">
                         <datalist id="posFilterProductList"></datalist>
                     </div>
@@ -1205,6 +1209,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                     $pvCatParts = array_filter([
                                         trim((string) ($pv['category_name'] ?? '')),
                                         trim((string) ($pv['subcategory_name'] ?? '')),
+                                        trim((string) ($pv['sub_subcategory_name'] ?? '')),
                                     ]);
                                     ?>
                                     <tr class="pos-stock-row"
@@ -1216,6 +1221,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                         data-size="<?= htmlspecialchars((string) ($pv['size'] ?? 'Free')) ?>"
                                         data-category="<?= htmlspecialchars((string) ($pv['category_name'] ?? '')) ?>"
                                         data-subcategory="<?= htmlspecialchars((string) ($pv['subcategory_name'] ?? '')) ?>"
+                                        data-subsubcategory="<?= htmlspecialchars((string) ($pv['sub_subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string) ($pv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($pvPriceStr) ?>"
                                         data-mrp="<?= htmlspecialchars((string) ($pv['mrp'] ?? 0)) ?>"
@@ -2417,7 +2423,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    const posFilterIds = ['posFilterCategory', 'posFilterSubcategory', 'posFilterProduct', 'posFilterAttribute', 'posFilterPrice'];
+    const posFilterIds = ['posFilterCategory', 'posFilterSubcategory', 'posFilterSubSubcategory', 'posFilterProduct', 'posFilterAttribute', 'posFilterPrice'];
     function populatePosFilterDatalist(listId, values) {
         const dl = document.getElementById(listId);
         if (!dl) return;
@@ -2456,16 +2462,18 @@ document.addEventListener('DOMContentLoaded', function() {
         const rows = Array.from(document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row'));
         const qCat = (document.getElementById('posFilterCategory')?.value || '').trim().toLowerCase();
         const qSub = (document.getElementById('posFilterSubcategory')?.value || '').trim().toLowerCase();
+        const qSsub = (document.getElementById('posFilterSubSubcategory')?.value || '').trim().toLowerCase();
         const qProd = (document.getElementById('posFilterProduct')?.value || '').trim().toLowerCase();
         const qAttr = (document.getElementById('posFilterAttribute')?.value || '').trim().toLowerCase();
         const qPrice = (document.getElementById('posFilterPrice')?.value || '').trim().toLowerCase();
 
-        const cats = [], subs = [], prods = [], attrs = [], prices = [];
+        const cats = [], subs = [], ssubs = [], prods = [], attrs = [], prices = [];
         let visibleCount = 0;
 
         rows.forEach(row => {
             const oCat = row.dataset.category || '';
             const oSub = row.dataset.subcategory || '';
+            const oSsub = row.dataset.subsubcategory || '';
             const oName = row.dataset.name || '';
             const oSku = row.dataset.sku || '';
             const oFullCode = row.dataset.fullCode || '';
@@ -2475,6 +2483,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (oCat) cats.push(oCat);
             if (oSub && (!qCat || oCat.toLowerCase().includes(qCat))) subs.push(oSub);
+            if (oSsub && (!qCat || oCat.toLowerCase().includes(qCat)) && (!qSub || oSub.toLowerCase().includes(qSub))) ssubs.push(oSsub);
             if (oName) prods.push(oName);
             if (oAttr) {
                 oAttr.split(',').forEach(part => { const t = part.trim(); if (t) attrs.push(t); });
@@ -2485,6 +2494,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const isVisible = (!qCat || oCat.toLowerCase().includes(qCat))
                 && (!qSub || oSub.toLowerCase().includes(qSub))
+                && (!qSsub || oSsub.toLowerCase().includes(qSsub))
                 && (!qProd || oName.toLowerCase().includes(qProd) || oSku.toLowerCase().includes(qProd) || oFullCode.toLowerCase().includes(qProd))
                 && (!qAttr || oAttr.toLowerCase().includes(qAttr) || oSize.toLowerCase().includes(qAttr))
                 && (!qPrice || oPrice.toLowerCase().includes(qPrice));
@@ -2494,6 +2504,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         populatePosFilterDatalist('posFilterCategoryList', cats);
         populatePosFilterDatalist('posFilterSubcategoryList', subs);
+        populatePosFilterDatalist('posFilterSubSubcategoryList', ssubs);
         populatePosFilterDatalist('posFilterProductList', prods);
         populatePosFilterDatalist('posFilterAttributeList', attrs);
         populatePosFilterDatalist('posFilterPriceList', prices);

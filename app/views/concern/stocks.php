@@ -287,6 +287,8 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                     <datalist id="stockCategoryOptions"></datalist>
                     <input type="search" id="stockSubcategoryFilter" name="subcategory" class="form-control form-control-sm" list="stockSubcategoryOptions" style="width: auto; min-width: 155px;" placeholder="All Subcategories" aria-label="Filter by subcategory" autocomplete="off">
                     <datalist id="stockSubcategoryOptions"></datalist>
+                    <input type="search" id="stockSubSubcategoryFilter" name="sub_subcategory" class="form-control form-control-sm" list="stockSubSubcategoryOptions" style="width: auto; min-width: 175px;" placeholder="All Item Names" aria-label="Filter by Item Name" autocomplete="off">
+                    <datalist id="stockSubSubcategoryOptions"></datalist>
                     <input type="search" id="stockAttributeFilter" name="attribute" class="form-control form-control-sm" list="stockAttributeOptions" style="width: auto; min-width: 155px;" placeholder="All Attributes" aria-label="Filter by attribute" autocomplete="off">
                     <datalist id="stockAttributeOptions"></datalist>
                     <input type="search" id="stockStatusFilter" name="stock_status" class="form-control form-control-sm" list="stockStatusOptions" style="width: auto; min-width: 140px;" placeholder="All Stock" aria-label="Filter by stock status" autocomplete="off">
@@ -347,14 +349,23 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                     }
                                     $hierarchyParts = array_map('trim', explode('>', (string)($s['hierarchy_path'] ?? '')));
                                     $subcategoryFilterLabel = trim((string)($s['filter_subcategory_name'] ?? ''));
+                                    $subSubcategoryFilterLabel = trim((string)($s['sub_subcategory_name'] ?? ''));
                                     if (($subcategoryFilterLabel === '' || $subcategoryFilterLabel === '-') && !empty($hierarchyParts[1])) {
                                         $subcategoryFilterLabel = $hierarchyParts[1];
+                                    }
+                                    if (($subSubcategoryFilterLabel === '' || $subSubcategoryFilterLabel === '-') && !empty($hierarchyParts[2])) {
+                                        $subSubcategoryFilterLabel = $hierarchyParts[2];
                                     }
                                     $subcatDisplay = $s['subcategory_name'] ?? '-';
                                     if (($subcatDisplay === '-' || $subcatDisplay === '') && !empty($s['hierarchy_path'])) {
                                         if (!empty($hierarchyParts[1])) {
                                             $subcatDisplay = $hierarchyParts[1];
+                                            if (!empty($hierarchyParts[2])) {
+                                                $subcatDisplay .= ' / ' . $hierarchyParts[2];
+                                            }
                                         }
+                                    } elseif (!empty($s['sub_subcategory_name']) && $s['sub_subcategory_name'] !== '-') {
+                                        $subcatDisplay .= ' / ' . $s['sub_subcategory_name'];
                                     }
                                     if ($color !== '') {
                                         $displayAttributes[] = 'Color: ' . $color;
@@ -950,6 +961,10 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                 <strong id="detailSubcategory" class="text-dark">-</strong>
                             </div>
                             <div class="col-sm-6 col-md-4">
+                                <span class="text-muted d-block">Item Name</span>
+                                <strong id="detailSubSubcategory" class="text-dark">-</strong>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
                                 <span class="text-muted d-block">Size</span>
                                 <strong id="detailSize" class="text-dark">-</strong>
                             </div>
@@ -1106,6 +1121,10 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditSubcategory">Subcategory</label>
                             <input type="text" class="form-control" id="stockEditSubcategory" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted" for="stockEditSubSubcategory">Item Name</label>
+                            <input type="text" class="form-control" id="stockEditSubSubcategory" readonly>
                         </div>
                     </div>
 
@@ -1360,9 +1379,10 @@ function applyStockFilters() {
     const concernVal = (stockConcernFilter?.value || '').trim().toLowerCase();
     const categoryVal = (stockCategoryFilter?.value || '').trim().toLowerCase();
     const subcategoryVal = (stockSubcategoryFilter?.value || '').trim().toLowerCase();
+    const subSubcategoryVal = (stockSubSubcategoryFilter?.value || '').trim().toLowerCase();
     const attributeVal = (stockAttributeFilter?.value || '').trim().toLowerCase();
     const statusVal = (stockStatusFilter?.value || '').trim().toLowerCase();
-    const hasFilter = Boolean(query || concernVal || categoryVal || subcategoryVal || attributeVal || statusVal);
+    const hasFilter = Boolean(query || concernVal || categoryVal || subcategoryVal || subSubcategoryVal || attributeVal || statusVal);
     if (stockFilterReset) stockFilterReset.classList.toggle('d-none', !hasFilter);
 
     const rows = document.querySelectorAll('tr[data-stock-source]');
@@ -1373,6 +1393,7 @@ function applyStockFilters() {
         const matchesConcern = matchesStockFilter((row.dataset.concern || '').toLowerCase(), concernVal);
         const matchesCategory = matchesStockFilter((row.dataset.category || '').toLowerCase(), categoryVal);
         const matchesSubcategory = matchesStockFilter((row.dataset.subcategory || '').toLowerCase(), subcategoryVal);
+        const matchesSubSubcategory = matchesStockFilter((row.dataset.subSubcategory || '').toLowerCase(), subSubcategoryVal);
         const matchesAttribute = matchesStockAttribute(row.dataset.attributes || '', attributeVal);
         const rowQty = parseFloat(row.dataset.qty || '0') || 0;
         const rowLowStockThreshold = parseInt(row.dataset.lowStockThreshold || '5', 10);
@@ -1383,7 +1404,7 @@ function applyStockFilters() {
             || ('complementary'.includes(statusVal) && isComp);
 
         const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesSubcategory
-            && matchesAttribute && matchesStatus;
+            && matchesSubSubcategory && matchesAttribute && matchesStatus;
         row.classList.toggle('d-none', !matchesFilters);
         if (matchesFilters) visibleCount++;
     });
