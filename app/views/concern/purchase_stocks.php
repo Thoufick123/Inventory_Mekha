@@ -65,6 +65,12 @@
             min-width: 13rem;
             overflow-wrap: anywhere;
         }
+        :is(#viewRollConsolidated, #viewRollDetailed) :is(th, td:not([colspan]), .badge) {
+            white-space: nowrap;
+        }
+        :is(#viewRollConsolidated, #viewRollDetailed) td:not([colspan]) > div:not(.d-flex):not(.d-inline-flex) {
+            display: inline;
+        }
 </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
