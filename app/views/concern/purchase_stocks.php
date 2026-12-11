@@ -77,15 +77,30 @@
             line-height: 1.2;
         }
     #damageAvailableStock .modal-header,
-    #damageAvailableStock .modal-footer { padding: .45rem .8rem; }
-    #damageAvailableStock .modal-body { padding: .65rem .8rem; }
+    #damageAvailableStock .modal-footer { padding: .35rem .65rem !important; }
+    #damageAvailableStock .modal-body { padding: .4rem .65rem !important; }
     #damageAvailableStock .table-responsive:last-child { margin-bottom: 0 !important; }
     #damageAvailableStock .table th,
     #damageAvailableStock .table td {
-        padding: .3rem .5rem;
+        padding: 3px 7px !important;
         line-height: 1.25;
         vertical-align: middle;
     }
+    #damageAvailableStock .modal-dialog { max-width: 60rem; }
+    #damageAvailableStock .form-check-input[data-pick-stock] {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        vertical-align: middle;
+        border: 2px solid #475569;
+        cursor: pointer;
+    }
+    #damageAvailableStock [data-pick-stock]:checked {
+        background-color: #185d99;
+        border-color: #185d99;
+    }
+    #damageAvailableStock [data-pick-stock]:disabled { cursor: default; }
+    #damageAvailableStock .stock-select-cell { text-align: center; }
     #damageAvailableStock th[scope="col"] { width: 1%; }
     #damageAvailableStock details:not([open]) {
         display: inline-block;
@@ -1030,7 +1045,7 @@
                                             <?php foreach ($group['items'] as $stock): ?>
                                                 <tr>
                                                     <?php if ($canPickStock): ?>
-                                                        <td><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
+                                                        <td class="stock-select-cell"><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
                                                     <?php endif; ?>
                                                     <td><?= htmlspecialchars($stock['type']) ?></td>
                                                     <td>
