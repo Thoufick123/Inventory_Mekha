@@ -177,8 +177,21 @@
     include __DIR__ . '/../partials/export_card.php';
     ?>
 
-    <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+    <style>
+        #purchase-damage-history .table > :not(caption) > tr > * {
+            padding: .22rem .35rem;
+            line-height: 1.2;
+        }
+        #purchase-damage-history .table th {
+            font-size: .72rem;
+            letter-spacing: normal;
+        }
+        #purchase-damage-history .table td {
+            font-size: .8rem;
+        }
+    </style>
+    <div id="purchase-damage-history" class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-white py-2 px-2 border-bottom d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-archive me-2 text-danger"></i>Quarantine history</h6>
             <span class="badge bg-light text-dark border"><?= count($damages) ?> records</span>
         </div>
@@ -244,12 +257,12 @@
                                     }
                                     ?>
                                     <?php if (!empty($damagePhotoUrls)): ?>
-                                        <div class="d-flex gap-1 overflow-auto" style="width: 5.5rem;">
+                                        <div class="d-flex gap-1 overflow-auto" style="width: 60px;">
                                             <?php foreach ($damagePhotoUrls as $photoIndex => $photoUrl): ?>
                                                 <?php $damagePhotoUrl = \App\Services\CloudinaryService::url((string) $photoUrl); ?>
                                                 <?php if ($damagePhotoUrl !== ''): ?>
                                                     <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image <?= (int) $photoIndex + 1 ?>">
-                                                        <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage unit <?= (int) $photoIndex + 1 ?>" class="rounded border" style="display: block; width: 40px; height: 40px; object-fit: cover; overflow: hidden; font-size: .65rem;">
+                                                        <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage unit <?= (int) $photoIndex + 1 ?>" class="rounded border" style="display: block; width: 28px; height: 28px; object-fit: cover; overflow: hidden; font-size: .65rem;">
                                                     </a>
                                                 <?php endif; ?>
                                             <?php endforeach; ?>
