@@ -7936,6 +7936,7 @@ class ProductionController extends Controller {
             'currentModule' => 'qc_stocks',
             'qc'            => $qc,
             'items'         => $items,
+            'reviewPieces' => DB::fetchAll("SELECT id,tag_code,catalog_name,size,color,piece_number,verdict FROM qc_piece_items WHERE qc_id=? AND verdict IN ('REWORK','REJECTED') ORDER BY qc_item_id,piece_number", [$id]),
             'csrfToken'     => Auth::csrfToken(),
         ]);
     }
@@ -7948,6 +7949,54 @@ class ProductionController extends Controller {
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
 
+        ModuleGuard::enforce('qc_stocks', 'edit');
+        if (isset($_POST['piece_id'])) {
+            DB::beginTransaction();
+            try {
+                $qc = DB::fetch("SELECT * FROM qc_inspections WHERE id=? FOR UPDATE", [$id]);
+                $cid = (int)($qc['concern_id'] ?? 0);
+                if (!$cid || (Auth::concernId() ? (int)Auth::concernId() !== $cid : !Auth::isSuperAdmin()) || strtoupper($qc['status']) === 'PENDING') {
+                    throw new \RuntimeException('Select a completed inspection in your concern.');
+                }
+                $piece = DB::fetch("SELECT p.*, COALESCE(NULLIF(i.variant_id,0),p.variant_id) AS stock_variant
+                    FROM qc_piece_items p JOIN qc_inspection_items i ON i.id=p.qc_item_id AND i.qc_id=p.qc_id
+                    WHERE p.qc_id=? AND p.id=? FOR UPDATE", [$id, (int)$_POST['piece_id']]);
+                $decision = $_POST['decision'] ?? '';
+                if (!$piece || !in_array($piece['verdict'], ['REWORK','REJECTED'], true) ||
+                    !in_array($decision, ['PASSED','REJECTED'], true) || $piece['verdict'] === $decision) {
+                    throw new \RuntimeException('This piece is no longer eligible for that decision.');
+                }
+                if ($decision === 'PASSED') {
+                    if (empty($piece['stock_variant'])) throw new \RuntimeException('A stock variant is required before this piece can pass.');
+                    $this->inwardVariantToStock((int)$piece['stock_variant'], 1, $cid, $id, $qc['qc_no'],
+                        $qc['batch_no'] ?: $qc['qc_no'], $qc['location'] ?: 'Main Store', $qc['program_id'],
+                        $qc['stitching_batch_id'], 'QC re-inspection', 'Production QC Rework');
+                }
+                DB::query("UPDATE qc_piece_items SET verdict=? WHERE id=?", [$decision, $piece['id']]);
+                $counts = "SELECT SUM(verdict='PASSED') AS passed, SUM(verdict='REJECTED') AS rejected,
+                    SUM(verdict='REWORK') AS rework FROM qc_piece_items";
+                $item = DB::fetch($counts . " WHERE qc_item_id=?", [$piece['qc_item_id']]);
+                DB::query("UPDATE qc_inspection_items SET passed_qty=?, rejected_qty=?, rework_qty=? WHERE id=?",
+                    [$item['passed'], $item['rejected'], $item['rework'], $piece['qc_item_id']]);
+                $batch = DB::fetch($counts . " WHERE qc_id=?", [$id]);
+                $status = $batch['rework'] ? 'REWORK' : ($batch['rejected'] ? ($batch['passed'] ? 'PARTIAL' : 'REJECTED') : 'PASSED');
+                $note = date('Y-m-d H:i') . ' ' . $piece['tag_code'] . ' #' . $piece['id'] . ' ' . $piece['verdict'] . ' to ' . $decision;
+                DB::query("UPDATE qc_inspections SET passed_qty=?, rejected_qty=?, rework_qty=?, status=?, rework_notes=? WHERE id=?",
+                    [$batch['passed'], $batch['rejected'], $batch['rework'], $status, trim(($qc['rework_notes'] ?? '') . PHP_EOL . $note), $id]);
+                DB::commit();
+                $this->flash('success', $decision === 'PASSED' ? 'Piece passed and added to live stock.' : 'Piece rejected.');
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                $this->flash('error', $e->getMessage());
+            }
+            $this->redirect('/production/qc/details?id=' . $id);
+            return;
+        }
+        if (DB::fetchValue("SELECT COUNT(*) FROM qc_piece_items WHERE qc_id=?", [$id])) {
+            $this->flash('error', 'Select a piece to re-inspect.');
+            $this->redirect('/production/qc/details?id=' . $id);
+            return;
+        }
         $qc = DB::fetch("
             SELECT qi.*, sl.batch_no AS stitching_batch_no, u.name AS inspector_name
             FROM qc_inspections qi

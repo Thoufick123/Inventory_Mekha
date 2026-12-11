@@ -141,6 +141,23 @@
             </form>
             <?php endif; ?>
         </div>
+    <?php elseif ($reviewPieces && strtoupper($qc['status']) !== 'PENDING' && \App\Core\Auth::can('qc_stocks','edit')): ?>
+        <section class="card p-3 mb-3" id="review-pieces">
+            <h6>Re-inspect rework and rejected pieces</h6>
+            <?php foreach ($reviewPieces as $piece): ?>
+                <form method="post" action="<?= \App\Core\Controller::url('/production/qc/reinspect') ?>" class="d-flex flex-wrap gap-2 align-items-center border-top py-2">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="id" value="<?= (int)$qc['id'] ?>">
+                    <input type="hidden" name="piece_id" value="<?= (int)$piece['id'] ?>">
+                    <strong><?= htmlspecialchars($piece['tag_code']) ?></strong>
+                    <span class="me-auto"><?= htmlspecialchars(implode(' / ', array_filter([$piece['catalog_name'], $piece['size'], $piece['color'], 'Piece '.$piece['piece_number'], $piece['verdict']]))) ?></span>
+                    <?php if ($piece['verdict'] === 'REWORK'): ?>
+                        <button name="decision" value="REJECTED" class="btn btn-sm btn-outline-danger">Reject</button>
+                    <?php endif; ?>
+                    <button name="decision" value="PASSED" class="btn btn-sm btn-success">Pass &amp; add to stock</button>
+                </form>
+            <?php endforeach; ?>
+        </section>
     <?php elseif ((float)$qc['rework_qty'] > 0): ?>
         <div class="alert alert-warning border-0 shadow-sm rounded-4 p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
