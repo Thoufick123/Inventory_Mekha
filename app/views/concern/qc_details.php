@@ -141,6 +141,11 @@
             </form>
             <?php endif; ?>
         </div>
+    <?php elseif ($reviewPieces && strtoupper($qc['status']) !== 'PENDING' && \App\Core\Auth::can('qc_stocks','edit')): ?>
+        <section class="card p-3 mb-3" id="review-pieces">
+            <h6>Re-inspect rework and rejected pieces</h6>
+            <a class="btn btn-outline-primary align-self-start" href="<?= \App\Core\Controller::url('/production/qc/inspect?id=' . (int)$qc['id']) ?>">Review pieces and save inspection</a>
+        </section>
     <?php elseif ((float)$qc['rework_qty'] > 0): ?>
         <div class="alert alert-warning border-0 shadow-sm rounded-4 p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>

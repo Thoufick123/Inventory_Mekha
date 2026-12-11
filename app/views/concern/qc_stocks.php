@@ -260,9 +260,13 @@
                                         <?php endif; ?>
 
                                         <!-- 3. Re-inspect / Cycle icon (orange outline) -->
+                                        <?php if ($st !== 'PENDING' && ($reworkQty > 0 || $rejectedQty > 0) && !empty($qc['piece_total_qty'])): ?>
+                                        <a class="btn btn-sm btn-outline-warning" href="<?= \App\Core\Controller::url('/production/qc/details?id=' . (int)$qc['id']) ?>#review-pieces">Re-inspect</a>
+                                        <?php elseif (empty($qc['piece_total_qty']) && $reworkQty > 0): ?>
                                         <button type="button" class="btn btn-sm btn-outline-warning rounded-2 p-1" style="width: 30px; height: 30px; border-color: #fed7aa; color: #f97316; display:inline-flex; align-items:center; justify-content:center;" onclick='openReinspectModal(<?= json_encode($qc, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Re-inspect / Cycle Rework Garments">
                                             <i class="bi bi-arrow-repeat"></i>
                                         </button>
+                                        <?php endif; ?>
                                         <?php endif; ?>
 
                                         <!-- 4. Delete QC record icon (red outline) -->

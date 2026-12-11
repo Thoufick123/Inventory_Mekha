@@ -82,6 +82,42 @@
             padding: .2rem .4rem !important;
             line-height: 1.2;
         }
+    #damageAvailableStock .modal-header,
+    #damageAvailableStock .modal-footer { padding: .35rem .65rem !important; }
+    #damageAvailableStock .modal-body { padding: .4rem .65rem !important; }
+    #damageAvailableStock .table-responsive:last-child { margin-bottom: 0 !important; }
+    #damageAvailableStock .table th,
+    #damageAvailableStock .table td {
+        padding: 3px 7px !important;
+        line-height: 1.25;
+        vertical-align: middle;
+    }
+    #damageAvailableStock .modal-dialog { max-width: 60rem; }
+    #damageAvailableStock .form-check-input[data-pick-stock] {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        vertical-align: middle;
+        border: 2px solid #475569;
+        cursor: pointer;
+    }
+    #damageAvailableStock [data-pick-stock]:checked {
+        background-color: #185d99;
+        border-color: #185d99;
+    }
+    #damageAvailableStock [data-pick-stock]:disabled { cursor: default; }
+    #damageAvailableStock .stock-select-cell { text-align: center; }
+    #damageAvailableStock th[scope="col"] { width: 1%; }
+    #damageAvailableStock details:not([open]) {
+        display: inline-block;
+        margin: 0 0 0 .3rem !important;
+    }
+    #damageAvailableStock details dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: .15rem .5rem;
+    }
+    #damageAvailableStock details dd { margin: 0 !important; }
 </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
@@ -814,6 +850,8 @@
         <?php if ($activeTab === 'damage'): ?>
             <div class="card-body p-4">
                 <?php
+                $canPickStock = $selectedCid && !empty($canAddDamage);
+                $rollLines = array_column($rolls, null, 'id');
                 $stockGroups = [];
                 $listedVariants = [];
                 foreach (['Fabric Rolls' => $consolidatedRolls, 'Other Garments & Trims' => $garmentOther, 'Finished Goods' => $finishedGoods] as $type => $rows) {
@@ -840,9 +878,42 @@
                                 $qty = (float)$row['available_qty'];
                             }
                         }
+                        $lineId = (int)($type === 'Fabric Rolls' ? ($row['last_item_id'] ?? 0) : $row['id']);
                         if ($qty <= 0) continue;
+                        $isRoll = $type === 'Fabric Rolls';
+                        $line = $isRoll ? ($rollLines[$lineId] ?? []) : $row;
+                        $attrs = json_decode((string)($line['variant_attributes'] ?? ''), true);
+                        $attrs = is_array($attrs) ? $attrs : [];
+                        $colour = $row['color'] ?? '';
+                        $colour = trim($colour) !== '' ? $colour : ($attrs['color'] ?? '');
+                        $pattern = $isRoll ? $row['design_name'] : ($line['pattern'] ?: ($line['design_name'] ?? ''));
+                        $size = $line['variant_size'] ?? $line['size'] ?? $attrs['size'] ?? '';
+                        $fields = [
+                            'Product code' => $line['variant_product_code'] ?? $line['item_code'] ?? $row['last_item_code'] ?? null,
+                            'Specification' => $line['specification'] ?? $row['last_item_specification'] ?? null,
+                            'Brand' => $line['brand_name'] ?? $row['last_item_brand_name'] ?? null,
+                            'Category' => $line['category_name'] ?? null,
+                            'Subcategory' => $line['subcategory_name'] ?? null,
+                            'Fabric type' => $line['fabric_type'] ?? null,
+                            'GSM' => $line['gsm'] ?? null,
+                            'Diameter' => $line['dia'] ?? null,
+                            'Net weight (kg)' => $row['net_weight'] ?? null,
+                            'HSN' => $row['hsn_code'] ?? null,
+                            'Unit price (₹)' => $row['last_unit_price'] ?? $line['unit_price'] ?? null,
+                            'MRP (₹)' => $line['variant_mrp'] ?? $line['mrp'] ?? null,
+                            'Supplier' => $line['supplier_name'] ?? null,
+                            'Bill' => $line['bill_no'] ?? $row['last_bill_no'] ?? null,
+                            'Purchase date' => $line['purchase_date'] ?? $line['bill_date'] ?? null,
+                            'Expiry date' => $line['expiry_date'] ?? null,
+                        ];
+                        foreach ($attrs as $key => $value) {
+                            if (!in_array(strtolower((string)$key), ['color', 'size'], true) && is_scalar($value)) {
+                                $fields[ucfirst(str_replace('_', ' ', (string)$key))] ??= $value;
+                            }
+                        }
+                        $fields = array_filter($fields, static fn($value) => is_scalar($value) && trim((string)$value) !== '');
                         $stockGroups[$owner]['name'] = $row['concern_name'] ?: ('Concern #' . $owner);
-                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit');
+                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit', 'lineId', 'colour', 'pattern', 'size', 'fields');
                     }
                 }
                 uasort($stockGroups, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
@@ -851,38 +922,118 @@
                     <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#damageAvailableStock"><i class="bi bi-box-seam me-1"></i>Stock</button>
                 </div>
                 <div class="modal fade" id="damageAvailableStock" tabindex="-1" aria-labelledby="damageAvailableStockTitle" aria-hidden="true">
-                    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                    <div class="modal-dialog modal-xl modal-dialog-scrollable">
                         <div class="modal-content">
                             <div class="modal-header">
                                 <h5 class="modal-title" id="damageAvailableStockTitle">Available purchase stock</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                             </div>
                             <div class="modal-body">
-                                <?php if (!$stockGroups): ?>
+                                <?php if ($stockGroups): ?>
+                                    <div class="d-flex flex-wrap gap-1 mb-2" id="stockFilters">
+                                        <input type="search" class="form-control form-control-sm w-auto" aria-label="Search stock" placeholder="Search item or details">
+                                        <?php foreach (['type' => 'Types', 'colour' => 'Colours', 'pattern' => 'Patterns', 'size' => 'Sizes'] as $key => $label): ?>
+                                            <select class="form-select form-select-sm w-auto" data-field="<?= $key ?>" aria-label="<?= $label ?>"><option value="">All <?= strtolower($label) ?></option></select>
+                                        <?php endforeach; ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary">Clear filters</button>
+                                    </div>
+                                    <p id="stockNoMatches" class="small text-muted" role="status" hidden>No stock matches these filters.</p>
+                                <?php else: ?>
                                     <p class="text-muted mb-0">No available purchase stock for this selection.</p>
                                 <?php endif; ?>
                                 <?php foreach ($stockGroups as $group): ?>
-                                    <h6><?= htmlspecialchars($group['name']) ?></h6>
+                                    <section data-stock-group><h6><?=  htmlspecialchars($group['name']) ?></h6>
                                     <div class="table-responsive mb-3">
                                         <table class="table table-sm table-bordered align-middle mb-0">
-                                            <thead class="table-light"><tr><th>Type</th><th>Item</th><th>Code / Design</th><th class="text-end">Available</th></tr></thead>
+                                            <thead class="table-light"><tr><?php if ($canPickStock): ?><th scope="col">Select</th><?php endif; ?><th>Type</th><th>Item</th><th>Colour</th><th>Pattern / Design</th><th>Size</th><th class="text-end">Available</th></tr></thead>
                                             <tbody>
                                             <?php foreach ($group['items'] as $stock): ?>
                                                 <tr>
-                                                    <td><?= htmlspecialchars($stock['type']) ?></td>
-                                                    <td><?= htmlspecialchars($stock['name'] ?? '') ?></td>
-                                                    <td><?= htmlspecialchars($stock['details']) ?></td>
+                                                    <?php if ($canPickStock): ?>
+                                                        <td class="stock-select-cell"><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
+                                                    <?php endif; ?>
+                                                    <td data-stock-field="type"><?= htmlspecialchars($stock['type']) ?></td>
+                                                    <td>
+                                                        <strong><?= htmlspecialchars($stock['name'] ?? '') ?></strong>
+                                                        <?php if ($stock['fields']): ?>
+                                                            <details class="small mt-1">
+                                                                <summary>Product details</summary>
+                                                                <dl class="mb-0 mt-1">
+                                                                    <?php foreach ($stock['fields'] as $label => $value): ?>
+                                                                        <dt><?= htmlspecialchars($label) ?></dt>
+                                                                        <dd class="mb-1"><?= htmlspecialchars((string)$value) ?></dd>
+                                                                    <?php endforeach; ?>
+                                                                </dl>
+                                                            </details>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                    <td data-stock-field="colour"><?= htmlspecialchars((string)($stock['colour'] ?: '—')) ?></td>
+<td data-stock-field="pattern"><?= htmlspecialchars((string)($stock['pattern'] ?: '—')) ?></td>
+<td data-stock-field="size"><?= htmlspecialchars((string)($stock['size'] ?: '—')) ?></td>
                                                     <td class="text-end text-nowrap"><?= number_format($stock['qty'], 2) ?> <?= htmlspecialchars($stock['unit']) ?></td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             </tbody>
                                         </table>
                                     </div>
+                                </section>
                                 <?php endforeach; ?>
                             </div>
+                            <?php if ($canPickStock && $stockGroups): ?>
+                                <div class="modal-footer">
+                                    <span class="small text-danger me-auto" id="stockPickError" role="alert"></span>
+                                    <button type="button" class="btn btn-primary" id="scanPickedStock" disabled>Scan selected</button>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
+                <script>
+                (() => {
+                    const filters = document.getElementById('stockFilters');
+                    if (!filters) return;
+                    const popup = filters.closest('.modal');
+                    const search = filters.querySelector('input');
+                    const selects = Array.from(filters.querySelectorAll('select'));
+                    const groups = Array.from(popup.querySelectorAll('[data-stock-group]'), group => ({
+                        group,
+                        entries: Array.from(group.querySelectorAll('tbody tr'), row => ({
+                            row,
+                            text: row.textContent.toLowerCase().replace(/\s+/g, ' '),
+                            values: Object.fromEntries(Array.from(row.querySelectorAll('[data-stock-field]'),
+                                cell => [cell.dataset.stockField, cell.textContent.trim()]))
+                        }))
+                    }));
+                    for (const select of selects) {
+                        const values = new Set(groups.flatMap(group => group.entries.map(entry => entry.values[select.dataset.field])));
+                        for (const value of [...values].sort()) {
+                            if (value && value !== '—') select.add(new Option(value, value));
+                        }
+                    }
+                    function filterRows() {
+                        const term = search.value.trim().toLowerCase();
+                        let total = 0;
+                        for (const {group, entries} of groups) {
+                            let visible = 0;
+                            for (const {row, text, values} of entries) {
+                                row.hidden = !text.includes(term) || selects.some(select =>
+                                    select.value && select.value !== values[select.dataset.field]);
+                                if (!row.hidden) visible++;
+                            }
+                            group.hidden = visible === 0;
+                            total += visible;
+                        }
+                        popup.querySelector('#stockNoMatches').hidden = total > 0;
+                    }
+                    search.addEventListener('input', filterRows);
+                    filters.addEventListener('change', filterRows);
+                    filters.querySelector('button').addEventListener('click', () => {
+                        search.value = '';
+                        selects.forEach(select => select.value = '');
+                        filterRows();
+                    });
+                })();
+                </script>
                 <?php
                     $hideDamageHeader = true;
                     require __DIR__ . '/purchase_damage.php';
