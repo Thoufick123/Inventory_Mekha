@@ -168,7 +168,7 @@ class CatalogMappingController extends Controller
                 [$cid]
             );
             $rawSubcategories = DB::fetchAll(
-                'SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC, (s.concern_id = ?) DESC, s.id ASC',
+                'SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC, (s.concern_id = ?) DESC, s.id ASC',
                 [$cid]
             );
             $attributes = DB::fetchAll(
@@ -177,7 +177,7 @@ class CatalogMappingController extends Controller
             );
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
-            $rawSubcategories = DB::fetchAll('SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
+            $rawSubcategories = DB::fetchAll('SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
             $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
 
@@ -204,10 +204,10 @@ class CatalogMappingController extends Controller
         $subSubcategories = [];
         $rawSubSubcategories = $cid
             ? DB::fetchAll(
-                'SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id ORDER BY ss.name ASC, (ss.concern_id = ?) DESC, ss.id ASC',
+                'SELECT ss.*, s.default_hsn AS subcategory_hsn, c.default_hsn AS category_hsn, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id ORDER BY ss.name ASC, (ss.concern_id = ?) DESC, ss.id ASC',
                 [$cid]
             )
-            : DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
+            : DB::fetchAll('SELECT ss.*, s.default_hsn AS subcategory_hsn, c.default_hsn AS category_hsn, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
         $seenSubSub = [];
         foreach ($rawSubSubcategories as $row) {
             $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
@@ -577,7 +577,15 @@ class CatalogMappingController extends Controller
                 $wholeCode = $mainCatCode . $subCatCode . $subSubCatCode;
             }
 
-            $hsnCode = trim($_POST['hsn_code'] ?? ($item['hsn_code'] ?? ''));
+            $hierarchyHsn = DB::fetchValue(
+                "SELECT COALESCE(NULLIF(TRIM(ss.default_hsn), ''), NULLIF(TRIM(s.default_hsn), ''), NULLIF(TRIM(c.default_hsn), ''))
+                 FROM categories c
+                 LEFT JOIN subcategories s ON s.category_id = c.id AND s.id = ?
+                 LEFT JOIN sub_subcategories ss ON ss.subcategory_id = s.id AND ss.id = ?
+                 WHERE c.id = ?",
+                [$subcategoryId, $subSubcategoryId, $categoryId]
+            );
+            $hsnCode = $hierarchyHsn ?? trim($_POST['hsn_code'] ?? ($item['hsn_code'] ?? ''));
             $gstRateInput = trim((string) ($_POST['gst_rate'] ?? ($item['gst_rate'] ?? '')));
             if (!preg_match('/^\d{4}(?:\d{2}){0,2}$/', $hsnCode)) {
                 throw new Exception('Select a valid 4-, 6-, or 8-digit HSN code before saving this catalog mapping.');

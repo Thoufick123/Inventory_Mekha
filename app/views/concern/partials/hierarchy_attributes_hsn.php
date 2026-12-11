@@ -195,8 +195,8 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <tr>
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($sc['name']) ?></strong>
-                                            <?php if (!empty($sc['default_hsn'])): ?>
-                                                <small class="text-muted">HSN <?= htmlspecialchars($sc['default_hsn']) ?></small>
+                                            <?php $effectiveHsn = trim((string)($sc['default_hsn'] ?? '')) ?: trim((string)($sc['category_hsn'] ?? '')); if ($effectiveHsn !== ''): ?>
+                                                <small class="text-muted">HSN <?= htmlspecialchars($effectiveHsn) ?></small>
                                             <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;">Parent: <span class="badge bg-light text-dark border"><?= htmlspecialchars($sc['category_name']) ?></span></div>
                                         </td>
@@ -282,8 +282,8 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <tr>
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($ssc['name']) ?></strong>
-                                            <?php if (!empty($ssc['default_hsn'])): ?>
-                                                <small class="text-muted">HSN <?= htmlspecialchars($ssc['default_hsn']) ?></small>
+                                            <?php $effectiveHsn = trim((string)($ssc['default_hsn'] ?? '')) ?: trim((string)($ssc['subcategory_hsn'] ?? '')) ?: trim((string)($ssc['category_hsn'] ?? '')); if ($effectiveHsn !== ''): ?>
+                                                <small class="text-muted">HSN <?= htmlspecialchars($effectiveHsn) ?></small>
                                             <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($ssc['category_name']) ?> &rsaquo; <?= htmlspecialchars($ssc['subcategory_name'] ?? 'General') ?></div>
                                         </td>

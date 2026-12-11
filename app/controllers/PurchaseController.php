@@ -683,8 +683,8 @@ class PurchaseController extends Controller
         $productAttributes = [];
         if ($isProductAddingEdit) {
             $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id WHERE cat.status = 'active' ORDER BY cat.name ASC");
-            $subcategories = DB::fetchAll("SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id WHERE sub.status = 'active' ORDER BY sub.name ASC");
-            $subSubcategories = DB::fetchAll("SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id WHERE ssub.status = 'active' ORDER BY ssub.name ASC");
+            $subcategories = DB::fetchAll("SELECT sub.*, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id WHERE sub.status = 'active' ORDER BY sub.name ASC");
+            $subSubcategories = DB::fetchAll("SELECT ssub.*, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id WHERE ssub.status = 'active' ORDER BY ssub.name ASC");
             $productAttributes = DB::fetchAll(
                 $cid
                     ? 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type, sort_order'
