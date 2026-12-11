@@ -49,7 +49,23 @@
             padding: 0.55rem 0.85rem;
             vertical-align: middle;
         }
-    </style>
+            #purchase-stock-ledger {
+            font-size: .82rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #purchase-stock-ledger > :not(caption) > tr > * {
+            padding: .25rem .4rem;
+            line-height: 1.25;
+        }
+        #purchase-stock-ledger th,
+        #purchase-stock-ledger .text-end {
+            white-space: nowrap;
+        }
+        #purchase-stock-ledger tbody td:last-child:not([colspan]) {
+            min-width: 13rem;
+            overflow-wrap: anywhere;
+        }
+</style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
         $exportUrl = \App\Core\Controller::url('/m/purchase_stocks/export?tab=' . urlencode($activeTab));
@@ -897,7 +913,7 @@
         <?php if ($activeTab === 'ledger'): ?>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 compact-purchase-stock-table" style="font-size: 0.82rem;">
+                    <table id="purchase-stock-ledger" class="table table-sm table-bordered table-hover align-middle mb-0 compact-purchase-stock-table" aria-label="Purchase stock ledger">
                         <thead class="table-light">
                             <tr>
                                 <th>Date</th>
