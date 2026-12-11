@@ -1,39 +1,34 @@
 <?php
-$printerCfg = \App\Services\StickerPrinterConfigService::getConfig();
-$printerDims = \App\Services\StickerPrinterConfigService::getComputedPageDimensions($printerCfg);
+$printerVersionsMeta = \App\Services\StickerPrinterConfigService::getVersionsMeta();
+$activePrinterVersion = $printerVersionsMeta['active_version'];
+$printerProfileOptions = [];
+foreach ($printerVersionsMeta['versions'] as $versionKey => $versionData) {
+    if (!empty($versionData['saved']) || $versionKey === $activePrinterVersion) {
+        $printerProfileOptions[$versionKey] = $versionData;
+    }
+}
+if (empty($printerProfileOptions)) {
+    $printerProfileOptions[$activePrinterVersion] = [
+        'key' => $activePrinterVersion,
+        'label' => strtoupper($activePrinterVersion),
+        'config' => \App\Services\StickerPrinterConfigService::getConfig(),
+        'saved' => false,
+    ];
+}
+$printerCfg = $printerProfileOptions[$activePrinterVersion]['config']
+    ?? \App\Services\StickerPrinterConfigService::getConfig();
+$printerProfilePayload = [];
+foreach ($printerProfileOptions as $versionKey => $versionData) {
+    $versionConfig = \App\Services\StickerPrinterConfigService::normalize($versionData['config']);
+    $printerProfilePayload[$versionKey] = [
+        'label' => (string)$versionData['label'],
+        'config' => $versionConfig,
+        'dimensions' => \App\Services\StickerPrinterConfigService::getComputedPageDimensions($versionConfig),
+    ];
+}
 $cfgCols = max(1, (int)$printerCfg['columns_per_row']);
 $cfgW = (float)$printerCfg['sticker_width_mm'];
 $cfgH = (float)$printerCfg['sticker_height_mm'];
-$cfgHGap = (float)$printerCfg['horizontal_gap_mm'];
-$cfgVGap = (float)$printerCfg['vertical_gap_mm'];
-$cfgQrPx = (int)$printerCfg['qr_size_px'];
-$cfgQrW = (int)($printerCfg['qr_width_px'] ?? $cfgQrPx);
-$cfgQrH = (int)($printerCfg['qr_height_px'] ?? $cfgQrPx);
-$cfgQrGap = (float)($printerCfg['qr_text_gap_px'] ?? 4);
-$cfgPadMm = (float)($printerCfg['content_padding_mm'] ?? 0.8);
-$cfgCW = (float)($printerCfg['content_width_mm'] ?? 0);
-$cfgCH = (float)($printerCfg['content_height_mm'] ?? 0);
-$cfgFontScale = (int)$printerCfg['font_scale'];
-$cfgHeadFontPx = round(((float)($printerCfg['heading_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
-$cfgBodyFontPx = round(((float)($printerCfg['body_font_px'] ?? 8)) * $cfgFontScale / 100, 1);
-$cfgCodeFontPx = round(((float)($printerCfg['code_font_px'] ?? 7.5)) * $cfgFontScale / 100, 1);
-$cfgHeadGapPx = (float)($printerCfg['header_body_gap_px'] ?? 1);
-$cfgLineH = (float)($printerCfg['line_height'] ?? 1.15);
-$cfgWrapText = !isset($printerCfg['wrap_long_text']) || !empty($printerCfg['wrap_long_text']);
-$cfgShowHeader = !isset($printerCfg['show_header']) || !empty($printerCfg['show_header']);
-$cfgShowQrFrame = !isset($printerCfg['show_qr_frame']) || !empty($printerCfg['show_qr_frame']);
-$cfgShowCodeUnderQr = !isset($printerCfg['show_code_under_qr']) || !empty($printerCfg['show_code_under_qr']);
-$cfgShowBrand = !isset($printerCfg['show_brand']) || !empty($printerCfg['show_brand']);
-$cfgShowProductName = !isset($printerCfg['show_product_name']) || !empty($printerCfg['show_product_name']);
-$cfgShowAttrs = !isset($printerCfg['show_attributes']) || !empty($printerCfg['show_attributes']);
-$cfgShowMrp = !isset($printerCfg['show_mrp']) || !empty($printerCfg['show_mrp']);
-$cfgShowDisc = !isset($printerCfg['show_discount_price']) || !empty($printerCfg['show_discount_price']);
-$cfgVAlign = (string)($printerCfg['vertical_align'] ?? 'top');
-$cfgJustify = $cfgVAlign === 'center' ? 'center' : ($cfgVAlign === 'bottom' ? 'flex-end' : 'flex-start');
-$cfgRowBreak = !empty($printerCfg['row_break_per_row']) && (($printerCfg['paper_mode'] ?? 'roll') === 'roll');
-$cfgOffX = (float)$printerCfg['offset_x_mm'];
-$cfgOffY = (float)$printerCfg['offset_y_mm'];
-$cfgBorderCss = !empty($printerCfg['show_border']) ? '1px solid #000000' : 'none';
 $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '/admin/printer-config' : '/m/printer-config');
 ?>
 <!DOCTYPE html>
@@ -74,84 +69,108 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             max-width: 420px;
             gap: 16px;
         }
-        .label-grid.configured-mode {
-            grid-template-columns: repeat(<?= $cfgCols ?>, <?= $cfgW ?>mm);
-            column-gap: <?= $cfgHGap ?>mm;
-            row-gap: <?= $cfgVGap ?>mm;
+        <?php foreach ($printerProfileOptions as $profileKey => $profileData):
+            $profileCfg = $profileData['config'];
+            $profileCols = max(1, (int)$profileCfg['columns_per_row']);
+            $profileW = (float)$profileCfg['sticker_width_mm'];
+            $profileH = (float)$profileCfg['sticker_height_mm'];
+            $profileHGap = (float)$profileCfg['horizontal_gap_mm'];
+            $profileVGap = (float)$profileCfg['vertical_gap_mm'];
+            $profileQrW = (int)($profileCfg['qr_width_px'] ?? $profileCfg['qr_size_px']);
+            $profileQrH = (int)($profileCfg['qr_height_px'] ?? $profileCfg['qr_size_px']);
+            $profileQrGap = (float)$profileCfg['qr_text_gap_px'];
+            $profilePadMm = (float)$profileCfg['content_padding_mm'];
+            $profileCW = (float)$profileCfg['content_width_mm'];
+            $profileCH = (float)$profileCfg['content_height_mm'];
+            $profileScale = (int)$profileCfg['font_scale'];
+            $profileHeadFontPx = round((float)$profileCfg['heading_font_px'] * $profileScale / 100, 1);
+            $profileBodyFontPx = round((float)$profileCfg['body_font_px'] * $profileScale / 100, 1);
+            $profileCodeFontPx = round((float)$profileCfg['code_font_px'] * $profileScale / 100, 1);
+            $profileHeadGapPx = (float)$profileCfg['header_body_gap_px'];
+            $profileLineH = (float)$profileCfg['line_height'];
+            $profileJustify = $profileCfg['vertical_align'] === 'center'
+                ? 'center'
+                : ($profileCfg['vertical_align'] === 'bottom' ? 'flex-end' : 'flex-start');
+            $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string)$profileKey, ENT_QUOTES, 'UTF-8') . '"]';
+        ?>
+        <?= $profileSelector ?> {
+            grid-template-columns: repeat(<?= $profileCols ?>, <?= $profileW ?>mm);
+            column-gap: <?= $profileHGap ?>mm;
+            row-gap: <?= $profileVGap ?>mm;
             max-width: max-content;
             margin: 0 auto;
         }
-        .label-grid.configured-mode .label-sticker {
-            width: <?= $cfgW ?>mm !important;
-            height: <?= $cfgH ?>mm !important;
-            min-height: <?= $cfgH ?>mm !important;
-            padding: <?= $cfgPadMm ?>mm !important;
-            justify-content: <?= $cfgJustify ?> !important;
+        <?= $profileSelector ?> .label-sticker {
+            width: <?= $profileW ?>mm !important;
+            height: <?= $profileH ?>mm !important;
+            min-height: <?= $profileH ?>mm !important;
+            padding: <?= $profilePadMm ?>mm !important;
+            justify-content: <?= $profileJustify ?> !important;
             border-radius: 4px !important;
             overflow: hidden;
-            font-size: <?= $cfgBodyFontPx ?>px;
-            line-height: <?= $cfgLineH ?>;
+            font-size: <?= $profileBodyFontPx ?>px;
+            line-height: <?= $profileLineH ?>;
         }
-        .label-grid.configured-mode .label-sticker > * {
+        <?= $profileSelector ?> .label-sticker > * {
             position: relative;
-            left: <?= $cfgOffX ?>mm;
-            top: <?= $cfgOffY ?>mm;
+            left: <?= (float)$profileCfg['offset_x_mm'] ?>mm;
+            top: <?= (float)$profileCfg['offset_y_mm'] ?>mm;
         }
-        .label-grid.configured-mode .pa-label-concern-header,
-        .label-grid.configured-mode .pa-label-header,
-        .label-grid.configured-mode .label-header-bar {
-            <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-concern-header,
+        <?= $profileSelector ?> .pa-label-header,
+        <?= $profileSelector ?> .label-header-bar {
+            <?php if (empty($profileCfg['show_header'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['header_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['header_offset_y_mm'] ?? 0) ?>mm !important;
-            font-size: <?= $cfgHeadFontPx ?>px !important;
-            line-height: <?= $cfgLineH ?> !important;
+            left: <?= (float)$profileCfg['header_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['header_offset_y_mm'] ?>mm !important;
+            font-size: <?= $profileHeadFontPx ?>px !important;
+            line-height: <?= $profileLineH ?> !important;
             padding-bottom: 1px !important;
-            margin-bottom: <?= $cfgHeadGapPx ?>px !important;
+            margin-bottom: <?= $profileHeadGapPx ?>px !important;
             white-space: nowrap !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             max-width: 100% !important;
         }
-        .label-grid.configured-mode .label-divider {
-            <?php if (!$cfgShowHeader): ?>display: none !important;<?php endif; ?>
-            margin: <?= $cfgHeadGapPx ?>px 0 !important;
+        <?= $profileSelector ?> .label-divider {
+            <?php if (empty($profileCfg['show_header'])): ?>display: none !important;<?php endif; ?>
+            margin: <?= $profileHeadGapPx ?>px 0 !important;
         }
-        .label-grid.configured-mode .pa-label-qr-frame {
+        <?= $profileSelector ?> .pa-label-qr-frame {
             padding: 0 !important;
-            border: none !important;
+            border: <?= !empty($profileCfg['show_qr_frame']) ? '1px solid #000000' : 'none' ?> !important;
             position: relative !important;
-            left: <?= (float)($printerCfg['qr_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['qr_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['qr_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['qr_offset_y_mm'] ?>mm !important;
         }
-        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box,
-        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box img,
-        .label-grid.configured-mode .pa-label-qr-frame .label-qr-box canvas,
-        .label-grid.configured-mode .qr-container,
-        .label-grid.configured-mode .qr-container img,
-        .label-grid.configured-mode .qr-container canvas {
-            width: <?= $cfgQrW ?>px !important;
-            height: <?= $cfgQrH ?>px !important;
+        <?= $profileSelector ?> .pa-label-qr-frame .label-qr-box,
+        <?= $profileSelector ?> .pa-label-qr-frame .label-qr-box img,
+        <?= $profileSelector ?> .pa-label-qr-frame .label-qr-box canvas,
+        <?= $profileSelector ?> .qr-container,
+        <?= $profileSelector ?> .qr-container img,
+        <?= $profileSelector ?> .qr-container canvas {
+            width: <?= $profileQrW ?>px !important;
+            height: <?= $profileQrH ?>px !important;
         }
-        .label-grid.configured-mode .pa-label-body,
-        .label-grid.configured-mode .label-body-content {
+        <?= $profileSelector ?> .pa-label-body,
+        <?= $profileSelector ?> .label-body-content {
             flex: 0 0 auto !important;
             justify-content: flex-start !important;
-            gap: <?= $cfgQrGap ?>px !important;
+            gap: <?= $profileQrGap ?>px !important;
             padding: 1px 0 !important;
             border-bottom: none !important;
-            <?php if ($cfgCW > 0): ?>width: <?= $cfgCW ?>mm !important;<?php endif; ?>
-            <?php if ($cfgCH > 0): ?>height: <?= $cfgCH ?>mm !important;<?php endif; ?>
+            <?php if ($profileCW > 0): ?>width: <?= $profileCW ?>mm !important;<?php endif; ?>
+            <?php if ($profileCH > 0): ?>height: <?= $profileCH ?>mm !important;<?php endif; ?>
             align-items: stretch !important;
         }
-        .label-grid.configured-mode .pa-label-info-col {
+        <?= $profileSelector ?> .pa-label-info-col {
             display: flex !important;
             flex-direction: column !important;
             min-width: 0 !important;
             flex: 1 !important;
             align-self: stretch !important;
         }
-        .label-grid.configured-mode .pa-label-price-row {
+        <?= $profileSelector ?> .pa-label-price-row {
             display: flex !important;
             align-items: baseline !important;
             justify-content: space-between !important;
@@ -159,68 +178,69 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             width: 100% !important;
             margin-top: auto !important;
         }
-        .label-grid.configured-mode .pa-label-code-text {
-            <?php if (!$cfgShowCodeUnderQr): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-code-text {
+            <?php if (empty($profileCfg['show_code_under_qr'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['code_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['code_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['code_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['code_offset_y_mm'] ?>mm !important;
             margin-top: 1px !important;
-            font-size: <?= $cfgCodeFontPx ?>px !important;
-            line-height: <?= $cfgLineH ?> !important;
+            font-size: <?= $profileCodeFontPx ?>px !important;
+            line-height: <?= $profileLineH ?> !important;
         }
-        .label-grid.configured-mode .pa-label-brand,
-        .label-grid.configured-mode .concern-name-text {
-            <?php if (!$cfgShowBrand): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-brand,
+        <?= $profileSelector ?> .concern-name-text {
+            <?php if (empty($profileCfg['show_brand'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['brand_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['brand_offset_y_mm'] ?? 0) ?>mm !important;
-            font-size: <?= $cfgHeadFontPx ?>px !important;
-            line-height: <?= $cfgLineH ?> !important;
+            left: <?= (float)$profileCfg['brand_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['brand_offset_y_mm'] ?>mm !important;
+            font-size: <?= $profileHeadFontPx ?>px !important;
+            line-height: <?= $profileLineH ?> !important;
             white-space: nowrap !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             max-width: 100% !important;
         }
-        .label-grid.configured-mode .pa-label-product {
-            <?php if (!$cfgShowProductName): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-product {
+            <?php if (empty($profileCfg['show_product_name'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['product_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['product_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['product_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['product_offset_y_mm'] ?>mm !important;
         }
-        .label-grid.configured-mode .pa-label-attrs {
-            <?php if (!$cfgShowAttrs): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-attrs {
+            <?php if (empty($profileCfg['show_attributes'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['attrs_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['attrs_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['attrs_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['attrs_offset_y_mm'] ?>mm !important;
         }
-        .label-grid.configured-mode .pa-label-mrp {
-            <?php if (!$cfgShowMrp): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-mrp {
+            <?php if (empty($profileCfg['show_mrp'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['mrp_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['mrp_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['mrp_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['mrp_offset_y_mm'] ?>mm !important;
         }
-        .label-grid.configured-mode .pa-label-disc {
-            <?php if (!$cfgShowDisc): ?>display: none !important;<?php endif; ?>
+        <?= $profileSelector ?> .pa-label-disc {
+            <?php if (empty($profileCfg['show_discount_price'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)($printerCfg['discount_offset_x_mm'] ?? 0) ?>mm !important;
-            top: <?= (float)($printerCfg['discount_offset_y_mm'] ?? 0) ?>mm !important;
+            left: <?= (float)$profileCfg['discount_offset_x_mm'] ?>mm !important;
+            top: <?= (float)$profileCfg['discount_offset_y_mm'] ?>mm !important;
             margin-left: auto !important;
             text-align: right !important;
             flex-shrink: 0 !important;
         }
-        .label-grid.configured-mode .pa-label-product,
-        .label-grid.configured-mode .pa-label-attrs,
-        .label-grid.configured-mode .pa-label-disc,
-        .label-grid.configured-mode .pa-label-mrp,
-        .label-grid.configured-mode .detail-label,
-        .label-grid.configured-mode .detail-val {
-            font-size: <?= $cfgBodyFontPx ?>px !important;
-            line-height: <?= $cfgLineH ?> !important;
+        <?= $profileSelector ?> .pa-label-product,
+        <?= $profileSelector ?> .pa-label-attrs,
+        <?= $profileSelector ?> .pa-label-disc,
+        <?= $profileSelector ?> .pa-label-mrp,
+        <?= $profileSelector ?> .detail-label,
+        <?= $profileSelector ?> .detail-val {
+            font-size: <?= $profileBodyFontPx ?>px !important;
+            line-height: <?= $profileLineH ?> !important;
             white-space: nowrap !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             max-width: 100% !important;
         }
+        <?php endforeach; ?>
         .label-sticker {
             background: #ffffff;
             border: 1.5px solid #0f172a;
@@ -468,12 +488,6 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
 
         @media print {
-            @page {
-                <?php if (!empty($printerDims['css_page_size'])): ?>
-                size: <?= htmlspecialchars($printerDims['css_page_size']) ?>;
-                <?php endif; ?>
-                margin: <?= (float)$printerCfg['page_margin_top_mm'] ?>mm <?= (float)$printerCfg['page_margin_right_mm'] ?>mm <?= (float)$printerCfg['page_margin_bottom_mm'] ?>mm <?= (float)$printerCfg['page_margin_left_mm'] ?>mm;
-            }
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
@@ -492,21 +506,6 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 max-width: 100% !important;
                 gap: 8px !important;
             }
-            .label-grid.configured-mode {
-                <?php if ($cfgRowBreak): ?>
-                display: flex !important;
-                flex-wrap: wrap !important;
-                width: <?= ($cfgCols * $cfgW) + (($cfgCols - 1) * $cfgHGap) ?>mm !important;
-                row-gap: 0 !important;
-                <?php else: ?>
-                display: grid !important;
-                grid-template-columns: repeat(<?= $cfgCols ?>, <?= $cfgW ?>mm) !important;
-                row-gap: <?= $cfgVGap ?>mm !important;
-                <?php endif; ?>
-                max-width: max-content !important;
-                margin: 0 !important;
-                column-gap: <?= $cfgHGap ?>mm !important;
-            }
             .label-sticker {
                 border: 1.2px solid #000000 !important;
                 box-shadow: none !important;
@@ -515,26 +514,52 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             #printerAlignmentOverlay {
                 display: none !important;
             }
-            .label-grid.configured-mode .label-sticker {
-                height: <?= max(10, $cfgH - 2.5) ?>mm !important;
-                min-height: <?= max(10, $cfgH - 2.5) ?>mm !important;
-                flex: 0 0 <?= $cfgW ?>mm !important;
-                border: <?= $cfgBorderCss ?> !important;
+            <?php foreach ($printerProfileOptions as $profileKey => $profileData):
+                $profileCfg = $profileData['config'];
+                $profileCols = max(1, (int)$profileCfg['columns_per_row']);
+                $profileW = (float)$profileCfg['sticker_width_mm'];
+                $profileH = (float)$profileCfg['sticker_height_mm'];
+                $profileHGap = (float)$profileCfg['horizontal_gap_mm'];
+                $profileVGap = (float)$profileCfg['vertical_gap_mm'];
+                $profileRowBreak = !empty($profileCfg['row_break_per_row']) && $profileCfg['paper_mode'] === 'roll';
+                $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string)$profileKey, ENT_QUOTES, 'UTF-8') . '"]';
+            ?>
+            <?= $profileSelector ?> {
+                <?php if ($profileRowBreak): ?>
+                display: flex !important;
+                flex-wrap: wrap !important;
+                width: <?= ($profileCols * $profileW) + (($profileCols - 1) * $profileHGap) ?>mm !important;
+                row-gap: 0 !important;
+                <?php else: ?>
+                display: grid !important;
+                grid-template-columns: repeat(<?= $profileCols ?>, <?= $profileW ?>mm) !important;
+                row-gap: <?= $profileVGap ?>mm !important;
+                <?php endif; ?>
+                max-width: max-content !important;
+                margin: 0 !important;
+                column-gap: <?= $profileHGap ?>mm !important;
+            }
+            <?= $profileSelector ?> .label-sticker {
+                height: <?= max(10, $profileH - 2.5) ?>mm !important;
+                min-height: <?= max(10, $profileH - 2.5) ?>mm !important;
+                flex: 0 0 <?= $profileW ?>mm !important;
+                border: <?= !empty($profileCfg['show_border']) ? '1px solid #000000' : 'none' ?> !important;
                 border-radius: 0 !important;
-                <?php if ((int)($printerCfg['content_rotation'] ?? 0) !== 0): ?>
-                transform: rotate(<?= (int)$printerCfg['content_rotation'] ?>deg) !important;
+                <?php if ((int)$profileCfg['content_rotation'] !== 0): ?>
+                transform: rotate(<?= (int)$profileCfg['content_rotation'] ?>deg) !important;
                 <?php endif; ?>
             }
-            <?php if ($cfgRowBreak): ?>
-            .label-grid.configured-mode .label-sticker:nth-child(<?= $cfgCols ?>n) {
+            <?php if ($profileRowBreak): ?>
+            <?= $profileSelector ?> .label-sticker:nth-child(<?= $profileCols ?>n) {
                 page-break-after: always;
                 break-after: page;
             }
-            .label-grid.configured-mode .label-sticker:last-child {
+            <?= $profileSelector ?> .label-sticker:last-child {
                 page-break-after: auto;
                 break-after: auto;
             }
             <?php endif; ?>
+            <?php endforeach; ?>
             .concern-check-icon {
                 background-color: #000000 !important;
                 color: #ffffff !important;
@@ -550,6 +575,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             }
         }
     </style>
+    <style id="printerPageStyle"></style>
 </head>
 <body>
 
@@ -642,9 +668,16 @@ if (!empty($multiLabels)) {
         </h5>
         <div class="d-flex align-items-center gap-2 flex-wrap" style="white-space: nowrap;">
             <?php if (!$viewOnly): ?>
+                <select id="printerProfileSelect" class="form-select form-select-sm" aria-label="Saved printer configuration" style="width:auto; min-width:190px;">
+                    <?php foreach ($printerProfileOptions as $versionKey => $versionData): ?>
+                        <option value="<?= htmlspecialchars((string)$versionKey, ENT_QUOTES, 'UTF-8') ?>" <?= $versionKey === $activePrinterVersion ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string)$versionData['label']) ?> (<?= htmlspecialchars(strtoupper((string)$versionKey)) ?>)<?= $versionKey === $activePrinterVersion ? ' · Active' : '' ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
                 <div class="btn-group btn-group-sm" role="group">
                     <button type="button" class="btn btn-outline-secondary active" id="btnLayoutConfigured" onclick="setLayout('configured')">
-                        <i class="bi bi-printer"></i> Global (<?= $cfgW ?>×<?= $cfgH ?>mm · <?= $cfgCols ?>-Up)
+                        <i class="bi bi-printer"></i> <span id="configuredLayoutLabel">Configured (<?= $cfgW ?>×<?= $cfgH ?>mm · <?= $cfgCols ?>-Up)</span>
                     </button>
                     <button type="button" class="btn btn-outline-secondary" id="btnLayoutA4" onclick="setLayout('a4')">
                         <i class="bi bi-grid-3x3"></i> A4 Grid (3 Col)
@@ -666,9 +699,9 @@ if (!empty($multiLabels)) {
         </div>
     </div>
 
-    <?php if (!$viewOnly && ($printerCfg['paper_mode'] ?? 'roll') === 'roll' && (float)$printerDims['roll_page_width_mm'] > 108): ?>
-        <div class="alert alert-warning py-2 mb-0 small">
-            This layout is <?= htmlspecialchars((string)$printerDims['roll_page_width_mm']) ?> mm wide, beyond the TSC TE244's approximately 108 mm printable width.
+    <?php if (!$viewOnly): ?>
+        <div class="alert alert-warning py-2 mb-0 small" id="rollWidthWarning" hidden>
+            This layout is <span id="rollWidthWarningValue"></span> mm wide, beyond the TSC TE244's approximately 108 mm printable width.
             Set Stickers Per Row to 1 in <a href="javascript:void(0)" onclick="openPrinterAlignmentModal('<?= htmlspecialchars($printerConfigUrl, ENT_QUOTES) ?>')">Printer Alignment</a> before printing.
         </div>
     <?php endif; ?>
@@ -709,7 +742,7 @@ if (!empty($multiLabels)) {
     </div>
 </div>
 
-<div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid">
+<div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid" data-printer-version="<?= htmlspecialchars((string)$activePrinterVersion, ENT_QUOTES, 'UTF-8') ?>">
     <?php
     $renderLabels = is_array($multiLabels ?? null) ? $multiLabels : [];
     if (!$renderLabels && $isProduction) {
@@ -1152,28 +1185,23 @@ if (!empty($multiLabels)) {
             </div>
         <?php endfor; ?>
     <?php endif; ?>
-    <?php if (!empty($printerCfg['feed_after_print']) && !$viewOnly): ?>
-        <div class="label-sticker" style="grid-column: 1 / -1; visibility: hidden; border: none !important; min-height: <?= $cfgH ?>mm !important; height: <?= $cfgH ?>mm !important;">&nbsp;</div>
+    <?php if (!$viewOnly): ?>
+        <div class="label-sticker" id="feedAfterPrintSpacer" style="display:none; grid-column: 1 / -1; visibility: hidden; border: none !important;">&nbsp;</div>
     <?php endif; ?>
 </div>
 
 <script src="<?= \App\Core\Controller::url('/assets/js/qrcode.min.js') ?>"></script>
 <script>
+const printerProfiles = <?= json_encode($printerProfilePayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+const activePrinterVersion = <?= json_encode($activePrinterVersion, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
 document.addEventListener('DOMContentLoaded', function() {
-    const containers = document.querySelectorAll('.qr-container');
-    containers.forEach(el => {
-        const code = el.getAttribute('data-code') || "<?= htmlspecialchars($qrText ?? '') ?>";
-        if (code) {
-            new QRCode(el, {
-                text: code,
-                width: <?= $cfgQrW ?>,
-                height: <?= $cfgQrH ?>,
-                colorDark : "#000000",
-                colorLight : "#ffffff",
-                correctLevel : QRCode.CorrectLevel.L
-            });
-        }
+    const profileSelect = document.getElementById('printerProfileSelect');
+    profileSelect?.addEventListener('change', function() {
+        applyPrinterProfile(this.value);
     });
+    applyPrinterProfile(profileSelect ? profileSelect.value : activePrinterVersion);
+
     <?php if (($labelType ?? '') === 'product_adding'): ?>
     const generatedItemCounts = <?= json_encode($generatedItemCounts ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_FORCE_OBJECT) ?>;
     window.__productAddingGeneratedItemCounts = generatedItemCounts;
@@ -1186,6 +1214,77 @@ document.addEventListener('DOMContentLoaded', function() {
         window.opener.location.reload();
     }
     <?php endif; ?>
+});
+
+function applyPrinterProfile(version) {
+    const profile = printerProfiles[version] || printerProfiles[activePrinterVersion];
+    if (!profile) return;
+
+    const config = profile.config;
+    const dimensions = profile.dimensions;
+    const grid = document.getElementById('labelGrid');
+    const profileSelect = document.getElementById('printerProfileSelect');
+    if (grid) {
+        const selectedVersion = Object.prototype.hasOwnProperty.call(printerProfiles, version)
+            ? version
+            : activePrinterVersion;
+        grid.dataset.printerVersion = selectedVersion;
+    }
+    if (profileSelect) {
+        setLayout('configured');
+    }
+
+    const configuredLayoutLabel = document.getElementById('configuredLayoutLabel');
+    if (configuredLayoutLabel) {
+        configuredLayoutLabel.textContent = 'Configured (' + config.sticker_width_mm + '×' + config.sticker_height_mm + 'mm · ' + config.columns_per_row + '-Up)';
+    }
+
+    const pageStyle = document.getElementById('printerPageStyle');
+    if (pageStyle) {
+        const pageSize = dimensions.css_page_size ? 'size: ' + dimensions.css_page_size + ';' : '';
+        const margins = [
+            config.page_margin_top_mm,
+            config.page_margin_right_mm,
+            config.page_margin_bottom_mm,
+            config.page_margin_left_mm
+        ].map(value => Number(value) || 0).join('mm ') + 'mm';
+        pageStyle.textContent = '@page {' + pageSize + 'margin: ' + margins + ';}';
+    }
+
+    const warning = document.getElementById('rollWidthWarning');
+    const warningValue = document.getElementById('rollWidthWarningValue');
+    const showWidthWarning = config.paper_mode === 'roll' && Number(dimensions.roll_page_width_mm) > 108;
+    if (warning) warning.hidden = !showWidthWarning;
+    if (warningValue) warningValue.textContent = dimensions.roll_page_width_mm;
+
+    const feedSpacer = document.getElementById('feedAfterPrintSpacer');
+    if (feedSpacer) {
+        feedSpacer.style.display = config.feed_after_print ? '' : 'none';
+        feedSpacer.style.height = config.sticker_height_mm + 'mm';
+        feedSpacer.style.minHeight = config.sticker_height_mm + 'mm';
+    }
+
+    document.querySelectorAll('.qr-container').forEach(function(container) {
+        while (container.firstChild) {
+            container.removeChild(container.firstChild);
+        }
+        const code = container.getAttribute('data-code') || '';
+        if (code) {
+            new QRCode(container, {
+                text: code,
+                width: Number(config.qr_width_px || config.qr_size_px) || 44,
+                height: Number(config.qr_height_px || config.qr_size_px) || 44,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.L
+            });
+        }
+    });
+}
+
+window.addEventListener('beforeprint', function() {
+    const profileSelect = document.getElementById('printerProfileSelect');
+    applyPrinterProfile(profileSelect ? profileSelect.value : activePrinterVersion);
 });
 
 function setLayout(mode) {

@@ -1420,7 +1420,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                 <th class="px-1" style="width: 20%;">Name <span class="text-danger">*</span></th>
                                 <th class="px-1" style="width: 13%;">HSN</th>
                                 <th class="px-1" style="width: 8%;">Qty <span class="text-danger">*</span></th>
-                                <th class="px-1" style="width: 10%;">Price <span class="text-danger">*</span></th>
+                                <th class="px-1" style="width: 10%;">Line Price <span class="text-danger">*</span></th>
                                 <th class="text-center px-1" style="width: 14%;">GST (%)</th>
                                 <th class="text-end px-1 bg-success bg-opacity-10 text-success" style="width: 14%;">Total</th>
                                 <th class="text-center px-1" style="width: 4%;">Del</th>
@@ -5858,7 +5858,7 @@ function calculateItemTax(card, prefix, qty, price, hsnRateOverride) {
     let badge = '';
     let taxHtml = '';
 
-    const gross = qty * price;
+    const gross = prefix === 'simple' ? price : qty * price;
 
     if (gstType === 'Exempted') {
         base = gross;
@@ -6773,6 +6773,16 @@ function getSavedSimpleTaxComponents(item) {
     return { sgst, cgst, igst };
 }
 
+function getSavedSimpleLinePrice(item) {
+    const base = parseFloat(item.total_price) || 0;
+    const tax = parseFloat(item.tax_amount) || 0;
+    if (base > 0) {
+        return item.tax_mode === 'Include GST' ? base + tax : base;
+    }
+
+    return (parseFloat(item.qty) || 0) * (parseFloat(item.unit_price) || 0);
+}
+
 function loadInitialData() {
     if (!hasPrefillData) return;
 
@@ -6785,7 +6795,7 @@ function loadInitialData() {
                     product_type: 'rolls',
                     name: r.fabric_name || r.item_name || '',
                     qty: parseFloat(r.qty) || 1,
-                    price: parseFloat(r.unit_price) || 0,
+                    price: getSavedSimpleLinePrice(r),
                     hsn: r.hsn_code || '',
                     tax_mode: r.tax_mode || 'Exclude GST',
                     gst_type: r.gst_type || 'Exempted',
@@ -6801,7 +6811,7 @@ function loadInitialData() {
                     product_type: 'garment_other',
                     name: g.item_name || '',
                     qty: parseFloat(g.qty) || 1,
-                    price: parseFloat(g.unit_price) || 0,
+                    price: getSavedSimpleLinePrice(g),
                     hsn: g.hsn_code || '',
                     tax_mode: g.tax_mode || 'Exclude GST',
                     gst_type: g.gst_type || 'Exempted',
@@ -6817,7 +6827,7 @@ function loadInitialData() {
                     product_type: 'finished_goods',
                     name: f.item_name || '',
                     qty: parseFloat(f.qty) || 1,
-                    price: parseFloat(f.unit_price) || 0,
+                    price: getSavedSimpleLinePrice(f),
                     hsn: f.hsn_code || '',
                     tax_mode: f.tax_mode || 'Exclude GST',
                     gst_type: f.gst_type || 'Exempted',

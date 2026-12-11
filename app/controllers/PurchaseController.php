@@ -2725,7 +2725,7 @@ class PurchaseController extends Controller
             $igstVal = (float) ($row['igst'] ?? 0);
             $fallback = (float) ($row['gst_rate'] ?? 0);
 
-            $calc = $this->calculateLineTax($qty, $price, $taxMode, $gstType, $taxType, $sgstVal, $cgstVal, $igstVal, $fallback);
+            $calc = $this->calculateLineTax(1, $price, $taxMode, $gstType, $taxType, $sgstVal, $cgstVal, $igstVal, $fallback);
             $totalAmount += $calc['itemBase'];
             $totalTax += $calc['itemTax'];
 
@@ -2745,7 +2745,7 @@ class PurchaseController extends Controller
                 'gross_weight' => null,
                 'net_weight' => null,
                 'qty' => $qty,
-                'unit_price' => $price,
+                'unit_price' => round($price / $qty, 2),
                 'gst_rate' => $calc['gstRate'],
                 'gst_type' => $gstType,
                 'tax_mode' => $taxMode,
