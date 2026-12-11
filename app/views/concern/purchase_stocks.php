@@ -71,6 +71,11 @@
         :is(#viewRollConsolidated, #viewRollDetailed) td:not([colspan]) > div:not(.d-flex):not(.d-inline-flex) {
             display: inline;
         }
+        :is(#viewRollConsolidated, #viewRollDetailed) > .table-responsive > table > :is(tbody, thead) > tr > *,
+        #purchase-trims-table > :is(tbody, thead) > tr > * {
+            padding: .2rem .4rem !important;
+            line-height: 1.2;
+        }
 </style>
     <?php if ($activeTab !== 'damage'): ?>
         <?php
@@ -82,10 +87,10 @@
     <?php endif; ?>
 
     <!-- 3 High-Impact KPI Stat Cards -->
-    <div class="row g-3 mb-4">
+    <div class="row g-2 mb-2">
         <!-- Metric 1: Fabric Rolls Stock -->
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-primary">
+            <div class="card border-0 shadow-sm rounded-3 h-100 p-2 bg-white border-start border-4 border-primary">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-uppercase text-muted fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.05em;">Fabric Rolls Stock</div>
@@ -94,7 +99,7 @@
                             <i class="bi bi-layers text-primary me-1"></i><strong><?= number_format($metrics['rolls_weight'], 2) ?> kg</strong> total fabric
                         </div>
                     </div>
-                    <div class="rounded-3 p-3 bg-primary-subtle text-primary">
+                    <div class="rounded-3 p-2 bg-primary-subtle text-primary">
                         <i class="bi bi-stack fs-4"></i>
                     </div>
                 </div>
@@ -103,7 +108,7 @@
 
         <!-- Metric 2: Trims & Garment Other -->
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-info">
+            <div class="card border-0 shadow-sm rounded-3 h-100 p-2 bg-white border-start border-4 border-info">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-uppercase text-muted fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.05em;">Trims & Garment Other</div>
@@ -112,7 +117,7 @@
                             <i class="bi bi-box text-info me-1"></i><strong><?= $metrics['other_count'] ?></strong> distinct supply items
                         </div>
                     </div>
-                    <div class="rounded-3 p-3 bg-info-subtle text-info">
+                    <div class="rounded-3 p-2 bg-info-subtle text-info">
                         <i class="bi bi-scissors fs-4"></i>
                     </div>
                 </div>
@@ -121,7 +126,7 @@
 
         <!-- Metric 3: Total Purchased Inventory Value -->
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white border-start border-4 border-success">
+            <div class="card border-0 shadow-sm rounded-3 h-100 p-2 bg-white border-start border-4 border-success">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-uppercase text-muted fw-bold mb-1" style="font-size: 0.70rem; letter-spacing: 0.05em;">Total Stock Valuation</div>
@@ -130,7 +135,7 @@
                             <i class="bi bi-check2-circle text-success me-1"></i>Across purchase stock categories
                         </div>
                     </div>
-                    <div class="rounded-3 p-3 bg-success-subtle text-success">
+                    <div class="rounded-3 p-2 bg-success-subtle text-success">
                         <i class="bi bi-currency-rupee fs-4"></i>
                     </div>
                 </div>
@@ -144,7 +149,7 @@
         <div class="card-header bg-white border-bottom py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <ul class="nav nav-pills gap-2 mb-0" id="stockSectionTabs" role="tablist">
                 <li class="nav-item">
-                    <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'rolls' ? 'active' : '' ?>" 
+                    <a class="nav-link py-1 px-2 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'rolls' ? 'active' : '' ?>"
                        href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=rolls') ?>">
                         <i class="bi bi-stack"></i>
                         <span>1. Fabric Rolls</span>
@@ -154,7 +159,7 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'garment_other' ? 'active' : '' ?>" 
+                    <a class="nav-link py-1 px-2 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'garment_other' ? 'active' : '' ?>"
                        href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=garment_other') ?>">
                         <i class="bi bi-scissors"></i>
                         <span>2. Other Garments & Trims</span>
@@ -164,7 +169,7 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'damage' ? 'active' : '' ?>" 
+                    <a class="nav-link py-1 px-2 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'damage' ? 'active' : '' ?>"
                        href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage') ?>">
                         <i class="bi bi-shield-x"></i>
                         <span>3. Purchase Damage</span>
@@ -174,7 +179,7 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link py-2 px-3 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'ledger' ? 'active' : '' ?>" 
+                    <a class="nav-link py-1 px-2 fw-semibold d-flex align-items-center gap-2 rounded-2 <?= $activeTab === 'ledger' ? 'active' : '' ?>"
                        href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=ledger') ?>">
                         <i class="bi bi-journal-text"></i>
                         <span>4. Purchase Stock Ledger</span>
@@ -188,7 +193,7 @@
 
         <?php if ($activeTab !== 'damage'): ?>
         <!-- Filter & Search Toolbar -->
-        <div class="card-body p-3 border-bottom bg-light">
+        <div class="card-body py-1 px-2 border-bottom bg-light">
             <form method="GET" action="<?= \App\Core\Controller::url('/m/purchase_stocks') ?>" class="row g-2 align-items-center">
                 <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
 
@@ -747,7 +752,7 @@
         <?php if ($activeTab === 'garment_other'): ?>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 text-center small">
+                    <table id="purchase-trims-table" class="table table-hover align-middle mb-0 text-center small">
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
@@ -1079,7 +1084,7 @@
         <?php endif; ?>
 
         <!-- Footer Pagination / Summary Info -->
-        <div class="card-footer bg-white border-top p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
+        <div class="card-footer bg-white border-top py-1 px-2 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
             <div>
                 Showing <strong><?= count($activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? $consolidatedRolls : $rolls) : ($activeTab === 'garment_other' ? $garmentOther : ($damages ?? []))) ?></strong> <?= $activeTab === 'rolls' ? ($rollViewMode === 'consolidated' ? 'consolidated specification(s)' : 'purchase bill line(s)') : 'items' ?> in <strong><?= match($activeTab) { 'rolls' => 'Fabric Rolls', 'garment_other' => 'Other Garments & Trims', 'damage' => 'Purchase Damage', default => 'Stocks' } ?></strong>
             </div>
