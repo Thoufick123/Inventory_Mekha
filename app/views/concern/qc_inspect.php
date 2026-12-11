@@ -1,3 +1,4 @@
+<?php $isReview = strtoupper((string)$qc['status']) !== 'PENDING'; ?>
 <?php
 // app/views/concern/qc_inspect.php
 // 2D QR Garment Scanner Inspection View (Matches Screenshot 4)
@@ -77,7 +78,7 @@
                 </span>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm btn-outline-success fw-bold px-3 shadow-sm" onclick="passAllPieces()">
+                <button type="button" class="btn btn-sm btn-outline-success fw-bold px-3 shadow-sm" <?= $isReview ? 'disabled' : '' ?> onclick="passAllPieces()">
                     <i class="bi bi-check2-all me-1"></i> Pass All
                 </button>
             </div>
@@ -164,7 +165,7 @@
                                            placeholder="Specific defect / rework notes...">
                                 </td>
                                 <td class="text-center">
-                                    <div class="btn-group btn-group-sm flex-nowrap" role="group">
+                                    <fieldset class="btn-group btn-group-sm flex-nowrap" <?= $isReview && !in_array($p['verdict'], ['REJECTED','REWORK'], true) ? 'disabled' : '' ?>>
                                         <button type="button" class="btn btn-outline-success fw-semibold text-nowrap px-2.5" onclick="setPieceVerdict(<?= $p['id'] ?>, 'PASSED')" title="Pass Garment">
                                             <i class="bi bi-check-lg me-1"></i>Pass
                                         </button>
@@ -178,7 +179,7 @@
                                                 title="Send to Rework">
                                             <i class="bi bi-arrow-repeat"></i> Rework
                                         </button>
-                                    </div>
+                                    </fieldset>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -196,6 +197,7 @@
             <form action="<?= \App\Core\Controller::url('/production/qc/save-inspection') ?>" method="POST" id="formCompleteInspection" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                 <input type="hidden" name="qc_id" value="<?= (int)$qc['id'] ?>">
+                <?php if ($isReview): ?><input type="hidden" name="review_decisions"><?php endif; ?>
                 <button type="submit" id="saveInspectionButton" class="btn btn-success px-4 py-2 fw-semibold shadow-sm fs-6">
                     <i class="bi bi-save me-1"></i> Save Inspection
                 </button>
@@ -438,9 +440,27 @@ function trackVerdictRequest(request) {
     return trackedRequest;
 }
 
+const reviewDraft = <?= $isReview ? '{}' : 'null' ?>;
 function setPieceVerdict(pieceId, verdict, explicitNote = null) {
     const note = explicitNote !== null ? explicitNote : (document.getElementById('note_' + pieceId)?.value || '');
 
+    if (reviewDraft) {
+        const row = document.getElementById('row_piece_' + pieceId);
+        const original = row.dataset.original || row.dataset.verdict;
+        row.dataset.original = original;
+        row.dataset.verdict = verdict;
+        if (original === verdict) delete reviewDraft[pieceId];
+        else reviewDraft[pieceId] = {original, verdict, note};
+        const badge = row.querySelector('.verdict-badge');
+        badge.textContent = verdict;
+        badge.className = 'badge verdict-badge ' + ({PASSED:'bg-success', REJECTED:'bg-danger', REWORK:'bg-warning text-dark'})[verdict];
+        const rows = Array.from(document.querySelectorAll('#tbodyPieces tr[data-verdict]'));
+        const counts = {total: rows.length};
+        rows.forEach(r => { const key = r.dataset.verdict.toLowerCase(); counts[key] = (counts[key] || 0) + 1; });
+        updateBadgeCounts(counts);
+        if (currentFilter !== 'all' && currentFilter !== verdict) row.style.display = 'none';
+        return Promise.resolve(true);
+    }
     const formData = new FormData();
     formData.append('csrf_token', '<?= htmlspecialchars($csrfToken) ?>');
     formData.append('piece_id', pieceId);
@@ -659,6 +679,10 @@ document.getElementById('formCompleteInspection').addEventListener('submit', asy
         return;
     }
 
+    if (reviewDraft) {
+        if (!Object.keys(reviewDraft).length) { alert('Choose a new verdict before saving.'); return; }
+        this.elements.review_decisions.value = JSON.stringify(reviewDraft);
+    }
     submitAfterVerdictsComplete = true;
     this.requestSubmit();
 });
