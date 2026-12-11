@@ -602,7 +602,7 @@ function openDamageExchangeModal(button) {
             hidden.type = 'hidden';
             hidden.name = 'scanned_items';
             hidden.value = JSON.stringify(validItems.map(entry => ({
-                tag_code: entry.item.tag_code,
+                tag_code: entry.lookupCode || entry.item.tag_code,
                 qty: entry.qty,
                 photo_key: scanned.indexOf(entry)
             })));
@@ -656,8 +656,8 @@ function openDamageExchangeModal(button) {
         errorBox.classList.remove('d-none');
     }
 
-    async function scan() {
-        const tagCode = input.value.trim().toUpperCase();
+    async function scan(selectedCode) {
+        const tagCode = selectedCode || input.value.trim().toUpperCase();
         if (!tagCode) {
             showError('Enter or scan a purchase label code.');
             return;
@@ -706,6 +706,7 @@ function openDamageExchangeModal(button) {
                 };
                 scanned.push(entry);
             }
+            if (selectedCode) entry.lookupCode = selectedCode;
             entry.item = item;
             entry.qty = nextQty;
             entry.inputQty = displayQuantity(entry.qty);
@@ -713,6 +714,7 @@ function openDamageExchangeModal(button) {
             renderScanned();
             input.value = '';
             input.focus();
+            return true;
         } catch (error) {
             showError(error.message || 'Could not resolve this label.');
         } finally {
@@ -720,7 +722,34 @@ function openDamageExchangeModal(button) {
         }
     }
 
-    scanButton.addEventListener('click', scan);
+    const picker = document.getElementById('damageAvailableStock');
+    const scanPicked = document.getElementById('scanPickedStock');
+    if (scanPicked) {
+        const selected = () => Array.from(picker.querySelectorAll('[data-pick-stock]:checked'));
+        let busy = false;
+        picker.addEventListener('change', () => { scanPicked.disabled = busy || !selected().length; });
+        scanPicked.addEventListener('click', async () => {
+            if (busy) return;
+            busy = true;
+            scanPicked.disabled = true;
+            const feedback = document.getElementById('stockPickError');
+            feedback.textContent = '';
+            try {
+                for (const box of selected()) {
+                    if (!await scan(box.value)) {
+                        feedback.textContent = errorBox.textContent;
+                        return;
+                    }
+                    box.checked = false;
+                }
+                bootstrap.Modal.getInstance(picker)?.hide();
+            } finally {
+                busy = false;
+                scanPicked.disabled = !selected().length;
+            }
+        });
+    }
+    scanButton.addEventListener('click', () => scan());
     input.addEventListener('keydown', event => {
         if (event.key === 'Enter') {
             event.preventDefault();

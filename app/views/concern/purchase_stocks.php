@@ -918,6 +918,7 @@
         <?php if ($activeTab === 'damage'): ?>
             <div class="card-body p-4">
                 <?php
+                $canPickStock = $selectedCid && !empty($canAddDamage);
                 $stockGroups = [];
                 $listedVariants = [];
                 foreach (['Fabric Rolls' => $consolidatedRolls, 'Other Garments & Trims' => $garmentOther, 'Finished Goods' => $finishedGoods] as $type => $rows) {
@@ -944,9 +945,10 @@
                                 $qty = (float)$row['available_qty'];
                             }
                         }
+                        $lineId = (int)($type === 'Fabric Rolls' ? ($row['last_item_id'] ?? 0) : $row['id']);
                         if ($qty <= 0) continue;
                         $stockGroups[$owner]['name'] = $row['concern_name'] ?: ('Concern #' . $owner);
-                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit');
+                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit', 'lineId');
                     }
                 }
                 uasort($stockGroups, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
@@ -969,10 +971,13 @@
                                     <h6><?= htmlspecialchars($group['name']) ?></h6>
                                     <div class="table-responsive mb-3">
                                         <table class="table table-sm table-bordered align-middle mb-0">
-                                            <thead class="table-light"><tr><th>Type</th><th>Item</th><th>Code / Design</th><th class="text-end">Available</th></tr></thead>
+                                            <thead class="table-light"><tr><?php if ($canPickStock): ?><th scope="col">Select</th><?php endif; ?><th>Type</th><th>Item</th><th>Code / Design</th><th class="text-end">Available</th></tr></thead>
                                             <tbody>
                                             <?php foreach ($group['items'] as $stock): ?>
                                                 <tr>
+                                                    <?php if ($canPickStock): ?>
+                                                        <td><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
+                                                    <?php endif; ?>
                                                     <td><?= htmlspecialchars($stock['type']) ?></td>
                                                     <td><?= htmlspecialchars($stock['name'] ?? '') ?></td>
                                                     <td><?= htmlspecialchars($stock['details']) ?></td>
@@ -984,6 +989,12 @@
                                     </div>
                                 <?php endforeach; ?>
                             </div>
+                            <?php if ($canPickStock && $stockGroups): ?>
+                                <div class="modal-footer">
+                                    <span class="small text-danger me-auto" id="stockPickError" role="alert"></span>
+                                    <button type="button" class="btn btn-primary" id="scanPickedStock" disabled>Scan selected</button>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>

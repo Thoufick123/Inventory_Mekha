@@ -382,6 +382,7 @@ class PurchaseDamageService
             $otherDamageByItem[(int) $row['purchase_bill_item_id']] = $row;
         }
 
+        $selectedLine = preg_match('/^@PBI:([1-9][0-9]*)$/D', $tagCode, $lineMatch) ? (int)$lineMatch[1] : null;
         $parsedFg = QrService::parseFinishedGoodsCode($tagCode);
         $parsedFgVariantId = (int)($parsedFg['variant_id'] ?? 0);
 
@@ -396,7 +397,7 @@ class PurchaseDamageService
                 || ($itemCode !== '' && $itemCode === $tagCode)
                 || ($variantProductCode !== '' && $variantProductCode === $tagCode)
                 || ($section === 'finished_goods' && $parsedFgVariantId > 0 && $itemVariantId === $parsedFgVariantId);
-            if (!$isMatch) {
+            if ($selectedLine !== null ? (int)$item['id'] !== $selectedLine : !$isMatch) {
                 continue;
             }
 
