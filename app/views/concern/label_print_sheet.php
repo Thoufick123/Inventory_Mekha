@@ -710,8 +710,14 @@ if (!empty($multiLabels)) {
 </div>
 
 <div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid">
-    <?php if (!empty($multiLabels)): ?>
-        <?php foreach ($multiLabels as $lbl): 
+    <?php
+    $renderLabels = is_array($multiLabels ?? null) ? $multiLabels : [];
+    if (!$renderLabels && $isProduction) {
+        $renderLabels = array_fill(0, max(0, (int)$qty), $labelData);
+    }
+    ?>
+    <?php if (!empty($renderLabels)): ?>
+        <?php foreach ($renderLabels as $lbl):
             $isLabelFinishedGoods = ($lbl['stock_tab'] ?? '') === 'finished_goods';
             $isPurchaseFinishedGoodsLabel = $isLabelFinishedGoods && !$isProduction;
             $cName     = $lbl['concern_name'] ?? $concernName;
@@ -752,14 +758,15 @@ if (!empty($multiLabels)) {
                 $vSize = 'Free';
             }
         ?>
-            <?php if ($isProductAddingLabel):
+            <?php if ($isProductAddingLabel || $isProduction):
                 $paBrandTag = strtoupper(trim((string)($lbl['brand_name'] ?? '')));
                 if ($paBrandTag === '') {
                     $cParts = preg_split('/\s+/', trim((string)$cName));
                     $paBrandTag = strtoupper($cParts[0] ?? 'GRM');
                 }
-                $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
-                $paDateRaw = trim((string)($lbl['purchase_date'] ?? ''));
+                $paDateRaw = trim((string)($isProduction
+                    ? ($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? '')
+                    : ($lbl['purchase_date'] ?? '')));
                 $paMonthYear = '';
                 if ($paDateRaw !== '') {
                     $paDateTs = strtotime($paDateRaw);
@@ -768,19 +775,43 @@ if (!empty($multiLabels)) {
                         $paMonthYear = $paMonthLetter . date('y', $paDateTs);
                     }
                 }
-                $paAttrParts = $isPurchaseFinishedGoodsLabel
-                    ? [$vSize, $l2Val]
-                    : [$l2Val, $dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? $dVal : ''];
+                if ($isProduction) {
+                    $paCatalogLabelName = trim((string)($lbl['catalog_label_name'] ?? ''));
+                    $paSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
+                    $paLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                    $paProductTitle = strtoupper(trim(
+                        ($paLabelMode === 'product' && $paCatalogLabelName !== '')
+                            ? $paCatalogLabelName
+                            : ($paSubcategory ?: ($hTitle ?: 'PRODUCT'))
+                    ));
+                    $paProdSize = implode(' / ', array_filter(
+                        [$vSize, $paMonthYear],
+                        static fn($value) => trim((string)$value) !== ''
+                    ));
+                    $paProdColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? $l2Val);
+                    $paAttrParts = [$paProdSize, $paProdColor];
+                } else {
+                    $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
+                    $paAttrParts = $isPurchaseFinishedGoodsLabel
+                        ? [$vSize, $l2Val]
+                        : [$l2Val, $dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? $dVal : ''];
+                }
                 $paBaseAttrs = implode(' / ', array_map(
                     static fn($value) => strtoupper(trim((string)$value)),
                     array_filter($paAttrParts, static fn($value) => trim((string)$value) !== '')
                 ));
-                $paAttrLine = implode(' ', array_filter(
-                    [$paBaseAttrs, $paMonthYear],
-                    static fn($value) => trim((string)$value) !== ''
-                ));
-                $paMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
-                $paSellVal = (float)($lbl['price'] ?? $pVal);
+                $paAttrLine = $isProduction
+                    ? $paBaseAttrs
+                    : implode(' ', array_filter(
+                        [$paBaseAttrs, $paMonthYear],
+                        static fn($value) => trim((string)$value) !== ''
+                    ));
+                $paMrpVal = (float)($isProduction
+                    ? ($lbl['base_price'] ?? $lbl['price_mrp'] ?? $pVal)
+                    : ($lbl['price_mrp'] ?? $pVal));
+                $paSellVal = (float)($isProduction
+                    ? ($lbl['discount_price'] ?? $lbl['price'] ?? $pVal)
+                    : ($lbl['price'] ?? $pVal));
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
                 $paCodeDisplay = $isPurchaseFinishedGoodsLabel
                     ? $displayCode
@@ -802,7 +833,7 @@ if (!empty($multiLabels)) {
                             <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
                         <?php endif; ?>
                         <div class="pa-label-price-row">
-                        <?php if ($isPurchaseFinishedGoodsLabel && $paHasDiscount): ?>
+                        <?php if (($isPurchaseFinishedGoodsLabel || $isProduction) && $paHasDiscount): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
