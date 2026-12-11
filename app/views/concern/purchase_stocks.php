@@ -1033,11 +1033,20 @@
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                             </div>
                             <div class="modal-body">
-                                <?php if (!$stockGroups): ?>
+                                <?php if ($stockGroups): ?>
+                                    <div class="d-flex flex-wrap gap-1 mb-2" id="stockFilters">
+                                        <input type="search" class="form-control form-control-sm w-auto" aria-label="Search stock" placeholder="Search item or details">
+                                        <?php foreach (['type' => 'Types', 'colour' => 'Colours', 'pattern' => 'Patterns', 'size' => 'Sizes'] as $key => $label): ?>
+                                            <select class="form-select form-select-sm w-auto" data-field="<?= $key ?>" aria-label="<?= $label ?>"><option value="">All <?= strtolower($label) ?></option></select>
+                                        <?php endforeach; ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary">Clear filters</button>
+                                    </div>
+                                    <p id="stockNoMatches" class="small text-muted" role="status" hidden>No stock matches these filters.</p>
+                                <?php else: ?>
                                     <p class="text-muted mb-0">No available purchase stock for this selection.</p>
                                 <?php endif; ?>
                                 <?php foreach ($stockGroups as $group): ?>
-                                    <h6><?= htmlspecialchars($group['name']) ?></h6>
+                                    <section data-stock-group><h6><?=  htmlspecialchars($group['name']) ?></h6>
                                     <div class="table-responsive mb-3">
                                         <table class="table table-sm table-bordered align-middle mb-0">
                                             <thead class="table-light"><tr><?php if ($canPickStock): ?><th scope="col">Select</th><?php endif; ?><th>Type</th><th>Item</th><th>Colour</th><th>Pattern / Design</th><th>Size</th><th class="text-end">Available</th></tr></thead>
@@ -1047,7 +1056,7 @@
                                                     <?php if ($canPickStock): ?>
                                                         <td class="stock-select-cell"><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
                                                     <?php endif; ?>
-                                                    <td><?= htmlspecialchars($stock['type']) ?></td>
+                                                    <td data-stock-field="type"><?= htmlspecialchars($stock['type']) ?></td>
                                                     <td>
                                                         <strong><?= htmlspecialchars($stock['name'] ?? '') ?></strong>
                                                         <?php if ($stock['fields']): ?>
@@ -1062,15 +1071,16 @@
                                                             </details>
                                                         <?php endif; ?>
                                                     </td>
-                                                    <td><?= htmlspecialchars((string)($stock['colour'] ?: '—')) ?></td>
-<td><?= htmlspecialchars((string)($stock['pattern'] ?: '—')) ?></td>
-<td><?= htmlspecialchars((string)($stock['size'] ?: '—')) ?></td>
+                                                    <td data-stock-field="colour"><?= htmlspecialchars((string)($stock['colour'] ?: '—')) ?></td>
+<td data-stock-field="pattern"><?= htmlspecialchars((string)($stock['pattern'] ?: '—')) ?></td>
+<td data-stock-field="size"><?= htmlspecialchars((string)($stock['size'] ?: '—')) ?></td>
                                                     <td class="text-end text-nowrap"><?= number_format($stock['qty'], 2) ?> <?= htmlspecialchars($stock['unit']) ?></td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             </tbody>
                                         </table>
                                     </div>
+                                </section>
                                 <?php endforeach; ?>
                             </div>
                             <?php if ($canPickStock && $stockGroups): ?>
@@ -1082,6 +1092,52 @@
                         </div>
                     </div>
                 </div>
+                <script>
+                (() => {
+                    const filters = document.getElementById('stockFilters');
+                    if (!filters) return;
+                    const popup = filters.closest('.modal');
+                    const search = filters.querySelector('input');
+                    const selects = Array.from(filters.querySelectorAll('select'));
+                    const groups = Array.from(popup.querySelectorAll('[data-stock-group]'), group => ({
+                        group,
+                        entries: Array.from(group.querySelectorAll('tbody tr'), row => ({
+                            row,
+                            text: row.textContent.toLowerCase().replace(/\s+/g, ' '),
+                            values: Object.fromEntries(Array.from(row.querySelectorAll('[data-stock-field]'),
+                                cell => [cell.dataset.stockField, cell.textContent.trim()]))
+                        }))
+                    }));
+                    for (const select of selects) {
+                        const values = new Set(groups.flatMap(group => group.entries.map(entry => entry.values[select.dataset.field])));
+                        for (const value of [...values].sort()) {
+                            if (value && value !== '—') select.add(new Option(value, value));
+                        }
+                    }
+                    function filterRows() {
+                        const term = search.value.trim().toLowerCase();
+                        let total = 0;
+                        for (const {group, entries} of groups) {
+                            let visible = 0;
+                            for (const {row, text, values} of entries) {
+                                row.hidden = !text.includes(term) || selects.some(select =>
+                                    select.value && select.value !== values[select.dataset.field]);
+                                if (!row.hidden) visible++;
+                            }
+                            group.hidden = visible === 0;
+                            total += visible;
+                        }
+                        popup.querySelector('#stockNoMatches').hidden = total > 0;
+                    }
+                    search.addEventListener('input', filterRows);
+                    filters.addEventListener('change', filterRows);
+                    filters.querySelector('button').addEventListener('click', () => {
+                        search.value = '';
+                        selects.forEach(select => select.value = '');
+                        filterRows();
+                    });
+                })();
+                </script>
                 <?php
                     $hideDamageHeader = true;
                     require __DIR__ . '/purchase_damage.php';
