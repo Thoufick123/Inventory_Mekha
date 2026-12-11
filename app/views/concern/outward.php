@@ -1586,32 +1586,64 @@ function printOutwardA4(id, concernId) {
                 alert(data.error || 'Failed to load outward details for printing.');
                 return;
             }
-            const items = Array.isArray(data.items) ? data.items : [];
+            const isAssetTransfer = data.is_asset_transfer === true || data.is_asset_transfer === 1;
+            const assetItems = Array.isArray(data.asset_items) ? data.asset_items : [];
+            const items = isAssetTransfer
+                ? assetItems
+                : (Array.isArray(data.items) ? data.items : []);
             let totalQty = 0;
             let totalAmt = 0;
-            const rowsHtml = items.map((it, idx) => {
-                const qty = parseInt(it.qty || 0, 10);
-                const price = parseFloat(it.price || it.unit_price || 0);
-                const lineTotal = qty * price;
-                totalQty += qty;
-                totalAmt += lineTotal;
-                const rawCode = String(it.product_code || '').trim();
-                const variantCode = /^\d+$/.test(rawCode)
-                    ? 'GRMV' + rawCode.padStart(3, '0')
-                    : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
-                const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
-                const weightText = parseFloat(it.weight || 0) > 0 ? `<div style="font-size:10px;color:#666;">Wt: ${parseFloat(it.weight)} ${it.weight_unit || 'kg'}</div>` : '';
-                return `<tr>
-                    <td style="text-align:center;">${idx + 1}</td>
-                    <td><strong>${it.variant_name || '-'}</strong>${hierarchy ? `<div style="font-size:11px;color:#555;">${hierarchy}</div>` : ''}${it.style_code ? `<div style="font-size:10px;color:#666;">Style: ${it.style_code}</div>` : ''}</td>
-                    <td style="font-family:monospace;">${variantCode}</td>
-                    <td>${it.size || '-'}${it.color ? ' / ' + it.color : ''}${weightText}</td>
-                    <td>${it.hsn_code || '-'}${it.gst_rate ? ` (${parseFloat(it.gst_rate)}%)` : ''}</td>
-                    <td style="text-align:right;">₹${price.toFixed(2)}</td>
-                    <td style="text-align:right;font-weight:700;">${qty} pcs</td>
-                    <td style="text-align:right;font-weight:700;">₹${lineTotal.toFixed(2)}</td>
-                </tr>`;
-            }).join('');
+            let rowsHtml = '';
+            let tableHeadersHtml = '';
+            let tableFooterHtml = '';
+            if (isAssetTransfer) {
+                const escapePrintHtml = function(value) {
+                    return String(value == null ? '' : value).replace(/[&<>"']/g, function(char) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+                    });
+                };
+                rowsHtml = assetItems.map((item, index) => {
+                    const qty = Math.max(1, parseInt(item.qty || 1, 10));
+                    totalQty += qty;
+                    return `<tr>
+                        <td style="text-align:center;">${index + 1}</td>
+                        <td style="font-family:monospace;">${escapePrintHtml(item.unit_code || item.asset_code || '-')}</td>
+                        <td style="font-family:monospace;">${escapePrintHtml(item.asset_code || '-')}</td>
+                        <td><strong>${escapePrintHtml(item.asset_name || '-')}</strong></td>
+                        <td>${escapePrintHtml(item.category || 'General')}</td>
+                        <td>${escapePrintHtml(item.location || '-')}</td>
+                        <td style="text-align:right;font-weight:700;">${qty}</td>
+                    </tr>`;
+                }).join('');
+                tableHeadersHtml = '<tr><th>#</th><th>Unit Label Code</th><th>Asset Code</th><th>Asset Name</th><th>Category</th><th>Location</th><th style="text-align:right;">Qty</th></tr>';
+                tableFooterHtml = `<tr><th colspan="6" style="text-align:right;">TOTAL ASSETS</th><th style="text-align:right;">${totalQty}</th></tr>`;
+            } else {
+                rowsHtml = items.map((it, idx) => {
+                    const qty = parseInt(it.qty || 0, 10);
+                    const price = parseFloat(it.price || it.unit_price || 0);
+                    const lineTotal = qty * price;
+                    totalQty += qty;
+                    totalAmt += lineTotal;
+                    const rawCode = String(it.product_code || '').trim();
+                    const variantCode = /^\d+$/.test(rawCode)
+                        ? 'GRMV' + rawCode.padStart(3, '0')
+                        : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
+                    const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
+                    const weightText = parseFloat(it.weight || 0) > 0 ? `<div style="font-size:10px;color:#666;">Wt: ${parseFloat(it.weight)} ${it.weight_unit || 'kg'}</div>` : '';
+                    return `<tr>
+                        <td style="text-align:center;">${idx + 1}</td>
+                        <td><strong>${it.variant_name || '-'}</strong>${hierarchy ? `<div style="font-size:11px;color:#555;">${hierarchy}</div>` : ''}${it.style_code ? `<div style="font-size:10px;color:#666;">Style: ${it.style_code}</div>` : ''}</td>
+                        <td style="font-family:monospace;">${variantCode}</td>
+                        <td>${it.size || '-'}${it.color ? ' / ' + it.color : ''}${weightText}</td>
+                        <td>${it.hsn_code || '-'}${it.gst_rate ? ` (${parseFloat(it.gst_rate)}%)` : ''}</td>
+                        <td style="text-align:right;">₹${price.toFixed(2)}</td>
+                        <td style="text-align:right;font-weight:700;">${qty} pcs</td>
+                        <td style="text-align:right;font-weight:700;">₹${lineTotal.toFixed(2)}</td>
+                    </tr>`;
+                }).join('');
+                tableHeadersHtml = '<tr><th>#</th><th>Product &amp; Catalog</th><th>Variant ID</th><th>Size / Color</th><th>HSN / GST</th><th style="text-align:right;">Price</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amount</th></tr>';
+                tableFooterHtml = `<tr><th colspan="6" style="text-align:right;">TOTAL</th><th style="text-align:right;">${totalQty} pcs</th><th style="text-align:right;">₹${totalAmt.toFixed(2)}</th></tr>`;
+            }
 
             const w = window.open('', '_blank', 'width=900,height=700');
             if (!w) { alert('Please allow pop-ups to print A4 outward sheet.'); return; }
@@ -1653,9 +1685,9 @@ function printOutwardA4(id, concernId) {
                     </div>
                 </div>
                 <table>
-                    <thead><tr><th>#</th><th>Product &amp; Catalog</th><th>Variant ID</th><th>Size / Color</th><th>HSN / GST</th><th style="text-align:right;">Price</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
-                    <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">No items</td></tr>'}</tbody>
-                    <tfoot><tr><th colspan="6" style="text-align:right;">TOTAL</th><th style="text-align:right;">${totalQty} pcs</th><th style="text-align:right;">₹${totalAmt.toFixed(2)}</th></tr></tfoot>
+                    <thead>${tableHeadersHtml}</thead>
+                    <tbody>${rowsHtml || `<tr><td colspan="${isAssetTransfer ? 7 : 8}" style="text-align:center;">${isAssetTransfer ? 'No assets' : 'No items'}</td></tr>`}</tbody>
+                    <tfoot>${tableFooterHtml}</tfoot>
                 </table>
                 <div class="signs">
                     <div class="sign-line">Prepared By</div>
