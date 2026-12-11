@@ -254,23 +254,34 @@ class ProductAddingController extends Controller
             : [];
         $targetCid = $cid ?: 1;
         $categoryScope = $cid
-            ? " WHERE cat.concern_id = ? AND cat.status = 'active'"
+            ? " WHERE (cat.concern_id = ? OR cat.concern_id = 1 OR cat.concern_id IS NULL) AND cat.status = 'active'"
             : " WHERE cat.status = 'active'";
         $subScope = $cid
-            ? " WHERE sub.concern_id = ? AND sub.status = 'active'"
+            ? " WHERE (sub.concern_id = ? OR sub.concern_id = 1 OR sub.concern_id IS NULL) AND sub.status = 'active'"
             : " WHERE sub.status = 'active'";
         $subSubScope = $cid
-            ? " WHERE ssub.concern_id = ? AND ssub.status = 'active'"
+            ? " WHERE (ssub.concern_id = ? OR ssub.concern_id = 1 OR ssub.concern_id IS NULL) AND ssub.status = 'active'"
             : " WHERE ssub.status = 'active'";
-        $categoryParams = $cid ? [$cid] : [];
-        $categories = DB::fetchAll("SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code FROM categories cat LEFT JOIN concerns con ON con.id = cat.concern_id{$categoryScope} ORDER BY cat.name ASC", $categoryParams);
+        $categories = DB::fetchAll(
+            "SELECT cat.id, cat.concern_id, cat.name, cat.default_hsn, cat.default_gst_rate, con.name AS concern_name, con.code AS concern_code
+             FROM categories cat
+             LEFT JOIN concerns con ON con.id = cat.concern_id{$categoryScope}
+             ORDER BY cat.name ASC" . ($cid ? ', (cat.concern_id = ?) DESC, cat.id ASC' : ''),
+            $cid ? [$cid, $cid] : []
+        );
         $subcategories = DB::fetchAll(
-            "SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id{$subScope} ORDER BY sub.name ASC",
-            $categoryParams
+            "SELECT sub.id, sub.concern_id, sub.category_id, sub.name, con.name AS concern_name, con.code AS concern_code
+             FROM subcategories sub
+             LEFT JOIN concerns con ON con.id = sub.concern_id{$subScope}
+             ORDER BY sub.name ASC" . ($cid ? ', (sub.concern_id = ?) DESC, sub.id ASC' : ''),
+            $cid ? [$cid, $cid] : []
         );
         $subSubcategories = DB::fetchAll(
-            "SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id{$subSubScope} ORDER BY ssub.name ASC",
-            $categoryParams
+            "SELECT ssub.id, ssub.concern_id, ssub.subcategory_id, ssub.name, con.name AS concern_name, con.code AS concern_code
+             FROM sub_subcategories ssub
+             LEFT JOIN concerns con ON con.id = ssub.concern_id{$subSubScope}
+             ORDER BY ssub.name ASC" . ($cid ? ', (ssub.concern_id = ?) DESC, ssub.id ASC' : ''),
+            $cid ? [$cid, $cid] : []
         );
         $productAttributes = DB::fetchAll(
             $cid
