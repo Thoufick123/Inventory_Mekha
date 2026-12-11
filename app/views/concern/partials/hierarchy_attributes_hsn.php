@@ -109,6 +109,12 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         </tbody>
                     </table>
                 </div>
+                <?php if (count($categories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Main Categories pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -186,6 +192,12 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         </tbody>
                     </table>
                 </div>
+                <?php if (count($subcategories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Subcategories pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -264,6 +276,12 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         </tbody>
                     </table>
                 </div>
+                <?php if (count($subSubcategories) > 5): ?>
+                    <nav class="border-top p-2 overflow-auto" aria-label="Item Names pages" data-catalog-pager hidden>
+                        <span class="pagination-info small text-muted" aria-live="polite"></span>
+                        <ul class="pagination mb-0"></ul>
+                    </nav>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -1058,6 +1076,19 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     <input type="hidden" name="attribute_value" id="compHierarchyAttrValue" value="">
 </form>
 
+<script src="<?= \App\Core\Controller::url('/assets/js/pagination.js') ?>"></script>
+<script>
+    document.querySelectorAll('.catalog-tables [data-catalog-pager]').forEach(footer => {
+        const body = footer.previousElementSibling.querySelector('tbody');
+        window.initClientPagination({
+            container: body,
+            itemSelector: 'tr',
+            footer: footer,
+            pageSize: 5
+        });
+        footer.hidden = false;
+    });
+</script>
 <script>
 function toggleHierarchyComplementary(type, id, nextVal, attrType = '', attrValue = '') {
     document.getElementById('compHierarchyType').value = type;
