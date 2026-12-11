@@ -229,6 +229,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
+                                <th scope="col" class="text-start">Concern</th>
                                 <th class="text-start">Fabric Name</th>
                                 <th class="text-start">Design / Pattern</th>
                                 <th>Color</th>
@@ -245,7 +246,7 @@
                         <tbody>
                             <?php if (empty($consolidatedRolls)): ?>
                                 <tr>
-                                    <td colspan="12" class="text-center py-5 text-muted">
+                                    <td colspan="13" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric roll specifications registered yet.</strong>
                                         <div class="small mt-1">Record a purchase bill and click <strong>Add to Stock</strong> in Label Generation to automatically populate the Color & Design roll stock registry.</div>
@@ -270,6 +271,7 @@
                                     ?>
                                     <tr>
                                         <td class="text-muted fw-semibold py-1 px-2"><?= $cIdx++ ?></td>
+                                        <td class="text-start py-1 px-2"><?= htmlspecialchars($cr['concern_name'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="text-start py-1 px-2 fw-semibold text-dark">
                                             <?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>
                                         </td>
@@ -582,6 +584,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th style="width: 40px;">#</th>
+                                <th scope="col" class="text-start">Concern</th>
                                 <th style="width: 60px;">Photo</th>
                                 <th style="width: 110px;">Roll Code</th>
                                 <th class="text-start">Fabric / Pattern</th>
@@ -600,7 +603,7 @@
                         <tbody>
                             <?php if (empty($rolls)): ?>
                                 <tr>
-                                    <td colspan="14" class="text-center py-5 text-muted">
+                                    <td colspan="15" class="text-center py-5 text-muted">
                                         <i class="bi bi-stack display-6 text-secondary d-block mb-2"></i>
                                         <strong>No fabric rolls found in purchase stock.</strong>
                                         <div class="small mt-1">Record a purchase bill with fabric rolls and click <strong>Add to Stock</strong> in Label Generation to track roll inventory.</div>
@@ -627,6 +630,7 @@
                                 ?>
                                     <tr>
                                         <td class="text-muted fw-semibold"><?= $rIdx++ ?></td>
+                                        <td class="text-start py-1 px-2"><?= htmlspecialchars($r['concern_name'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td>
                                             <?php if (!empty($r['photo_path'])): ?>
                                                 <a href="<?= htmlspecialchars($r['photo_path']) ?>" target="_blank" title="View Full Roll Sample">
@@ -741,6 +745,7 @@
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th class="ps-3" style="width: 36px;">#</th>
+                                <th scope="col" class="text-start">Concern</th>
                                 <th style="width: 96px;">Code</th>
                                 <th class="text-start">Supply Item</th>
                                 <th>Unit</th>
@@ -755,7 +760,7 @@
                         <tbody>
                             <?php if (empty($garmentOther)): ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">
+                                    <td colspan="11" class="text-center py-5 text-muted">
                                         <i class="bi bi-scissors display-6 text-secondary d-block mb-2"></i>
                                         <strong>No garment supplies or trims found in purchase stock.</strong>
                                         <div class="small mt-1">Record buttons, threads, zippers, or trims in purchase billing and inward them via <strong>Add to Stock</strong> in Label Generation.</div>
@@ -784,6 +789,7 @@
                                 ?>
                                     <tr>
                                         <td class="ps-3 text-muted fw-semibold py-1 px-2"><?= $gIdx++ ?></td>
+                                        <td class="text-start py-1 px-2"><?= htmlspecialchars($g['concern_name'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="py-1 px-2">
                                             <span class="font-monospace fw-bold text-dark badge bg-light text-dark border" style="font-size: 0.72rem;">
                                                 <?= htmlspecialchars($g['item_code'] ?: ('SUP-' . $g['id'])) ?>
