@@ -30,11 +30,53 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
         flex-wrap: wrap;
         gap: .35rem;
     }
+    .catalog-tier {
+        font-family: var(--font-family, system-ui), sans-serif;
+    }
+    .catalog-tier :is(h6, .btn, .badge, .page-link, .font-monospace) {
+        font-family: inherit !important;
+    }
+    .catalog-tier h6 { font-size: 1rem; }
+    .catalog-tier .table { font-size: .875rem; }
+    .catalog-tier .table th {
+        font-size: .73rem;
+        font-weight: 600;
+        letter-spacing: .025em;
+    }
+    .catalog-tier .table .badge {
+        font-size: .73rem;
+        white-space: nowrap;
+    }
+    .catalog-tier .card-body {
+        display: flex;
+        flex-direction: column;
+    }
+    .catalog-tier [data-catalog-pager]:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem;
+        margin-top: auto;
+    }
+    .catalog-tier .pagination-info { font-size: .76rem; }
+    .catalog-tier .pagination-modern { gap: .2rem; }
+    .catalog-tier .pagination-modern .page-link {
+        height: 28px;
+        min-width: 28px;
+        padding: 0 .4rem;
+        font-size: .78rem;
+    }
+    .catalog-tier .pagination-modern .active .page-link {
+        background: #334155 !important;
+        border-color: #334155 !important;
+        box-shadow: none !important;
+    }
 </style>
 <div class="row g-3 catalog-tables">
 
     <!-- 1. MAIN CATEGORIES (TIER-1) -->
-    <div class="col-12 col-xxl-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -120,7 +162,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     </div>
 
     <!-- 2. SUBCATEGORIES (TIER-2) -->
-    <div class="col-12 col-xxl-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                 <div>
@@ -203,7 +245,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
     </div>
 
     <!-- 3. ITEM NAMES (TIER-3) -->
-    <div class="col-12 col-xxl-4">
+    <div class="col-12 col-xxl-4 catalog-tier">
         <div class="card border-0 shadow-sm rounded-3 h-100 overflow-hidden">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
