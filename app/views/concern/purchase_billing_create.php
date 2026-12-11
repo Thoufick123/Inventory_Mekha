@@ -3372,7 +3372,17 @@ function getProductAddingConcernId() {
 }
 
 function getProductAddingScopedRows(rows) {
-    return Array.isArray(rows) ? rows : [];
+    if (!Array.isArray(rows)) return [];
+    const concernId = getProductAddingConcernId();
+    if (!concernId) return rows;
+    return rows.filter(row => {
+        const rowConcernId = Number(row.concern_id) || 0;
+        return rowConcernId === concernId || rowConcernId === 1 || rowConcernId === 0;
+    }).sort((a, b) => {
+        const aMatchesConcern = Number(a.concern_id) === concernId;
+        const bMatchesConcern = Number(b.concern_id) === concernId;
+        return Number(bMatchesConcern) - Number(aMatchesConcern);
+    });
 }
 
 function getProductAddingScopedAttributeRows() {
@@ -3812,7 +3822,13 @@ function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryNa
     const subSubDl = document.getElementById('fgSubSubcategoryDatalist');
     const cats = getProductAddingScopedRows(productAddingCategories);
     if (catDl) {
-        catDl.innerHTML = cats.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('');
+        const seen = new Set();
+        catDl.innerHTML = cats.filter(category => {
+            const key = String(category.name || '').trim().toLowerCase();
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        }).map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('');
     }
     const catId = resolveProductAddingCategoryId(categoryName);
     const subs = getProductAddingScopedRows(productAddingSubcategories)

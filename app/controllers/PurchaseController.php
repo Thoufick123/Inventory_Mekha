@@ -2370,6 +2370,9 @@ class PurchaseController extends Controller
         $categoryId = (int) ($draft['category_id'] ?? 0);
         $subcategoryId = (int) ($draft['subcategory_id'] ?? 0) ?: null;
         $subSubcategoryId = (int) ($draft['sub_sub_category_id'] ?? 0) ?: null;
+        $categoryNameInput = trim((string) ($draft['category_name'] ?? ''));
+        $subcategoryNameInput = trim((string) ($draft['subcategory_name'] ?? ''));
+        $subSubcategoryNameInput = trim((string) ($draft['sub_subcategory_name'] ?? ''));
         if ($variantName === '' && $subSubcategoryNameInput !== '') {
             $variantName = $subSubcategoryNameInput;
         }
@@ -2421,20 +2424,16 @@ class PurchaseController extends Controller
             throw new Exception('Enter a valid 4-, 6-, or 8-digit HSN code.');
         }
 
-        $categoryNameInput = trim((string) ($draft['category_name'] ?? ''));
-        $subcategoryNameInput = trim((string) ($draft['subcategory_name'] ?? ''));
-        $subSubcategoryNameInput = trim((string) ($draft['sub_subcategory_name'] ?? ''));
-
         $category = $categoryId > 0 ? DB::fetch(
             "SELECT id, name FROM categories
-             WHERE id = ? AND status = 'active'
+             WHERE id = ?
                AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
             [$categoryId, $concernId]
         ) : null;
         if (!$category && $categoryNameInput !== '') {
             $category = DB::fetch(
                 "SELECT id, name FROM categories
-                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
                    AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$categoryNameInput, $concernId, $concernId]
@@ -2451,7 +2450,7 @@ class PurchaseController extends Controller
         if ($subcategoryId) {
             $subcategory = DB::fetch(
                 "SELECT id, name FROM subcategories
-                 WHERE id = ? AND category_id = ? AND status = 'active'
+                 WHERE id = ? AND category_id = ?
                    AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
                 [$subcategoryId, $categoryId, $concernId]
             );
@@ -2461,7 +2460,7 @@ class PurchaseController extends Controller
         } elseif ($subcategoryNameInput !== '') {
             $subcategory = DB::fetch(
                 "SELECT id, name FROM subcategories
-                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))
                    AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$categoryId, $subcategoryNameInput, $concernId, $concernId]
@@ -2493,7 +2492,7 @@ class PurchaseController extends Controller
             }
             $subSubcategory = DB::fetch(
                 "SELECT id, name FROM sub_subcategories
-                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
+                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))
                    AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
                 [$subcategoryId, $subSubcategoryNameInput, $concernId, $concernId]
