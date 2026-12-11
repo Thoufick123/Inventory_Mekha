@@ -919,6 +919,7 @@
             <div class="card-body p-4">
                 <?php
                 $canPickStock = $selectedCid && !empty($canAddDamage);
+                $rollLines = array_column($rolls, null, 'id');
                 $stockGroups = [];
                 $listedVariants = [];
                 foreach (['Fabric Rolls' => $consolidatedRolls, 'Other Garments & Trims' => $garmentOther, 'Finished Goods' => $finishedGoods] as $type => $rows) {
@@ -947,8 +948,40 @@
                         }
                         $lineId = (int)($type === 'Fabric Rolls' ? ($row['last_item_id'] ?? 0) : $row['id']);
                         if ($qty <= 0) continue;
+                        $isRoll = $type === 'Fabric Rolls';
+                        $line = $isRoll ? ($rollLines[$lineId] ?? []) : $row;
+                        $attrs = json_decode((string)($line['variant_attributes'] ?? ''), true);
+                        $attrs = is_array($attrs) ? $attrs : [];
+                        $colour = $row['color'] ?? '';
+                        $colour = trim($colour) !== '' ? $colour : ($attrs['color'] ?? '');
+                        $pattern = $isRoll ? $row['design_name'] : ($line['pattern'] ?: ($line['design_name'] ?? ''));
+                        $size = $line['variant_size'] ?? $line['size'] ?? $attrs['size'] ?? '';
+                        $fields = [
+                            'Product code' => $line['variant_product_code'] ?? $line['item_code'] ?? $row['last_item_code'] ?? null,
+                            'Specification' => $line['specification'] ?? $row['last_item_specification'] ?? null,
+                            'Brand' => $line['brand_name'] ?? $row['last_item_brand_name'] ?? null,
+                            'Category' => $line['category_name'] ?? null,
+                            'Subcategory' => $line['subcategory_name'] ?? null,
+                            'Fabric type' => $line['fabric_type'] ?? null,
+                            'GSM' => $line['gsm'] ?? null,
+                            'Diameter' => $line['dia'] ?? null,
+                            'Net weight (kg)' => $row['net_weight'] ?? null,
+                            'HSN' => $row['hsn_code'] ?? null,
+                            'Unit price (₹)' => $row['last_unit_price'] ?? $line['unit_price'] ?? null,
+                            'MRP (₹)' => $line['variant_mrp'] ?? $line['mrp'] ?? null,
+                            'Supplier' => $line['supplier_name'] ?? null,
+                            'Bill' => $line['bill_no'] ?? $row['last_bill_no'] ?? null,
+                            'Purchase date' => $line['purchase_date'] ?? $line['bill_date'] ?? null,
+                            'Expiry date' => $line['expiry_date'] ?? null,
+                        ];
+                        foreach ($attrs as $key => $value) {
+                            if (!in_array(strtolower((string)$key), ['color', 'size'], true) && is_scalar($value)) {
+                                $fields[ucfirst(str_replace('_', ' ', (string)$key))] ??= $value;
+                            }
+                        }
+                        $fields = array_filter($fields, static fn($value) => is_scalar($value) && trim((string)$value) !== '');
                         $stockGroups[$owner]['name'] = $row['concern_name'] ?: ('Concern #' . $owner);
-                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit', 'lineId');
+                        $stockGroups[$owner]['items'][] = compact('type', 'name', 'details', 'qty', 'unit', 'lineId', 'colour', 'pattern', 'size', 'fields');
                     }
                 }
                 uasort($stockGroups, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
@@ -957,7 +990,7 @@
                     <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#damageAvailableStock"><i class="bi bi-box-seam me-1"></i>Stock</button>
                 </div>
                 <div class="modal fade" id="damageAvailableStock" tabindex="-1" aria-labelledby="damageAvailableStockTitle" aria-hidden="true">
-                    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                    <div class="modal-dialog modal-xl modal-dialog-scrollable">
                         <div class="modal-content">
                             <div class="modal-header">
                                 <h5 class="modal-title" id="damageAvailableStockTitle">Available purchase stock</h5>
@@ -971,7 +1004,7 @@
                                     <h6><?= htmlspecialchars($group['name']) ?></h6>
                                     <div class="table-responsive mb-3">
                                         <table class="table table-sm table-bordered align-middle mb-0">
-                                            <thead class="table-light"><tr><?php if ($canPickStock): ?><th scope="col">Select</th><?php endif; ?><th>Type</th><th>Item</th><th>Code / Design</th><th class="text-end">Available</th></tr></thead>
+                                            <thead class="table-light"><tr><?php if ($canPickStock): ?><th scope="col">Select</th><?php endif; ?><th>Type</th><th>Item</th><th>Colour</th><th>Pattern / Design</th><th>Size</th><th class="text-end">Available</th></tr></thead>
                                             <tbody>
                                             <?php foreach ($group['items'] as $stock): ?>
                                                 <tr>
@@ -979,8 +1012,23 @@
                                                         <td><input class="form-check-input" type="checkbox" data-pick-stock value="@PBI:<?= $stock['lineId'] ?>" aria-label="Select <?= htmlspecialchars($stock['name'] . ' ' . $stock['details'], ENT_QUOTES) ?>" <?= $stock['lineId'] <= 0 || $stock['qty'] < 1 ? 'disabled' : '' ?>></td>
                                                     <?php endif; ?>
                                                     <td><?= htmlspecialchars($stock['type']) ?></td>
-                                                    <td><?= htmlspecialchars($stock['name'] ?? '') ?></td>
-                                                    <td><?= htmlspecialchars($stock['details']) ?></td>
+                                                    <td>
+                                                        <strong><?= htmlspecialchars($stock['name'] ?? '') ?></strong>
+                                                        <?php if ($stock['fields']): ?>
+                                                            <details class="small mt-1">
+                                                                <summary>Product details</summary>
+                                                                <dl class="mb-0 mt-1">
+                                                                    <?php foreach ($stock['fields'] as $label => $value): ?>
+                                                                        <dt><?= htmlspecialchars($label) ?></dt>
+                                                                        <dd class="mb-1"><?= htmlspecialchars((string)$value) ?></dd>
+                                                                    <?php endforeach; ?>
+                                                                </dl>
+                                                            </details>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                    <td><?= htmlspecialchars((string)($stock['colour'] ?: '—')) ?></td>
+<td><?= htmlspecialchars((string)($stock['pattern'] ?: '—')) ?></td>
+<td><?= htmlspecialchars((string)($stock['size'] ?: '—')) ?></td>
                                                     <td class="text-end text-nowrap"><?= number_format($stock['qty'], 2) ?> <?= htmlspecialchars($stock['unit']) ?></td>
                                                 </tr>
                                             <?php endforeach; ?>
