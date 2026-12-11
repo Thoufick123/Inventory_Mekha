@@ -183,8 +183,8 @@
             <span class="badge bg-light text-dark border"><?= count($damages) ?> records</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-sm table-bordered table-hover align-middle mb-0 small" aria-label="Quarantine history">
+                <thead class="table-light text-nowrap">
                     <tr>
                         <th>Damage No.</th>
                         <th>QR Tag</th>
@@ -192,11 +192,11 @@
                         <th>Supplier</th>
                         <th>Fabric / Product</th>
                         <th>Image</th>
-                        <th>Qty</th>
+                        <th class="text-end">Qty</th>
                         <th>Reason</th>
                         <th>Status</th>
                         <th>Date</th>
-                        <th>Actions</th>
+                        <th class="text-center">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -208,7 +208,7 @@
                                 <td><span class="badge bg-danger font-monospace"><?= htmlspecialchars($damage['damage_no']) ?></span></td>
                                 <td>
                                     <?php if (!empty($damage['tag_code'])): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2"
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap"
                                             data-qr-tag="<?= htmlspecialchars($damage['tag_code'], ENT_QUOTES, 'UTF-8') ?>"
                                             onclick="showDamageQr(this)" title="View scanned purchase QR tag">
                                             <i class="bi bi-qr-code me-1"></i><span class="font-monospace"><?= htmlspecialchars($damage['tag_code']) ?></span>
@@ -244,12 +244,12 @@
                                     }
                                     ?>
                                     <?php if (!empty($damagePhotoUrls)): ?>
-                                        <div class="d-flex flex-wrap gap-1">
+                                        <div class="d-flex gap-1 overflow-auto" style="width: 5.5rem;">
                                             <?php foreach ($damagePhotoUrls as $photoIndex => $photoUrl): ?>
                                                 <?php $damagePhotoUrl = \App\Services\CloudinaryService::url((string) $photoUrl); ?>
                                                 <?php if ($damagePhotoUrl !== ''): ?>
                                                     <a href="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="View damage image <?= (int) $photoIndex + 1 ?>">
-                                                        <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage unit <?= (int) $photoIndex + 1 ?>" class="rounded border" style="width: 42px; height: 42px; object-fit: cover;">
+                                                        <img src="<?= htmlspecialchars($damagePhotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Purchase damage unit <?= (int) $photoIndex + 1 ?>" class="rounded border" style="display: block; width: 40px; height: 40px; object-fit: cover; overflow: hidden; font-size: .65rem;">
                                                     </a>
                                                 <?php endif; ?>
                                             <?php endforeach; ?>
@@ -258,7 +258,7 @@
                                         <span class="text-muted">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="fw-bold text-danger">-<?= number_format((float)$damage['qty'], 2) ?></td>
+                                <td class="fw-bold text-danger text-end text-nowrap">-<?= number_format((float)$damage['qty'], 2) ?></td>
                                 <td class="small"><?= htmlspecialchars($damage['reason'] ?: 'Unspecified defect') ?></td>
                                 <td>
                                     <?php $dmgStatus = $damage['action_taken'] ?: 'Quarantined'; ?>
@@ -266,7 +266,7 @@
                                         <?= htmlspecialchars($dmgStatus) ?>
                                     </span>
                                 </td>
-                                <td class="small text-muted"><?= date('d M Y', strtotime($damage['created_at'])) ?></td>
+                                <td class="small text-muted text-nowrap"><?= date('d M Y', strtotime($damage['created_at'])) ?></td>
                                 <td>
                                     <?php if (
                                         ($damage['history_source'] ?? '') === 'quarantine' &&
