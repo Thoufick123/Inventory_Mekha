@@ -142,7 +142,11 @@ class StockController extends Controller {
             return !in_array($value, ['', '-', 'product', 'catalog item', 'catalog garment', 'unnamed product'], true);
         };
 
+        $catalogName = trim((string)($values['catalog_name'] ?? ''));
         $variantName = trim((string)($values['variant_name'] ?? $values['name'] ?? ''));
+        if ($preferCatalogName && $isUsableName($catalogName)) {
+            return $catalogName;
+        }
         if ($isUsableName($variantName)) {
             return $variantName;
         }
@@ -542,6 +546,7 @@ class StockController extends Controller {
             );
             $stock['product_name'] = self::resolveStockDisplayName([
                 'variant_name' => $stock['variant_name'] ?? '',
+                'catalog_name' => $stock['catalog_name'] ?? '',
                 'sub_subcategory_name' => $stock['sub_subcategory_name'] ?? '',
                 'subcategory_name' => $stock['subcategory_name'] ?? '',
             ], in_array((string)($stock['latest_inbound_module'] ?? ''), [
@@ -1177,6 +1182,7 @@ class StockController extends Controller {
                 ], true);
             $variantDisplayName = self::resolveStockDisplayName([
                 'name' => $variant['name'] ?? '',
+                'catalog_name' => $variant['style_name'] ?? '',
                 'sub_subcategory_name' => $variant['sub_sub_category_name'] ?? '',
                 'subcategory_name' => $variant['subcategory_name'] ?? '',
             ], $isProductionStock);
