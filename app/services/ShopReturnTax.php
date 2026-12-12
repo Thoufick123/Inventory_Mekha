@@ -81,13 +81,13 @@ final class ShopReturnTax {
 
     public static function resolveGstRate(array $variant, int $concernId): ?float {
         $rate = $variant['gst_rate'] ?? null;
-        if ($rate !== null && is_numeric($rate)) {
+        if ($rate !== null && is_numeric($rate) && (float)$rate > 0) {
             return (float)$rate;
         }
 
         $attributes = json_decode((string)($variant['attributes'] ?? ''), true);
         $attributes = is_array($attributes) ? $attributes : [];
-        $hsnCode = trim((string)($attributes['hsn'] ?? ($variant['catalog_hsn'] ?? '')));
+        $hsnCode = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? ($variant['catalog_hsn'] ?? ''))));
         if ($hsnCode === '') {
             return null;
         }
@@ -100,7 +100,9 @@ final class ShopReturnTax {
             [$hsnCode, $concernId]
         );
 
-        return $masterRate === null ? null : (float)$masterRate;
+        return $masterRate === null
+            ? ($rate !== null && is_numeric($rate) ? (float)$rate : null)
+            : (float)$masterRate;
     }
 
     public static function calculateLine(

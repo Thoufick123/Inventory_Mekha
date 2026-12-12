@@ -285,13 +285,60 @@
                 </div>
 
                 <div class="border rounded-3 p-3 bg-light">
-                    <div class="d-flex justify-content-between small mb-1"><span>Return Product Paid Amount (incl. GST)</span><strong id="shop_return_paid_total">₹0.00</strong></div>
-                    <div class="d-flex justify-content-between small mb-1"><span>Replacement Product Amount (incl. GST)</span><strong id="shop_return_replacement_total">₹0.00</strong></div>
-                    <div class="border-top pt-2 mt-2 d-flex justify-content-between align-items-center">
-                        <strong>Total Pay Amount</strong>
-                        <strong id="shop_return_balance" class="text-success">Even Swap (₹0.00 − ₹0.00)</strong>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span><i class="bi bi-arrow-down-left text-danger me-1"></i>Customer credit for returned items</span>
+                        <strong class="text-danger" id="shop_return_paid_total">-₹0.00</strong>
+                    </div>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span><i class="bi bi-arrow-up-right text-primary me-1"></i>Customer charge for replacement items</span>
+                        <strong class="text-primary" id="shop_return_replacement_total">+₹0.00</strong>
+                    </div>
+                    <div class="border-top pt-2 mt-2 d-flex justify-content-between align-items-center gap-3">
+                        <div>
+                            <strong>Net Customer Settlement</strong>
+                            <small class="d-block text-muted">Credit minus replacement charge</small>
+                        </div>
+                        <strong id="shop_return_balance" class="text-success text-end">Even Exchange (₹0.00)</strong>
                     </div>
                 </div>
+                <section id="shop_return_bill_preview" class="border rounded-3 p-3 mt-3 d-none">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <div class="small fw-bold text-uppercase text-primary">Recalculated Bill Preview</div>
+                            <div class="small text-muted">Returned items are credited and replacement items are charged.</div>
+                        </div>
+                        <span class="badge bg-light text-dark border">Recalculated Invoice</span>
+                    </div>
+                    <div class="small mb-2">
+                        <strong id="shop_return_preview_customer">-</strong>
+                        <span class="text-muted" id="shop_return_preview_address"></span>
+                    </div>
+                    <div class="table-responsive border rounded-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Item</th>
+                                    <th>HSN</th>
+                                    <th class="text-center">Qty</th>
+                                    <th class="text-end">MRP</th>
+                                    <th class="text-end">Selling</th>
+                                    <th class="text-end">GST</th>
+                                    <th class="text-end">Line Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shop_return_preview_items"></tbody>
+                        </table>
+                    </div>
+                    <div class="row justify-content-end mt-3">
+                        <div class="col-12 col-md-6">
+                            <div class="d-flex justify-content-between small mb-1"><span>Taxable Subtotal</span><strong id="shop_return_preview_subtotal">₹0.00</strong></div>
+                            <div class="d-flex justify-content-between small mb-1"><span>GST</span><strong id="shop_return_preview_tax">₹0.00</strong></div>
+                            <div class="d-flex justify-content-between small mb-1"><span>Discount</span><strong id="shop_return_preview_discount">₹0.00</strong></div>
+                            <div class="d-flex justify-content-between small mb-1"><span>Shipping</span><strong id="shop_return_preview_shipping">₹0.00</strong></div>
+                            <div class="d-flex justify-content-between border-top pt-2 fw-bold"><span>Recalculated Bill Value</span><strong id="shop_return_preview_total">₹0.00</strong></div>
+                        </div>
+                    </div>
+                </section>
                 <div id="shop_return_form_error" class="alert alert-danger py-2 mt-3 d-none" role="alert"></div>
             </div>
             <div class="modal-footer border-top">
@@ -385,6 +432,8 @@
                                         data-subcategory="<?= htmlspecialchars((string)($rv['subcategory_name'] ?? '')) ?>"
                                         data-attributes="<?= htmlspecialchars((string)($rv['attributes_text'] ?? '')) ?>"
                                         data-price="<?= htmlspecialchars($rvPriceStr) ?>"
+                                        data-mrp="<?= htmlspecialchars((string)($rv['mrp'] ?? 0)) ?>"
+                                        data-hsn="<?= htmlspecialchars((string)($rv['hsn_code'] ?? '')) ?>"
                                         data-gst="<?= htmlspecialchars((string)($rv['gst_rate'] ?? 0)) ?>"
                                         data-stock="<?= $rvQty ?>"
                                         style="cursor: pointer;">
@@ -551,6 +600,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function formatMoney(value) {
         return '₹' + (Number(value) || 0).toFixed(2);
+    }
+
+    function roundMoney(value) {
+        return Math.round((Number(value) || 0) * 100) / 100;
     }
 
     function calculateReplacementAmounts(item, quantity) {
@@ -753,8 +806,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
         document.getElementById('shop_return_selected_count').textContent =
             selectedLineCount + ' of ' + invoiceItems.length + ' line item(s) · ' + selectedQty + ' pcs';
-        document.getElementById('shop_return_paid_total').textContent = formatMoney(returnAmount);
-        document.getElementById('shop_return_replacement_total').textContent = formatMoney(replacementAmount);
+        document.getElementById('shop_return_paid_total').textContent = '-' + formatMoney(returnAmount);
+        document.getElementById('shop_return_replacement_total').textContent = '+' + formatMoney(replacementAmount);
+        updateBillPreview();
         const balance = document.getElementById('shop_return_balance');
         if (returnType === 'RETURN') {
             balance.textContent = 'Refund Customer: ' + formatMoney(returnAmount);
@@ -762,16 +816,118 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             const difference = replacementAmount - returnAmount;
             if (difference > 0) {
-                balance.textContent = 'Collect from Customer: ' + formatMoney(difference);
+                balance.textContent = 'Customer Pays Extra: ' + formatMoney(difference);
                 balance.className = 'text-primary';
             } else if (difference < 0) {
                 balance.textContent = 'Refund Customer: ' + formatMoney(Math.abs(difference));
                 balance.className = 'text-danger';
             } else {
-                balance.textContent = 'Even Swap (' + formatMoney(returnAmount) + ' − ' + formatMoney(replacementAmount) + ')';
+                balance.textContent = 'Even Exchange (' + formatMoney(returnAmount) + ')';
                 balance.className = 'text-success';
             }
+
         }
+    }
+
+    function updateBillPreview() {
+                const preview = document.getElementById('shop_return_bill_preview');
+                if (!preview) return;
+                preview.classList.toggle('d-none', returnType !== 'EXCHANGE');
+                if (!activeInvoice || returnType !== 'EXCHANGE') return;
+
+                const previewRows = [];
+                let taxableSubtotal = 0;
+                let taxTotal = 0;
+                let originalTaxableSubtotal = 0;
+                let retainedOriginalTaxable = 0;
+
+                invoiceItems.forEach(function(item) {
+                    const soldQty = Number(item.sold_qty) || 0;
+                    originalTaxableSubtotal += Number(item.total_price) || 0;
+                    const row = invoiceItemsBody.querySelector('tr[data-invoice-line="' + invoiceItems.indexOf(item) + '"]');
+                    const returnQty = row ? Math.min(soldQty, Math.max(0, Number(row.querySelector('.shop-return-qty').value) || 0)) : 0;
+                    const remainingQty = Math.max(0, soldQty - returnQty);
+                    if (remainingQty <= 0) return;
+
+                    const ratio = soldQty > 0 ? remainingQty / soldQty : 0;
+                    const lineTaxable = roundMoney((Number(item.total_price) || 0) * ratio);
+                    const recordedTax = item.gst_amount === null || item.gst_amount === ''
+                        ? NaN
+                        : Number(item.gst_amount);
+                    const fallbackTax = lineTaxable * (Number(item.gst_rate) || 0) / 100;
+                    const lineTax = roundMoney((Number.isFinite(recordedTax) ? recordedTax : fallbackTax) * ratio);
+                    const lineTotal = roundMoney(lineTaxable + lineTax);
+                    taxableSubtotal += lineTaxable;
+                    taxTotal += lineTax;
+                    retainedOriginalTaxable += lineTaxable;
+                    previewRows.push({
+                        name: item.product_name,
+                        action: 'Retained',
+                        code: item.product_code,
+                        hsn: item.hsn_code || '-',
+                        qty: remainingQty,
+                        mrp: Number(item.mrp_price) || 0,
+                        selling: Number(item.unit_price) || 0,
+                        gstRate: Number(item.gst_rate) || 0,
+                        tax: lineTax,
+                        taxable: lineTaxable,
+                        total: lineTotal
+                    });
+                });
+
+                replacementItems.forEach(function(item) {
+                    const qty = Number(item.qty) || 0;
+                    if (qty <= 0) return;
+                    const amounts = calculateReplacementAmounts(item, qty);
+                    const taxable = roundMoney(amounts.totalAmount - amounts.taxAmount);
+                    taxableSubtotal += taxable;
+                    taxTotal += amounts.taxAmount;
+                    previewRows.push({
+                        name: item.name,
+                        action: 'Replacement',
+                        code: item.product_code,
+                        hsn: item.hsn_code || '-',
+                        qty: qty,
+                        mrp: Number(item.mrp) || 0,
+                        selling: Number(item.price) || 0,
+                        gstRate: amounts.gstLabel,
+                        tax: amounts.taxAmount,
+                        taxable: taxable,
+                        total: amounts.totalAmount
+                    });
+                });
+
+                const originalDiscount = Number(activeInvoice.discount_amount) || 0;
+                const discountRatio = originalTaxableSubtotal > 0 ? retainedOriginalTaxable / originalTaxableSubtotal : 0;
+                const adjustedDiscount = roundMoney(Math.min(originalDiscount, originalDiscount * discountRatio));
+                const shipping = Number(activeInvoice.shipping_amount) || 0;
+                const newBillTotal = roundMoney(taxableSubtotal + taxTotal + shipping - adjustedDiscount);
+
+                document.getElementById('shop_return_preview_customer').textContent = activeInvoice.customer_name || '-';
+                document.getElementById('shop_return_preview_address').textContent = activeInvoice.customer_address
+                    ? ' · ' + activeInvoice.customer_address
+                    : '';
+                document.getElementById('shop_return_preview_items').innerHTML = previewRows.length
+                    ? previewRows.map(function(row) {
+                        const gstLabel = typeof row.gstRate === 'string'
+                            ? row.gstRate
+                            : (row.gstRate > 0 ? row.gstRate.toFixed(2) + '%' : 'Exempt');
+                        return '<tr>' +
+                            '<td><span class="badge ' + (row.action === 'Retained' ? 'bg-secondary-subtle text-secondary' : 'bg-primary-subtle text-primary') + ' mb-1">' + escapeHtml(row.action) + '</span><strong class="d-block">' + escapeHtml(row.name) + '</strong><small class="text-muted font-monospace">' + escapeHtml(row.code) + '</small></td>' +
+                            '<td class="font-monospace">' + escapeHtml(row.hsn) + '</td>' +
+                            '<td class="text-center">' + Number(row.qty) + '</td>' +
+                            '<td class="text-end">' + formatMoney(row.mrp) + '</td>' +
+                            '<td class="text-end">' + formatMoney(row.selling) + '</td>' +
+                            '<td class="text-end">' + escapeHtml(gstLabel) + '<small class="d-block text-muted">' + formatMoney(row.tax) + '</small></td>' +
+                            '<td class="text-end fw-bold">' + (row.action === 'Replacement' ? '+' : '') + formatMoney(row.total) + '</td>' +
+                        '</tr>';
+                    }).join('')
+                    : '<tr><td colspan="7" class="text-center text-muted py-3">Select returned quantities and add a replacement product.</td></tr>';
+                document.getElementById('shop_return_preview_subtotal').textContent = formatMoney(taxableSubtotal);
+                document.getElementById('shop_return_preview_tax').textContent = formatMoney(taxTotal);
+                document.getElementById('shop_return_preview_discount').textContent = formatMoney(adjustedDiscount);
+                document.getElementById('shop_return_preview_shipping').textContent = formatMoney(shipping);
+                document.getElementById('shop_return_preview_total').textContent = formatMoney(newBillTotal);
     }
 
     async function loadInvoice(invoiceId, editData = null) {
@@ -869,6 +1025,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     name: variant.name,
                     size: variant.size,
                     price: Number(variant.price),
+                    mrp: Number(variant.mrp) || 0,
+                    hsn_code: variant.hsn_code || '',
                     gst_rate: variant.gst_rate === null || variant.gst_rate === undefined
                         ? null
                         : Number(variant.gst_rate),
@@ -1094,6 +1252,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     name: row.dataset.name || '',
                     size: row.dataset.size || 'Free',
                     price: Number(row.dataset.price || 0),
+                    mrp: Number(row.dataset.mrp || 0),
+                    hsn_code: row.dataset.hsn || '',
                     gst_rate: Number(row.dataset.gst || 0),
                     available_qty: maxStock,
                     qty: 1,
@@ -1556,26 +1716,7 @@ $formatPrintGstRate = static function (array $item): string {
                                 <?php foreach ($inItems as $it): ?>
                                     <tr>
                                         <td><?= $rIdx++ ?></td>
-                                        <td><strong>RETURNED (IN)</strong></td>
-                                        <td>
-                                            <?= htmlspecialchars($it['item_name']) ?>
-                                            <?php if (!empty($it['scanned_code_display'])): ?>
-                                                <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
-                                        <td class="number">+<?= number_format((float)$it['qty'], 0) ?></td>
-                                        <td class="number">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
-                                        <td class="number">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
-                                        <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                                <?php foreach ($outItems as $it): ?>
-                                    <tr>
-                                        <td><?= $rIdx++ ?></td>
-                                        <td><strong>EXCHANGED (OUT)</strong></td>
+                                        <td><strong class="text-danger">RETURNED<br><small>Customer Credit</small></strong></td>
                                         <td>
                                             <?= htmlspecialchars($it['item_name']) ?>
                                             <?php if (!empty($it['scanned_code_display'])): ?>
@@ -1588,7 +1729,26 @@ $formatPrintGstRate = static function (array $item): string {
                                         <td class="number">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
                                         <td class="number">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
                                         <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td class="number">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                        <td class="number text-danger">-₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <?php foreach ($outItems as $it): ?>
+                                    <tr>
+                                        <td><?= $rIdx++ ?></td>
+                                        <td><strong class="text-primary">REPLACEMENT<br><small>Customer Charge</small></strong></td>
+                                        <td>
+                                            <?= htmlspecialchars($it['item_name']) ?>
+                                            <?php if (!empty($it['scanned_code_display'])): ?>
+                                                <small><?= htmlspecialchars($it['scanned_code_display']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($it['size'] ?: '-') ?></td>
+                                        <td class="number">+<?= number_format((float)$it['qty'], 0) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
+                                        <td class="number">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
+                                        <td class="number"><?= htmlspecialchars($formatPrintGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="number text-primary">+₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -1597,9 +1757,9 @@ $formatPrintGstRate = static function (array $item): string {
                         <div class="a4-invoice-summary">
                             <div></div>
                             <table>
-                                <tr><th>Returned Value</th><td>₹<?= number_format($totalInVal, 2) ?></td></tr>
+                                <tr><th>Customer Credit (Returned)</th><td class="text-danger">-₹<?= number_format($totalInVal, 2) ?></td></tr>
                                 <?php if (!empty($outItems)): ?>
-                                    <tr><th>Exchange Value</th><td>₹<?= number_format($totalOutVal, 2) ?></td></tr>
+                                    <tr><th>Customer Charge (Replacement)</th><td class="text-primary">+₹<?= number_format($totalOutVal, 2) ?></td></tr>
                                 <?php endif; ?>
                                 <?php if ($refundAmount > 0): ?>
                                     <tr class="a4-invoice-total"><th>Refund Amount</th><td>₹<?= number_format($refundAmount, 2) ?></td></tr>

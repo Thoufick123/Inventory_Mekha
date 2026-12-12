@@ -13,6 +13,7 @@ use App\Services\AuditLog;
 use App\Services\CashService;
 use App\Services\QrService;
 use App\Services\PosBillingCalculator;
+use App\Services\HsnLookupService;
 use App\Services\ReturnExchangeSchema;
 use App\Services\SalesInvoiceSchema;
 use App\Services\ShopReturnTax;
@@ -1257,7 +1258,8 @@ class SalesController extends Controller {
         if ($cid) {
             $variants  = DB::fetchAll(
                 "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary,
-                        COALESCE(cat.gst_rate, c_cat.default_gst_rate, 0) AS gst_pct,
+                        COALESCE(cat.gst_rate, c_cat.default_gst_rate) AS gst_pct,
+                        COALESCE(cat.hsn_code, c_cat.default_hsn, '') AS hsn_code,
                         COALESCE(c_cat.name, '') AS category_name,
                         COALESCE(sub.name, '') AS subcategory_name,
                         COALESCE(ssc.name, '') AS sub_subcategory_name,
@@ -1275,7 +1277,8 @@ class SalesController extends Controller {
         } else {
             $variants  = DB::fetchAll(
                 "SELECT v.id, v.concern_id, v.product_code, v.name, v.price, v.mrp, v.size, v.attributes, v.is_complementary,
-                        COALESCE(cat.gst_rate, c_cat.default_gst_rate, 0) AS gst_pct,
+                        COALESCE(cat.gst_rate, c_cat.default_gst_rate) AS gst_pct,
+                        COALESCE(cat.hsn_code, c_cat.default_hsn, '') AS hsn_code,
                         COALESCE(c_cat.name, '') AS category_name,
                         COALESCE(sub.name, '') AS subcategory_name,
                         COALESCE(ssc.name, '') AS sub_subcategory_name,
@@ -1291,12 +1294,21 @@ class SalesController extends Controller {
             );
         }
         foreach ($variants as &$vRow) {
+            $decodedAttrs = json_decode((string)($vRow['attributes'] ?? ''), true);
+            $decodedAttrs = is_array($decodedAttrs) ? $decodedAttrs : [];
+            $hsnCode = trim((string)($decodedAttrs['hsn'] ?? ($decodedAttrs['hsn_code'] ?? ($vRow['hsn_code'] ?? ''))));
+            $masterRate = $hsnCode !== ''
+                ? HsnLookupService::getGstRate($hsnCode, (int)$vRow['concern_id'])
+                : null;
+            $vRow['gst_pct'] = $masterRate ?? (
+                $vRow['gst_pct'] !== null ? (float)$vRow['gst_pct'] : null
+            );
+            $vRow['hsn_code'] = $hsnCode;
             $attrParts = [];
             if (!empty($vRow['size'])) {
                 $attrParts[] = trim((string)$vRow['size']);
             }
-            $decodedAttrs = json_decode((string)($vRow['attributes'] ?? ''), true);
-            if (is_array($decodedAttrs)) {
+            if ($decodedAttrs) {
                 foreach ($decodedAttrs as $attrKey => $attrVal) {
                     if (in_array(strtolower((string)$attrKey), ['hsn', 'hsn_code', 'weight', 'gst', 'gst_rate'], true)) {
                         continue;
@@ -1421,13 +1433,12 @@ class SalesController extends Controller {
             );
             foreach ($editItems as &$editItem) {
                 $attributes = json_decode((string)($editItem['attributes'] ?? '{}'), true) ?: [];
-                $editItem['hsn_code'] = !empty($attributes['hsn'])
-                    ? $attributes['hsn']
-                    : (string)($editItem['catalog_hsn'] ?? '');
-                if ($editItem['gst_pct'] === null && $editItem['hsn_code'] !== '') {
-                    $masterRate = \App\Services\HsnLookupService::getGstRate((string)$editItem['hsn_code'], (int)$cid);
-                    $editItem['gst_pct'] = $masterRate;
-                }
+                $editItem['hsn_code'] = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? '')))
+                    ?: trim((string)($editItem['catalog_hsn'] ?? ''));
+                $masterRate = $editItem['hsn_code'] !== ''
+                    ? HsnLookupService::getGstRate((string)$editItem['hsn_code'], (int)$cid)
+                    : null;
+                $editItem['gst_pct'] = $masterRate ?? $editItem['gst_pct'];
                 $editItem['batch_id'] = $editItem['active_batch_id'] ? (int)$editItem['active_batch_id'] : null;
                 $editItem['available_qty'] = (float)$editItem['available_qty'];
                 $editItem['batch_remaining_qty'] = (float)$editItem['batch_remaining_qty'];
@@ -1854,18 +1865,15 @@ class SalesController extends Controller {
         }
 
         $attrs = json_decode($variant['attributes'] ?? '{}', true) ?: [];
-        $hsnCode = !empty($attrs['hsn']) ? $attrs['hsn'] : ($variant['catalog_hsn'] ?? '');
-        $gstRate = $variant['catalog_gst_rate'] !== null ? (float)$variant['catalog_gst_rate'] : null;
-        if ($gstRate === null && $hsnCode !== '') {
-            $masterRate = DB::fetchValue(
-                "SELECT gst_rate FROM hsn_masters
-                 WHERE is_active = 1 AND code_type = 'HSN' AND hsn_code = ?
-                   AND (concern_id = ? OR concern_id IS NULL)
-                 ORDER BY concern_id DESC LIMIT 1",
-                [$hsnCode, $cid]
-            );
-            $gstRate = $masterRate === null ? null : (float)$masterRate;
-        }
+        $hsnCode = trim((string)($attrs['hsn'] ?? ($attrs['hsn_code'] ?? ($variant['catalog_hsn'] ?? ''))));
+        $masterRate = $hsnCode !== ''
+            ? HsnLookupService::getGstRate($hsnCode, (int)$variant['concern_id'])
+            : null;
+        $gstRate = $masterRate ?? (
+            $variant['catalog_gst_rate'] !== null
+                ? (float)$variant['catalog_gst_rate']
+                : null
+        );
         if ($gstRate === null) {
             $purchaseRate = DB::fetchValue(
                 "SELECT pbi.gst_rate
@@ -3613,8 +3621,11 @@ class SalesController extends Controller {
         }
 
         $sql = "SELECT si.id, si.concern_id, si.customer_id, si.invoice_no, si.invoice_date,
-                       si.total_amount, si.tax_amount, si.net_amount, si.notes,
-                       c.name AS customer_name, c.phone AS customer_phone
+                       si.total_amount, si.tax_amount, si.discount_amount, si.coupon_discount_amount,
+                       si.shipping_amount, si.net_amount, si.paid_amount, si.payment_method, si.notes,
+                       COALESCE(si.billing_company_name, c.name) AS customer_name,
+                       COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                       COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address
                 FROM sales_invoices si
                 JOIN customers c ON c.id = si.customer_id
                 WHERE si.id = ? AND si.voided_at IS NULL";
@@ -3673,11 +3684,11 @@ class SalesController extends Controller {
         }
 
         $items = DB::fetchAll(
-            "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, sii.gst_rate, sii.gst_amount,
+            "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price,
+                    sii.mrp_price, sii.scanned_codes, sii.total_price, sii.gst_rate, sii.gst_amount,
                     COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
-                    cat.hsn_code AS catalog_hsn, v.attributes,
-                    v.product_code, v.name AS product_name, v.size,
+                    cat.hsn_code AS catalog_hsn, c.default_hsn AS category_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size, v.mrp AS current_mrp,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
@@ -3695,6 +3706,14 @@ class SalesController extends Controller {
         );
         foreach ($items as &$item) {
             $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
+            $attributes = json_decode((string)($item['attributes'] ?? ''), true);
+            $attributes = is_array($attributes) ? $attributes : [];
+            $item['hsn_code'] = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? '')))
+                ?: trim((string)($item['catalog_hsn'] ?? ''))
+                ?: trim((string)($item['category_hsn'] ?? ''));
+            $item['mrp_price'] = (float)($item['mrp_price'] ?? 0) > 0
+                ? (float)$item['mrp_price']
+                : (float)($item['current_mrp'] ?? 0);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,
@@ -3797,8 +3816,11 @@ class SalesController extends Controller {
         $invoiceId = (int)$return['sales_invoice_id'];
         $invoice = DB::fetch(
             "SELECT si.id, si.concern_id, si.customer_id, si.invoice_no, si.invoice_date,
-                    si.total_amount, si.tax_amount, si.net_amount, si.notes,
-                    c.name AS customer_name, c.phone AS customer_phone
+                    si.total_amount, si.tax_amount, si.discount_amount, si.coupon_discount_amount,
+                    si.shipping_amount, si.net_amount, si.paid_amount, si.payment_method, si.notes,
+                    COALESCE(si.billing_company_name, c.name) AS customer_name,
+                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                    COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address
              FROM sales_invoices si
              JOIN customers c ON c.id = si.customer_id
              WHERE si.id = ? AND si.concern_id = ? AND si.voided_at IS NULL",
@@ -3813,11 +3835,11 @@ class SalesController extends Controller {
         $invoice['gst_price_mode'] = $invoiceTaxSettings['price_mode'];
 
         $items = DB::fetchAll(
-            "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price, sii.scanned_codes,
-                    sii.total_price, sii.gst_rate, sii.gst_amount,
+            "SELECT sii.id AS invoice_item_id, sii.variant_id, sii.qty AS sold_qty, sii.unit_price,
+                    sii.mrp_price, sii.scanned_codes, sii.total_price, sii.gst_rate, sii.gst_amount,
                     COALESCE(cat.gst_rate, c.default_gst_rate) AS catalog_gst_rate,
-                    cat.hsn_code AS catalog_hsn, v.attributes,
-                    v.product_code, v.name AS product_name, v.size,
+                    cat.hsn_code AS catalog_hsn, c.default_hsn AS category_hsn, v.attributes,
+                    v.product_code, v.name AS product_name, v.size, v.mrp AS current_mrp,
                     COALESCE(NULLIF(cat.main_category_code, ''), c.code) AS qr_category_code,
                     COALESCE(NULLIF(cat.sub_category_code, ''), sc.code) AS qr_subcategory_code,
                     COALESCE(NULLIF(cat.sub_sub_category_code, ''), ssc.code) AS qr_sub_subcategory_code,
@@ -3835,6 +3857,14 @@ class SalesController extends Controller {
         );
         foreach ($items as &$item) {
             $item['paid_unit_price'] = ShopReturnTax::invoiceLinePaidUnitPrice($item, $invoice);
+            $attributes = json_decode((string)($item['attributes'] ?? ''), true);
+            $attributes = is_array($attributes) ? $attributes : [];
+            $item['hsn_code'] = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? '')))
+                ?: trim((string)($item['catalog_hsn'] ?? ''))
+                ?: trim((string)($item['category_hsn'] ?? ''));
+            $item['mrp_price'] = (float)($item['mrp_price'] ?? 0) > 0
+                ? (float)$item['mrp_price']
+                : (float)($item['current_mrp'] ?? 0);
             $item['tag_code'] = QrService::formatFinishedGoodsCode(
                 (int)$item['variant_id'],
                 $item['qr_category_code'] ?? null,
@@ -3904,9 +3934,14 @@ class SalesController extends Controller {
         $outItems = DB::fetchAll(
             "SELECT prei.variant_id AS id, prei.qty, prei.unit_price AS price,
                     prei.tax_amount, prei.total_amount, prei.scanned_codes,
-                    v.name, v.product_code, v.size
+                    v.name, v.product_code, v.size, v.mrp, v.attributes,
+                    cat.hsn_code AS catalog_hsn, cat_category.default_hsn AS category_hsn
              FROM production_return_exchange_items prei
              JOIN variants v ON v.id = prei.variant_id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id AND cat.concern_id = v.concern_id
+             LEFT JOIN categories cat_category
+               ON cat_category.id = COALESCE(v.category_id, cat.category_id)
+              AND cat_category.concern_id = v.concern_id
              WHERE prei.return_id = ? AND prei.direction = 'OUT'
              ORDER BY prei.id ASC",
             [$returnId]
@@ -3941,6 +3976,11 @@ class SalesController extends Controller {
             $qty = (float)$item['qty'];
             $taxAmount = (float)$item['tax_amount'];
             $totalAmount = (float)$item['total_amount'];
+            $attributes = json_decode((string)($item['attributes'] ?? ''), true);
+            $attributes = is_array($attributes) ? $attributes : [];
+            $item['hsn_code'] = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? '')))
+                ?: trim((string)($item['catalog_hsn'] ?? ''))
+                ?: trim((string)($item['category_hsn'] ?? ''));
             $taxableAmount = max(0.0, $totalAmount - $taxAmount);
             $item['gst_rate'] = $taxableAmount > 0
                 ? round($taxAmount / $taxableAmount * 100, 4)
@@ -3950,6 +3990,10 @@ class SalesController extends Controller {
             }
             $item['available_qty'] = ($availableByVariant[(int)$item['id']] ?? 0)
                 + $qty;
+        }
+        unset($item);
+        foreach ($outItems as &$item) {
+            unset($item['attributes'], $item['catalog_hsn'], $item['category_hsn']);
         }
         unset($item);
 
@@ -4011,8 +4055,8 @@ class SalesController extends Controller {
         }
 
         $variant = DB::fetch(
-            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.attributes,
-                    c.hsn_code AS catalog_hsn,
+            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp, v.attributes,
+                    c.hsn_code AS catalog_hsn, cat.default_hsn AS category_hsn,
                     COALESCE(c.gst_rate, cat.default_gst_rate) AS gst_rate,
                     COALESCE(s.qty, 0) AS available_qty
              FROM variants v
@@ -4052,9 +4096,11 @@ class SalesController extends Controller {
 
         $attributes = json_decode((string)($variant['attributes'] ?? ''), true);
         $attributes = is_array($attributes) ? $attributes : [];
-        $variant['hsn_code'] = trim((string)($attributes['hsn'] ?? ($variant['catalog_hsn'] ?? '')));
+        $variant['hsn_code'] = trim((string)($attributes['hsn'] ?? ($attributes['hsn_code'] ?? '')))
+            ?: trim((string)($variant['catalog_hsn'] ?? ''))
+            ?: trim((string)($variant['category_hsn'] ?? ''));
         $variant['gst_rate'] = ShopReturnTax::resolveGstRate($variant, $invoiceConcernId);
-        unset($variant['attributes'], $variant['catalog_hsn']);
+        unset($variant['attributes'], $variant['catalog_hsn'], $variant['category_hsn']);
         $this->renderJson(['success' => true, 'variant' => $variant]);
     }
 
@@ -4400,10 +4446,10 @@ class SalesController extends Controller {
             $repStockParams[] = $cid;
         }
         $availableReplacementStocks = DB::fetchAll(
-            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.attributes,
+            "SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp, v.attributes,
                     COALESCE(c_cat.name, '') AS category_name,
                     COALESCE(sub.name, '') AS subcategory_name,
-                    c.hsn_code AS catalog_hsn,
+                    c.hsn_code AS catalog_hsn, c_cat.default_hsn AS category_hsn,
                     COALESCE(c.gst_rate, c_cat.default_gst_rate) AS gst_rate,
                     COALESCE(s.qty, 0) AS available_qty
              FROM variants v
@@ -4441,9 +4487,11 @@ class SalesController extends Controller {
                 }
             }
             $repRow['attributes_text'] = implode(', ', array_unique(array_filter($attrParts)));
-            $repRow['hsn_code'] = trim((string)($attrs['hsn'] ?? ($repRow['catalog_hsn'] ?? '')));
+            $repRow['hsn_code'] = trim((string)($attrs['hsn'] ?? ($attrs['hsn_code'] ?? '')))
+                ?: trim((string)($repRow['catalog_hsn'] ?? ''))
+                ?: trim((string)($repRow['category_hsn'] ?? ''));
             $repRow['gst_rate'] = ShopReturnTax::resolveGstRate($repRow, (int)$repRow['concern_id']);
-            unset($repRow['attributes'], $repRow['catalog_hsn']);
+            unset($repRow['attributes'], $repRow['catalog_hsn'], $repRow['category_hsn']);
         }
         unset($repRow);
 

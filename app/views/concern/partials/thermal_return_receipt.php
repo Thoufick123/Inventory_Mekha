@@ -183,7 +183,7 @@ $formatReceiptGstRate = static function (array $item): string {
     </div>
 
     <?php if (!empty($inItems)): ?>
-        <div class="fw-bold mt-2 mb-1 text-danger">Returned Items (IN):</div>
+        <div class="fw-bold mt-2 mb-1 text-danger">Returned by Customer (Credit):</div>
         <table class="w-100 thermal-receipt-items" style="font-size: 0.65rem; table-layout: fixed;">
             <colgroup>
                 <col style="width: 25%;">
@@ -216,11 +216,11 @@ $formatReceiptGstRate = static function (array $item): string {
                             <?php endif; ?>
                         </td>
                         <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="text-center">+<?= number_format((float)$it['qty'], 0) ?></td>
+                        <td class="text-center">-<?= number_format((float)$it['qty'], 0) ?></td>
                         <td class="text-end">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
                         <td class="text-end">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
                         <td class="text-end"><?= htmlspecialchars($formatReceiptGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="text-end">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                        <td class="text-end text-danger">-₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -228,7 +228,7 @@ $formatReceiptGstRate = static function (array $item): string {
     <?php endif; ?>
 
     <?php if (!empty($outItems)): ?>
-        <div class="fw-bold mt-2 mb-1 text-success">Exchange Items (OUT):</div>
+        <div class="fw-bold mt-2 mb-1 text-primary">Replacement Given (Charge):</div>
         <table class="w-100 thermal-receipt-items" style="font-size: 0.65rem; table-layout: fixed;">
             <colgroup>
                 <col style="width: 25%;">
@@ -261,11 +261,11 @@ $formatReceiptGstRate = static function (array $item): string {
                             <?php endif; ?>
                         </td>
                         <td class="text-center font-monospace"><?= htmlspecialchars(trim((string)($it['hsn_code'] ?? '')) ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="text-center">-<?= number_format((float)$it['qty'], 0) ?></td>
+                        <td class="text-center">+<?= number_format((float)$it['qty'], 0) ?></td>
                         <td class="text-end">₹<?= number_format((float)($it['mrp_price'] ?? 0), 2) ?></td>
                         <td class="text-end">₹<?= number_format((float)($it['selling_price'] ?? $it['unit_price']), 2) ?></td>
                         <td class="text-end"><?= htmlspecialchars($formatReceiptGstRate($it), ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="text-end">₹<?= number_format((float)$it['total_amount'], 2) ?></td>
+                        <td class="text-end text-primary">+₹<?= number_format((float)$it['total_amount'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -274,13 +274,13 @@ $formatReceiptGstRate = static function (array $item): string {
 
     <hr class="my-1">
     <div class="d-flex justify-content-between">
-        <span>Returned Value:</span>
-        <span>₹<?= number_format($totalInVal, 2) ?></span>
+        <span>Customer Credit:</span>
+        <span class="text-danger">-₹<?= number_format($totalInVal, 2) ?></span>
     </div>
     <?php if (!empty($outItems)): ?>
         <div class="d-flex justify-content-between">
-            <span>Exchange Value:</span>
-            <span>₹<?= number_format($totalOutVal, 2) ?></span>
+            <span>Customer Charge:</span>
+            <span class="text-primary">+₹<?= number_format($totalOutVal, 2) ?></span>
         </div>
     <?php endif; ?>
     <?php if ($refundAmount > 0): ?>
@@ -290,7 +290,7 @@ $formatReceiptGstRate = static function (array $item): string {
         </div>
     <?php elseif ($extraCharge > 0): ?>
         <div class="d-flex justify-content-between fw-bold text-primary">
-            <span>EXTRA PAID:</span>
+            <span>CUSTOMER PAYS EXTRA:</span>
             <span>₹<?= number_format($extraCharge, 2) ?></span>
         </div>
     <?php else: ?>
