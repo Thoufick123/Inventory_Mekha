@@ -1144,7 +1144,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted" for="stockEditExpiryDate">Expiry Date</label>
-                            <input type="date" class="form-control bg-light" id="stockEditExpiryDate" name="expiry_date" disabled>
+                            <input type="date" class="form-control" id="stockEditExpiryDate" name="expiry_date">
                         </div>
                     </div>
 
