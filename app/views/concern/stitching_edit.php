@@ -367,8 +367,26 @@
                                         $rowCName = trim((string)($it['catalog_name'] ?? ''));
                                         $rowGLabel = ($rowCName !== '' && $rowCName !== 'Catalog Item') ? ($rowHLabel ? "$rowCName ($rowHLabel)" : $rowCName) : ($rowHLabel ?: 'Catalog Item');
                                         $rowGKey = ((int)($it['catalog_id'] ?? 0) > 0) ? (string)(int)$it['catalog_id'] : ('hier:' . $rowGLabel);
+                                        $rowAttributeParts = [];
+                                        if (trim((string)($it['size'] ?? '')) !== '') $rowAttributeParts[] = 'Size: ' . trim((string)$it['size']);
+                                        if (trim((string)($it['color'] ?? '')) !== '') $rowAttributeParts[] = 'Color: ' . trim((string)$it['color']);
+                                        $rowVariantAttributes = json_decode((string)($it['variant_attributes'] ?? ''), true);
+                                        if (is_array($rowVariantAttributes)) {
+                                            foreach ($rowVariantAttributes as $attributeName => $attributeValue) {
+                                                $attributeKey = strtolower(trim((string)$attributeName));
+                                                if (in_array($attributeKey, ['size', 'color', 'hsn', 'hsn_code', 'weight', 'allocated_qty'], true) || !is_scalar($attributeValue)) continue;
+                                                $attributeText = trim((string)$attributeValue);
+                                                if ($attributeText !== '') $rowAttributeParts[] = ucwords(str_replace('_', ' ', $attributeKey)) . ': ' . $attributeText;
+                                            }
+                                        }
                                     ?>
-                                        <tr data-catalog-id="<?= htmlspecialchars($rowGKey) ?>" data-item-id="<?= (int)$it['id'] ?>" data-product-code="<?= htmlspecialchars($it['product_code'] ?: '') ?>">
+                                        <tr data-catalog-id="<?= htmlspecialchars($rowGKey) ?>"
+                                            data-item-id="<?= (int)$it['id'] ?>"
+                                            data-product-code="<?= htmlspecialchars($it['product_code'] ?: '') ?>"
+                                            data-category="<?= htmlspecialchars((string)($it['category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-subcategory="<?= htmlspecialchars((string)($it['subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-item-name="<?= htmlspecialchars((string)($it['sub_subcategory_name'] ?? ($it['catalog_name'] ?? $it['variant_name'] ?? 'Variant')), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-attributes="<?= htmlspecialchars(implode(' · ', array_unique($rowAttributeParts)), ENT_QUOTES, 'UTF-8') ?>">
                                             <td class="ps-3 py-2">
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][cut_qty]" class="input-cut-qty" value="<?= (int)$it['cut_qty'] ?>">
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][catalog_label_name]" class="row-catalog-label-name" data-cat-group="<?= htmlspecialchars($rowGKey) ?>" value="<?= htmlspecialchars((string)($it['catalog_label_name'] ?? '')) ?>">
@@ -444,6 +462,10 @@
                                                         data-variant-name="<?= htmlspecialchars($it['variant_name'] ?: ($it['size'] . ' - ' . $it['color'])) ?>"
                                                         data-product-code="<?= htmlspecialchars($it['product_code'] ?: 'N/A') ?>"
                                                         data-default-qty="<?= (int)$it['stitching_qty'] ?>"
+                                                        data-category="<?= htmlspecialchars((string)($it['category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-subcategory="<?= htmlspecialchars((string)($it['subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-item-name="<?= htmlspecialchars((string)($it['sub_subcategory_name'] ?? ($it['catalog_name'] ?? $it['variant_name'] ?? 'Variant')), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-attributes="<?= htmlspecialchars(implode(' · ', array_unique($rowAttributeParts)), ENT_QUOTES, 'UTF-8') ?>"
                                                         onclick="openStitchingVariantModalFromRow(this)">
                                                     <i class="bi bi-printer me-1"></i>Print
                                                 </button>
@@ -961,7 +983,12 @@ function openStitchingVariantModalFromRow(btn) {
     const defQty = parseInt(btn.getAttribute('data-default-qty'), 10) || 1;
     const qtyEl = row ? row.querySelector('.input-stitch-qty') : null;
     const q = Math.max(1, parseInt(qtyEl ? qtyEl.value : defQty, 10) || defQty || 1);
-    openStitchingVariantLabelModal(itemId, name, q + ' pcs', q);
+    openStitchingVariantLabelModal(itemId, name, q + ' pcs', q, {
+        category: btn.getAttribute('data-category') || '-',
+        subcategory: btn.getAttribute('data-subcategory') || '-',
+        itemName: btn.getAttribute('data-item-name') || name,
+        attributes: btn.getAttribute('data-attributes') || '-'
+    });
 }
 
 function openStitchingBatchModalFromEditTable(batchId) {
@@ -974,7 +1001,11 @@ function openStitchingBatchModalFromEditTable(batchId) {
             id: id,
             name: buildStitchRowDisplayName(tr, 'Variant'),
             product_code: codeText,
-            qty: Math.max(1, parseInt(qtyEl ? qtyEl.value : 1, 10) || 1)
+            qty: Math.max(1, parseInt(qtyEl ? qtyEl.value : 1, 10) || 1),
+            category: tr.dataset.category || '-',
+            subcategory: tr.dataset.subcategory || '-',
+            item_name: tr.dataset.itemName || 'Variant',
+            attributes: tr.dataset.attributes || '-'
         });
     });
     openStitchingBatchLabelModal(batchId, items);

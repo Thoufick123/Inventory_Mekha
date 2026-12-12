@@ -558,6 +558,23 @@ if ($hasPrefill && !empty($existingItems)) {
                                     $stockedQty = (float) $savedItem['stocked_qty'];
                                     $needsStockCorrection = $isSavedItemInStock &&
                                         round($stockedQty, 2) < round((float) $purchaseQty, 2);
+                                    $labelAttrParts = [];
+                                    $vAttrsRaw = $savedItem['variant_attributes'] ?? '';
+                                    $vAttrs = is_string($vAttrsRaw) && $vAttrsRaw !== '' ? json_decode($vAttrsRaw, true) : (is_array($vAttrsRaw) ? $vAttrsRaw : []);
+                                    if (!is_array($vAttrs)) $vAttrs = [];
+                                    $itemSize = trim((string)($savedItem['variant_size'] ?? ($savedItem['size'] ?? ($vAttrs['size'] ?? ($vAttrs['Size'] ?? '')))));
+                                    $itemColor = trim((string)($savedItem['color'] ?? ($vAttrs['color'] ?? ($vAttrs['Color'] ?? ''))));
+                                    if ($itemSize !== '') $labelAttrParts[] = 'Size: ' . $itemSize;
+                                    if ($itemColor !== '') $labelAttrParts[] = 'Color: ' . $itemColor;
+                                    if (!empty($savedItem['pattern'])) $labelAttrParts[] = 'Pattern: ' . trim((string)$savedItem['pattern']);
+                                    foreach ($vAttrs as $ak => $av) {
+                                        $akNorm = strtolower(trim((string)$ak));
+                                        if (in_array($akNorm, ['size', 'color'], true)) continue;
+                                        $avStr = is_array($av) ? implode(', ', $av) : trim((string)$av);
+                                        if ($avStr !== '') {
+                                            $labelAttrParts[] = ucwords(str_replace('_', ' ', (string)$ak)) . ': ' . $avStr;
+                                        }
+                                    }
                                     ?>
                                     <tr>
                                         <td class="text-center align-middle">
@@ -570,6 +587,10 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-in-stock="<?= $isSavedItemInStock ? '1' : '0' ?>"
                                                 data-item-name="<?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?>"
                                                 data-item-section="<?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?>"
+                                                data-item-category="<?= htmlspecialchars((string)($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-subcategory="<?= htmlspecialchars((string)($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-label-name="<?= htmlspecialchars((string)($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>"
                                                 data-generated-label-count="<?= $generatedLabelQty ?>"
                                                 data-required-label-count="<?= $requiredLabelQty ?>"
@@ -584,28 +605,9 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 <?= htmlspecialchars($savedItem['item_code'] ?? '') ?>
                                                 <?php if (!empty($savedItem['hsn_code'])): ?> · HSN <?= htmlspecialchars($savedItem['hsn_code']) ?><?php endif; ?>
                                             </div>
-                                            <?php
-                                            $attrParts = [];
-                                            $vAttrsRaw = $savedItem['variant_attributes'] ?? '';
-                                            $vAttrs = is_string($vAttrsRaw) && $vAttrsRaw !== '' ? json_decode($vAttrsRaw, true) : (is_array($vAttrsRaw) ? $vAttrsRaw : []);
-                                            if (!is_array($vAttrs)) $vAttrs = [];
-                                            $itemSize = trim((string)($savedItem['variant_size'] ?? ($savedItem['size'] ?? ($vAttrs['size'] ?? ($vAttrs['Size'] ?? '')))));
-                                            $itemColor = trim((string)($savedItem['color'] ?? ($vAttrs['color'] ?? ($vAttrs['Color'] ?? ''))));
-                                            if ($itemSize !== '') $attrParts[] = 'Size: ' . $itemSize;
-                                            if ($itemColor !== '') $attrParts[] = 'Color: ' . $itemColor;
-                                            if (!empty($savedItem['pattern'])) $attrParts[] = 'Pattern: ' . trim((string)$savedItem['pattern']);
-                                            foreach ($vAttrs as $ak => $av) {
-                                                $akNorm = strtolower(trim((string)$ak));
-                                                if (in_array($akNorm, ['size', 'color'], true)) continue;
-                                                $avStr = is_array($av) ? implode(', ', $av) : trim((string)$av);
-                                                if ($avStr !== '') {
-                                                    $attrParts[] = ucwords(str_replace('_', ' ', (string)$ak)) . ': ' . $avStr;
-                                                }
-                                            }
-                                            ?>
-                                            <?php if (!empty($attrParts)): ?>
+                                            <?php if (!empty($labelAttrParts)): ?>
                                                 <div class="small text-primary-emphasis mt-1">
-                                                    <?= htmlspecialchars(implode(' · ', $attrParts)) ?>
+                                                    <?= htmlspecialchars(implode(' · ', $labelAttrParts)) ?>
                                                 </div>
                                             <?php endif; ?>
                                             <div class="small text-muted">
@@ -642,6 +644,10 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-label-item-id="<?= $savedItemId ?>"
                                                 data-label-item-name="<?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?>"
                                                 data-label-item-section="<?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?>"
+                                                data-label-item-category="<?= htmlspecialchars((string)($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-subcategory="<?= htmlspecialchars((string)($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-label-name="<?= htmlspecialchars((string)($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>">
                                                 <i class="bi bi-printer me-1"></i>Print labels
                                             </button>
@@ -8081,13 +8087,18 @@ document.addEventListener('DOMContentLoaded', function () {
         countRows.innerHTML = `
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th>Selected line &amp; Brand</th><th class="text-end">Copies</th></tr></thead>
+                    <thead><tr><th>Selected Product Details &amp; Brand</th><th class="text-end">Copies</th></tr></thead>
                     <tbody>
                         ${items.map(function (item) {
                             return `
                                 <tr>
                                     <td>
-                                        <div class="fw-semibold">${escapeHtml(item.name)}</div>
+                                        <div class="fw-semibold">${escapeHtml(item.itemName || item.name)}</div>
+                                        <div class="small text-muted mt-1">
+                                            <span class="d-inline-block me-3"><strong>Category:</strong> ${escapeHtml(item.category)}</span>
+                                            <span class="d-inline-block"><strong>Subcategory:</strong> ${escapeHtml(item.subcategory)}</span>
+                                        </div>
+                                        <div class="small text-muted mt-1"><strong>Attributes:</strong> ${escapeHtml(item.attributes)}</div>
                                         <div class="small text-muted mb-1">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
                                         <select class="form-select form-select-sm" data-label-brand-item-id="${item.id}" aria-label="Brand for ${escapeHtml(item.name)}">
                                             ${buildBrandOptionsHtml(defaultTopBrand)}
@@ -8117,6 +8128,10 @@ document.addEventListener('DOMContentLoaded', function () {
         return {
             id: input.value,
             name: input.dataset.itemName || 'Purchase item',
+            itemName: input.dataset.itemLabelName || input.dataset.itemName || 'Purchase item',
+            category: input.dataset.itemCategory || '-',
+            subcategory: input.dataset.itemSubcategory || '-',
+            attributes: input.dataset.itemAttributes || '-',
             section: input.dataset.itemSection || 'Purchase item',
             defaultCount: input.dataset.defaultLabelCount || '1'
         };
@@ -8129,6 +8144,10 @@ document.addEventListener('DOMContentLoaded', function () {
             openLabelCountModal(targetForm, [{
                 id: button.dataset.labelItemId,
                 name: button.dataset.labelItemName || 'Purchase item',
+                itemName: button.dataset.labelItemLabelName || button.dataset.labelItemName || 'Purchase item',
+                category: button.dataset.labelItemCategory || '-',
+                subcategory: button.dataset.labelItemSubcategory || '-',
+                attributes: button.dataset.labelItemAttributes || '-',
                 section: button.dataset.labelItemSection || 'Purchase item',
                 defaultCount: button.dataset.defaultLabelCount || '1'
             }]);

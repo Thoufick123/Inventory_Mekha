@@ -1,6 +1,6 @@
 <!-- Choose Label Counts Modal (Stitching) -->
 <div class="modal fade" id="modalStitchingLabelCounts" tabindex="-1" aria-labelledby="modalStitchingLabelCountsLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header border-bottom bg-white px-4 py-3">
                 <h5 class="modal-title fw-bold text-dark" id="modalStitchingLabelCountsLabel">Choose label counts</h5>
@@ -31,7 +31,7 @@
                                     <input type="checkbox" class="form-check-input" id="stitchingLabelSelectAll" title="Select / Deselect All" style="cursor: pointer; margin: 0; position: static;" checked>
                                 </th>
                                 <th class="text-center py-2" style="width: 45px;">#</th>
-                                <th class="py-2">Selected Line</th>
+                                <th class="py-2">Selected Product Details</th>
                                 <th class="text-center py-2" style="width: 120px;">Stitched Qty</th>
                                 <th class="text-center py-2" style="width: 120px;">Copies</th>
                             </tr>
@@ -101,13 +101,24 @@
 
         tbody.innerHTML = (config.rows || []).map(function(row, idx) {
             const qtyVal = Math.max(1, parseInt(row.qty, 10) || 1);
+            const category = row.category || '-';
+            const subcategory = row.subcategory || '-';
+            const itemName = row.itemName || row.name || '-';
+            const attributes = row.attributes || '-';
             return `
                 <tr>
                     <td class="text-center">
                         <input type="checkbox" class="form-check-input stitching-label-row-check" style="cursor: pointer; margin: 0; position: static;" checked>
                     </td>
                     <td class="text-center text-muted small fw-semibold">${idx + 1}</td>
-                    <td class="fw-semibold text-dark text-nowrap">${escapeHtml(row.name)}</td>
+                    <td>
+                        <div class="fw-semibold text-dark">${escapeHtml(itemName)}</div>
+                        <div class="small text-muted mt-1">
+                            <span class="d-inline-block me-3"><strong>Category:</strong> ${escapeHtml(category)}</span>
+                            <span class="d-inline-block"><strong>Subcategory:</strong> ${escapeHtml(subcategory)}</span>
+                        </div>
+                        <div class="small text-muted mt-1"><strong>Attributes:</strong> ${escapeHtml(attributes)}</div>
+                    </td>
                     <td class="text-center text-dark small text-nowrap font-monospace">${escapeHtml(row.subtitle)}</td>
                     <td class="text-center">
                         <input type="number"
@@ -418,7 +429,7 @@
         });
     });
 
-    window.openStitchingVariantLabelModal = function(itemId, name, subtitle, defaultQty) {
+    window.openStitchingVariantLabelModal = function(itemId, name, subtitle, defaultQty, details) {
         const id = parseInt(itemId, 10) || 0;
         if (id <= 0) return;
         const q = Math.max(1, parseInt(defaultQty, 10) || 1);
@@ -429,7 +440,11 @@
                 itemId: id,
                 name: name || 'Variant',
                 subtitle: q + ' pcs',
-                qty: q
+                qty: q,
+                category: details && details.category ? details.category : '-',
+                subcategory: details && details.subcategory ? details.subcategory : '-',
+                itemName: details && details.itemName ? details.itemName : (name || 'Variant'),
+                attributes: details && details.attributes ? details.attributes : '-'
             }]
         });
     };
@@ -443,7 +458,11 @@
                 itemId: it.id,
                 name: it.name || 'Variant',
                 subtitle: q + ' pcs',
-                qty: q
+                qty: q,
+                category: it.category || '-',
+                subcategory: it.subcategory || '-',
+                itemName: it.item_name || it.itemName || it.name || 'Variant',
+                attributes: it.attributes || '-'
             };
         });
         if (rows.length === 0) {

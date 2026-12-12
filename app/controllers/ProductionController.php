@@ -4888,11 +4888,17 @@ class ProductionController extends Controller {
             $allBatchItems = DB::fetchAll(
                 "SELECT si.id, si.stitching_id, si.variant_name, si.catalog_label_name,
                         si.product_code, si.size, si.color, si.stitching_qty,
-                        sc.name AS subcategory_name
+                        v.attributes AS variant_attributes,
+                        cat.name AS catalog_name,
+                        cat_t.name AS category_name,
+                        sc.name AS subcategory_name,
+                        ssc.name AS sub_subcategory_name
                  FROM stitching_items si
                  LEFT JOIN catalogs cat ON cat.id = si.catalog_id
                  LEFT JOIN variants v ON v.id = si.variant_id
+                 LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(cat.category_id, 0), v.category_id)
                  LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(cat.sub_sub_category_id, 0), v.sub_sub_category_id)
                  WHERE si.stitching_id IN ({$placeholders})
                  ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
                 $batchIds
@@ -4909,11 +4915,32 @@ class ProductionController extends Controller {
                 } else {
                     $displayName = $vTitle;
                 }
+                $attributeParts = array_values(array_filter([
+                    trim((string)($bi['size'] ?? '')) !== '' ? 'Size: ' . trim((string)$bi['size']) : '',
+                    trim((string)($bi['color'] ?? '')) !== '' ? 'Color: ' . trim((string)$bi['color']) : '',
+                ]));
+                $variantAttributes = json_decode((string)($bi['variant_attributes'] ?? ''), true);
+                if (is_array($variantAttributes)) {
+                    foreach ($variantAttributes as $attributeName => $attributeValue) {
+                        $attributeKey = strtolower(trim((string)$attributeName));
+                        if (in_array($attributeKey, ['size', 'color', 'hsn', 'hsn_code', 'weight', 'allocated_qty'], true) || !is_scalar($attributeValue)) {
+                            continue;
+                        }
+                        $attributeText = trim((string)$attributeValue);
+                        if ($attributeText !== '') {
+                            $attributeParts[] = ucwords(str_replace('_', ' ', $attributeKey)) . ': ' . $attributeText;
+                        }
+                    }
+                }
                 $itemsByBatch[(int)$bi['stitching_id']][] = [
                     'id'           => (int)$bi['id'],
                     'name'         => $displayName,
                     'product_code' => $bi['product_code'] ?: '-',
                     'qty'          => max(1, (int)$bi['stitching_qty']),
+                    'category'     => trim((string)($bi['category_name'] ?? '')) ?: '-',
+                    'subcategory'  => trim((string)($bi['subcategory_name'] ?? '')) ?: '-',
+                    'item_name'    => trim((string)($bi['sub_subcategory_name'] ?? ($bi['catalog_name'] ?? $bi['variant_name']))) ?: 'Variant',
+                    'attributes'   => $attributeParts ? implode(' · ', array_unique($attributeParts)) : '-',
                 ];
             }
             foreach ($batches as &$b) {
@@ -5682,7 +5709,8 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
-                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name, ss_t.name AS sub_subcategory_name,
+                    v.attributes AS variant_attributes,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
@@ -5691,6 +5719,7 @@ class ProductionController extends Controller {
              LEFT JOIN variants v ON si.variant_id = v.id
              LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
              LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN sub_subcategories ss_t ON ss_t.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), NULLIF(c.sub_sub_category_id, 0), NULLIF(v.sub_sub_category_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]
@@ -5927,7 +5956,8 @@ class ProductionController extends Controller {
         $items = DB::fetchAll(
             "SELECT si.*, 
                     c.name AS catalog_name, c.style_code AS catalog_code,
-                    cat_t.name AS category_name, sub_t.name AS subcategory_name,
+                    cat_t.name AS category_name, sub_t.name AS subcategory_name, ss_t.name AS sub_subcategory_name,
+                    v.attributes AS variant_attributes,
                     v.cost_price AS variant_cost_price
              FROM stitching_items si
              LEFT JOIN cutting_items ci ON si.cutting_item_id = ci.id
@@ -5936,6 +5966,7 @@ class ProductionController extends Controller {
              LEFT JOIN variants v ON si.variant_id = v.id
              LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(pr.category_id, 0), NULLIF(c.category_id, 0), NULLIF(v.category_id, 0))
              LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(pr.subcategory_id, 0), NULLIF(c.subcategory_id, 0), NULLIF(v.subcategory_id, 0))
+             LEFT JOIN sub_subcategories ss_t ON ss_t.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), NULLIF(c.sub_sub_category_id, 0), NULLIF(v.sub_sub_category_id, 0))
              WHERE si.stitching_id = ?
              ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
             [$id]

@@ -507,6 +507,12 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                                         data-brand-name="<?= htmlspecialchars((string)($s['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-design="<?= htmlspecialchars((string)($s['design_name'] ?? 'STANDARD'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-category-name="<?= htmlspecialchars((string)($s['category_name'] ?? 'Apparel'), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-subcategory-name="<?= htmlspecialchars((string)$subcatDisplay, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-item-name="<?= htmlspecialchars((string)($s['sub_subcategory_name'] ?? ($s['catalog_name'] ?? $s['display_name'] ?? '')), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-attributes="<?= htmlspecialchars(implode(' · ', array_values(array_unique(array_merge(
+                                                            $stockSizeAttribute !== '' ? ['Size: ' . $stockSizeAttribute] : [],
+                                                            $displayAttributes
+                                                        )))), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-size="<?= htmlspecialchars((string)($s['size'] ?: 'Free'), ENT_QUOTES, 'UTF-8') ?>"
                                                         data-color="<?= htmlspecialchars((string)$color, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-purchase-code="<?= htmlspecialchars($stockPurchaseCode, ENT_QUOTES, 'UTF-8') ?>"
@@ -957,6 +963,14 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3">
+                <div class="border rounded-3 bg-light p-3 mb-3 small">
+                    <div class="fw-semibold text-dark mb-2" id="quickQrDetailItemName">-</div>
+                    <div class="d-flex flex-wrap gap-x-3 gap-y-1 text-muted">
+                        <span><strong>Category:</strong> <span id="quickQrDetailCategory">-</span></span>
+                        <span><strong>Subcategory:</strong> <span id="quickQrDetailSubcategory">-</span></span>
+                    </div>
+                    <div class="text-muted mt-1"><strong>Attributes:</strong> <span id="quickQrDetailAttributes">-</span></div>
+                </div>
                 <div class="stock-quick-label">
                     <div class="label-sticker pa-label-sticker">
                         <div class="pa-label-concern-header" id="quickQrConcern">GRM</div>
@@ -1754,6 +1768,10 @@ function populateQuickQr(d) {
     if (document.getElementById('quickQrConcern')) document.getElementById('quickQrConcern').textContent = concern;
     if (document.getElementById('quickQrBrand')) document.getElementById('quickQrBrand').textContent = d.brandName || concern.split(/\s+/)[0] || 'GRM';
     if (document.getElementById('quickQrProduct')) document.getElementById('quickQrProduct').textContent = d.variantName || d.productName || 'Product';
+    if (document.getElementById('quickQrDetailItemName')) document.getElementById('quickQrDetailItemName').textContent = d.itemName || d.productName || d.variantName || '-';
+    if (document.getElementById('quickQrDetailCategory')) document.getElementById('quickQrDetailCategory').textContent = d.categoryName || '-';
+    if (document.getElementById('quickQrDetailSubcategory')) document.getElementById('quickQrDetailSubcategory').textContent = d.subcategoryName || '-';
+    if (document.getElementById('quickQrDetailAttributes')) document.getElementById('quickQrDetailAttributes').textContent = d.attributes || `${size} / ${d.color || 'STANDARD'}`;
     const color = d.color || 'STANDARD';
     const purchaseCode = String(d.purchaseCode || '').trim().toUpperCase();
     if (document.getElementById('quickQrAttributes')) {

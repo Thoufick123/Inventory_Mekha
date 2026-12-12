@@ -194,6 +194,9 @@ class ProductAddingController extends Controller
                             v.creation_date AS variant_creation_date,
                             v.expiry_date AS variant_expiry_date,
                             v.attributes AS variant_attributes,
+                            COALESCE(NULLIF(pbi.category_name, ''), cat_t.name, '-') AS label_category_name,
+                            COALESCE(sub_t.name, '-') AS label_subcategory_name,
+                            COALESCE(NULLIF(ss_t.name, ''), NULLIF(cat.name, ''), '-') AS label_item_name,
                             COALESCE((
                                 SELECT lj.qty
                                 FROM label_jobs lj
@@ -218,6 +221,10 @@ class ProductAddingController extends Controller
                             ), 0) AS finished_goods_inward_qty
                      FROM purchase_bill_items pbi
                      LEFT JOIN variants v ON v.id = pbi.variant_id
+                     LEFT JOIN catalogs cat ON cat.id = pbi.catalog_id
+                     LEFT JOIN categories cat_t ON cat_t.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0))
+                     LEFT JOIN subcategories sub_t ON sub_t.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0))
+                     LEFT JOIN sub_subcategories ss_t ON ss_t.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
                      LEFT JOIN purchase_stock_item_overrides pso
                        ON pso.purchase_bill_item_id = pbi.id AND pso.concern_id = pbi.concern_id
                      WHERE pbi.purchase_bill_id = ?

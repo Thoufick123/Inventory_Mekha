@@ -58,11 +58,35 @@
                     }
                     return $vTitle;
                 };
+                $formatStitchLabelDetails = static function (array $it): array {
+                    $attributes = [];
+                    if (trim((string)($it['size'] ?? '')) !== '') $attributes[] = 'Size: ' . trim((string)$it['size']);
+                    if (trim((string)($it['color'] ?? '')) !== '') $attributes[] = 'Color: ' . trim((string)$it['color']);
+                    $variantAttributes = json_decode((string)($it['variant_attributes'] ?? ''), true);
+                    if (is_array($variantAttributes)) {
+                        foreach ($variantAttributes as $attributeName => $attributeValue) {
+                            $key = strtolower(trim((string)$attributeName));
+                            if (in_array($key, ['size', 'color', 'hsn', 'hsn_code', 'weight', 'allocated_qty'], true) || !is_scalar($attributeValue)) continue;
+                            $value = trim((string)$attributeValue);
+                            if ($value !== '') $attributes[] = ucwords(str_replace('_', ' ', $key)) . ': ' . $value;
+                        }
+                    }
+                    return [
+                        'category' => trim((string)($it['category_name'] ?? '')) ?: '-',
+                        'subcategory' => trim((string)($it['subcategory_name'] ?? '')) ?: '-',
+                        'itemName' => trim((string)($it['sub_subcategory_name'] ?? ($it['catalog_name'] ?? $it['variant_name']))) ?: 'Variant',
+                        'attributes' => $attributes ? implode(' · ', array_unique($attributes)) : '-',
+                    ];
+                };
                 $batchLabelItems = array_map(static fn($it) => [
                     'id'           => (int)$it['id'],
                     'name'         => $formatStitchModalName($it),
                     'product_code' => $it['product_code'] ?: '-',
                     'qty'          => max(1, (int)$it['stitching_qty']),
+                    'category'     => $formatStitchLabelDetails($it)['category'],
+                    'subcategory'  => $formatStitchLabelDetails($it)['subcategory'],
+                    'item_name'    => $formatStitchLabelDetails($it)['itemName'],
+                    'attributes'   => $formatStitchLabelDetails($it)['attributes'],
                 ], $items ?? []);
             ?>
             <button type="button" class="btn btn-dark shadow-sm fw-semibold" onclick='openStitchingBatchLabelModal(<?= (int)$batch['id'] ?>, <?= htmlspecialchars(json_encode($batchLabelItems), ENT_QUOTES) ?>)'>
@@ -201,7 +225,7 @@
                                     <td class="text-center">
                                         <button type="button" class="btn btn-sm btn-outline-dark text-nowrap"
                                                 title="Print Labels for this Variant"
-                                                onclick='openStitchingVariantLabelModal(<?= (int)$it['id'] ?>, <?= htmlspecialchars(json_encode($formatStitchModalName($it)), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(max(1, (int)$it['stitching_qty']) . ' pcs'), ENT_QUOTES) ?>, <?= max(1, (int)$it['stitching_qty']) ?>)'>
+                                                onclick='openStitchingVariantLabelModal(<?= (int)$it['id'] ?>, <?= htmlspecialchars(json_encode($formatStitchModalName($it)), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(max(1, (int)$it['stitching_qty']) . ' pcs'), ENT_QUOTES) ?>, <?= max(1, (int)$it['stitching_qty']) ?>, <?= htmlspecialchars(json_encode($formatStitchLabelDetails($it)), ENT_QUOTES) ?>)'>
                                             <i class="bi bi-printer me-1"></i>Print
                                         </button>
                                     </td>
