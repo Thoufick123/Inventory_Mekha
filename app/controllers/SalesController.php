@@ -749,6 +749,10 @@ class SalesController extends Controller {
         $searchInput = $_GET['q'] ?? '';
         $search = is_string($searchInput) ? trim($searchInput) : '';
         $search = function_exists('mb_substr') ? mb_substr($search, 0, 100) : substr($search, 0, 100);
+        $parsedSearchCode = stripos($search, 'GRM') === 0
+            ? QrService::parseFinishedGoodsCode($search)
+            : QrService::parsePayload($search);
+        $searchVariantId = (int)($parsedSearchCode['variant_id'] ?? 0);
         $dateInput = static function ($value): string {
             if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
                 return '';
@@ -772,6 +776,9 @@ class SalesController extends Controller {
         if (!in_array($gst, ['', 'both', 'igst', 'exempt'], true)) {
             $gst = '';
         }
+        $hsnInput = $_GET['hsn'] ?? '';
+        $hsn = is_string($hsnInput) ? trim($hsnInput) : '';
+        $hsn = function_exists('mb_substr') ? mb_substr($hsn, 0, 50) : substr($hsn, 0, 50);
 
         $where = [];
         $params = [];
@@ -827,7 +834,33 @@ class SalesController extends Controller {
             $where[] = 'si.notes LIKE ?';
             $params[] = '%GST Type: ' . $gst . '%';
         }
+        if ($hsn !== '') {
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM sales_invoice_items hsn_sii
+                JOIN variants hsn_v ON hsn_v.id = hsn_sii.variant_id
+                LEFT JOIN catalogs hsn_catalog
+                  ON hsn_catalog.id = hsn_v.catalog_id
+                 AND hsn_catalog.concern_id = hsn_v.concern_id
+                LEFT JOIN categories hsn_category
+                  ON hsn_category.id = COALESCE(hsn_v.category_id, hsn_catalog.category_id)
+                 AND hsn_category.concern_id = hsn_v.concern_id
+                WHERE hsn_sii.sales_invoice_id = si.id
+                  AND hsn_sii.concern_id = si.concern_id
+                  AND COALESCE(
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn')) END, ''),
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn_code')) END, ''),
+                      NULLIF(hsn_catalog.hsn_code, ''),
+                      NULLIF(hsn_category.default_hsn, ''),
+                      ''
+                  ) LIKE ?
+            )";
+            $params[] = '%' . $hsn . '%';
+        }
         if ($search !== '') {
+            $variantIdSearchSql = $searchVariantId > 0 ? ' OR search_v.id = ?' : '';
             $where[] = "(si.invoice_no LIKE ? OR COALESCE(si.billing_company_name, c.name) LIKE ?
                          OR COALESCE(si.billing_company_phone, c.phone, '') LIKE ? OR CAST(si.net_amount AS CHAR) LIKE ?
                          OR EXISTS (
@@ -835,10 +868,21 @@ class SalesController extends Controller {
                              FROM sales_invoice_items search_sii
                              JOIN variants search_v ON search_v.id = search_sii.variant_id
                              WHERE search_sii.sales_invoice_id = si.id
-                               AND (search_v.product_code LIKE ? OR search_v.name LIKE ?)
+                               AND (search_v.product_code LIKE ?
+                                    OR CONCAT('GRMV', CASE
+                                        WHEN search_v.id < 1000 THEN LPAD(search_v.id, 3, '0')
+                                        ELSE search_v.id
+                                    END) LIKE ?
+                                    OR COALESCE(search_sii.scanned_codes, '') LIKE ?
+                                    {$variantIdSearchSql}
+                                    OR search_v.name LIKE ?)
                          ))";
             $term = '%' . $search . '%';
-            array_push($params, $term, $term, $term, $term, $term, $term);
+            array_push($params, $term, $term, $term, $term, $term, $term, $term);
+            if ($searchVariantId > 0) {
+                $params[] = $searchVariantId;
+            }
+            $params[] = $term;
         }
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
@@ -958,11 +1002,12 @@ class SalesController extends Controller {
             'categoryId' => $categoryId,
             'payment' => $payment,
             'gst' => $gst,
+            'hsn' => $hsn,
             'categories' => $categories,
             'page' => $page,
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
-            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
+            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $hsn !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
             'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),

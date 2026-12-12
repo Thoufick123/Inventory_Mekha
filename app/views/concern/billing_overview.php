@@ -10,6 +10,7 @@ foreach ([
     'from' => $dateFrom,
     'to' => $dateTo,
     'category_id' => $categoryId > 0 ? (string)$categoryId : '',
+    'hsn' => $hsn ?? '',
     'payment' => $payment,
     'gst' => $gst,
     'card_period' => ($cardPeriod ?? 'all') !== 'all' ? (string)$cardPeriod : '',
@@ -273,9 +274,9 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
             <form method="GET" action="<?= htmlspecialchars($billingUrl, ENT_QUOTES, 'UTF-8') ?>" class="pos-billing-filter">
                 <input type="hidden" name="channel" value="<?= htmlspecialchars($channel, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="row g-2">
-                    <div class="col-12 col-xl-4">
+                    <div class="col-12 col-xl-3">
                         <label for="pos_bill_search" class="visually-hidden">Search invoices</label>
-                        <input type="search" id="pos_bill_search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>" class="form-control" placeholder="Search product, Product Code, invoice, customer..." aria-label="Search POS bills">
+                        <input type="search" id="pos_bill_search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>" class="form-control" placeholder="Search product code, invoice, customer..." aria-label="Search POS bills">
                     </div>
                     <div class="col-6 col-xl-2">
                         <label for="pos_bill_date_from" class="visually-hidden">From date</label>
@@ -285,7 +286,7 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                         <label for="pos_bill_date_to" class="visually-hidden">To date</label>
                         <input type="date" id="pos_bill_date_to" name="to" value="<?= htmlspecialchars($dateTo, ENT_QUOTES, 'UTF-8') ?>" class="form-control" aria-label="To date">
                     </div>
-                    <div class="col-12 col-md-6 col-xl-3">
+                    <div class="col-12 col-md-6 col-xl-2">
                         <label for="pos_bill_category" class="visually-hidden">Category</label>
                         <select id="pos_bill_category" name="category_id" class="form-select" aria-label="Category">
                             <option value="">All Categories</option>
@@ -295,6 +296,10 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-2">
+                        <label for="pos_bill_hsn" class="visually-hidden">HSN code</label>
+                        <input type="search" id="pos_bill_hsn" name="hsn" value="<?= htmlspecialchars($hsn ?? '', ENT_QUOTES, 'UTF-8') ?>" class="form-control" maxlength="50" placeholder="HSN code" aria-label="Filter by HSN code">
                     </div>
                     <div class="col-12 col-md-6 col-xl-1 d-grid">
                         <button type="submit" class="btn btn-primary" aria-label="Apply filters" title="Apply filters"><i class="bi bi-funnel-fill"></i></button>
