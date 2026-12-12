@@ -1,4 +1,4 @@
--- GRM Inventory (Invento ERP) - Complete Updated Schema & Seed (Single-File Installer, 2026-12-07)
+-- GRM Inventory (Invento ERP) - Complete Updated Schema & Seed (Single-File Installer, 2026-12-11)
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -15,20 +15,60 @@ SET FOREIGN_KEY_CHECKS = 0;
 CREATE TABLE IF NOT EXISTS `assets` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
+  `label_concern_name` varchar(150) DEFAULT NULL,
+  `source_asset_id` int(11) DEFAULT NULL,
   `asset_code` varchar(50) NOT NULL,
   `name` varchar(150) NOT NULL,
+  `quantity` int(11) NOT NULL DEFAULT 1,
   `category` varchar(100) DEFAULT NULL,
   `purchase_date` date DEFAULT NULL,
   `purchase_cost` decimal(12,2) NOT NULL DEFAULT 0.00,
   `current_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `location` varchar(100) DEFAULT NULL,
+  `manufacturer_brand` varchar(150) DEFAULT NULL,
+  `model_number` varchar(100) DEFAULT NULL,
+  `supplier_name` varchar(150) DEFAULT NULL,
+  `supplier_contact_number` varchar(30) DEFAULT NULL,
+  `bill_number` varchar(100) DEFAULT NULL,
+  `warranty_expiry_date` date DEFAULT NULL,
   `status` enum('active','maintenance','disposed') NOT NULL DEFAULT 'active',
   `notes` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `asset_code` (`asset_code`),
+  KEY `idx_assets_code` (`asset_code`),
   KEY `idx_asset_concern` (`concern_id`),
-  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `asset_ledger` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `asset_id` int(11) NOT NULL,
+  `concern_id` int(11) DEFAULT NULL,
+  `event_type` varchar(40) NOT NULL,
+  `asset_code` varchar(50) NOT NULL,
+  `asset_name` varchar(150) NOT NULL,
+  `quantity` int(11) NOT NULL DEFAULT 1,
+  `details` text DEFAULT NULL,
+  `reason` varchar(255) DEFAULT NULL,
+  `performed_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_al_asset` (`asset_id`),
+  KEY `idx_al_concern` (`concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `asset_unit_assignments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `asset_id` int(11) NOT NULL,
+  `unit_no` int(11) NOT NULL,
+  `label_code` varchar(80) NOT NULL,
+  `staff_user_id` int(11) DEFAULT NULL,
+  `staff_name` varchar(120) DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'active',
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_asset_unit` (`asset_id`,`unit_no`),
+  KEY `idx_aua_staff` (`staff_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `asset_categories` (
@@ -160,7 +200,7 @@ CREATE TABLE IF NOT EXISTS `batches` (
 
 CREATE TABLE IF NOT EXISTS `brands` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
+  `concern_id` int(11) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -678,6 +718,7 @@ CREATE TABLE IF NOT EXISTS `expenses` (
   `expense_no` varchar(50) NOT NULL,
   `expense_date` date NOT NULL,
   `category` varchar(100) NOT NULL,
+  `expense_category_id` int(11) DEFAULT NULL,
   `paid_to` varchar(255) DEFAULT NULL,
   `item_particulars` varchar(255) DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL,
@@ -688,7 +729,10 @@ CREATE TABLE IF NOT EXISTS `expenses` (
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  KEY `idx_exp_category_id` (`expense_category_id`),
+  KEY `idx_exp_concern_date` (`concern_id`,`expense_date`,`id`),
   KEY `idx_exp_concern` (`concern_id`),
+  CONSTRAINT `fk_exp_category` FOREIGN KEY (`expense_category_id`) REFERENCES `expense_categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_exp_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -939,6 +983,10 @@ CREATE TABLE IF NOT EXISTS `outward_asset_items` (
   `outward_id` int(11) NOT NULL,
   `asset_id` int(11) NOT NULL,
   `asset_source_concern_id` int(11) DEFAULT NULL,
+  `qty` int(11) NOT NULL DEFAULT 1,
+  `unit_codes` text DEFAULT NULL,
+  `is_partial` tinyint(1) NOT NULL DEFAULT 0,
+  `destination_asset_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_oai_outward_asset` (`outward_id`,`asset_id`),
@@ -954,6 +1002,8 @@ CREATE TABLE IF NOT EXISTS `inward_asset_items` (
   `inward_id` int(11) NOT NULL,
   `outward_asset_item_id` int(11) NOT NULL,
   `asset_id` int(11) NOT NULL,
+  `qty` int(11) NOT NULL DEFAULT 1,
+  `unit_codes` text DEFAULT NULL,
   `received_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_iai_outward_asset_item` (`outward_asset_item_id`),
@@ -2231,23 +2281,23 @@ CREATE TABLE IF NOT EXISTS `settings` (
 -- BASELINE SEED DATA (Modules, Super Admin Role/User, Asset Categories, HSN)
 -- ============================================================================
 
--- 2. MASTER MODULE REGISTRY (current registry plus route-specific compatibility modules)
+-- 2. MASTER MODULE REGISTRY (kept in sync with App\Core\ModuleRegistry)
 INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_super_admin_only`) VALUES
 ('admin_dashboard', 'Dashboard', 'bi-speedometer2', 1, 'Super Admin', 1),
 ('admin_concerns', 'Concern Management', 'bi-buildings', 2, 'Super Admin', 1),
 ('admin_assets', 'Asset Management', 'bi-building-gear', 80, 'Administration', 0),
 ('export_center', 'Data Export Center', 'bi-cloud-download', 81, 'Administration', 0),
 ('audit_logs', 'Audit Logs', 'bi-journal-text', 82, 'Administration', 0),
+('printer_config', 'Sticker Printer Config', 'bi-printer-fill', 83, 'Administration', 0),
 
 ('concern_dashboard', 'Concern Dashboard', 'bi-speedometer', 10, 'Dashboard', 0),
 ('purchase_billing', 'Purchase Billing', 'bi-receipt', 21, 'Purchase', 0),
 ('purchase_stocks', 'Purchase Stocks', 'bi-boxes', 22, 'Purchase', 0),
-('catalog_mapping', 'Catalog Hierarchy', 'bi-diagram-3-fill', 24, 'Purchase', 0),
-('product_adding', 'Product Adding', 'bi-plus-square-dotted', 25, 'Purchase', 0),
+('catalog_mapping', 'Catalog Management', 'bi-diagram-3-fill', 24, 'Purchase', 0),
+('product_adding', 'Product Adding/QR', 'bi-plus-square-dotted', 25, 'Purchase', 0),
 ('catalog_program', 'Programs', 'bi-journal-bookmark', 30, 'Production', 0),
 ('cutting_wastage', 'Cutting & Wastage', 'bi-scissors', 31, 'Production', 0),
 ('stitching_wastage', 'Stitching & Wastage', 'bi-layers', 32, 'Production', 0),
-('label_generation', 'Label Generation', 'bi-qr-code', 33, 'Production', 0),
 ('qc_stocks', 'QC Stocks', 'bi-shield-check', 34, 'Production', 0),
 ('inward', 'Inward', 'bi-box-arrow-in-down', 40, 'Stock', 0),
 ('stocks', 'Stocks', 'bi-boxes', 41, 'Stock', 0),
@@ -2257,9 +2307,7 @@ INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_s
 ('billing', 'POS Billing', 'bi-calculator', 51, 'Shop', 0),
 ('coupons', 'Coupons', 'bi-ticket-perforated', 52, 'Shop', 0),
 ('request', 'Request', 'bi-file-earmark-text', 52, 'Sales', 0),
-('batch', 'Batch', 'bi-collection', 53, 'Sales', 0),
 ('outward', 'Outward', 'bi-box-arrow-up-right', 54, 'Sales', 0),
-('dispatch', 'Dispatch', 'bi-send', 55, 'Sales', 0),
 ('expense', 'Expense', 'bi-wallet2', 60, 'Finance', 0),
 ('cash', 'Cash', 'bi-cash-coin', 61, 'Finance', 0),
 ('cash_flow', 'Cash & Cash Flow', 'bi-cash-coin', 62, 'Finance', 0),

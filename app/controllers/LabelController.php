@@ -923,8 +923,8 @@ class LabelController extends Controller {
                 $requestedBrandId = null;
                 if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
                     $existingBrand = DB::fetch(
-                        "SELECT id, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
-                        [(int)$bill['concern_id'], $requestedBrandName]
+                        "SELECT id, status FROM brands WHERE LOWER(name) = LOWER(?) ORDER BY concern_id IS NULL DESC LIMIT 1",
+                        [$requestedBrandName]
                     );
                     if ($existingBrand) {
                         $requestedBrandId = (int)$existingBrand['id'];
@@ -932,7 +932,7 @@ class LabelController extends Controller {
                             DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
                         }
                     } else {
-                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [(int)$bill['concern_id'], $requestedBrandName]);
+                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (NULL, ?, 'active')", [$requestedBrandName]);
                         $requestedBrandId = (int)DB::lastInsertId();
                     }
                 }

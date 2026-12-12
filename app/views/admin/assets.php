@@ -110,7 +110,7 @@ $assetPageMarginCss = sprintf(
                         <th>Category</th>
                         <th>Assigned Concern</th>
                         <th class="text-end">Purchase Cost</th>
-                        <th class="text-end">Current Valuation</th>
+                        <th class="text-end">Selling Value</th>
                         <th>Location</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
@@ -245,7 +245,7 @@ $assetPageMarginCss = sprintf(
                                 <th>Concern</th>
                                 <th>Location</th>
                                 <th class="text-end">Purchase Cost</th>
-                                <th class="text-end">Current Value</th>
+                                <th class="text-end">Selling Value</th>
                                 <th>Status</th>
                                 <th>Exact Changes</th>
                                 <th>Reason</th>
@@ -555,8 +555,38 @@ $assetPageMarginCss = sprintf(
                         <input type="number" step="0.01" name="purchase_cost" class="form-control" required placeholder="0.00">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Current Value (₹)</label>
+                        <label class="form-label small fw-semibold">Selling Value (₹)</label>
                         <input type="number" step="0.01" name="current_value" class="form-control" required placeholder="0.00">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Manufacturer / Brand</label>
+                        <input type="text" name="manufacturer_brand" class="form-control" maxlength="150" placeholder="e.g. JUKI, Brother, Eastman">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Model Number</label>
+                        <input type="text" name="model_number" class="form-control" maxlength="100" placeholder="e.g. DDL-8700-7">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Vendor / Supplier Name</label>
+                        <input type="text" name="supplier_name" class="form-control" maxlength="150" placeholder="Supplier company name">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Vendor Contact Phone</label>
+                        <input type="tel" name="supplier_contact_number" class="form-control" maxlength="30" placeholder="Phone / Mobile">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tax Invoice / Bill Number</label>
+                        <input type="text" name="bill_number" class="form-control" maxlength="100" placeholder="Invoice #">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Warranty Expiry Date</label>
+                        <input type="date" name="warranty_expiry_date" class="form-control">
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
@@ -667,8 +697,38 @@ $assetPageMarginCss = sprintf(
                         <input type="number" step="0.01" name="purchase_cost" id="edit_asset_purchase_cost" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Current Value (₹)</label>
+                        <label class="form-label small fw-semibold">Selling Value (₹)</label>
                         <input type="number" step="0.01" name="current_value" id="edit_asset_current_value" class="form-control" required>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_manufacturer_brand">Manufacturer / Brand</label>
+                        <input type="text" name="manufacturer_brand" id="edit_asset_manufacturer_brand" class="form-control" maxlength="150">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_model_number">Model Number</label>
+                        <input type="text" name="model_number" id="edit_asset_model_number" class="form-control" maxlength="100">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_supplier_name">Vendor / Supplier Name</label>
+                        <input type="text" name="supplier_name" id="edit_asset_supplier_name" class="form-control" maxlength="150">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_supplier_contact_number">Vendor Contact Phone</label>
+                        <input type="tel" name="supplier_contact_number" id="edit_asset_supplier_contact_number" class="form-control" maxlength="30">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_bill_number">Tax Invoice / Bill Number</label>
+                        <input type="text" name="bill_number" id="edit_asset_bill_number" class="form-control" maxlength="100">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="edit_asset_warranty_expiry_date">Warranty Expiry Date</label>
+                        <input type="date" name="warranty_expiry_date" id="edit_asset_warranty_expiry_date" class="form-control">
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
@@ -854,7 +914,7 @@ $assetPageMarginCss = sprintf(
                 <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-3 gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
                     <div id="view_asset_qr" class="p-1 bg-white border rounded" style="width: 68px; height: 68px; flex-shrink: 0;"></div>
                     <div class="flex-grow-1">
-                        <span class="text-secondary small d-block">Current Valuation</span>
+                        <span class="text-secondary small d-block">Selling Value</span>
                         <span class="fw-bold fs-5 text-dark font-monospace" id="view_asset_current_val">₹0.00</span>
                     </div>
                     <div class="text-end">
@@ -883,6 +943,30 @@ $assetPageMarginCss = sprintf(
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-calendar-event text-primary me-2"></i>Purchase Date:</span>
                         <span class="font-monospace text-dark" id="view_asset_date">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-tag text-primary me-2"></i>Manufacturer / Brand:</span>
+                        <span class="text-dark fw-semibold" id="view_asset_manufacturer_brand">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-upc text-primary me-2"></i>Model Number:</span>
+                        <span class="text-dark fw-semibold" id="view_asset_model_number">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-shop text-primary me-2"></i>Vendor / Supplier:</span>
+                        <span class="text-dark fw-semibold" id="view_asset_supplier_name">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-telephone text-primary me-2"></i>Vendor Contact Phone:</span>
+                        <span class="text-dark fw-semibold" id="view_asset_supplier_contact_number">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-receipt text-primary me-2"></i>Tax Invoice / Bill Number:</span>
+                        <span class="text-dark fw-semibold" id="view_asset_bill_number">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted"><i class="bi bi-calendar-check text-primary me-2"></i>Warranty Expiry Date:</span>
+                        <span class="font-monospace text-dark" id="view_asset_warranty_expiry_date">-</span>
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted"><i class="bi bi-shield-check text-primary me-2"></i>Status:</span>
@@ -1656,6 +1740,12 @@ function openViewAssetModal(a) {
     document.getElementById('view_asset_concern').innerText = a.concern_name || 'Concern assignment required';
     document.getElementById('view_asset_location').innerText = a.location || '-';
     document.getElementById('view_asset_date').innerText = a.purchase_date || '-';
+    document.getElementById('view_asset_manufacturer_brand').innerText = a.manufacturer_brand || '-';
+    document.getElementById('view_asset_model_number').innerText = a.model_number || '-';
+    document.getElementById('view_asset_supplier_name').innerText = a.supplier_name || '-';
+    document.getElementById('view_asset_supplier_contact_number').innerText = a.supplier_contact_number || '-';
+    document.getElementById('view_asset_bill_number').innerText = a.bill_number || '-';
+    document.getElementById('view_asset_warranty_expiry_date').innerText = a.warranty_expiry_date || '-';
     document.getElementById('view_asset_notes').innerText = a.notes || 'None';
     document.getElementById('view_asset_cost').innerText = '₹' + parseFloat(a.purchase_cost || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
     document.getElementById('view_asset_current_val').innerText = '₹' + parseFloat(a.current_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
@@ -1752,6 +1842,12 @@ function openEditAssetModal(a) {
     document.getElementById('edit_asset_current_value').value = parseFloat(a.current_value || 0).toFixed(2);
     document.getElementById('edit_asset_purchase_date').value = a.purchase_date || '';
     document.getElementById('edit_asset_location').value = a.location || '';
+    document.getElementById('edit_asset_manufacturer_brand').value = a.manufacturer_brand || '';
+    document.getElementById('edit_asset_model_number').value = a.model_number || '';
+    document.getElementById('edit_asset_supplier_name').value = a.supplier_name || '';
+    document.getElementById('edit_asset_supplier_contact_number').value = a.supplier_contact_number || '';
+    document.getElementById('edit_asset_bill_number').value = a.bill_number || '';
+    document.getElementById('edit_asset_warranty_expiry_date').value = a.warranty_expiry_date || '';
     document.getElementById('edit_asset_notes').value = a.notes || '';
 
     const editList = document.getElementById('edit_asset_labels_list');

@@ -103,7 +103,7 @@ class QrFinderService {
                 'Location'      => $row['location'] ?: '-',
                 'Purchase Date' => $row['purchase_date'] ?: '-',
                 'Purchase Cost' => self::fmtMoney((float)($row['purchase_cost'] ?? 0)),
-                'Current Value' => self::fmtMoney((float)($row['current_value'] ?? 0)),
+                'Selling Value' => self::fmtMoney((float)($row['current_value'] ?? 0)),
             ],
             'locations'  => [['location' => (string)($row['location'] ?: 'Assigned Location'), 'qty' => 1]],
             'journey'    => [[

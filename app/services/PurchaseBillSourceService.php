@@ -78,10 +78,18 @@ class PurchaseBillSourceService
 
     public static function ensureBrandSchema(): void
     {
-        if (\App\Core\SchemaGuard::isReady('purchase_bill_item_brand_v1') || DB::pdo()->inTransaction()) {
+        $schemaKey = 'purchase_bill_item_brand_v2';
+        if (\App\Core\SchemaGuard::isReady($schemaKey) || DB::pdo()->inTransaction()) {
             return;
         }
 
+        $brandColumns = DB::fetchAll('SHOW COLUMNS FROM brands');
+        foreach ($brandColumns as $column) {
+            if ($column['Field'] === 'concern_id' && $column['Null'] !== 'YES') {
+                DB::query('ALTER TABLE brands MODIFY concern_id INT NULL');
+                break;
+            }
+        }
         $pbiColumns = array_column(DB::fetchAll('SHOW COLUMNS FROM purchase_bill_items'), 'Field');
         if (!in_array('brand_name', $pbiColumns, true)) {
             DB::query('ALTER TABLE purchase_bill_items ADD COLUMN brand_name VARCHAR(100) NULL DEFAULT NULL AFTER item_name');
@@ -90,7 +98,7 @@ class PurchaseBillSourceService
         if (!in_array('brand_name', $labelColumns, true)) {
             DB::query('ALTER TABLE label_jobs ADD COLUMN brand_name VARCHAR(100) NULL DEFAULT NULL AFTER item_code');
         }
-        \App\Core\SchemaGuard::markReady('purchase_bill_item_brand_v1');
+        \App\Core\SchemaGuard::markReady($schemaKey);
     }
 
     public static function attachInvoiceSyncStatus(array $bills, ?int $concernId = null): array

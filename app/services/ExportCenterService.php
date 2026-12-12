@@ -402,7 +402,7 @@ class ExportCenterService {
                 'group'            => 'SUPER ADMIN',
                 'icon'             => 'bi-building-gear',
                 'module_code'      => 'admin_assets',
-                'description'      => 'Fixed assets register, purchase cost, current value & location (asset_maintenance table not present in schema).',
+                'description'      => 'Fixed assets register, purchase cost, selling value & location (asset_maintenance table not present in schema).',
                 'table'            => 'assets',
                 'date_col'         => 'purchase_date',
                 'is_datetime'      => false,
@@ -2143,7 +2143,7 @@ class ExportCenterService {
             case 'admin_assets':
                 [$w, $p] = self::buildWhere('a.concern_id', null, false, $startDate, $endDate, $concernIds);
                 $grain = 'Live Snapshot per Asset';
-                $headers = ['Asset Code', 'Asset Name', 'Concern', 'Category', 'Purchase Date', 'Purchase Cost', 'Current Value', 'Status'];
+                $headers = ['Asset Code', 'Asset Name', 'Concern', 'Category', 'Purchase Date', 'Purchase Cost', 'Selling Value', 'Status'];
                 $rows = DB::fetchAll(
                     "SELECT a.asset_code, a.name, c.name AS concern, a.category, a.purchase_date, a.purchase_cost, a.current_value, a.status
                      FROM assets a LEFT JOIN concerns c ON a.concern_id = c.id $w ORDER BY a.asset_code ASC",

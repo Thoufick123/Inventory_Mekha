@@ -21,7 +21,7 @@ class VariantController extends Controller {
         if ($cid) {
             $categories = DB::fetchAll("SELECT * FROM categories WHERE concern_id = ? AND status = 'active'", [$cid]);
             $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE concern_id = ? AND status = 'active'", [$cid]);
-            $brands = DB::fetchAll("SELECT * FROM brands WHERE concern_id = ? AND status = 'active'", [$cid]);
+            $brands = DB::fetchAll("SELECT * FROM brands WHERE status = 'active' ORDER BY name ASC");
         } else {
             $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active'");
             $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active'");

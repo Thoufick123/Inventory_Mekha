@@ -1103,18 +1103,22 @@ class InwardController extends Controller {
 
         $brandId = null;
         if (!empty($var['brand_id'])) {
-            $brandName = DB::fetchValue(
-                "SELECT name FROM brands WHERE id = ? AND concern_id = ?",
-                [(int)$var['brand_id'], $sourceConcernId]
+            $brand = DB::fetch(
+                "SELECT id, name, concern_id FROM brands WHERE id = ?",
+                [(int)$var['brand_id']]
             );
-            if ($brandName) {
-                $brandId = (int)DB::fetchValue(
-                    "SELECT id FROM brands WHERE concern_id = ? AND name = ? LIMIT 1",
-                    [$destConcernId, $brandName]
-                );
-                if (!$brandId) {
-                    DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$destConcernId, $brandName]);
-                    $brandId = (int)DB::lastInsertId();
+            if ($brand) {
+                if ($brand['concern_id'] === null) {
+                    $brandId = (int)$brand['id'];
+                } else {
+                    $brandId = (int)DB::fetchValue(
+                        "SELECT id FROM brands WHERE (concern_id = ? OR concern_id IS NULL) AND name = ? LIMIT 1",
+                        [$destConcernId, $brand['name']]
+                    );
+                    if (!$brandId) {
+                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$destConcernId, $brand['name']]);
+                        $brandId = (int)DB::lastInsertId();
+                    }
                 }
             }
         }

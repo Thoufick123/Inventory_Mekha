@@ -116,10 +116,13 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             left: <?= (float)$profileCfg['offset_x_mm'] ?>mm;
             top: <?= (float)$profileCfg['offset_y_mm'] ?>mm;
         }
-        <?= $profileSelector ?> .pa-label-concern-header,
         <?= $profileSelector ?> .pa-label-header,
         <?= $profileSelector ?> .label-header-bar {
             <?php if (empty($profileCfg['show_header'])): ?>display: none !important;<?php endif; ?>
+        }
+        <?= $profileSelector ?> .pa-label-concern-header,
+        <?= $profileSelector ?> .pa-label-header,
+        <?= $profileSelector ?> .label-header-bar {
             position: relative !important;
             left: <?= (float)$profileCfg['header_offset_x_mm'] ?>mm !important;
             top: <?= (float)$profileCfg['header_offset_y_mm'] ?>mm !important;
@@ -199,6 +202,10 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             max-width: 100% !important;
+        }
+        <?= $profileSelector ?> .pa-label-brand {
+            left: 0 !important;
+            top: 0 !important;
         }
         <?= $profileSelector ?> .pa-label-product {
             <?php if (empty($profileCfg['show_product_name'])): ?>display: none !important;<?php endif; ?>
@@ -679,10 +686,6 @@ if (!empty($multiLabels)) {
         ?>
             <?php if ($isProductAddingLabel || $isProduction):
                 $paBrandTag = strtoupper(trim((string)($lbl['brand_name'] ?? '')));
-                if ($paBrandTag === '') {
-                    $cParts = preg_split('/\s+/', trim((string)$cName));
-                    $paBrandTag = strtoupper($cParts[0] ?? 'GRM');
-                }
                 $paDateRaw = trim((string)($isProduction
                     ? ($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? '')
                     : ($lbl['purchase_date'] ?? '')));
@@ -746,7 +749,9 @@ if (!empty($multiLabels)) {
                         <div class="pa-label-code-text"><?= htmlspecialchars($paCodeDisplay) ?></div>
                     </div>
                     <div class="pa-label-info-col">
-                        <div class="pa-label-brand"><?= htmlspecialchars($paBrandTag) ?></div>
+                        <?php if ($paBrandTag !== ''): ?>
+                            <div class="pa-label-brand"><?= htmlspecialchars($paBrandTag) ?></div>
+                        <?php endif; ?>
                         <div class="pa-label-product"><?= htmlspecialchars($paProductTitle) ?></div>
                         <?php if ($paAttrLine !== ''): ?>
                             <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
@@ -920,10 +925,6 @@ if (!empty($multiLabels)) {
         <?php for ($i = 0; $i < $qty; $i++): ?>
             <?php if ($isProductAddingLabel):
                 $singlePaBrand = strtoupper(trim((string)($labelData['brand_name'] ?? '')));
-                if ($singlePaBrand === '') {
-                    $singleConcernParts = preg_split('/\s+/', trim((string)$concernName));
-                    $singlePaBrand = strtoupper($singleConcernParts[0] ?? 'GRM');
-                }
                 $singlePaDateRaw = trim((string)($labelData['purchase_date'] ?? ''));
                 $singlePaMonthYear = '';
                 if ($singlePaDateRaw !== '') {
@@ -960,7 +961,9 @@ if (!empty($multiLabels)) {
                             <div class="pa-label-code-text"><?= htmlspecialchars($qrText) ?></div>
                         </div>
                         <div class="pa-label-info-col">
-                            <div class="pa-label-brand"><?= htmlspecialchars($singlePaBrand) ?></div>
+                            <?php if ($singlePaBrand !== ''): ?>
+                                <div class="pa-label-brand"><?= htmlspecialchars($singlePaBrand) ?></div>
+                            <?php endif; ?>
                             <div class="pa-label-product"><?= htmlspecialchars($singlePaProduct) ?></div>
                             <?php if ($singlePaAttributeLine !== ''): ?>
                                 <div class="pa-label-attrs"><?= htmlspecialchars($singlePaAttributeLine) ?></div>
