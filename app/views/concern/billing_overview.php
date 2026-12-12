@@ -4,6 +4,7 @@ $createBillUrl = \App\Core\Controller::url('/m/billing/create');
 $query = [
     'status' => $status,
     'channel' => $channel,
+    'report' => $reportMode ?? 'bills',
 ];
 foreach ([
     'q' => $search,
@@ -42,6 +43,8 @@ $canViewBill = isset($canViewBill) ? (bool)$canViewBill : \App\Core\Auth::can('b
 $canCreateBill = isset($canCreateBill) ? (bool)$canCreateBill : \App\Core\Auth::can('billing', 'add');
 $canEditBill = isset($canEditBill) ? (bool)$canEditBill : \App\Core\Auth::can('billing', 'edit');
 $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::can('billing', 'delete');
+$reportMode = $reportMode ?? 'bills';
+$totalRecords = (int)($totalRecords ?? ($reportMode === 'sales' ? ($totalSales ?? 0) : ($totalInvoices ?? 0)));
 ?>
 
 <style>
@@ -241,6 +244,23 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
     </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <div class="fw-bold text-dark"><i class="bi bi-clipboard-data text-primary me-2"></i>POS Report Section</div>
+                <div class="small text-muted">Choose bill-wise actions or item-wise sale reporting.</div>
+            </div>
+            <div class="btn-group" role="group" aria-label="POS report type">
+                <a href="<?= htmlspecialchars($billingUrl . '?' . http_build_query(array_merge($query, ['report' => 'bills', 'page' => 1])), ENT_QUOTES, 'UTF-8') ?>" class="btn <?= $reportMode === 'bills' ? 'btn-primary' : 'btn-outline-primary' ?>">
+                    <i class="bi bi-receipt-cutoff me-1"></i> Bill Report
+                </a>
+                <a href="<?= htmlspecialchars($billingUrl . '?' . http_build_query(array_merge($query, ['report' => 'sales', 'page' => 1])), ENT_QUOTES, 'UTF-8') ?>" class="btn <?= $reportMode === 'sales' ? 'btn-primary' : 'btn-outline-primary' ?>">
+                    <i class="bi bi-bag-check me-1"></i> Sale Report
+                </a>
+            </div>
+        </div>
+    </div>
+
     <div class="d-flex flex-wrap gap-2 mb-3 pos-billing-channel-tabs">
         <?php
         $tabs = [
@@ -266,13 +286,20 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
 
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3 py-3">
-            <h5 class="fw-bold mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i><?= $channel === 'direct' ? 'Direct Bills' : 'POS Invoices &amp; Bills' ?></h5>
-            <span class="badge rounded-pill bg-primary-subtle text-primary">Showing <?= number_format(count($invoices)) ?> of <?= number_format($totalInvoices) ?> bills</span>
+            <h5 class="fw-bold mb-0">
+                <i class="bi <?= $reportMode === 'sales' ? 'bi-bag-check' : 'bi-receipt-cutoff' ?> text-primary me-2"></i>
+                <?= $reportMode === 'sales' ? 'Sale-wise Report' : ($channel === 'direct' ? 'Direct Bills' : 'POS Invoices &amp; Bills') ?>
+            </h5>
+            <span class="badge rounded-pill bg-primary-subtle text-primary">
+                Showing <?= number_format($reportMode === 'sales' ? count($sales) : count($invoices)) ?>
+                of <?= number_format($totalRecords) ?> <?= $reportMode === 'sales' ? 'sale items' : 'bills' ?>
+            </span>
         </div>
 
         <div class="card-body border-bottom p-3">
             <form method="GET" action="<?= htmlspecialchars($billingUrl, ENT_QUOTES, 'UTF-8') ?>" class="pos-billing-filter">
                 <input type="hidden" name="channel" value="<?= htmlspecialchars($channel, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="report" value="<?= htmlspecialchars($reportMode, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="row g-2">
                     <div class="col-12 col-xl-3">
                         <label for="pos_bill_search" class="visually-hidden">Search invoices</label>
@@ -336,12 +363,99 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                         </select>
                     </div>
                     <div class="col-12 d-flex justify-content-end">
-                        <a href="<?= htmlspecialchars($billingUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>
+                        <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>
                     </div>
                 </div>
             </form>
         </div>
 
+        <?php if ($reportMode === 'sales'): ?>
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle mb-0 billing-table-format">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Bill No.</th>
+                        <th>Date</th>
+                        <th>Item / Product</th>
+                        <th>Product Code</th>
+                        <th>HSN</th>
+                        <th>Customer Name</th>
+                        <th>Address</th>
+                        <th>Batch / Size</th>
+                        <th class="text-center">Qty</th>
+                        <th class="text-end">Selling Value</th>
+                        <th class="text-end">GST</th>
+                        <th class="text-end">Sale Total</th>
+                        <th class="text-end pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!$sales): ?>
+                        <tr>
+                            <td colspan="13" class="text-center text-muted py-5">
+                                <?= $hasFilters ? 'No sale items match the selected filters.' : 'No POS sales have been recorded.' ?>
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($sales as $sale): ?>
+                            <?php
+                            $isVoided = !empty($sale['voided_at']);
+                            $saleTotal = (float)$sale['total_price'] + (float)$sale['gst_amount'];
+                            $rawProductCode = trim((string)($sale['product_code'] ?? ''));
+                            $displayProductCode = preg_match('/^\d+$/', $rawProductCode)
+                                ? (\App\Services\QrService::formatBrandVariantCode((int)$sale['variant_id'])
+                                    ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT)))
+                                : ($rawProductCode ?: \App\Services\QrService::formatBrandVariantCode((int)$sale['variant_id']));
+                            ?>
+                            <tr>
+                                <td class="ps-3 fw-semibold"><?= htmlspecialchars($sale['invoice_no'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-muted"><?= htmlspecialchars(date('d M Y', strtotime($sale['invoice_date'])), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <span class="fw-semibold"><?= htmlspecialchars($sale['item_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if ($sale['variant_name'] !== $sale['item_name']): ?>
+                                        <small class="d-block text-muted"><?= htmlspecialchars($sale['variant_name'], ENT_QUOTES, 'UTF-8') ?></small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="font-monospace fw-semibold"><?= htmlspecialchars($displayProductCode ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="font-monospace"><?= htmlspecialchars($sale['hsn_code'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="fw-semibold"><?= htmlspecialchars($sale['customer_name'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td style="white-space: normal; min-width: 180px;"><?= htmlspecialchars($sale['customer_address'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <?= htmlspecialchars($sale['batch_no'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
+                                    <?php if (!empty($sale['size'])): ?>
+                                        <span class="badge bg-light text-dark border ms-1"><?= htmlspecialchars($sale['size'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center fw-semibold"><?= number_format((float)$sale['qty'], 2) ?></td>
+                                <td class="text-end">₹<?= number_format((float)$sale['unit_price'], 2) ?></td>
+                                <td class="text-end">₹<?= number_format((float)$sale['gst_amount'], 2) ?></td>
+                                <td class="text-end fw-bold">₹<?= number_format($saleTotal, 2) ?></td>
+                                <td class="text-end pe-3 text-nowrap">
+                                    <?php if ($canViewBill): ?>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-info"
+                                                data-pos-view-bill
+                                                data-invoice-id="<?= (int)$sale['invoice_id'] ?>"
+                                                data-invoice-no="<?= htmlspecialchars($sale['invoice_no'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalViewPosInvoice"
+                                                title="View originating bill">
+                                            <i class="bi bi-eye"></i><span class="d-none d-lg-inline ms-1">View Bill</span>
+                                        </button>
+                                        <?php if (!$isVoided): ?>
+                                            <a href="<?= htmlspecialchars(\App\Core\Controller::url('/m/billing/create?print_id=' . (int)$sale['invoice_id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-primary" title="Print originating bill">
+                                                <i class="bi bi-printer"></i><span class="d-none d-lg-inline ms-1">Print</span>
+                                            </a>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
         <div class="table-responsive">
             <table class="table table-bordered table-hover align-middle mb-0 billing-table-format">
                 <thead>
@@ -455,10 +569,11 @@ $canDeleteBill = isset($canDeleteBill) ? (bool)$canDeleteBill : \App\Core\Auth::
                 </tbody>
             </table>
         </div>
+        <?php endif; ?>
 
         <?php if ($totalPages > 1): ?>
             <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="small text-muted">Page <?= number_format($page) ?> of <?= number_format($totalPages) ?> · <?= number_format($totalInvoices) ?> bills</span>
+                <span class="small text-muted">Page <?= number_format($page) ?> of <?= number_format($totalPages) ?> · <?= number_format($totalRecords) ?> <?= $reportMode === 'sales' ? 'sale items' : 'bills' ?></span>
                 <div class="btn-group">
                     <a href="<?= htmlspecialchars($pageUrl(max(1, $page - 1)), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-secondary <?= $page <= 1 ? 'disabled' : '' ?>" aria-label="Previous page">
                         <i class="bi bi-chevron-left"></i>

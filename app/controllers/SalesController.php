@@ -779,6 +779,8 @@ class SalesController extends Controller {
         $hsnInput = $_GET['hsn'] ?? '';
         $hsn = is_string($hsnInput) ? trim($hsnInput) : '';
         $hsn = function_exists('mb_substr') ? mb_substr($hsn, 0, 50) : substr($hsn, 0, 50);
+        $reportInput = $_GET['report'] ?? 'bills';
+        $reportMode = is_string($reportInput) && $reportInput === 'sales' ? 'sales' : 'bills';
 
         $where = [];
         $params = [];
@@ -892,23 +894,69 @@ class SalesController extends Controller {
              JOIN customers c ON c.id = si.customer_id{$whereSql}",
             $params
         );
+        $totalSales = (int)DB::fetchValue(
+            "SELECT COUNT(*)
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN customers c ON c.id = si.customer_id{$whereSql}",
+            $params
+        );
         $pageSize = 25;
-        $totalPages = max(1, (int)ceil($totalInvoices / $pageSize));
+        $totalRecords = $reportMode === 'sales' ? $totalSales : $totalInvoices;
+        $totalPages = max(1, (int)ceil($totalRecords / $pageSize));
         $pageInput = $_GET['page'] ?? 1;
         $requestedPage = is_scalar($pageInput) ? (int)$pageInput : 1;
         $page = min(max(1, $requestedPage), $totalPages);
         $offset = ($page - 1) * $pageSize;
-        $invoices = DB::fetchAll(
-            "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
-                    si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
-                    COALESCE(si.billing_company_name, c.name) AS customer_name,
-                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone
-             FROM sales_invoices si
-             JOIN customers c ON c.id = si.customer_id{$whereSql}
-             ORDER BY si.id DESC
-             LIMIT {$pageSize} OFFSET {$offset}",
-            $params
-        );
+        $invoices = [];
+        $sales = [];
+        if ($reportMode === 'sales') {
+            $sales = DB::fetchAll(
+                "SELECT sii.id AS sale_id, sii.qty, sii.unit_price, sii.mrp_price, sii.total_price,
+                        sii.gst_rate, COALESCE(sii.gst_amount, 0) AS gst_amount,
+                        si.id AS invoice_id, si.invoice_no, si.invoice_date, si.payment_method,
+                        si.payment_status, si.voided_at, si.billing_company_name,
+                        COALESCE(si.billing_company_name, c.name) AS customer_name,
+                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                        COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
+                        v.id AS variant_id, v.product_code, v.size, v.name AS variant_name,
+                        COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                        COALESCE(
+                            NULLIF(CASE WHEN JSON_VALID(v.attributes)
+                                THEN JSON_UNQUOTE(JSON_EXTRACT(v.attributes, '$.hsn')) END, ''),
+                            NULLIF(CASE WHEN JSON_VALID(v.attributes)
+                                THEN JSON_UNQUOTE(JSON_EXTRACT(v.attributes, '$.hsn_code')) END, ''),
+                            NULLIF(cat.hsn_code, ''),
+                            NULLIF(hsn_category.default_hsn, ''),
+                            ''
+                        ) AS hsn_code,
+                        b.batch_no
+                 FROM sales_invoice_items sii
+                 JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                 JOIN customers c ON c.id = si.customer_id
+                 JOIN variants v ON v.id = sii.variant_id
+                 LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                 LEFT JOIN categories hsn_category
+                   ON hsn_category.id = COALESCE(v.category_id, cat.category_id)
+                  AND hsn_category.concern_id = v.concern_id
+                 LEFT JOIN batches b ON b.id = sii.production_batch_id{$whereSql}
+                 ORDER BY sii.id DESC
+                 LIMIT {$pageSize} OFFSET {$offset}",
+                $params
+            );
+        } else {
+            $invoices = DB::fetchAll(
+                "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
+                        si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
+                        COALESCE(si.billing_company_name, c.name) AS customer_name,
+                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone
+                 FROM sales_invoices si
+                 JOIN customers c ON c.id = si.customer_id{$whereSql}
+                 ORDER BY si.id DESC
+                 LIMIT {$pageSize} OFFSET {$offset}",
+                $params
+            );
+        }
 
         if (!empty($invoices)) {
             $pageIds = array_map(static fn(array $inv): int => (int)$inv['id'], $invoices);
@@ -994,6 +1042,8 @@ class SalesController extends Controller {
             'summary' => $summary,
             'collectionRate' => $collectionRate,
             'invoices' => $invoices,
+            'sales' => $sales,
+            'reportMode' => $reportMode,
             'status' => $status,
             'channel' => $channel,
             'search' => $search,
@@ -1007,6 +1057,8 @@ class SalesController extends Controller {
             'page' => $page,
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
+            'totalSales' => $totalSales,
+            'totalRecords' => $totalRecords,
             'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $hsn !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
             'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
