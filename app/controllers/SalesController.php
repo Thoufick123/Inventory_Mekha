@@ -768,7 +768,7 @@ class SalesController extends Controller {
             : 0;
         $paymentInput = $_GET['payment'] ?? '';
         $payment = is_string($paymentInput) ? trim($paymentInput) : '';
-        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'bank_transfer', 'credit', 'online'], true)) {
+        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'online'], true)) {
             $payment = '';
         }
         $gstInput = $_GET['gst'] ?? '';

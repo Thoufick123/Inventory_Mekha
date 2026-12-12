@@ -339,8 +339,6 @@ $totalRecords = (int)($totalRecords ?? ($reportMode === 'sales' ? ($totalSales ?
                             <option value="upi" <?= $payment === 'upi' ? 'selected' : '' ?>>UPI / QR</option>
                             <option value="card" <?= $payment === 'card' ? 'selected' : '' ?>>Card / POS</option>
                             <option value="split" <?= $payment === 'split' ? 'selected' : '' ?>>Cash + UPI</option>
-                            <option value="bank_transfer" <?= $payment === 'bank_transfer' ? 'selected' : '' ?>>Bank Transfer</option>
-                            <option value="credit" <?= $payment === 'credit' ? 'selected' : '' ?>>Credit</option>
                             <option value="online" <?= $payment === 'online' ? 'selected' : '' ?>>Online Channel</option>
                         </select>
                     </div>
