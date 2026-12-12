@@ -230,13 +230,17 @@
                 </div>
 
                 <div class="row g-3 mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">Base Price (₹) *</label>
                         <input type="number" step="0.01" name="price" class="form-control" placeholder="0.00" required>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">MRP (₹) *</label>
                         <input type="number" step="0.01" name="mrp" class="form-control" placeholder="0.00" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Expiry Date</label>
+                        <input type="date" name="expiry_date" class="form-control">
                     </div>
                 </div>
 
@@ -331,17 +335,21 @@
                 </div>
 
                 <div class="row g-3 mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">Unit Weight</label>
                         <input type="number" step="0.001" name="weight" id="edit_variant_weight" class="form-control" placeholder="0.000">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">Weight Unit</label>
                         <select name="weight_unit" id="edit_variant_weight_unit" class="form-select">
                             <option value="pcs">Pieces (pcs)</option>
                             <option value="kg">Kilograms (kg)</option>
                             <option value="mtr">Meters (mtr)</option>
                         </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Expiry Date</label>
+                        <input type="date" name="expiry_date" id="edit_variant_expiry_date" class="form-control">
                     </div>
                 </div>
             </div>
@@ -403,6 +411,10 @@
                         <span class="text-dark" id="view_variant_weight">-</span>
                     </li>
                     <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span class="text-muted">Expiry Date:</span>
+                        <span class="text-dark" id="view_variant_expiry_date">-</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
                         <span class="text-muted">Status:</span>
                         <span class="badge" id="view_variant_status">Active</span>
                     </li>
@@ -430,6 +442,7 @@ function openViewVariantModal(v) {
     document.getElementById('view_variant_mrp').innerText = '₹' + parseFloat(v.mrp || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
     document.getElementById('view_variant_stock').innerText = parseFloat(v.total_stock || 0).toLocaleString('en-IN') + ' ' + (v.weight_unit || 'pcs');
     document.getElementById('view_variant_weight').innerText = parseFloat(v.weight || 0).toFixed(3) + ' ' + (v.weight_unit || 'pcs');
+    document.getElementById('view_variant_expiry_date').innerText = v.expiry_date ? String(v.expiry_date).slice(0, 10) : '-';
     document.getElementById('view_variant_label_link').href = '<?= \App\Core\Controller::url('/m/label_generation?variant_id=') ?>' + v.id;
 
     const statusBadge = document.getElementById('view_variant_status');
@@ -456,6 +469,7 @@ function openEditVariantModal(v) {
     document.getElementById('edit_variant_mrp').value = parseFloat(v.mrp || 0).toFixed(2);
     document.getElementById('edit_variant_weight').value = parseFloat(v.weight || 0).toFixed(3);
     document.getElementById('edit_variant_weight_unit').value = v.weight_unit || 'pcs';
+    document.getElementById('edit_variant_expiry_date').value = v.expiry_date ? String(v.expiry_date).slice(0, 10) : '';
     document.getElementById('edit_variant_status').value = v.status || 'active';
 
     const modal = new bootstrap.Modal(document.getElementById('modalEditVariant'));

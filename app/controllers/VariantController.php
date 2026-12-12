@@ -55,7 +55,16 @@ class VariantController extends Controller {
         $price        = (float)($_POST['price'] ?? 0);
         $mrp          = (float)($_POST['mrp'] ?? 0);
         $creationDate = $_POST['creation_date'] ?: date('Y-m-d');
-        $expiryDate   = !empty($_POST['expiry_date']) ? $_POST['expiry_date'] : null;
+        $rawExpiry    = trim((string)($_POST['expiry_date'] ?? ''));
+        $expiryDate   = null;
+        if ($rawExpiry !== '') {
+            $eDt = \DateTime::createFromFormat('Y-m-d', $rawExpiry);
+            if (!$eDt || $eDt->format('Y-m-d') !== $rawExpiry) {
+                $this->flash('error', 'Enter a valid Expiry Date (YYYY-MM-DD).');
+                $this->redirect('/m/variants');
+            }
+            $expiryDate = $rawExpiry;
+        }
 
         // Custom JSON attributes
         $color  = trim($_POST['attr_color'] ?? '');
@@ -119,6 +128,20 @@ class VariantController extends Controller {
         $price        = (float)($_POST['price'] ?? $variant['price']);
         $mrp          = (float)($_POST['mrp'] ?? $variant['mrp']);
         $status       = trim($_POST['status'] ?? $variant['status']);
+        $expiryDate   = $variant['expiry_date'] ?? null;
+        if (array_key_exists('expiry_date', $_POST)) {
+            $rawExpiry = trim((string)$_POST['expiry_date']);
+            if ($rawExpiry === '') {
+                $expiryDate = null;
+            } else {
+                $eDt = \DateTime::createFromFormat('Y-m-d', $rawExpiry);
+                if (!$eDt || $eDt->format('Y-m-d') !== $rawExpiry) {
+                    $this->flash('error', 'Enter a valid Expiry Date (YYYY-MM-DD).');
+                    $this->redirect('/m/variants');
+                }
+                $expiryDate = $rawExpiry;
+            }
+        }
 
         $color  = trim($_POST['attr_color'] ?? '');
         $fabric = trim($_POST['attr_fabric'] ?? '');
@@ -130,8 +153,8 @@ class VariantController extends Controller {
 
         try {
             DB::query(
-                "UPDATE variants SET product_code = ?, name = ?, category_id = ?, subcategory_id = ?, brand_id = ?, size = ?, weight = ?, weight_unit = ?, price = ?, mrp = ?, attributes = ?, status = ? WHERE id = ?",
-                [$sku, $name, $categoryId, $subcatId, $brandId, $size, $weight, $weightUnit, $price, $mrp, !empty($attributes) ? json_encode($attributes) : null, $status, $id]
+                "UPDATE variants SET product_code = ?, name = ?, category_id = ?, subcategory_id = ?, brand_id = ?, size = ?, weight = ?, weight_unit = ?, price = ?, mrp = ?, expiry_date = ?, attributes = ?, status = ? WHERE id = ?",
+                [$sku, $name, $categoryId, $subcatId, $brandId, $size, $weight, $weightUnit, $price, $mrp, $expiryDate, !empty($attributes) ? json_encode($attributes) : null, $status, $id]
             );
             \App\Services\VariantAttributeService::syncFromAttributes((int)$id, $attributes);
             $this->flash('success', "Variant '{$name}' ({$sku}) updated successfully.");
