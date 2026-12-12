@@ -183,6 +183,7 @@ class StockController extends Controller {
                        cat.gst_rate AS catalog_gst_rate, c.default_hsn AS category_default_hsn,
                        c.default_gst_rate AS category_gst_rate,
                        con.name AS concern_name, con.code AS concern_code,
+                       stock_brand.name AS brand_name,
                        latest_inbound.ref_module AS latest_inbound_module,
                        pbi_selected.id AS purchase_item_id,
                        pbi_selected.purchase_date AS purchase_item_purchase_date,
@@ -329,6 +330,7 @@ class StockController extends Controller {
                     (SELECT NULLIF(b_cat.catalog_id, 0) FROM batches b_src JOIN qc_inspections qi_src ON qi_src.id = b_src.qc_batch_id JOIN stitching_logs sl_b ON sl_b.id = qi_src.stitching_batch_id JOIN production_programs b_cat ON b_cat.id = sl_b.program_id WHERE b_src.variant_id = v.id AND b_cat.catalog_id IS NOT NULL AND b_cat.catalog_id > 0 ORDER BY b_src.id DESC LIMIT 1)
                 )
                 LEFT JOIN concerns con ON s.concern_id = con.id
+                LEFT JOIN brands stock_brand ON stock_brand.id = v.brand_id
                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
                 LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
                 LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))

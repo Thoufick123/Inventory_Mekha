@@ -97,6 +97,29 @@
             secondary: 'bg-secondary-subtle text-secondary border-secondary-subtle'
         };
         const statusCls = toneMap[data.status_tone] || toneMap.secondary;
+        const labelVariantId = Number.parseInt(data.variant_id, 10);
+        const labelConcernId = Number.parseInt(data.concern && data.concern.id, 10);
+        const canPrintProductLabel = window.qrFinderCanPrintLabel === true
+            && labelVariantId > 0
+            && labelConcernId > 0
+            && ['VARIANT', 'QC_PIECE'].includes(data.entity_type);
+        const productLabelAction = canPrintProductLabel
+            ? `<form action="${esc(window.qrFinderGenerateLabelUrl || '')}" method="post" target="_blank" rel="noopener" class="d-flex align-items-end gap-2">
+                   <input type="hidden" name="csrf_token" value="${esc(window.qrFinderCsrfToken || '')}">
+                   <input type="hidden" name="label_type" value="variant">
+                   <input type="hidden" name="label_layout" value="product_adding">
+                   <input type="hidden" name="item_id" value="0">
+                   <input type="hidden" name="variant_id" value="${labelVariantId}">
+                   <input type="hidden" name="concern_id" value="${labelConcernId}">
+                   <div>
+                       <label for="qrFinderLabelCopies" class="form-label small fw-semibold mb-1">Copies</label>
+                       <input type="number" class="form-control form-control-sm" name="qty" id="qrFinderLabelCopies" min="1" max="5000" value="1" required style="width:82px;">
+                   </div>
+                   <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+                       <i class="bi bi-printer-fill me-1"></i>Preview &amp; Print Label
+                   </button>
+               </form>`
+            : '';
 
         const detailsEntries = Object.entries(data.details || {});
         const detailRows = [];
@@ -337,6 +360,7 @@
                             <h5 class="fw-bold text-dark mb-0">${esc(data.title)}</h5>
                             <div class="text-muted small">${esc(data.subtitle)} &bull; <span class="font-monospace">${esc(data.code)}</span></div>
                         </div>
+                        ${productLabelAction}
                     </div>
 
                     <div class="text-uppercase text-muted fw-bold mb-1.5" style="font-size:0.7rem;letter-spacing:0.04em;">Product &amp; Item Details</div>

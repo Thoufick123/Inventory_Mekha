@@ -335,10 +335,7 @@ class ProductAddingController extends Controller
             'quickSupplierDeleteUrl' => \App\Core\Controller::url('/m/product_adding/suppliers/delete'),
             'quickCategorySaveUrl' => \App\Core\Controller::url('/m/product_adding/categories/store'),
             'quickAttributeSaveUrl' => \App\Core\Controller::url('/m/product_adding/attributes/store'),
-            'brands' => DB::fetchAll(
-                "SELECT id, name FROM brands WHERE status = 'active' AND (? IS NULL OR concern_id = ?) ORDER BY name ASC",
-                [$targetCid ?: null, $targetCid ?: null]
-            ),
+            'brands' => $this->activeBrandsForCurrentUser(),
             'brandListUrl' => \App\Core\Controller::url('/m/product_adding/brands'),
             'brandStoreUrl' => \App\Core\Controller::url('/m/product_adding/brands/store'),
             'brandUpdateUrl' => \App\Core\Controller::url('/m/product_adding/brands/update'),
@@ -1095,41 +1092,56 @@ class ProductAddingController extends Controller
         }
     }
 
+    private function activeBrandsForCurrentUser(string $query = ''): array
+    {
+        $sql = "SELECT id, name, concern_id FROM brands WHERE status = 'active'";
+        $params = [];
+        if ($query !== '') {
+            $sql .= " AND name LIKE ?";
+            $params[] = '%' . $query . '%';
+        }
+        $sql .= " ORDER BY name ASC, concern_id IS NULL DESC";
+        $brands = DB::fetchAll($sql, $params);
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $cid = Auth::concernId();
+        $seenNames = [];
+        $activeBrands = [];
+        foreach ($brands as &$brand) {
+            $normalizedName = mb_strtolower(trim((string)$brand['name']));
+            if ($normalizedName === '' || isset($seenNames[$normalizedName])) {
+                continue;
+            }
+            $seenNames[$normalizedName] = true;
+            $brand['can_manage'] = $isSuperAdmin
+                || ($cid !== null && $brand['concern_id'] !== null && (int)$brand['concern_id'] === $cid);
+            unset($brand['concern_id']);
+            $activeBrands[] = $brand;
+        }
+        unset($brand);
+        return $activeBrands;
+    }
+
     public function brandsListAjax(): void
     {
-        $cid = Auth::concernId() ?: (int)($_GET['concern_id'] ?? 0);
+        PurchaseBillSourceService::ensureBrandSchema();
         $q = trim((string)($_GET['q'] ?? ''));
-        $sql = "SELECT id, name FROM brands WHERE status = 'active'";
-        $params = [];
-        if ($cid > 0) {
-            $sql .= " AND concern_id = ?";
-            $params[] = $cid;
-        }
-        if ($q !== '') {
-            $sql .= " AND name LIKE ?";
-            $params[] = '%' . $q . '%';
-        }
-        $sql .= " ORDER BY name ASC";
-        $brands = DB::fetchAll($sql, $params);
+        $brands = $this->activeBrandsForCurrentUser($q);
         $this->renderJson(['success' => true, 'brands' => $brands]);
     }
 
     public function storeBrandAjax(): void
     {
         $this->validateCsrf();
-        $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
+        PurchaseBillSourceService::ensureBrandSchema();
         $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '' || mb_strlen($name) > 100) {
             $this->renderJson(['success' => false, 'message' => 'Enter a valid brand name (max 100 characters).'], 422);
             return;
         }
-        $duplicateSql = "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?)";
-        $duplicateParams = [$name];
-        if ($cid > 0) {
-            $duplicateSql .= " AND concern_id = ?";
-            $duplicateParams[] = $cid;
-        }
-        $duplicate = DB::fetch($duplicateSql . " LIMIT 1", $duplicateParams);
+        $duplicate = DB::fetch(
+            "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1",
+            [$name]
+        );
         if ($duplicate) {
             $this->renderJson([
                 'success' => false,
@@ -1137,64 +1149,60 @@ class ProductAddingController extends Controller
             ], 422);
             return;
         }
-        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$cid, $name]);
+        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (NULL, ?, 'active')", [$name]);
         $brand = ['id' => (int)DB::lastInsertId(), 'name' => $name];
-        $brands = DB::fetchAll(
-            "SELECT id, name FROM brands WHERE status = 'active' AND (? = 0 OR concern_id = ?) ORDER BY name ASC",
-            [$cid, $cid]
-        );
+        $brands = $this->activeBrandsForCurrentUser();
         $this->renderJson(['success' => true, 'brand' => $brand, 'brands' => $brands]);
     }
 
     public function updateBrandAjax(): void
     {
         $this->validateCsrf();
-        $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
+        PurchaseBillSourceService::ensureBrandSchema();
+        $cid = Auth::concernId();
+        $isSuperAdmin = Auth::isSuperAdmin();
         $id = (int)($_POST['id'] ?? 0);
         $name = trim((string)($_POST['name'] ?? ''));
         if ($id <= 0 || $name === '' || mb_strlen($name) > 100) {
             $this->renderJson(['success' => false, 'message' => 'Provide a valid brand ID and name.'], 422);
             return;
         }
-        $duplicateSql = "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ?";
-        $duplicateParams = [$name, $id];
-        if ($cid > 0) {
-            $duplicateSql .= " AND concern_id = ?";
-            $duplicateParams[] = $cid;
+        $brand = DB::fetch("SELECT id, concern_id FROM brands WHERE id = ?", [$id]);
+        if (!$brand || (!$isSuperAdmin && ($cid === null || $brand['concern_id'] === null || (int)$brand['concern_id'] !== $cid))) {
+            $this->renderJson(['success' => false, 'message' => 'Brand not found or you do not have permission to edit it.'], 404);
+            return;
         }
-        $dup = DB::fetch($duplicateSql . " LIMIT 1", $duplicateParams);
+        $dup = DB::fetch(
+            "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
+            [$name, $id]
+        );
         if ($dup) {
             $this->renderJson(['success' => false, 'message' => 'Another brand with that name already exists.'], 422);
             return;
         }
-        DB::query(
-            "UPDATE brands SET name = ? WHERE id = ?" . ($cid > 0 ? " AND concern_id = ?" : ""),
-            $cid > 0 ? [$name, $id, $cid] : [$name, $id]
-        );
-        $brands = DB::fetchAll(
-            "SELECT id, name FROM brands WHERE status = 'active' AND (? = 0 OR concern_id = ?) ORDER BY name ASC",
-            [$cid, $cid]
-        );
+        DB::query("UPDATE brands SET name = ? WHERE id = ?", [$name, $id]);
+        $brands = $this->activeBrandsForCurrentUser();
         $this->renderJson(['success' => true, 'brand' => ['id' => $id, 'name' => $name], 'brands' => $brands]);
     }
 
     public function deleteBrandAjax(): void
     {
         $this->validateCsrf();
-        $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
+        PurchaseBillSourceService::ensureBrandSchema();
+        $cid = Auth::concernId();
+        $isSuperAdmin = Auth::isSuperAdmin();
         $id = (int)($_POST['id'] ?? 0);
         if ($id <= 0) {
             $this->renderJson(['success' => false, 'message' => 'Invalid brand ID.'], 422);
             return;
         }
-        DB::query(
-            "UPDATE brands SET status = 'inactive' WHERE id = ?" . ($cid > 0 ? " AND concern_id = ?" : ""),
-            $cid > 0 ? [$id, $cid] : [$id]
-        );
-        $brands = DB::fetchAll(
-            "SELECT id, name FROM brands WHERE status = 'active' AND (? = 0 OR concern_id = ?) ORDER BY name ASC",
-            [$cid, $cid]
-        );
+        $brand = DB::fetch("SELECT id, concern_id FROM brands WHERE id = ?", [$id]);
+        if (!$brand || (!$isSuperAdmin && ($cid === null || $brand['concern_id'] === null || (int)$brand['concern_id'] !== $cid))) {
+            $this->renderJson(['success' => false, 'message' => 'Brand not found or you do not have permission to delete it.'], 404);
+            return;
+        }
+        DB::query("UPDATE brands SET status = 'inactive' WHERE id = ?", [$id]);
+        $brands = $this->activeBrandsForCurrentUser();
         $this->renderJson(['success' => true, 'brands' => $brands]);
     }
 }

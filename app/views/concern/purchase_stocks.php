@@ -3,6 +3,12 @@
         $canEditPurchaseStock = !empty($canEditPurchaseStock);
         $canAddPurchaseStock = !empty($canAddPurchaseStock);
         $canDeletePurchaseStock = !empty($canDeletePurchaseStock);
+        $purchaseStockMonthCode = static function (string $date): string {
+            $timestamp = $date !== '' ? strtotime($date) : false;
+            return $timestamp !== false
+                ? chr(64 + (int)date('n', $timestamp)) . date('y', $timestamp)
+                : '';
+        };
     ?>
     <style>
         .compact-purchase-stock-table > :not(caption) > * > * {
@@ -302,15 +308,15 @@
                             <?php else: ?>
                                 <?php $cIdx = 1; foreach ($consolidatedRolls as $cr): ?>
                                     <?php
-                                    $labelFabric = $cr['last_item_name'] ?: 'Fabric Material';
+                                    $labelFabric = trim((string)($cr['last_item_name'] ?? '')) ?: 'Purchase Item';
                                     $labelColor = $cr['last_item_color'] ?: 'STANDARD';
                                     $labelDesign = trim($cr['last_item_pattern'] ?: ($cr['last_item_specification'] ?: 'PLAIN'));
                                     $labelPrice = (float)($cr['last_item_unit_price'] ?: ($cr['last_item_mrp'] ?: 0));
-                                    $labelHeader = '';
-                                    $labelRef = $cr['last_bill_no'] ?: ('PO-' . ($cr['last_item_bill_id'] ?? ''));
-                                    $labelConcern = trim((string)($cr['last_item_brand_name'] ?? '')) ?: (\App\Core\Auth::concern()['name'] ?? 'GRM Inventory');
+                                    $labelConcern = trim((string)($cr['concern_name'] ?? '')) ?: 'GRM Inventory';
+                                    $labelBrand = trim((string)($cr['last_item_brand_name'] ?? '')) ?: $labelConcern;
+                                    $labelMonthYear = $purchaseStockMonthCode((string)($cr['last_item_label_date'] ?? ''));
                                     $qrPayload = \App\Services\QrService::generateTagCode(
-                                        $cr['last_item_name'] ?: 'Fabric',
+                                        $labelFabric,
                                         $cr['last_item_color'] ?? '',
                                         $labelDesign,
                                         (string)($cr['last_item_id'] ?? '')
@@ -371,12 +377,12 @@
                                             <button type="button" class="btn btn-outline-primary btn-sm purchase-stock-action-btn"
                                                 data-qr="<?= htmlspecialchars($qrPayload, ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-concern="<?= htmlspecialchars($labelConcern, ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-ref="<?= htmlspecialchars($labelRef, ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-title="<?= htmlspecialchars($labelHeader, ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-fabric="<?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-brand="<?= htmlspecialchars($labelBrand, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-title="<?= htmlspecialchars($labelFabric, ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-color="<?= htmlspecialchars($labelColor, ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-design="<?= htmlspecialchars($labelDesign, ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-price="<?= htmlspecialchars('₹' . number_format($labelPrice, 2), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-month-year="<?= htmlspecialchars($labelMonthYear, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-price="<?= number_format($labelPrice, 2, '.', '') ?>"
                                                 data-label-code="<?= htmlspecialchars($qrPayload, ENT_QUOTES, 'UTF-8') ?>"
                                                 onclick="showRollQr(this)"
                                                 title="Preview the exact fabric roll label">
@@ -428,119 +434,6 @@
                 </div>
             </div>
 
-            <style>
-                #rollQrModal .label-sticker {
-                    width: 100%;
-                    max-width: 420px;
-                    min-height: 140px;
-                    background: #fff;
-                    border: 1.5px solid #0f172a;
-                    border-radius: 10px;
-                    padding: 8px 12px;
-                    display: flex;
-                    flex-direction: column;
-                    box-sizing: border-box;
-                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-                    color: #0f172a;
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-                }
-                #rollQrModal .label-header-bar {
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    gap: 6px;
-                    padding-bottom: 4px;
-                }
-                #rollQrModal .concern-check-icon {
-                    width: 17px;
-                    height: 17px;
-                    margin-right: 6px;
-                    border-radius: 4px;
-                    background: var(--primary);
-                    color: #fff;
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    flex-shrink: 0;
-                    font-size: 11px;
-                }
-                #rollQrModal .concern-name-text {
-                    max-width: 170px;
-                    overflow: hidden;
-                    color: #0f172a;
-                    font-size: 0.82rem;
-                    font-weight: 800;
-                    letter-spacing: 0.04em;
-                    text-overflow: ellipsis;
-                    text-transform: uppercase;
-                    white-space: nowrap;
-                }
-                #rollQrModal .ref-pill-badge {
-                    padding: 1px 7px;
-                    border: 1px solid #bae6fd;
-                    border-radius: 12px;
-                    background: #e0f2fe;
-                    color: #0284c7;
-                    font-family: monospace;
-                    font-size: 0.70rem;
-                    font-weight: 600;
-                    white-space: nowrap;
-                }
-                #rollQrModal .label-divider {
-                    margin: 4px 0 6px;
-                    border-top: 1px dashed #cbd5e1;
-                }
-                #rollQrModal .label-body-content {
-                    display: flex;
-                    flex: 1;
-                    align-items: center;
-                    gap: 10px;
-                }
-                #rollQrModal .label-qr-wrapper,
-                #rollQrModal .label-qr-box {
-                    width: 76px;
-                    height: 76px;
-                    flex-shrink: 0;
-                }
-                #rollQrModal .label-qr-wrapper {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    background: #fff;
-                }
-                #rollQrModal .label-details-stack {
-                    flex: 1;
-                    overflow: hidden;
-                    font-size: 0.76rem;
-                    line-height: 1.35;
-                }
-                #rollQrModal .label-item-title {
-                    margin-bottom: 2px;
-                    overflow: hidden;
-                    color: #0f172a;
-                    font-size: 0.86rem;
-                    font-weight: 800;
-                    text-overflow: ellipsis;
-                    text-transform: uppercase;
-                    white-space: nowrap;
-                }
-                #rollQrModal .label-detail-row {
-                    overflow: hidden;
-                    color: #334155;
-                    font-size: 0.75rem;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                }
-                #rollQrModal .detail-label {
-                    margin-right: 3px;
-                    color: #64748b;
-                    font-weight: 500;
-                }
-                #rollQrModal .detail-val {
-                    color: #0f172a;
-                    font-weight: 600;
-                }
-            </style>
             <?php if ($canEditRollStock): ?>
                 <div class="modal fade" id="editConsolidatedRollModal" tabindex="-1" aria-labelledby="editConsolidatedRollModalLabel" aria-hidden="true">
                     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -823,16 +716,20 @@
                                     $uPrice = (float)($g['unit_price'] ?? 0);
                                     $tot = (float)($g['available_value'] ?? $g['total_price'] ?? 0);
                                     $labelDesign = trim($g['pattern'] ?: ($g['specification'] ?: 'STANDARD'));
-                                    $labelItemName = $g['item_name'] ?: 'Garment Supply';
+                                    $labelItemName = trim((string)($g['item_name'] ?? '')) ?: 'Purchase Item';
                                     $labelCode = \App\Services\QrService::generateTagCode(
-                                        $g['item_name'] ?: 'Trims',
+                                        $labelItemName,
                                         $g['color'] ?? '',
                                         $labelDesign,
                                         (string)$g['id']
                                     );
-                                    $labelPrice = '₹' . number_format($uPrice, 2);
-                                    $labelConcern = trim((string)($g['brand_name'] ?? '')) ?: ($g['concern_name'] ?: 'GRM Inventory');
-                                    $labelRef = $g['bill_no'] ?: ('PO-' . $g['purchase_bill_id']);
+                                    $labelPrice = $uPrice;
+                                    $labelConcern = trim((string)($g['concern_name'] ?? '')) ?: 'GRM Inventory';
+                                    $labelBrand = trim((string)($g['brand_name'] ?? '')) ?: $labelConcern;
+                                    $labelPurchaseDate = trim((string)($g['purchase_date'] ?? ''))
+                                        ?: trim((string)($g['bill_date'] ?? ''))
+                                        ?: trim((string)($g['bill_created_date'] ?? ''));
+                                    $labelMonthYear = $purchaseStockMonthCode($labelPurchaseDate);
                                 ?>
                                     <tr>
                                         <td class="ps-3 text-muted fw-semibold py-1 px-2"><?= $gIdx++ ?></td>
@@ -897,13 +794,12 @@
                                                 <button type="button" class="btn btn-outline-primary btn-sm purchase-stock-action-btn"
                                                     data-qr="<?= htmlspecialchars($labelCode, ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label-concern="<?= htmlspecialchars($labelConcern, ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-label-ref="<?= htmlspecialchars($labelRef, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-label-brand="<?= htmlspecialchars($labelBrand, ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label-title="<?= htmlspecialchars($labelItemName, ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-label-field1-label="Item"
-                                                    data-label-fabric="<?= htmlspecialchars($labelItemName, ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label-color="<?= htmlspecialchars($g['color'] ?: 'STANDARD', ENT_QUOTES, 'UTF-8') ?>"
                                                     data-label-design="<?= htmlspecialchars($labelDesign, ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-label-price="<?= htmlspecialchars($labelPrice, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-label-month-year="<?= htmlspecialchars($labelMonthYear, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-label-price="<?= number_format($labelPrice, 2, '.', '') ?>"
                                                     data-label-code="<?= htmlspecialchars($labelCode, ENT_QUOTES, 'UTF-8') ?>"
                                                     onclick="showRollQr(this)"
                                                     title="Preview the exact supply label">
@@ -1317,24 +1213,28 @@
     </div>
 </div>
 
-<?php if ($activeTab !== 'rolls'): ?>
-    <style>
-        #rollQrModal .label-sticker { width: 100%; max-width: 420px; min-height: 140px; padding: 8px 12px; border: 1.5px solid #0f172a; border-radius: 10px; background: #fff; color: #0f172a; display: flex; flex-direction: column; box-sizing: border-box; font-family: Arial, sans-serif; }
-        #rollQrModal .label-header-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 4px; }
-        #rollQrModal .concern-check-icon { width: 17px; height: 17px; margin-right: 6px; border-radius: 4px; background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; }
-        #rollQrModal .concern-name-text { max-width: 170px; overflow: hidden; color: #0f172a; font-size: .82rem; font-weight: 800; letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-        #rollQrModal .ref-pill-badge { padding: 1px 7px; border: 1px solid #bae6fd; border-radius: 12px; background: #e0f2fe; color: #0284c7; font: 600 .7rem monospace; white-space: nowrap; }
-        #rollQrModal .label-divider { margin: 4px 0 6px; border-top: 1px dashed #cbd5e1; }
-        #rollQrModal .label-body-content { display: flex; flex: 1; align-items: center; gap: 10px; }
-        #rollQrModal .label-qr-wrapper, #rollQrModal .label-qr-box { width: 76px; height: 76px; flex-shrink: 0; }
-        #rollQrModal .label-qr-wrapper { display: flex; align-items: center; justify-content: center; background: #fff; }
-        #rollQrModal .label-details-stack { flex: 1; overflow: hidden; font-size: .76rem; line-height: 1.35; }
-        #rollQrModal .label-item-title { margin-bottom: 2px; overflow: hidden; color: #0f172a; font-size: .86rem; font-weight: 800; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-        #rollQrModal .label-detail-row { overflow: hidden; color: #334155; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
-        #rollQrModal .detail-label { margin-right: 3px; color: #64748b; font-weight: 500; }
-        #rollQrModal .detail-val { color: #0f172a; font-weight: 600; }
-    </style>
-<?php endif; ?>
+<style>
+    <?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
+    #rollQrModal .label-sticker.pa-label-sticker {
+        display: flex;
+        width: 100%;
+        max-width: 420px;
+        min-height: 158px;
+        flex-direction: column;
+        box-sizing: border-box;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 10px 14px 12px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+        color: #0f172a;
+        font-family: inherit;
+    }
+    #rollQrModal .pa-label-qr-frame .label-qr-box {
+        width: 56px;
+        height: 56px;
+    }
+</style>
 <div class="modal fade" id="rollQrModal" tabindex="-1" aria-labelledby="rollQrModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -1343,24 +1243,25 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body d-flex justify-content-center">
-                <div class="label-sticker">
-                    <div class="label-header-bar">
-                        <div class="d-flex align-items-center">
-                            <span class="concern-check-icon"><i class="bi bi-check-lg"></i></span>
-                            <span class="concern-name-text" id="rollQrConcern"></span>
-                        </div>
-                        <span class="ref-pill-badge d-none" id="rollQrRef"></span>
-                    </div>
-                    <div class="label-divider"></div>
-                    <div class="label-body-content">
-                        <div class="label-qr-wrapper"><div class="label-qr-box" id="rollQrCode"></div></div>
-                        <div class="label-details-stack">
-                            <div class="label-item-title" id="rollQrTitle"></div>
-                            <div class="label-detail-row"><span class="detail-label" id="rollQrField1Label">Fabric:</span> <span class="detail-val" id="rollQrFabric"></span></div>
-                            <div class="label-detail-row"><span class="detail-label">Color:</span> <span class="detail-val text-uppercase" id="rollQrColor"></span></div>
-                            <div class="label-detail-row"><span class="detail-label">Design:</span> <span class="detail-val text-uppercase" id="rollQrDesign"></span></div>
-                            <div class="label-detail-row"><span class="detail-label">Price:</span> <span class="detail-val fw-bold text-success" id="rollQrPrice"></span></div>
-                            <div class="label-detail-row"><span class="detail-label" id="rollQrCodeLabel">Code:</span> <span class="detail-val font-monospace text-primary fw-bold" id="rollQrCodeText"></span></div>
+                <div class="purchase-stock-label-preview">
+                    <div class="label-sticker pa-label-sticker">
+                        <div class="pa-label-concern-header" id="rollQrConcern"></div>
+                        <div class="pa-label-body">
+                            <div class="pa-label-qr-col">
+                                <div class="pa-label-qr-frame">
+                                    <div class="label-qr-box qr-container" id="rollQrCode"></div>
+                                </div>
+                                <div class="pa-label-code-text" id="rollQrCodeText"></div>
+                            </div>
+                            <div class="pa-label-info-col">
+                                <div class="pa-label-brand" id="rollQrBrand"></div>
+                                <div class="pa-label-product" id="rollQrTitle"></div>
+                                <div class="pa-label-attrs" id="rollQrAttributes"></div>
+                                <div class="pa-label-price-row">
+                                    <div class="pa-label-mrp" id="rollQrMrp"></div>
+                                    <div class="pa-label-disc" id="rollQrPrice"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1381,25 +1282,33 @@ function showRollQr(button) {
 
     const payload = button.dataset.qr || '';
     document.getElementById('rollQrConcern').textContent = button.dataset.labelConcern || 'GRM Inventory';
-    document.getElementById('rollQrRef').textContent = button.dataset.labelRef || '';
     const titleEl = document.getElementById('rollQrTitle');
     const labelTitle = (button.dataset.labelTitle || '').trim();
     if (titleEl) {
         titleEl.textContent = labelTitle;
         titleEl.style.display = labelTitle ? 'block' : 'none';
     }
-    document.getElementById('rollQrField1Label').textContent = (button.dataset.labelField1Label || 'Fabric') + ':';
-    document.getElementById('rollQrFabric').textContent = button.dataset.labelFabric || '';
-    document.getElementById('rollQrColor').textContent = button.dataset.labelColor || '';
-    document.getElementById('rollQrDesign').textContent = button.dataset.labelDesign || '';
-    document.getElementById('rollQrPrice').textContent = button.dataset.labelPrice || '₹0.00';
-    document.getElementById('rollQrCodeLabel').textContent = (button.dataset.labelCodeLabel || 'Code') + ':';
+    document.getElementById('rollQrBrand').textContent = button.dataset.labelBrand || button.dataset.labelConcern || 'GRM';
+    const color = (button.dataset.labelColor || '').trim().toUpperCase();
+    const design = (button.dataset.labelDesign || '').trim().toUpperCase();
+    const attributes = [color, design && design !== 'STANDARD' ? design : '', button.dataset.labelMonthYear || '']
+        .filter(Boolean)
+        .join(' ');
+    const attributesEl = document.getElementById('rollQrAttributes');
+    attributesEl.textContent = attributes;
+    attributesEl.style.display = attributes ? 'block' : 'none';
+    const mrpEl = document.getElementById('rollQrMrp');
+    mrpEl.textContent = '';
+    mrpEl.style.visibility = 'hidden';
+    const rawPrice = parseFloat(String(button.dataset.labelPrice || '0').replace(/,/g, '')) || 0;
+    const formattedPrice = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(rawPrice);
+    document.getElementById('rollQrPrice').textContent = `MRP: ₹${formattedPrice}`;
     document.getElementById('rollQrCodeText').textContent = button.dataset.labelCode || payload;
     qrContainer.replaceChildren();
     new QRCode(qrContainer, {
         text: payload,
-        width: 80,
-        height: 80,
+        width: 56,
+        height: 56,
         colorDark: '#000000',
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.M

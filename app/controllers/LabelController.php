@@ -923,8 +923,8 @@ class LabelController extends Controller {
                 $requestedBrandId = null;
                 if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
                     $existingBrand = DB::fetch(
-                        "SELECT id, status FROM brands WHERE concern_id = ? AND LOWER(name) = LOWER(?) LIMIT 1",
-                        [(int)$bill['concern_id'], $requestedBrandName]
+                        "SELECT id, status FROM brands WHERE LOWER(name) = LOWER(?) ORDER BY concern_id IS NULL DESC LIMIT 1",
+                        [$requestedBrandName]
                     );
                     if ($existingBrand) {
                         $requestedBrandId = (int)$existingBrand['id'];
@@ -932,7 +932,7 @@ class LabelController extends Controller {
                             DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
                         }
                     } else {
-                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [(int)$bill['concern_id'], $requestedBrandName]);
+                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (NULL, ?, 'active')", [$requestedBrandName]);
                         $requestedBrandId = (int)DB::lastInsertId();
                     }
                 }
@@ -1079,6 +1079,10 @@ class LabelController extends Controller {
 
         $previewVariantId = $previewOnly ? (int)($_POST['preview_variant_id'] ?? 0) : 0;
         $labelType  = trim($_POST['label_type'] ?? 'variant');
+        $labelLayout = trim((string)($_POST['label_layout'] ?? ''));
+        if (!in_array($labelLayout, ['', 'product_adding'], true)) {
+            $labelLayout = '';
+        }
         $qty        = max(1, min(5000, (int)($_POST['qty'] ?? 12)));
         $multiLabels = [];
         $variantCount = 0;
@@ -1092,6 +1096,9 @@ class LabelController extends Controller {
         }
         $variantId  = !empty($_POST['variant_id']) ? (int)$_POST['variant_id'] : null;
         $cid        = $previewOnly ? $previewConcernId : Auth::concernId();
+        if (!$previewOnly && !$cid && Auth::isSuperAdmin()) {
+            $cid = (int)($_POST['concern_id'] ?? 0) ?: null;
+        }
 
         $concern = Auth::concern();
         if (!$concern && $cid) {
@@ -2074,13 +2081,21 @@ class LabelController extends Controller {
                 $this->redirect('/m/label_generation');
                 return;
             }
+            if ($cid && (int)$v['concern_id'] !== (int)$cid) {
+                $this->flash('error', 'The selected variant does not belong to the selected concern.');
+                $this->redirect('/m/label_generation');
+                return;
+            }
 
             $cid = $cid ?: (int)$v['concern_id'];
             $designVal = $v['subcategory_name'] ?: 'STANDARD';
-            $priceVal = (float)($v['label_mrp_snapshot'] ?? $v['mrp']);
+            $priceVal = (float)($v['label_price_snapshot'] ?? $v['price']);
+            $mrpVal = (float)($v['label_mrp_snapshot'] ?? $v['mrp']);
 
             $variantId = (int)$v['id'];
-            $tagCode = QrService::generateFinishedGoodsCode($variantId);
+            $tagCode = $labelLayout === 'product_adding'
+                ? (QrService::formatBrandVariantCode($variantId) ?: QrService::generateFinishedGoodsCode($variantId))
+                : QrService::generateFinishedGoodsCode($variantId);
             if ($tagCode === null) {
                 $this->flash('error', 'Could not generate a product code for the saved variant.');
                 $this->redirect('/m/label_generation');
@@ -2117,9 +2132,9 @@ class LabelController extends Controller {
                 'label_3_val'    => $designVal,
                 'design'         => $designVal,
                 'label_4_name'   => 'Price',
-                'label_4_val'    => '₹' . number_format($priceVal, 2),
+                'label_4_val'   => '₹' . number_format($priceVal, 2),
                 'price'          => $priceVal,
-                'price_mrp'      => $priceVal,
+                'price_mrp'      => $mrpVal,
                 'purchase_date'  => $variantPurchaseDate,
                 'variant_id'     => $variantId,
                 'variant_size'   => $variantSize,
@@ -2180,6 +2195,7 @@ class LabelController extends Controller {
             'qrCodeText'  => $labelData['qr_payload'],
             'jobId'       => $jobId,
             'labelType'   => $labelType,
+            'labelLayout' => $labelLayout,
             'multiLabels' => $multiLabels,
             'variantCount' => $variantCount,
             'batchNo' => $batchNo,

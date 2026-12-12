@@ -1135,6 +1135,23 @@ class AdminController extends Controller {
     }
 
     private function ensureAssetCategorySchema(): void {
+        if (!\App\Core\SchemaGuard::isReady('asset_procurement_details_schema')) {
+            $assetCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `assets`"), 'Field');
+            $assetDetailColumns = [
+                'manufacturer_brand' => "VARCHAR(150) NULL",
+                'model_number' => "VARCHAR(100) NULL",
+                'supplier_name' => "VARCHAR(150) NULL",
+                'supplier_contact_number' => "VARCHAR(30) NULL",
+                'bill_number' => "VARCHAR(100) NULL",
+                'warranty_expiry_date' => "DATE NULL",
+            ];
+            foreach ($assetDetailColumns as $column => $definition) {
+                if (!in_array($column, $assetCols, true)) {
+                    DB::query("ALTER TABLE `assets` ADD COLUMN `{$column}` {$definition}");
+                }
+            }
+            \App\Core\SchemaGuard::markReady('asset_procurement_details_schema');
+        }
         if (!\App\Core\SchemaGuard::isReady('asset_quantity_schema')) {
             $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `assets`"), 'Field');
             if (!in_array('quantity', $cols, true)) {
@@ -1288,6 +1305,12 @@ class AdminController extends Controller {
         $value     = (float)($_POST['current_value'] ?? $cost);
         $date      = $_POST['purchase_date'] ?: date('Y-m-d');
         $location  = trim($_POST['location'] ?? '');
+        $manufacturerBrand = trim((string)($_POST['manufacturer_brand'] ?? ''));
+        $modelNumber = trim((string)($_POST['model_number'] ?? ''));
+        $supplierName = trim((string)($_POST['supplier_name'] ?? ''));
+        $supplierContactNumber = trim((string)($_POST['supplier_contact_number'] ?? ''));
+        $billNumber = trim((string)($_POST['bill_number'] ?? ''));
+        $warrantyExpiryDate = trim((string)($_POST['warranty_expiry_date'] ?? '')) ?: null;
         $concernId = Auth::isSuperAdmin()
             ? ((int)($_POST['concern_id'] ?? 0) ?: (int)(Auth::concernId() ?? 0))
             : (int)(Auth::concernId() ?? 0);
@@ -1325,9 +1348,9 @@ class AdminController extends Controller {
             $this->saveAssetCategoryOption($category);
             $concernNameForLabel = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ? LIMIT 1", [$concernId]);
             DB::query(
-                "INSERT INTO assets (concern_id, label_concern_name, asset_code, name, quantity, category, purchase_date, purchase_cost, current_value, location, status, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [$concernId, $concernNameForLabel !== '' ? $concernNameForLabel : null, 'AST-PENDING-' . strtoupper(bin2hex(random_bytes(12))), $name, $quantity, $category, $date, $cost, $value, $location, $assetStatus, $notes]
+                "INSERT INTO assets (concern_id, label_concern_name, asset_code, name, quantity, category, purchase_date, purchase_cost, current_value, location, manufacturer_brand, model_number, supplier_name, supplier_contact_number, bill_number, warranty_expiry_date, status, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$concernId, $concernNameForLabel !== '' ? $concernNameForLabel : null, 'AST-PENDING-' . strtoupper(bin2hex(random_bytes(12))), $name, $quantity, $category, $date, $cost, $value, $location, $manufacturerBrand, $modelNumber, $supplierName, $supplierContactNumber, $billNumber, $warrantyExpiryDate, $assetStatus, $notes]
             );
             $assetId = (int)DB::lastInsertId();
             if ($assetId <= 0) {
@@ -1399,6 +1422,12 @@ class AdminController extends Controller {
         $value     = (float)($_POST['current_value'] ?? $asset['current_value']);
         $date      = $_POST['purchase_date'] ?: $asset['purchase_date'];
         $location  = trim($_POST['location'] ?? $asset['location']);
+        $manufacturerBrand = trim((string)($_POST['manufacturer_brand'] ?? ($asset['manufacturer_brand'] ?? '')));
+        $modelNumber = trim((string)($_POST['model_number'] ?? ($asset['model_number'] ?? '')));
+        $supplierName = trim((string)($_POST['supplier_name'] ?? ($asset['supplier_name'] ?? '')));
+        $supplierContactNumber = trim((string)($_POST['supplier_contact_number'] ?? ($asset['supplier_contact_number'] ?? '')));
+        $billNumber = trim((string)($_POST['bill_number'] ?? ($asset['bill_number'] ?? '')));
+        $warrantyExpiryDate = trim((string)($_POST['warranty_expiry_date'] ?? ($asset['warranty_expiry_date'] ?? ''))) ?: null;
         $concernId = $isSuperAdmin
             ? (int)($_POST['concern_id'] ?? 0)
             : (int)(Auth::concernId() ?? 0);
@@ -1487,7 +1516,19 @@ class AdminController extends Controller {
                 $fieldChanges[] = 'Purchase Cost: ₹' . number_format((float)$asset['purchase_cost'], 2) . ' -> ₹' . number_format($cost, 2);
             }
             if (round((float)$asset['current_value'], 2) !== round($value, 2)) {
-                $fieldChanges[] = 'Current Value: ₹' . number_format((float)$asset['current_value'], 2) . ' -> ₹' . number_format($value, 2);
+                $fieldChanges[] = 'Selling Value: ₹' . number_format((float)$asset['current_value'], 2) . ' -> ₹' . number_format($value, 2);
+            }
+            foreach ([
+                'Manufacturer / Brand' => [$asset['manufacturer_brand'] ?? '', $manufacturerBrand],
+                'Model Number' => [$asset['model_number'] ?? '', $modelNumber],
+                'Supplier Name' => [$asset['supplier_name'] ?? '', $supplierName],
+                'Supplier Contact Number' => [$asset['supplier_contact_number'] ?? '', $supplierContactNumber],
+                'Bill Number' => [$asset['bill_number'] ?? '', $billNumber],
+                'Warranty Expiry Date' => [$asset['warranty_expiry_date'] ?? '', $warrantyExpiryDate ?? ''],
+            ] as $fieldLabel => [$oldFieldValue, $newFieldValue]) {
+                if ((string)$oldFieldValue !== (string)$newFieldValue) {
+                    $fieldChanges[] = $fieldLabel . ': ' . ($oldFieldValue !== '' ? $oldFieldValue : '-') . ' -> ' . ($newFieldValue !== '' ? $newFieldValue : '-');
+                }
             }
             if ((string)($asset['purchase_date'] ?? '') !== (string)$date) {
                 $fieldChanges[] = 'Purchase Date: ' . ($asset['purchase_date'] ?: '-') . ' -> ' . ($date ?: '-');
@@ -1516,8 +1557,8 @@ class AdminController extends Controller {
             DB::beginTransaction();
             $this->saveAssetCategoryOption($category);
             DB::query(
-                "UPDATE assets SET concern_id = ?, asset_code = ?, name = ?, quantity = ?, category = ?, purchase_cost = ?, current_value = ?, purchase_date = ?, location = ?, status = ?, notes = ? WHERE id = ?",
-                [$concernId, $code, $name, $quantity, $category, $cost, $value, $date, $location, $status, $notes, $id]
+                "UPDATE assets SET concern_id = ?, asset_code = ?, name = ?, quantity = ?, category = ?, purchase_cost = ?, current_value = ?, purchase_date = ?, location = ?, manufacturer_brand = ?, model_number = ?, supplier_name = ?, supplier_contact_number = ?, bill_number = ?, warranty_expiry_date = ?, status = ?, notes = ? WHERE id = ?",
+                [$concernId, $code, $name, $quantity, $category, $cost, $value, $date, $location, $manufacturerBrand, $modelNumber, $supplierName, $supplierContactNumber, $billNumber, $warrantyExpiryDate, $status, $notes, $id]
             );
             $this->syncAssetUnitAssignments($id, $code, $quantity, $unitStaffInput, $unitStatusMap, $status);
             if (!empty($fieldChanges)) {
@@ -2909,7 +2950,7 @@ class AdminController extends Controller {
 
         $headers = [
             'Asset Code', 'Asset Name', 'Concern', 'Purchase Date', 
-            'Cost Value (₹)', 'Current Value (₹)', 'Status'
+            'Cost Value (₹)', 'Selling Value (₹)', 'Status'
         ];
 
         $rows = [];

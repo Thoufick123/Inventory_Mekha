@@ -749,6 +749,10 @@ class SalesController extends Controller {
         $searchInput = $_GET['q'] ?? '';
         $search = is_string($searchInput) ? trim($searchInput) : '';
         $search = function_exists('mb_substr') ? mb_substr($search, 0, 100) : substr($search, 0, 100);
+        $parsedSearchCode = stripos($search, 'GRM') === 0
+            ? QrService::parseFinishedGoodsCode($search)
+            : QrService::parsePayload($search);
+        $searchVariantId = (int)($parsedSearchCode['variant_id'] ?? 0);
         $dateInput = static function ($value): string {
             if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
                 return '';
@@ -764,7 +768,7 @@ class SalesController extends Controller {
             : 0;
         $paymentInput = $_GET['payment'] ?? '';
         $payment = is_string($paymentInput) ? trim($paymentInput) : '';
-        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'bank_transfer', 'credit', 'online'], true)) {
+        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'online'], true)) {
             $payment = '';
         }
         $gstInput = $_GET['gst'] ?? '';
@@ -772,6 +776,11 @@ class SalesController extends Controller {
         if (!in_array($gst, ['', 'both', 'igst', 'exempt'], true)) {
             $gst = '';
         }
+        $hsnInput = $_GET['hsn'] ?? '';
+        $hsn = is_string($hsnInput) ? trim($hsnInput) : '';
+        $hsn = function_exists('mb_substr') ? mb_substr($hsn, 0, 50) : substr($hsn, 0, 50);
+        $reportInput = $_GET['report'] ?? 'bills';
+        $reportMode = is_string($reportInput) && $reportInput === 'sales' ? 'sales' : 'bills';
 
         $where = [];
         $params = [];
@@ -827,7 +836,33 @@ class SalesController extends Controller {
             $where[] = 'si.notes LIKE ?';
             $params[] = '%GST Type: ' . $gst . '%';
         }
+        if ($hsn !== '') {
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM sales_invoice_items hsn_sii
+                JOIN variants hsn_v ON hsn_v.id = hsn_sii.variant_id
+                LEFT JOIN catalogs hsn_catalog
+                  ON hsn_catalog.id = hsn_v.catalog_id
+                 AND hsn_catalog.concern_id = hsn_v.concern_id
+                LEFT JOIN categories hsn_category
+                  ON hsn_category.id = COALESCE(hsn_v.category_id, hsn_catalog.category_id)
+                 AND hsn_category.concern_id = hsn_v.concern_id
+                WHERE hsn_sii.sales_invoice_id = si.id
+                  AND hsn_sii.concern_id = si.concern_id
+                  AND COALESCE(
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn')) END, ''),
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn_code')) END, ''),
+                      NULLIF(hsn_catalog.hsn_code, ''),
+                      NULLIF(hsn_category.default_hsn, ''),
+                      ''
+                  ) LIKE ?
+            )";
+            $params[] = '%' . $hsn . '%';
+        }
         if ($search !== '') {
+            $variantIdSearchSql = $searchVariantId > 0 ? ' OR search_v.id = ?' : '';
             $where[] = "(si.invoice_no LIKE ? OR COALESCE(si.billing_company_name, c.name) LIKE ?
                          OR COALESCE(si.billing_company_phone, c.phone, '') LIKE ? OR CAST(si.net_amount AS CHAR) LIKE ?
                          OR EXISTS (
@@ -835,10 +870,21 @@ class SalesController extends Controller {
                              FROM sales_invoice_items search_sii
                              JOIN variants search_v ON search_v.id = search_sii.variant_id
                              WHERE search_sii.sales_invoice_id = si.id
-                               AND (search_v.product_code LIKE ? OR search_v.name LIKE ?)
+                               AND (search_v.product_code LIKE ?
+                                    OR CONCAT('GRMV', CASE
+                                        WHEN search_v.id < 1000 THEN LPAD(search_v.id, 3, '0')
+                                        ELSE search_v.id
+                                    END) LIKE ?
+                                    OR COALESCE(search_sii.scanned_codes, '') LIKE ?
+                                    {$variantIdSearchSql}
+                                    OR search_v.name LIKE ?)
                          ))";
             $term = '%' . $search . '%';
-            array_push($params, $term, $term, $term, $term, $term, $term);
+            array_push($params, $term, $term, $term, $term, $term, $term, $term);
+            if ($searchVariantId > 0) {
+                $params[] = $searchVariantId;
+            }
+            $params[] = $term;
         }
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
@@ -848,23 +894,69 @@ class SalesController extends Controller {
              JOIN customers c ON c.id = si.customer_id{$whereSql}",
             $params
         );
+        $totalSales = (int)DB::fetchValue(
+            "SELECT COUNT(*)
+             FROM sales_invoice_items sii
+             JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+             JOIN customers c ON c.id = si.customer_id{$whereSql}",
+            $params
+        );
         $pageSize = 25;
-        $totalPages = max(1, (int)ceil($totalInvoices / $pageSize));
+        $totalRecords = $reportMode === 'sales' ? $totalSales : $totalInvoices;
+        $totalPages = max(1, (int)ceil($totalRecords / $pageSize));
         $pageInput = $_GET['page'] ?? 1;
         $requestedPage = is_scalar($pageInput) ? (int)$pageInput : 1;
         $page = min(max(1, $requestedPage), $totalPages);
         $offset = ($page - 1) * $pageSize;
-        $invoices = DB::fetchAll(
-            "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
-                    si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
-                    COALESCE(si.billing_company_name, c.name) AS customer_name,
-                    COALESCE(si.billing_company_phone, c.phone) AS customer_phone
-             FROM sales_invoices si
-             JOIN customers c ON c.id = si.customer_id{$whereSql}
-             ORDER BY si.id DESC
-             LIMIT {$pageSize} OFFSET {$offset}",
-            $params
-        );
+        $invoices = [];
+        $sales = [];
+        if ($reportMode === 'sales') {
+            $sales = DB::fetchAll(
+                "SELECT sii.id AS sale_id, sii.qty, sii.unit_price, sii.mrp_price, sii.total_price,
+                        sii.gst_rate, COALESCE(sii.gst_amount, 0) AS gst_amount,
+                        si.id AS invoice_id, si.invoice_no, si.invoice_date, si.payment_method,
+                        si.payment_status, si.voided_at, si.billing_company_name,
+                        COALESCE(si.billing_company_name, c.name) AS customer_name,
+                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                        COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
+                        v.id AS variant_id, v.product_code, v.size, v.name AS variant_name,
+                        COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                        COALESCE(
+                            NULLIF(CASE WHEN JSON_VALID(v.attributes)
+                                THEN JSON_UNQUOTE(JSON_EXTRACT(v.attributes, '$.hsn')) END, ''),
+                            NULLIF(CASE WHEN JSON_VALID(v.attributes)
+                                THEN JSON_UNQUOTE(JSON_EXTRACT(v.attributes, '$.hsn_code')) END, ''),
+                            NULLIF(cat.hsn_code, ''),
+                            NULLIF(hsn_category.default_hsn, ''),
+                            ''
+                        ) AS hsn_code,
+                        b.batch_no
+                 FROM sales_invoice_items sii
+                 JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                 JOIN customers c ON c.id = si.customer_id
+                 JOIN variants v ON v.id = sii.variant_id
+                 LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                 LEFT JOIN categories hsn_category
+                   ON hsn_category.id = COALESCE(v.category_id, cat.category_id)
+                  AND hsn_category.concern_id = v.concern_id
+                 LEFT JOIN batches b ON b.id = sii.production_batch_id{$whereSql}
+                 ORDER BY sii.id DESC
+                 LIMIT {$pageSize} OFFSET {$offset}",
+                $params
+            );
+        } else {
+            $invoices = DB::fetchAll(
+                "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
+                        si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
+                        COALESCE(si.billing_company_name, c.name) AS customer_name,
+                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone
+                 FROM sales_invoices si
+                 JOIN customers c ON c.id = si.customer_id{$whereSql}
+                 ORDER BY si.id DESC
+                 LIMIT {$pageSize} OFFSET {$offset}",
+                $params
+            );
+        }
 
         if (!empty($invoices)) {
             $pageIds = array_map(static fn(array $inv): int => (int)$inv['id'], $invoices);
@@ -950,6 +1042,8 @@ class SalesController extends Controller {
             'summary' => $summary,
             'collectionRate' => $collectionRate,
             'invoices' => $invoices,
+            'sales' => $sales,
+            'reportMode' => $reportMode,
             'status' => $status,
             'channel' => $channel,
             'search' => $search,
@@ -958,11 +1052,14 @@ class SalesController extends Controller {
             'categoryId' => $categoryId,
             'payment' => $payment,
             'gst' => $gst,
+            'hsn' => $hsn,
             'categories' => $categories,
             'page' => $page,
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
-            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
+            'totalSales' => $totalSales,
+            'totalRecords' => $totalRecords,
+            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $hsn !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
             'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),

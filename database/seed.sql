@@ -7,23 +7,23 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
--- 2. MASTER MODULE REGISTRY (current registry plus route-specific compatibility modules)
+-- 2. MASTER MODULE REGISTRY (kept in sync with App\Core\ModuleRegistry)
 INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_super_admin_only`) VALUES
 ('admin_dashboard', 'Dashboard', 'bi-speedometer2', 1, 'Super Admin', 1),
 ('admin_concerns', 'Concern Management', 'bi-buildings', 2, 'Super Admin', 1),
 ('admin_assets', 'Asset Management', 'bi-building-gear', 80, 'Administration', 0),
 ('export_center', 'Data Export Center', 'bi-cloud-download', 81, 'Administration', 0),
 ('audit_logs', 'Audit Logs', 'bi-journal-text', 82, 'Administration', 0),
+('printer_config', 'Sticker Printer Config', 'bi-printer-fill', 83, 'Administration', 0),
 
 ('concern_dashboard', 'Concern Dashboard', 'bi-speedometer', 10, 'Dashboard', 0),
 ('purchase_billing', 'Purchase Billing', 'bi-receipt', 21, 'Purchase', 0),
 ('purchase_stocks', 'Purchase Stocks', 'bi-boxes', 22, 'Purchase', 0),
-('catalog_mapping', 'Catalog Hierarchy', 'bi-diagram-3-fill', 24, 'Purchase', 0),
-('product_adding', 'Product Adding', 'bi-plus-square-dotted', 25, 'Purchase', 0),
+('catalog_mapping', 'Catalog Management', 'bi-diagram-3-fill', 24, 'Purchase', 0),
+('product_adding', 'Product Adding/QR', 'bi-plus-square-dotted', 25, 'Purchase', 0),
 ('catalog_program', 'Programs', 'bi-journal-bookmark', 30, 'Production', 0),
 ('cutting_wastage', 'Cutting & Wastage', 'bi-scissors', 31, 'Production', 0),
 ('stitching_wastage', 'Stitching & Wastage', 'bi-layers', 32, 'Production', 0),
-('label_generation', 'Label Generation', 'bi-qr-code', 33, 'Production', 0),
 ('qc_stocks', 'QC Stocks', 'bi-shield-check', 34, 'Production', 0),
 ('inward', 'Inward', 'bi-box-arrow-in-down', 40, 'Stock', 0),
 ('stocks', 'Stocks', 'bi-boxes', 41, 'Stock', 0),
@@ -33,9 +33,7 @@ INSERT INTO `modules` (`code`, `name`, `icon`, `sort_order`, `group_name`, `is_s
 ('billing', 'POS Billing', 'bi-calculator', 51, 'Shop', 0),
 ('coupons', 'Coupons', 'bi-ticket-perforated', 52, 'Shop', 0),
 ('request', 'Request', 'bi-file-earmark-text', 52, 'Sales', 0),
-('batch', 'Batch', 'bi-collection', 53, 'Sales', 0),
 ('outward', 'Outward', 'bi-box-arrow-up-right', 54, 'Sales', 0),
-('dispatch', 'Dispatch', 'bi-send', 55, 'Sales', 0),
 ('expense', 'Expense', 'bi-wallet2', 60, 'Finance', 0),
 ('cash', 'Cash', 'bi-cash-coin', 61, 'Finance', 0),
 ('cash_flow', 'Cash & Cash Flow', 'bi-cash-coin', 62, 'Finance', 0),

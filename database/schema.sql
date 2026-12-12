@@ -1,4 +1,4 @@
--- Invento ERP Canonical Schema (Synced with Live invento_db + Phases 2, 5, 6 Migrations)
+-- Invento ERP Canonical Schema (Synced with runtime asset and transfer schemas)
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -19,20 +19,64 @@ CREATE TABLE `asset_categories` (
 CREATE TABLE `assets` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `concern_id` int(11) NOT NULL,
+  `label_concern_name` varchar(150) DEFAULT NULL,
+  `source_asset_id` int(11) DEFAULT NULL,
   `asset_code` varchar(50) NOT NULL,
   `name` varchar(150) NOT NULL,
+  `quantity` int(11) NOT NULL DEFAULT 1,
   `category` varchar(100) DEFAULT NULL,
   `purchase_date` date DEFAULT NULL,
   `purchase_cost` decimal(12,2) NOT NULL DEFAULT 0.00,
   `current_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `location` varchar(100) DEFAULT NULL,
+  `manufacturer_brand` varchar(150) DEFAULT NULL,
+  `model_number` varchar(100) DEFAULT NULL,
+  `supplier_name` varchar(150) DEFAULT NULL,
+  `supplier_contact_number` varchar(30) DEFAULT NULL,
+  `bill_number` varchar(100) DEFAULT NULL,
+  `warranty_expiry_date` date DEFAULT NULL,
   `status` enum('active','maintenance','disposed') NOT NULL DEFAULT 'active',
   `notes` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `asset_code` (`asset_code`),
+  KEY `idx_assets_code` (`asset_code`),
   KEY `idx_asset_concern` (`concern_id`),
   CONSTRAINT `fk_asset_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_ledger` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `asset_id` int(11) NOT NULL,
+  `concern_id` int(11) DEFAULT NULL,
+  `event_type` varchar(40) NOT NULL,
+  `asset_code` varchar(50) NOT NULL,
+  `asset_name` varchar(150) NOT NULL,
+  `quantity` int(11) NOT NULL DEFAULT 1,
+  `details` text DEFAULT NULL,
+  `reason` varchar(255) DEFAULT NULL,
+  `performed_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_al_asset` (`asset_id`),
+  KEY `idx_al_concern` (`concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_unit_assignments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `asset_id` int(11) NOT NULL,
+  `unit_no` int(11) NOT NULL,
+  `label_code` varchar(80) NOT NULL,
+  `staff_user_id` int(11) DEFAULT NULL,
+  `staff_name` varchar(120) DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'active',
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_asset_unit` (`asset_id`,`unit_no`),
+  KEY `idx_aua_staff` (`staff_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -148,7 +192,7 @@ CREATE TABLE `batches` (
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `brands` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `concern_id` int(11) NOT NULL,
+  `concern_id` int(11) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -729,6 +773,8 @@ CREATE TABLE `inward_asset_items` (
   `inward_id` int(11) NOT NULL,
   `outward_asset_item_id` int(11) NOT NULL,
   `asset_id` int(11) NOT NULL,
+  `qty` int(11) NOT NULL DEFAULT 1,
+  `unit_codes` text DEFAULT NULL,
   `received_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_iai_outward_asset_item` (`outward_asset_item_id`),
@@ -842,6 +888,10 @@ CREATE TABLE `outward_asset_items` (
   `outward_id` int(11) NOT NULL,
   `asset_id` int(11) NOT NULL,
   `asset_source_concern_id` int(11) DEFAULT NULL,
+  `qty` int(11) NOT NULL DEFAULT 1,
+  `unit_codes` text DEFAULT NULL,
+  `is_partial` tinyint(1) NOT NULL DEFAULT 0,
+  `destination_asset_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_oai_outward_asset` (`outward_id`,`asset_id`),

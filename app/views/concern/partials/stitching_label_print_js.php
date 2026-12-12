@@ -21,6 +21,7 @@
                     </div>
                     <div id="stitchingBrandFeedback" class="small mt-2 d-none"></div>
                     <div id="stitchingBrandList" class="mt-2 d-flex flex-wrap gap-2" style="max-height: 110px; overflow-y: auto;"></div>
+                    <div class="form-text small">Saved brand names are shared across all concerns.</div>
                 </div>
                 <div class="table-responsive border rounded-3">
                     <table class="table table-bordered table-striped table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
@@ -196,17 +197,19 @@
         }
         listEl.innerHTML = filtered.map(function(b) {
             const bName = escapeHtml(b.name || '');
-            return `
-                <div class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 px-2 py-1">
-                    <button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold stitch-brand-select-btn" data-brand-name="${bName}" style="font-size: 0.78rem;">
-                        ${bName}
-                    </button>
+            const manageButtons = b.can_manage ? `
                     <button type="button" class="btn btn-link btn-sm p-0 text-primary stitch-brand-edit-btn ms-1" data-brand-id="${b.id}" data-brand-name="${bName}" title="Edit Brand" style="font-size: 0.75rem;">
                         <i class="bi bi-pencil-square"></i>
                     </button>
                     <button type="button" class="btn btn-link btn-sm p-0 text-danger stitch-brand-delete-btn" data-brand-id="${b.id}" data-brand-name="${bName}" title="Delete Brand" style="font-size: 0.75rem;">
                         <i class="bi bi-trash"></i>
+                    </button>` : '';
+            return `
+                <div class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 px-2 py-1">
+                    <button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold stitch-brand-select-btn" data-brand-name="${bName}" style="font-size: 0.78rem;">
+                        ${bName}
                     </button>
+                    ${manageButtons}
                 </div>`;
         }).join('');
     }
@@ -287,7 +290,7 @@
                         return;
                     }
                     if (Array.isArray(data.brands)) cachedStitchBrands = data.brands;
-                    showStitchBrandFeedback(editId ? 'Brand updated.' : 'Brand saved.', false);
+                    showStitchBrandFeedback(editId ? 'Brand updated.' : 'Brand saved for all concerns.', false);
                     resetStitchBrandEditMode();
                     renderStitchBrandList('');
                 })

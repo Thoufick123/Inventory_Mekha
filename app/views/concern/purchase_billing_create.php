@@ -761,6 +761,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             </div>
                             <div id="productAddingBrandFeedback" class="small mt-2 d-none"></div>
                             <div id="productAddingBrandList" class="mt-2 d-flex flex-wrap gap-2" style="max-height: 110px; overflow-y: auto;"></div>
+                            <div class="form-text small">Saved brand names are shared across all concerns.</div>
                         </div>
                         <div id="productAddingLabelCountRows"></div>
                         <div id="productAddingLabelCountError" class="small text-danger mt-2" role="alert"></div>
@@ -7897,17 +7898,19 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         brandListEl.innerHTML = filtered.map(function (b) {
             const bName = escapeHtml(b.name || '');
-            return `
-                <div class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 px-2 py-1">
-                    <button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold brand-select-btn" data-brand-name="${bName}" style="font-size: 0.78rem;">
-                        ${bName}
-                    </button>
+            const manageButtons = b.can_manage ? `
                     <button type="button" class="btn btn-link btn-sm p-0 text-primary brand-edit-btn ms-1" data-brand-id="${b.id}" data-brand-name="${bName}" title="Edit Brand" style="font-size: 0.75rem;">
                         <i class="bi bi-pencil-square"></i>
                     </button>
                     <button type="button" class="btn btn-link btn-sm p-0 text-danger brand-delete-btn" data-brand-id="${b.id}" data-brand-name="${bName}" title="Delete Brand" style="font-size: 0.75rem;">
                         <i class="bi bi-trash"></i>
+                    </button>` : '';
+            return `
+                <div class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 px-2 py-1">
+                    <button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold brand-select-btn" data-brand-name="${bName}" style="font-size: 0.78rem;">
+                        ${bName}
                     </button>
+                    ${manageButtons}
                 </div>`;
         }).join('');
     };
@@ -7986,7 +7989,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     cachedBrands = data.brands;
                     syncRowBrandSelects();
                 }
-                showBrandFeedback(editId ? 'Brand updated.' : 'Brand saved.');
+                showBrandFeedback(editId ? 'Brand updated.' : 'Brand saved for all concerns.');
                 resetBrandEditMode();
                 renderBrandList('');
             })
