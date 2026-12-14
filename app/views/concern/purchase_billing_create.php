@@ -1526,15 +1526,6 @@ if ($hasPrefill && !empty($existingItems)) {
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body pt-3">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Target Concern <span class="text-danger">*</span></label>
-                        <select name="concern_id" class="form-select" required>
-                            <option value="">-- Choose Target Concern --</option>
-                            <?php foreach ($allConcerns ?? [] as $con): ?>
-                                <option value="<?= (int) $con['id'] ?>"><?= htmlspecialchars($con['name']) ?> (<?= htmlspecialchars($con['code']) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
             <?php endif; ?>
             <?php if (!empty($selectedCid)): ?>
                 <div class="modal-header border-bottom-0 pb-0">
