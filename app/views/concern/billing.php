@@ -187,16 +187,18 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <input type="text" name="company_address" id="company_address" class="form-control" maxlength="255" disabled>
                         </div>
                         <div class="col-12 col-sm-6">
-                            <label for="company_phone" class="form-label text-secondary small fw-bold mb-1">PHONE</label>
-                            <input type="tel" name="company_phone" id="company_phone" class="form-control" maxlength="30" disabled>
+                            <label for="company_phone" class="form-label text-secondary small fw-bold mb-1">PHONE *</label>
+                            <input type="tel" name="company_phone" id="company_phone" class="form-control" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel" required disabled>
+                            <div class="invalid-feedback" id="company_phone_error">Enter a valid 10-digit phone number.</div>
                         </div>
                         <div class="col-12 col-sm-6">
                             <label for="company_email" class="form-label text-secondary small fw-bold mb-1">EMAIL</label>
                             <input type="email" name="company_email" id="company_email" class="form-control" maxlength="100" disabled>
+                            <div class="invalid-feedback" id="company_email_error">Enter a valid email address.</div>
                         </div>
                         <div class="col-12">
                             <label for="company_gstin" class="form-label text-secondary small fw-bold mb-1">GSTIN</label>
-                            <input type="text" name="company_gstin" id="company_gstin" class="form-control text-uppercase" maxlength="15" disabled>
+                            <input type="text" name="company_gstin" id="company_gstin" class="form-control text-uppercase" minlength="15" maxlength="15" pattern="[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]" disabled>
                         </div>
                     </div>
 
@@ -408,12 +410,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <i class="bi bi-qr-code" id="active_input_icon"></i>
                         </div>
                         <?php $canMutateTerminal = \App\Core\Auth::can('billing', !empty($editData) ? 'edit' : 'create'); ?>
-                        <input type="text" id="pos_qr_input" list="pos_catalog_list" class="form-control border-0 shadow-none px-3 text-dark" placeholder="<?= $canMutateTerminal ? 'Point QR scanner or type Product Code / name' : 'View only access - billing terminal disabled' ?>" style="font-size: 0.95rem; border-radius: 0;" autocomplete="off" <?= $canMutateTerminal ? 'autofocus' : 'disabled' ?>>
-                        <datalist id="pos_catalog_list">
-                            <?php foreach ($variants as $v): ?>
-                                <option value="<?= htmlspecialchars($v['product_code']) ?>"><?= htmlspecialchars($v['name']) ?> (₹<?= number_format((float) $v['price'], 0) ?><?= !empty($v['is_complementary']) ? ' · Complimentary' : '' ?>)</option>
-                            <?php endforeach; ?>
-                        </datalist>
+                        <input type="text" id="pos_qr_input" class="form-control border-0 shadow-none px-3 text-dark" placeholder="<?= $canMutateTerminal ? 'Point QR scanner or type Product Code / name' : 'View only access - billing terminal disabled' ?>" style="font-size: 0.95rem; border-radius: 0;" autocomplete="off" <?= $canMutateTerminal ? 'autofocus' : 'disabled' ?>>
                         <button type="button" id="btn_add_qr" class="btn text-white px-3 fw-bold d-flex align-items-center gap-1" style="background: var(--primary); border-radius: 0; border: none; font-size: 0.92rem; white-space: nowrap;" <?= !$canMutateTerminal ? 'disabled' : '' ?>>
                             <i class="bi bi-arrow-right-circle"></i> Add
                         </button>
@@ -1517,6 +1514,38 @@ document.addEventListener('DOMContentLoaded', function() {
     const posScannerCard = document.getElementById('pos_scanner_card');
     const posBillingForm = document.getElementById('pos_billing_form');
 
+    function setFieldValidation(input, errorElement, message, isValid) {
+        input.classList.toggle('is-invalid', !isValid);
+        input.setAttribute('aria-invalid', String(!isValid));
+        errorElement.textContent = message;
+    }
+
+    function validateCompanyPhone(showError = true) {
+        const isValid = /^[6-9][0-9]{9}$/.test(companyPhone.value.trim());
+        if (showError) {
+            setFieldValidation(
+                companyPhone,
+                document.getElementById('company_phone_error'),
+                'Enter a valid 10-digit phone number.',
+                isValid
+            );
+        }
+        return isValid;
+    }
+
+    function validateCompanyEmail(showError = true) {
+        const isValid = companyEmail.value.trim() === '' || companyEmail.checkValidity();
+        if (showError) {
+            setFieldValidation(
+                companyEmail,
+                document.getElementById('company_email_error'),
+                'Enter a valid email address.',
+                isValid
+            );
+        }
+        return isValid;
+    }
+
     function showPosInlineError(message, focusElement = null) {
         if (posInlineError) {
             posInlineError.textContent = message;
@@ -1541,6 +1570,7 @@ document.addEventListener('DOMContentLoaded', function() {
             input.disabled = !enabled;
         });
         companyName.required = enabled;
+        companyPhone.required = enabled;
     }
 
     function clearCompanyDetails() {
@@ -1641,6 +1671,26 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
     if (billingPartyType) updateBillingPartyFields();
+
+    if (companyGstin) {
+        companyGstin.addEventListener('input', function() {
+            this.value = this.value.toUpperCase();
+        });
+    }
+
+    companyPhone.addEventListener('input', function() {
+        this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+        validateCompanyPhone(true);
+    });
+    companyPhone.addEventListener('blur', function() {
+        validateCompanyPhone(true);
+    });
+    companyEmail.addEventListener('input', function() {
+        validateCompanyEmail(true);
+    });
+    companyEmail.addEventListener('blur', function() {
+        validateCompanyEmail(true);
+    });
 
     function getVariantCartQuantity(variantId, skipIndex = -1) {
         return cart.reduce((total, item, index) => {
@@ -3021,6 +3071,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.preventDefault();
                 showPosInlineError('Enter the company name.', companyName);
                 return false;
+            } else if (!validateCompanyPhone(true)) {
+                e.preventDefault();
+                return false;
+            } else if (!validateCompanyEmail(true)) {
+                e.preventDefault();
+                return false;
+            } else if (companyGstin.value.trim() && !companyGstin.checkValidity()) {
+                e.preventDefault();
+                showPosInlineError('Enter a valid 15-character GSTIN.', companyGstin);
+                return false;
             }
             if (!validatePaymentDetails()) e.preventDefault();
         });
@@ -3051,6 +3111,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!companyName.value.trim()) {
                     e.preventDefault();
                     showPosInlineError('Enter the company name.', companyName);
+                    return false;
+                }
+                if (!validateCompanyPhone(true)) {
+                    e.preventDefault();
+                    return false;
+                }
+                if (!validateCompanyEmail(true)) {
+                    e.preventDefault();
+                    return false;
+                }
+                if (companyGstin.value.trim() && !companyGstin.checkValidity()) {
+                    e.preventDefault();
+                    showPosInlineError('Enter a valid 15-character GSTIN.', companyGstin);
                     return false;
                 }
             }

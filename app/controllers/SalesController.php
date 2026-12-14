@@ -2313,6 +2313,12 @@ class SalesController extends Controller {
             $this->redirect($terminalPath);
             return;
         }
+        if (!is_string($billingPartyType) || !in_array($billingPartyType, ['customer', 'company'], true)) {
+            $this->flash('error', 'Choose a valid billing party type.');
+            $this->redirect($terminalPath);
+            return;
+        }
+
         $isDirectBill = (string)$directBillRaw === '1';
         if ($isDirectBill && $billingPartyType !== 'company') {
             $this->flash('error', 'Only company bills can be separated as direct bills.');
@@ -2346,8 +2352,24 @@ class SalesController extends Controller {
                 $this->redirect($terminalPath);
                 return;
             }
+            if ($companyPhone === '') {
+                $this->flash('error', 'Enter the company phone number.');
+                $this->redirect($terminalPath);
+                return;
+            }
+            $companyPhoneDigits = preg_replace('/[^0-9]/', '', $companyPhone);
+            if ($companyPhoneDigits === null || !preg_match('/^[6-9][0-9]{9}$/', $companyPhoneDigits)) {
+                $this->flash('error', 'Enter a valid 10-digit company phone number.');
+                $this->redirect($terminalPath);
+                return;
+            }
             if ($companyEmail !== '' && !filter_var($companyEmail, FILTER_VALIDATE_EMAIL)) {
                 $this->flash('error', 'Enter a valid company email address.');
+                $this->redirect($terminalPath);
+                return;
+            }
+            if ($companyGstin !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', $companyGstin)) {
+                $this->flash('error', 'Enter a valid 15-character GSTIN.');
                 $this->redirect($terminalPath);
                 return;
             }
