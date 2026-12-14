@@ -1101,7 +1101,7 @@ class FinanceController extends Controller {
             }
         }
 
-        $defaultStartingFloat = $prevClosedShift ? (float)$prevClosedShift['closing_float'] : 0.00;
+        $defaultStartingFloat = $prevClosedShift ? round((float)$prevClosedShift['closing_float']) : 0;
         $concernLastClosedFloats = [];
         try {
             $closedRows = DB::fetchAll(
@@ -1115,7 +1115,7 @@ class FinanceController extends Controller {
                  ) latest ON latest.max_id = cs.id"
             );
             foreach ($closedRows as $cr) {
-                $concernLastClosedFloats[(int)$cr['concern_id']] = (float)$cr['closing_float'];
+                $concernLastClosedFloats[(int)$cr['concern_id']] = round((float)$cr['closing_float']);
             }
         } catch (\Throwable $e) {
         }
@@ -1133,7 +1133,7 @@ class FinanceController extends Controller {
                 "SELECT * FROM cashier_shifts WHERE concern_id = ? AND status = 'closed' ORDER BY id DESC LIMIT 1",
                 [$denominationConcernId]
             );
-            $defaultStartingFloat = $prevClosedShift ? (float)$prevClosedShift['closing_float'] : 0.00;
+            $defaultStartingFloat = $prevClosedShift ? round((float)$prevClosedShift['closing_float']) : 0;
         }
         $managedCoinDenominations = $denominationConcernId > 0
             ? CashDenominationService::listForConcern($denominationConcernId)
@@ -1329,7 +1329,7 @@ class FinanceController extends Controller {
             "SELECT closing_float FROM cashier_shifts WHERE concern_id = ? AND status = 'closed' ORDER BY id DESC LIMIT 1",
             [$cid]
         );
-        $startingFloat = $prevClosedShiftRow ? (float)$prevClosedShiftRow['closing_float'] : 0.00;
+        $startingFloat = $prevClosedShiftRow ? round((float)$prevClosedShiftRow['closing_float']) : 0;
         $isModified    = 0;
         CashDenominationService::ensureSchema();
         $customCoinDenominations = CashDenominationService::listForConcern($cid);
@@ -1492,7 +1492,7 @@ class FinanceController extends Controller {
             $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
             return;
         }
-        $closingFloat = (float)$closingFloatInput;
+        $closingFloat = round((float)$closingFloatInput);
         $closingVarianceReason = trim($_POST['closing_variance_reason'] ?? '');
 
         CashDenominationService::ensureSchema();
