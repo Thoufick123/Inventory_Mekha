@@ -2161,6 +2161,19 @@ class SalesController extends Controller {
         $this->renderJson(['success' => true, 'batches' => $batches]);
     }
 
+    private function ensurePosRoundOffColumn(): void {
+        $schemaKey = 'pos_invoice_round_off';
+        if (\App\Core\SchemaGuard::isReady($schemaKey)) {
+            return;
+        }
+
+        $invoiceColumns = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoices`"), 'Field');
+        if (!in_array('round_off_amount', $invoiceColumns, true)) {
+            DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `round_off_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `net_amount`");
+        }
+        \App\Core\SchemaGuard::markReady($schemaKey);
+    }
+
     public function completePosSale(): void {
         $editingInvoiceId = is_scalar($_POST['invoice_id'] ?? null) ? (int)$_POST['invoice_id'] : 0;
         ModuleGuard::enforce('billing', $editingInvoiceId > 0 ? 'edit' : 'add');
@@ -2169,6 +2182,7 @@ class SalesController extends Controller {
             ? '/m/billing/create?edit_id=' . $editingInvoiceId
             : '/m/billing/create';
         $this->validateCsrf();
+        $this->ensurePosRoundOffColumn();
         \App\Services\StockService::consolidateLegacyLocations();
         $cid = Auth::concernId();
         if ($cid && !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
