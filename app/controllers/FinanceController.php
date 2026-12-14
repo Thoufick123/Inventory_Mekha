@@ -946,7 +946,7 @@ class FinanceController extends Controller {
 
         $shiftConcernFilter = $cid ?: (
             Auth::isSuperAdmin()
-                ? (int)($_GET['coin_concern_id'] ?? Auth::superAdminSelectedConcernId() ?? 0)
+                ? (int)($_GET['concern_id'] ?? $_GET['coin_concern_id'] ?? Auth::superAdminSelectedConcernId() ?? 0)
                 : 0
         );
         if ($shiftConcernFilter > 0) {

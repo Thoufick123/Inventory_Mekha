@@ -66,8 +66,13 @@ $formatCashDenomination = static function ($value): string {
                             <i class="bi bi-door-open-fill"></i>
                         </div>
                         <div>
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <span class="badge bg-success rounded-pill px-3 py-1 text-uppercase fw-bold" style="font-size: 0.72rem;">ACTIVE SHIFT OPEN</span>
+                                <?php if (!empty($activeShift['concern_name'])): ?>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 fw-semibold" style="font-size: 0.72rem;">
+                                        <i class="bi bi-building me-1"></i><?= htmlspecialchars($activeShift['concern_name']) ?>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                             <div class="small text-muted mt-1">
                                 <strong>Cashier:</strong> <?= htmlspecialchars($activeShift['cashier_name']) ?> &bull; 

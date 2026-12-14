@@ -108,7 +108,11 @@ $totalRecords = (int)($totalRecords ?? ($reportMode === 'sales' ? ($totalSales ?
             </a>
             <?php endif; ?>
             <?php if ($canCreateBill): ?>
-                <?php if (!empty($hasOpenShift)): ?>
+                <?php if (empty($selectedCid) && !empty($concernsList)): ?>
+                    <button type="button" class="btn btn-primary px-4 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalSelectBillConcern">
+                        <i class="bi bi-plus-lg me-1"></i> Create Bill
+                    </button>
+                <?php elseif (!empty($hasOpenShift)): ?>
                     <a href="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary px-4 py-2 fw-semibold">
                         <i class="bi bi-plus-lg me-1"></i> Create Bill
                     </a>
@@ -171,7 +175,61 @@ $totalRecords = (int)($totalRecords ?? ($reportMode === 'sales' ? ($totalSales ?
             </form>
         </div>
     </div>
-    <script>
+    <?php if (empty($selectedCid) && !empty($concernsList)): ?>
+<div class="modal fade" id="modalSelectBillConcern" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <form method="GET" action="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-building me-1"></i> Select Concern for POS Bill</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <label for="modalBillConcernSelect" class="form-label small fw-bold text-secondary">CONCERN / SHOP *</label>
+                <select id="modalBillConcernSelect" name="bill_concern_id" class="form-select" required>
+                    <option value="">-- Select Concern --</option>
+                    <?php foreach ($concernsList as $conOpt): ?>
+                        <option value="<?= (int)$conOpt['id'] ?>">
+                            <?= htmlspecialchars($conOpt['name']) ?> (<?= htmlspecialchars($conOpt['code']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text mt-2">Cashier shift and billing will be checked for the selected concern.</div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold">Continue <i class="bi bi-arrow-right ms-1"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const billConcernModal = document.getElementById('modalSelectBillConcern');
+    if (billConcernModal && billConcernModal.parentElement !== document.body) {
+        document.body.appendChild(billConcernModal);
+    }
+    const billConcernForm = billConcernModal?.querySelector('form');
+    billConcernForm?.addEventListener('submit', function() {
+        const sel = document.getElementById('modalBillConcernSelect');
+        if (sel && sel.value) {
+            sessionStorage.setItem('pos_selected_concern_id', sel.value);
+        }
+    });
+    document.querySelectorAll('.alert-danger').forEach(function(alertEl) {
+        if ((alertEl.textContent || '').includes('Cashier shift is closed') && !alertEl.querySelector('.btn-open-shift-redirect')) {
+            alertEl.classList.add('d-flex', 'align-items-center', 'justify-content-between', 'flex-wrap', 'gap-2');
+            const urlParams = new URLSearchParams(window.location.search);
+            const selectedCid = urlParams.get('concern_id') || sessionStorage.getItem('pos_selected_concern_id') || '';
+            const btn = document.createElement('a');
+            btn.href = <?= json_encode(\App\Core\Controller::url('/m/cash_flow')) ?> + (selectedCid ? ('?concern_id=' + encodeURIComponent(selectedCid)) : '');
+            btn.className = 'btn btn-sm btn-warning fw-semibold ms-auto me-3 btn-open-shift-redirect';
+            btn.innerHTML = '<i class="bi bi-wallet2 me-1"></i> Open Shift in Cash &amp; Flow';
+            alertEl.appendChild(btn);
+        }
+    });
+});
     document.getElementById('btnTogglePosSummaryCards')?.addEventListener('click', function() {
         const section = document.getElementById('posSummaryCardsSection');
         if (!section) return;
@@ -687,7 +745,61 @@ $totalRecords = (int)($totalRecords ?? ($reportMode === 'sales' ? ($totalSales ?
 </div>
 <?php endif; ?>
 
+<?php if (empty($selectedCid) && !empty($concernsList)): ?>
+<div class="modal fade" id="modalSelectBillConcern" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <form method="GET" action="<?= htmlspecialchars($createBillUrl, ENT_QUOTES, 'UTF-8') ?>" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-building me-1"></i> Select Concern for POS Bill</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <label for="modalBillConcernSelect" class="form-label small fw-bold text-secondary">CONCERN / SHOP *</label>
+                <select id="modalBillConcernSelect" name="bill_concern_id" class="form-select" required>
+                    <option value="">-- Select Concern --</option>
+                    <?php foreach ($concernsList as $conOpt): ?>
+                        <option value="<?= (int)$conOpt['id'] ?>">
+                            <?= htmlspecialchars($conOpt['name']) ?> (<?= htmlspecialchars($conOpt['code']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text mt-2">Cashier shift and billing will be checked for the selected concern.</div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold">Continue <i class="bi bi-arrow-right ms-1"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
+document.addEventListener('DOMContentLoaded', function() {
+    const billConcernModal = document.getElementById('modalSelectBillConcern');
+    if (billConcernModal && billConcernModal.parentElement !== document.body) {
+        document.body.appendChild(billConcernModal);
+    }
+    const billConcernForm = billConcernModal?.querySelector('form');
+    billConcernForm?.addEventListener('submit', function() {
+        const sel = document.getElementById('modalBillConcernSelect');
+        if (sel && sel.value) {
+            sessionStorage.setItem('pos_selected_concern_id', sel.value);
+        }
+    });
+    document.querySelectorAll('.alert-danger').forEach(function(alertEl) {
+        if ((alertEl.textContent || '').includes('Cashier shift is closed') && !alertEl.querySelector('.btn-open-shift-redirect')) {
+            alertEl.classList.add('d-flex', 'align-items-center', 'justify-content-between', 'flex-wrap', 'gap-2');
+            const urlParams = new URLSearchParams(window.location.search);
+            const selectedCid = urlParams.get('concern_id') || sessionStorage.getItem('pos_selected_concern_id') || '';
+            const btn = document.createElement('a');
+            btn.href = <?= json_encode(\App\Core\Controller::url('/m/cash_flow')) ?> + (selectedCid ? ('?concern_id=' + encodeURIComponent(selectedCid)) : '');
+            btn.className = 'btn btn-sm btn-warning fw-semibold ms-auto me-3 btn-open-shift-redirect';
+            btn.innerHTML = '<i class="bi bi-wallet2 me-1"></i> Open Shift in Cash &amp; Flow';
+            alertEl.appendChild(btn);
+        }
+    });
+});
 (function () {
     const viewBody = document.getElementById('viewPosInvoiceBody');
     const viewSubtitle = document.getElementById('viewPosInvoiceSubtitle');

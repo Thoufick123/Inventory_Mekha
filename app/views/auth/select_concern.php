@@ -101,15 +101,18 @@
                 $isActiveCid = ($currentCid == $c['id']);
             ?>
                 <div class="col-md-6 col-12">
-                    <form action="<?= \App\Core\Controller::url('/select-concern') ?>" method="POST" class="h-100">
+                    <form action="<?= \App\Core\Controller::url('/select-concern') ?>" method="POST" class="h-100 select-concern-form">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
                         <input type="hidden" name="concern_id" value="<?= (int)$c['id'] ?>">
 
                         <div class="concern-box <?= $isShop ? 'shop-box' : '' ?>" onclick="this.closest('form').submit();">
                             <div class="d-flex justify-content-between align-items-start mb-2">
-                                <span class="badge font-monospace <?= $isShop ? 'bg-success' : 'bg-primary' ?>">
-                                    <?= htmlspecialchars($c['code']) ?>
-                                </span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input class="form-check-input mt-0" type="checkbox" checked onclick="event.stopPropagation();" aria-label="All concern data selected">
+                                    <span class="badge font-monospace <?= $isShop ? 'bg-success' : 'bg-primary' ?>">
+                                        <?= htmlspecialchars($c['code']) ?>
+                                    </span>
+                                </div>
                                 <?php if ($isShop): ?>
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
                                         <i class="bi bi-cart3 me-1"></i> Retail Shop
@@ -143,6 +146,13 @@
                     </form>
                 </div>
             <?php endforeach; ?>
+        </div>
+
+        <div class="mt-4">
+            <button type="button" class="btn btn-primary w-100 fw-bold py-2 d-flex align-items-center justify-content-center gap-2" onclick="document.querySelector('.select-concern-form')?.submit();">
+                <span>Go</span>
+                <i class="bi bi-arrow-right"></i>
+            </button>
         </div>
 
         <div class="text-center mt-4 pt-3 border-top">

@@ -108,6 +108,22 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     </div>
 
                     <div class="row g-2 mb-2 align-items-end">
+                        <?php if (!\App\Core\Auth::concernId() && !empty($selectedCid)): ?>
+                            <input type="hidden" name="bill_concern_id" value="<?= (int)$selectedCid ?>">
+                        <?php endif; ?>
+                        <?php if (empty($selectedCid) && !empty($concernsList)): ?>
+                        <div class="col-12">
+                            <label for="pos_bill_concern" class="form-label text-secondary small fw-bold mb-1">BILL CONCERN *</label>
+                            <select name="bill_concern_id" id="pos_bill_concern" class="form-select" required style="border-radius: 8px; font-size: 0.88rem;">
+                                <option value="">-- Select Concern for this Bill --</option>
+                                <?php foreach ($concernsList as $conOpt): ?>
+                                    <option value="<?= (int)$conOpt['id'] ?>" <?= (!empty($editData) && (int)($editData['concern_id'] ?? 0) === (int)$conOpt['id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($conOpt['name']) ?> (<?= htmlspecialchars($conOpt['code']) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <?php endif; ?>
                         <div class="col-12">
                             <label class="form-label text-secondary small fw-bold mb-1">BILLING FOR</label>
                             <div class="d-flex gap-2" id="billing_party_buttons" role="group" aria-label="Billing party type">
@@ -2540,6 +2556,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function syncPosAvailableStockCheckboxes() {
         const rows = Array.from(document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row'));
+        const billConcernSel = document.getElementById('pos_bill_concern');
+        const selectedBillConcernId = billConcernSel ? Number(billConcernSel.value || 0) : 0;
         let visibleCount = 0;
         let checkedVisibleCount = 0;
         rows.forEach(row => {
@@ -2561,6 +2579,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function filterPosAvailableStocks() {
         const rows = Array.from(document.querySelectorAll('#posAvailableStockTbody tr.pos-stock-row'));
+        const billConcernSel = document.getElementById('pos_bill_concern');
+        const selectedBillConcernId = billConcernSel ? Number(billConcernSel.value || 0) : 0;
         const qCat = (document.getElementById('posFilterCategory')?.value || '').trim().toLowerCase();
         const qSub = (document.getElementById('posFilterSubcategory')?.value || '').trim().toLowerCase();
         const qSsub = (document.getElementById('posFilterSubSubcategory')?.value || '').trim().toLowerCase();
@@ -2572,6 +2592,10 @@ document.addEventListener('DOMContentLoaded', function() {
         let visibleCount = 0;
 
         rows.forEach(row => {
+            if (billConcernSel && selectedBillConcernId > 0 && Number(row.dataset.concernId || 0) !== selectedBillConcernId) {
+                row.style.display = 'none';
+                return;
+            }
             const oCat = row.dataset.category || '';
             const oSub = row.dataset.subcategory || '';
             const oSsub = row.dataset.subsubcategory || '';

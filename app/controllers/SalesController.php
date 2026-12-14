@@ -1040,6 +1040,8 @@ class SalesController extends Controller {
         $this->render('concern/billing_overview', [
             'pageTitle' => 'POS Billing',
             'currentModule' => 'billing',
+            'selectedCid' => $cid,
+            'concernsList' => !$cid ? DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC") : [],
             'summary' => $summary,
             'collectionRate' => $collectionRate,
             'invoices' => $invoices,
@@ -1218,12 +1220,15 @@ class SalesController extends Controller {
             }
         }
         if (!$cid && Auth::isSuperAdmin()) {
-            $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
+            $billConcernId = (int)($_GET['bill_concern_id'] ?? 0);
+            if ($billConcernId > 0 && DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$billConcernId])) {
+                $cid = $billConcernId;
+            }
         }
         $posSettings = \App\Services\SettingsService::getGroup('pos');
         $generalSettings = \App\Services\SettingsService::getGroup('general');
         $requireOpenShift = ($posSettings['require_open_shift'] ?? '1') === '1';
-        if ($requireOpenShift && $printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift($cid ? (int)$cid : null)) {
+        if ($cid && $requireOpenShift && $printId <= 0 && $editInvoiceId <= 0 && !$this->getOpenCashierShift((int)$cid)) {
             $this->flash('error', 'Cashier shift is closed. Please open a shift in Cash & Cash Flow before creating POS bills.');
             $this->redirect('/m/billing');
             return;
@@ -1519,6 +1524,7 @@ class SalesController extends Controller {
                 'items' => $editItems,
             ];
         }
+        $concernsList = !$cid ? DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC") : [];
         $this->render('concern/billing', [
             'pageTitle'        => 'POS Billing Terminal',
             'currentModule'    => 'billing',
@@ -1527,6 +1533,7 @@ class SalesController extends Controller {
             'invoices'         => $invoices,
             'variants'         => $variants,
             'selectedCid'      => $cid,
+            'concernsList'     => $concernsList,
             'printInvoice'     => $printInvoice,
             'printItems'       => $printItems,
             'customerChannels' => $customerChannels,
@@ -2233,6 +2240,12 @@ class SalesController extends Controller {
         if ($cid && !DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$cid])) {
             $cid = null;
         }
+        if (!$cid && Auth::isSuperAdmin()) {
+            $billConcernId = (int)($_POST['bill_concern_id'] ?? 0);
+            if ($billConcernId > 0 && DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$billConcernId])) {
+                $cid = $billConcernId;
+            }
+        }
         $cartItemsRawForCid = json_decode((string)($_POST['cart_items_json'] ?? '[]'), true);
         if (!$cid && Auth::isSuperAdmin() && is_array($cartItemsRawForCid) && !empty($cartItemsRawForCid[0]['id'])) {
             $firstVariantCid = (int)DB::fetchValue("SELECT concern_id FROM variants WHERE id = ?", [(int)$cartItemsRawForCid[0]['id']]);
@@ -2242,6 +2255,12 @@ class SalesController extends Controller {
         }
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: null;
+        }
+        if (!$cid && Auth::isSuperAdmin()) {
+            $billConcernId = (int)($_GET['bill_concern_id'] ?? 0);
+            if ($billConcernId > 0 && DB::fetchValue("SELECT id FROM concerns WHERE id = ? AND status = 'active'", [$billConcernId])) {
+                $cid = $billConcernId;
+            }
         }
         $posSettings = \App\Services\SettingsService::getGroup('pos');
         $requireOpenShift = ($posSettings['require_open_shift'] ?? '1') === '1';

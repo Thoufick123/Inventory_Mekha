@@ -463,7 +463,15 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             $taxVal = (float)($f['tax_amount'] ?? 0);
                             $totalVal = (float)($f['total_price'] ?? 0) + $taxVal;
                             $gstType = $f['gst_type'] ?? ($gstRate == 0 && $taxVal <= 0 ? 'Exempted' : 'GST');
-                            $productCode = trim((string)($f['variant_product_code'] ?? ($f['item_code'] ?? '')));
+                            $rawProductCode = trim((string)($f['variant_product_code'] ?? ''));
+                            if ($rawProductCode === '') {
+                                $rawProductCode = trim((string)($f['item_code'] ?? ''));
+                            }
+                            $variantId = (int)($f['variant_id'] ?? 0);
+                            $productCode = preg_match('/^\d+$/', $rawProductCode)
+                                ? (\App\Services\QrService::formatBrandVariantCode($variantId)
+                                    ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT)))
+                                : ($rawProductCode ?: \App\Services\QrService::formatBrandVariantCode($variantId));
                             $hierarchyPath = trim((string)($f['catalog_hierarchy_path'] ?? ($f['category_name'] ?? '')));
                             $styleCode = trim((string)($f['catalog_style_code'] ?? ''));
                             $variantAttrs = !empty($f['variant_attributes']) ? json_decode((string)$f['variant_attributes'], true) : [];
