@@ -769,6 +769,11 @@ if (!in_array('shipping_amount', $invoiceCols, true)) {
     $invoiceCols[] = 'shipping_amount';
     echo "  + Added `shipping_amount` to `sales_invoices`\n";
 }
+if (!in_array('round_off_amount', $invoiceCols, true)) {
+    DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `round_off_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `net_amount`");
+    $invoiceCols[] = 'round_off_amount';
+    echo "  + Added `round_off_amount` to `sales_invoices`\n";
+}
 if (!in_array('paid_amount', $invoiceCols, true)) {
     DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `paid_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `payment_status`");
     $invoiceCols[] = 'paid_amount';

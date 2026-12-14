@@ -59,6 +59,7 @@ final class PosBillingCalculator {
 
         return [
             'net_amount' => $netAmount,
+            'round_off_amount' => round($netAmount - $exactNetAmount, 2),
             'paid_amount' => $paidAmount,
             'balance_due' => round($netAmount - $paidAmount, 2),
         ];

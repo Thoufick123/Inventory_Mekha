@@ -576,6 +576,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <div class="text-secondary" style="font-size: 0.65rem;">
                                     Incl. GST &amp; disc.
                                 </div>
+                                <div id="display_round_off" class="text-light small" style="font-size: 0.65rem; display: none;"></div>
                             </div>
                             <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 1.35rem; color: #38bdf8;">
                                 ₹0.00
@@ -770,6 +771,15 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 $printGstAmount = max(0, (float) $printInvoice['tax_amount']);
                 $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
                 $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
+                $printRoundOffAmount = (float) ($printInvoice['round_off_amount'] ?? 0);
+                if (abs($printRoundOffAmount) < 0.005
+                    && abs((float) ($printInvoice['discount_amount'] ?? 0) - $printCouponDiscountAmount) < 0.005) {
+                    $unroundedTotal = (float) $printInvoice['total_amount']
+                        + $printGstAmount
+                        - $printCouponDiscountAmount
+                        + (float) ($printInvoice['shipping_amount'] ?? 0);
+                    $printRoundOffAmount = round((float) $printInvoice['net_amount'] - $unroundedTotal, 2);
+                }
                 $formatPosGstRate = static function (array $item): string {
                     $rate = max(0, (float) ($item['gst_rate'] ?? 0));
                     $taxableAmount = (float) ($item['total_price'] ?? 0);
@@ -916,6 +926,12 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <span>₹<?= number_format((float) $printInvoice['shipping_amount'], 2) ?></span>
                         </div>
                     <?php endif; ?>
+                    <?php if (abs($printRoundOffAmount) >= 0.005): ?>
+                        <div class="d-flex justify-content-between">
+                            <span>Round Off:</span>
+                            <span><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></span>
+                        </div>
+                    <?php endif; ?>
                     <hr class="my-1">
                     <div class="d-flex justify-content-between fw-bold text-dark pos-net-amount" style="font-size: 1.08rem; font-weight: <?= $thermalBold ? '900' : '700' ?>;">
                         <span>NET AMOUNT:</span>
@@ -1060,6 +1076,9 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         <?php endif; ?>
                         <?php if ((float) ($printInvoice['shipping_amount'] ?? 0) > 0): ?>
                             <tr><th>Shipping</th><td>₹<?= number_format((float) $printInvoice['shipping_amount'], 2) ?></td></tr>
+                        <?php endif; ?>
+                        <?php if (abs($printRoundOffAmount) >= 0.005): ?>
+                            <tr><th>Round Off</th><td><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></td></tr>
                         <?php endif; ?>
                         <tr class="a4-invoice-total"><th>Invoice Total</th><td>₹<?= number_format((float) $printInvoice['net_amount'], 2) ?></td></tr>
                         <tr><th>Amount Paid</th><td>₹<?= number_format((float) ($printInvoice['paid_amount'] ?? 0), 2) ?></td></tr>
@@ -1473,6 +1492,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const badgeDiscount = document.getElementById('badge_discount');
     const displaySavings = document.getElementById('display_savings');
     const displayNetPayable = document.getElementById('display_net_payable');
+    const displayRoundOff = document.getElementById('display_round_off');
     const overallDiscountInput = document.getElementById('pos_overall_discount');
     const shippingAmountInput = document.getElementById('pos_shipping_amount');
     const paymentStatusSelect = document.getElementById('pos_payment_status');
@@ -2856,7 +2876,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
         const overallDiscount = Math.round(Math.min(Math.max(0, itemsTotal - couponDiscount), rawOverallDiscount) * 100) / 100;
         const shippingAmount = Math.max(0, parseFloat(shippingAmountInput ? shippingAmountInput.value : '0') || 0);
-        const netPayable = roundPosNetAmount(Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount);
+        const exactNetPayable = Math.round((Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount) * 100) / 100;
+        const netPayable = roundPosNetAmount(exactNetPayable);
+        const roundOffAmount = Math.round((netPayable - exactNetPayable) * 100) / 100;
         latestNetPayable = netPayable;
 
         // Update displays
@@ -2877,6 +2899,10 @@ document.addEventListener('DOMContentLoaded', function() {
         if (displaySavings) displaySavings.textContent = '₹' + combinedDiscount.toFixed(2);
 
         if (displayNetPayable) displayNetPayable.textContent = '₹' + formatPosNetAmount(netPayable);
+        if (displayRoundOff) {
+            displayRoundOff.textContent = 'Round Off: ' + (roundOffAmount > 0 ? '+' : '-') + '₹' + Math.abs(roundOffAmount).toFixed(2);
+            displayRoundOff.style.display = Math.abs(roundOffAmount) >= 0.005 ? '' : 'none';
+        }
 
         // Update hidden JSON
         if (cartItemsJson) cartItemsJson.value = JSON.stringify(cart);

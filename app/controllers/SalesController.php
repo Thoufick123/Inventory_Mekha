@@ -2718,6 +2718,7 @@ class SalesController extends Controller {
                 (string)($posSettings['net_round_mode'] ?? 'ceil')
             );
             $netPayable = $paymentTotals['net_amount'];
+            $roundOffAmount = $paymentTotals['round_off_amount'];
             $paidAmount = $paymentTotals['paid_amount'];
             $balanceDue = $paymentTotals['balance_due'];
             $splitCashAmount = 0.00;
@@ -2759,6 +2760,7 @@ class SalesController extends Controller {
                 $couponDiscount,
                 $couponMode,
                 $netPayable,
+                $roundOffAmount,
                 $shippingAmount, $paidAmount, $payMethod, $paymentStatus, $customerChannelName, $isDirectBill ? 1 : 0,
                 $billingPartyType === 'company' ? $companyName : null,
                 $billingPartyType === 'company' ? $companyAddress : null,
@@ -2772,7 +2774,7 @@ class SalesController extends Controller {
                     "UPDATE sales_invoices
                      SET customer_id = ?, invoice_date = ?, total_amount = ?, tax_amount = ?, discount_amount = ?,
                          applied_coupon_id = ?, applied_coupon_code = ?, coupon_discount_amount = ?, coupon_mode = ?,
-                         net_amount = ?, shipping_amount = ?, paid_amount = ?, payment_method = ?, payment_status = ?,
+                         net_amount = ?, round_off_amount = ?, shipping_amount = ?, paid_amount = ?, payment_method = ?, payment_status = ?,
                          customer_channel = ?, is_direct_bill = ?, billing_company_name = ?, billing_company_address = ?,
                          billing_company_phone = ?, billing_company_email = ?, billing_company_gstin = ?, notes = ?
                      WHERE id = ? AND concern_id = ? AND voided_at IS NULL",
@@ -2781,8 +2783,8 @@ class SalesController extends Controller {
                 $invoiceId = $editingInvoiceId;
             } else {
                 DB::query(
-                    "INSERT INTO sales_invoices (concern_id, invoice_no, customer_id, invoice_date, total_amount, tax_amount, discount_amount, applied_coupon_id, applied_coupon_code, coupon_discount_amount, coupon_mode, net_amount, shipping_amount, paid_amount, payment_method, payment_status, customer_channel, is_direct_bill, billing_company_name, billing_company_address, billing_company_phone, billing_company_email, billing_company_gstin, notes, created_by, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    "INSERT INTO sales_invoices (concern_id, invoice_no, customer_id, invoice_date, total_amount, tax_amount, discount_amount, applied_coupon_id, applied_coupon_code, coupon_discount_amount, coupon_mode, net_amount, round_off_amount, shipping_amount, paid_amount, payment_method, payment_status, customer_channel, is_direct_bill, billing_company_name, billing_company_address, billing_company_phone, billing_company_email, billing_company_gstin, notes, created_by, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
                     array_merge([$cid, $invoiceNo], $invoiceValues, [Auth::id()])
                 );
                 $invoiceId = (int)DB::lastInsertId();
