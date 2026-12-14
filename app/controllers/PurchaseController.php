@@ -157,6 +157,10 @@ class PurchaseController extends Controller
         $district = trim((string) ($_POST['district'] ?? ''));
         $state = trim((string) ($_POST['state'] ?? ''));
 
+        if (!$cid) {
+            $cid = (int) (DB::fetchValue('SELECT id FROM concerns ORDER BY id ASC LIMIT 1') ?: 0);
+        }
+
         $errors = [];
         if (!$cid || !DB::fetchValue('SELECT id FROM concerns WHERE id = ?', [$cid])) {
             $errors[] = 'Select a valid concern.';
@@ -243,6 +247,10 @@ class PurchaseController extends Controller
         $address = trim((string) ($_POST['address'] ?? ''));
         $district = trim((string) ($_POST['district'] ?? ''));
         $state = trim((string) ($_POST['state'] ?? ''));
+
+        if (!$cid) {
+            $cid = (int) (DB::fetchValue('SELECT id FROM concerns ORDER BY id ASC LIMIT 1') ?: 0);
+        }
 
         $errors = [];
         if (mb_strlen($name) < 2 || mb_strlen($name) > 150) {
