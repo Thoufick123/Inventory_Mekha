@@ -11,7 +11,8 @@ final class PosBillingCalculator {
         float $itemsTotal,
         float $shippingAmount,
         string $paymentStatus,
-        float $advancePaid
+        float $advancePaid,
+        string $roundMode = 'ceil'
     ): array {
         $maxAmount = 9999999999.99;
         if (!is_finite($itemsTotal) || $itemsTotal < 0 || $itemsTotal > $maxAmount) {
@@ -26,8 +27,18 @@ final class PosBillingCalculator {
         if (!in_array($paymentStatus, ['paid', 'partial', 'unpaid'], true)) {
             throw new InvalidArgumentException('Choose a valid payment status.');
         }
+        if (!in_array($roundMode, ['ceil', 'round', 'exact'], true)) {
+            throw new InvalidArgumentException('Choose a valid net amount rounding mode.');
+        }
 
-        $netAmount = round($itemsTotal + $shippingAmount, 2);
+        $exactNetAmount = round($itemsTotal + $shippingAmount, 2);
+        if ($roundMode === 'ceil') {
+            $netAmount = (float)ceil($exactNetAmount);
+        } elseif ($roundMode === 'round') {
+            $netAmount = (float)round($exactNetAmount);
+        } else {
+            $netAmount = $exactNetAmount;
+        }
         if ($netAmount > $maxAmount) {
             throw new InvalidArgumentException('Invoice total exceeds the supported amount.');
         }

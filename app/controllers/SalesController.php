@@ -2714,7 +2714,8 @@ class SalesController extends Controller {
                 round(max(0.0, $grossItemsTotal - $couponDiscount - $overallDiscount), 2),
                 $shippingAmount,
                 $paymentStatus,
-                $advancePaid
+                $advancePaid,
+                (string)($posSettings['net_round_mode'] ?? 'ceil')
             );
             $netPayable = $paymentTotals['net_amount'];
             $paidAmount = $paymentTotals['paid_amount'];

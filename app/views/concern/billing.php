@@ -1513,6 +1513,21 @@ document.addEventListener('DOMContentLoaded', function() {
     const posCouponsPanel = document.getElementById('pos_coupons_panel');
     const posScannerCard = document.getElementById('pos_scanner_card');
     const posBillingForm = document.getElementById('pos_billing_form');
+    const posNetRoundMode = <?= json_encode($netRoundMode, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    function roundPosNetAmount(amount) {
+        const exactAmount = Math.round((Number(amount) || 0) * 100) / 100;
+        if (posNetRoundMode === 'round') return Math.round(exactAmount);
+        if (posNetRoundMode === 'exact') return exactAmount;
+        return Math.ceil(exactAmount);
+    }
+
+    function formatPosNetAmount(amount) {
+        return amount.toLocaleString('en-IN', {
+            minimumFractionDigits: posNetRoundMode === 'exact' ? 2 : 0,
+            maximumFractionDigits: posNetRoundMode === 'exact' ? 2 : 0
+        });
+    }
 
     function setFieldValidation(input, errorElement, message, isValid) {
         input.classList.toggle('is-invalid', !isValid);
@@ -2841,7 +2856,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
         const overallDiscount = Math.round(Math.min(Math.max(0, itemsTotal - couponDiscount), rawOverallDiscount) * 100) / 100;
         const shippingAmount = Math.max(0, parseFloat(shippingAmountInput ? shippingAmountInput.value : '0') || 0);
-        const netPayable = Math.round((Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount) * 100) / 100;
+        const netPayable = roundPosNetAmount(Math.max(0, itemsTotal - couponDiscount - overallDiscount) + shippingAmount);
         latestNetPayable = netPayable;
 
         // Update displays
@@ -2861,7 +2876,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (badgeDiscount) badgeDiscount.textContent = '-₹' + combinedDiscount.toFixed(2);
         if (displaySavings) displaySavings.textContent = '₹' + combinedDiscount.toFixed(2);
 
-        if (displayNetPayable) displayNetPayable.textContent = '₹' + netPayable.toFixed(2);
+        if (displayNetPayable) displayNetPayable.textContent = '₹' + formatPosNetAmount(netPayable);
 
         // Update hidden JSON
         if (cartItemsJson) cartItemsJson.value = JSON.stringify(cart);
@@ -2980,10 +2995,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const amountDue = Math.max(0, netPayable);
-        if (displayAmountDue) displayAmountDue.textContent = '₹' + amountDue.toFixed(2);
+        if (displayAmountDue) displayAmountDue.textContent = '₹' + formatPosNetAmount(amountDue);
 
         const changeReturn = Math.max(0, cashGiven - netPayable);
-        if (displayChangeReturn) displayChangeReturn.textContent = '₹' + changeReturn.toFixed(2);
+        if (displayChangeReturn) displayChangeReturn.textContent = '₹' + formatPosNetAmount(changeReturn);
     }
 
     if (cashCustomerGave) {
