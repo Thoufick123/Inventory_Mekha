@@ -772,10 +772,15 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
                 $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
                 $printRoundOffAmount = (float) ($printInvoice['round_off_amount'] ?? 0);
-                if (abs($printRoundOffAmount) < 0.005
-                    && abs((float) ($printInvoice['discount_amount'] ?? 0) - $printCouponDiscountAmount) < 0.005) {
-                    $unroundedTotal = (float) $printInvoice['total_amount']
-                        + $printGstAmount
+                if (abs((float) ($printInvoice['discount_amount'] ?? 0) - $printCouponDiscountAmount) < 0.005) {
+                    $unroundedItemsTotal = array_reduce(
+                        $printItems,
+                        static fn(float $sum, array $item): float => $sum
+                            + (float) ($item['total_price'] ?? 0)
+                            + (float) ($item['line_gst_amount'] ?? 0),
+                        0.0
+                    );
+                    $unroundedTotal = $unroundedItemsTotal
                         - $printCouponDiscountAmount
                         + (float) ($printInvoice['shipping_amount'] ?? 0);
                     $printRoundOffAmount = round((float) $printInvoice['net_amount'] - $unroundedTotal, 2);
