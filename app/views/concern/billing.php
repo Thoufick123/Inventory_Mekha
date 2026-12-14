@@ -934,7 +934,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     <?php if (abs($printRoundOffAmount) >= 0.005): ?>
                         <div class="d-flex justify-content-between">
                             <span>Round Off:</span>
-                            <span><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></span>
+                            <span class="text-nowrap flex-shrink-0"><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></span>
                         </div>
                     <?php endif; ?>
                     <hr class="my-1">
@@ -1083,7 +1083,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <tr><th>Shipping</th><td>₹<?= number_format((float) $printInvoice['shipping_amount'], 2) ?></td></tr>
                         <?php endif; ?>
                         <?php if (abs($printRoundOffAmount) >= 0.005): ?>
-                            <tr><th>Round Off</th><td><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></td></tr>
+                            <tr><th>Round Off</th><td style="white-space: nowrap;"><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></td></tr>
                         <?php endif; ?>
                         <tr class="a4-invoice-total"><th>Invoice Total</th><td>₹<?= number_format((float) $printInvoice['net_amount'], 2) ?></td></tr>
                         <tr><th>Amount Paid</th><td>₹<?= number_format((float) ($printInvoice['paid_amount'] ?? 0), 2) ?></td></tr>
