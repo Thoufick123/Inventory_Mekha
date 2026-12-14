@@ -2488,6 +2488,7 @@ class SalesController extends Controller {
             // 2. Calculate Totals
             $taxableSubtotal = 0.00;
             $taxTotal = 0.00;
+            $billedItemsSubtotal = 0.00;
             $discountTotal = 0.00;
             $extraProductsTotal = 0.00;
             $couponProductCount = 0;
@@ -2624,6 +2625,7 @@ class SalesController extends Controller {
 
                 $taxableSubtotal += $line['taxable_amount'];
                 $taxTotal += $line['gst_amount'];
+                $billedItemsSubtotal += $line['billed_amount'];
                 $discountTotal += $line['discount_amount'];
                 if (!empty($item['use_coupon'])) {
                     $couponProductCount++;
@@ -2689,7 +2691,7 @@ class SalesController extends Controller {
                 }
             }
 
-            $grossItemsTotal = round($taxableSubtotal + $taxTotal, 2);
+            $grossItemsTotal = round($billedItemsSubtotal, 2);
             $appliedCouponId = (int)($_POST['applied_coupon_id'] ?? 0);
             $appliedCouponCode = null;
             $couponDiscount = 0.00;

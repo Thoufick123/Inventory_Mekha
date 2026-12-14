@@ -576,7 +576,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                 <div class="text-secondary" style="font-size: 0.65rem;">
                                     Incl. GST &amp; disc.
                                 </div>
-                                <div id="display_round_off" class="text-light small" style="font-size: 0.65rem; display: none;"></div>
+                                <div id="display_round_off" class="text-light small" style="font-size: 0.65rem; white-space: nowrap; display: none;"></div>
                             </div>
                             <div class="fw-bold font-monospace" id="display_net_payable" style="font-size: 1.35rem; color: #38bdf8;">
                                 ₹0.00
@@ -827,12 +827,12 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 <div class="py-2 border-bottom">
                     <table class="w-100 thermal-receipt-items" style="font-size: 0.72rem; table-layout: fixed;">
                         <colgroup>
-                            <col style="width: 20%;">
-                            <?php if ($receiptOptions['receipt_show_quantity']): ?><col style="width: 7%;"><?php endif; ?>
-                            <?php if ($receiptOptions['receipt_show_mrp']): ?><col style="width: 17%;"><?php endif; ?>
-                            <?php if ($receiptOptions['receipt_show_selling']): ?><col style="width: 27%;"><?php endif; ?>
-                            <?php if ($receiptOptions['receipt_show_gst']): ?><col style="width: 10%;"><?php endif; ?>
                             <col style="width: 19%;">
+                            <?php if ($receiptOptions['receipt_show_quantity']): ?><col style="width: 7%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_mrp']): ?><col style="width: 16%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_selling']): ?><col style="width: 24%;"><?php endif; ?>
+                            <?php if ($receiptOptions['receipt_show_gst']): ?><col style="width: 10%;"><?php endif; ?>
+                            <col style="width: 24%;">
                         </colgroup>
                         <thead>
                             <tr class="text-dark fw-bold border-bottom">
@@ -878,7 +878,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                                     ?>
                                     <?php if ($receiptOptions['receipt_show_selling']): ?><td class="text-end thermal-receipt-selling-price">₹<?= number_format((float) $it['selling_price'], 2) ?><?php if ($receiptOptions['receipt_show_discounts'] && $itemDiscountPerUnit > 0.05): ?><span>(-<?= fmod($itemDiscountPerUnit, 1.0) == 0.0 ? number_format($itemDiscountPerUnit, 0) : number_format($itemDiscountPerUnit, 2) ?>)</span><?php endif; ?></td><?php endif; ?>
                                     <?php if ($receiptOptions['receipt_show_gst']): ?><td class="text-end"><?= htmlspecialchars($formatPosGstRate($it), ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
-                                    <td class="text-end">₹<?= number_format((float) $it['total_price'] + (float) $it['line_gst_amount'], 2) ?></td>
+                                    <td class="text-end thermal-receipt-billed-amount" style="white-space: nowrap;">₹<?= number_format((float) $it['total_price'] + (float) $it['line_gst_amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -932,9 +932,9 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         </div>
                     <?php endif; ?>
                     <?php if (abs($printRoundOffAmount) >= 0.005): ?>
-                        <div class="d-flex justify-content-between">
+                        <div class="d-flex justify-content-between thermal-receipt-round-off-row">
                             <span>Round Off:</span>
-                            <span class="text-nowrap flex-shrink-0"><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></span>
+                            <span class="thermal-receipt-round-off-amount" style="white-space: nowrap; flex-shrink: 0;"><?= $printRoundOffAmount > 0 ? '+' : '-' ?>₹<?= number_format(abs($printRoundOffAmount), 2) ?></span>
                         </div>
                     <?php endif; ?>
                     <hr class="my-1">
@@ -2875,7 +2875,9 @@ document.addEventListener('DOMContentLoaded', function() {
             totalItemsCount += Math.max(1, parseInt(item.qty, 10) || 1);
         });
 
-        const itemsTotal = Math.round((taxableSubtotal + totalGst) * 100) / 100;
+        const itemsTotal = Math.round(cart.reduce((sum, item) => {
+            return sum + calculateLineAmounts(item).billedAmount;
+        }, 0) * 100) / 100;
         const couponResult = evaluateCouponDiscount(itemsTotal);
         const couponDiscount = couponResult.discount;
         const rawOverallDiscount = Math.max(0, parseFloat(overallDiscountInput ? overallDiscountInput.value : '0') || 0);
@@ -3624,7 +3626,10 @@ function printReceiptArea(format) {
             #thermal_receipt_print_area .pt-2{padding-top:3px!important}
             #thermal_receipt_print_area table{width:100%;table-layout:fixed;font-size:8.5px!important;font-weight:<?= $thermalWeight ?>!important;color:#000!important}
             #thermal_receipt_print_area .thermal-receipt-items th,#thermal_receipt_print_area .thermal-receipt-items td{padding:2px 1px;overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;color:#000!important;font-weight:<?= $thermalWeight ?>!important}
-            #thermal_receipt_print_area .thermal-receipt-items td.thermal-receipt-selling-price{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+            #thermal_receipt_print_area .thermal-receipt-items td.thermal-receipt-selling-price,
+            #thermal_receipt_print_area .thermal-receipt-items td.thermal-receipt-billed-amount{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important}
+            #thermal_receipt_print_area .thermal-receipt-round-off-row{flex-wrap:nowrap!important;justify-content:space-between}
+            #thermal_receipt_print_area .thermal-receipt-round-off-amount{white-space:nowrap!important;flex-shrink:0}
             #thermal_receipt_print_area .thermal-receipt-items th{line-height:1.1;font-weight:<?= $thermalBold ? '800' : '600' ?>!important}
             #thermal_receipt_print_area .d-flex{gap:4px;flex-wrap:wrap}`;
 
