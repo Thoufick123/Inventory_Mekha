@@ -239,9 +239,6 @@ class CatalogMappingController extends Controller
         $variantDetails = \App\Services\VariantService::getVariantDetailsList($cid);
 
         $stockAlertCid = (int) ($_GET['stock_alert_concern_id'] ?? $cid ?? 0);
-        if ($stockAlertCid <= 0 && Auth::isSuperAdmin()) {
-            $stockAlertCid = (int) (DB::fetchValue("SELECT id FROM concerns ORDER BY id ASC LIMIT 1") ?: 0);
-        }
 
         $this->render('concern/catalog_mapping', [
             'pageTitle' => 'Catalog Management',
