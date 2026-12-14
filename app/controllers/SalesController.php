@@ -2162,14 +2162,59 @@ class SalesController extends Controller {
     }
 
     private function ensurePosRoundOffColumn(): void {
-        $schemaKey = 'pos_invoice_round_off';
+        $schemaKey = 'pos_invoice_money_precision_v1';
         if (\App\Core\SchemaGuard::isReady($schemaKey)) {
             return;
         }
 
-        $invoiceColumns = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoices`"), 'Field');
-        if (!in_array('round_off_amount', $invoiceColumns, true)) {
+        $invoiceColumnRows = DB::fetchAll("SHOW COLUMNS FROM `sales_invoices`");
+        $invoiceColumns = [];
+        foreach ($invoiceColumnRows as $column) {
+            $invoiceColumns[$column['Field']] = strtolower((string) $column['Type']);
+        }
+        if (!isset($invoiceColumns['round_off_amount'])) {
             DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `round_off_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `net_amount`");
+            $invoiceColumns['round_off_amount'] = 'decimal(12,2)';
+        }
+
+        $invoiceMoneyDefinitions = [
+            'total_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'tax_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'discount_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'coupon_discount_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'net_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'round_off_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'shipping_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+            'paid_amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
+        ];
+        $invoiceAlterations = [];
+        foreach ($invoiceMoneyDefinitions as $column => $definition) {
+            if (isset($invoiceColumns[$column]) && !preg_match('/^decimal\\(\\d+,2\\)$/', $invoiceColumns[$column])) {
+                $invoiceAlterations[] = "MODIFY COLUMN `{$column}` {$definition}";
+            }
+        }
+        if ($invoiceAlterations) {
+            DB::query("ALTER TABLE `sales_invoices` " . implode(', ', $invoiceAlterations));
+        }
+
+        $itemColumnRows = DB::fetchAll("SHOW COLUMNS FROM `sales_invoice_items`");
+        $itemColumns = [];
+        foreach ($itemColumnRows as $column) {
+            $itemColumns[$column['Field']] = strtolower((string) $column['Type']);
+        }
+        $itemMoneyDefinitions = [
+            'unit_price' => 'DECIMAL(12,2) NOT NULL',
+            'total_price' => 'DECIMAL(12,2) NOT NULL',
+            'gst_amount' => 'DECIMAL(12,2) NULL',
+        ];
+        $itemAlterations = [];
+        foreach ($itemMoneyDefinitions as $column => $definition) {
+            if (isset($itemColumns[$column]) && !preg_match('/^decimal\\(\\d+,2\\)$/', $itemColumns[$column])) {
+                $itemAlterations[] = "MODIFY COLUMN `{$column}` {$definition}";
+            }
+        }
+        if ($itemAlterations) {
+            DB::query("ALTER TABLE `sales_invoice_items` " . implode(', ', $itemAlterations));
         }
         \App\Core\SchemaGuard::markReady($schemaKey);
     }
@@ -4202,6 +4247,14 @@ class SalesController extends Controller {
             [$printId]
         );
         foreach ($printItems as &$printItem) {
+            $storedLineGst = (float) ($printItem['line_gst_amount'] ?? 0);
+            $gstRate = max(0, (float) ($printItem['gst_rate'] ?? 0));
+            $calculatedLineGst = round((float) ($printItem['total_price'] ?? 0) * $gstRate / 100, 2);
+            if ($gstRate > 0
+                && abs($storedLineGst - round($storedLineGst)) < 0.005
+                && abs($calculatedLineGst - $storedLineGst) >= 0.005) {
+                $printItem['line_gst_amount'] = $calculatedLineGst;
+            }
             $variantAttributes = json_decode((string)($printItem['variant_attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
             $hsnCode = trim((string)($printItem['hsn_code'] ?? ''));

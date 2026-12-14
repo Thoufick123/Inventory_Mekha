@@ -768,7 +768,18 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                 if (preg_match('/GST Type:\s*(both|igst|exempt)/i', (string) ($printInvoice['notes'] ?? ''), $gstTypeMatch)) {
                     $printGstType = strtolower($gstTypeMatch[1]);
                 }
-                $printGstAmount = max(0, (float) $printInvoice['tax_amount']);
+                $hasRatedPrintItems = array_reduce(
+                    $printItems,
+                    static fn(bool $hasRate, array $item): bool => $hasRate || (float) ($item['gst_rate'] ?? 0) > 0,
+                    false
+                );
+                $printGstAmount = $hasRatedPrintItems
+                    ? array_reduce(
+                        $printItems,
+                        static fn(float $sum, array $item): float => $sum + (float) ($item['line_gst_amount'] ?? 0),
+                        0.0
+                    )
+                    : max(0, (float) $printInvoice['tax_amount']);
                 $printCgstAmount = $printGstType === 'both' ? round($printGstAmount / 2, 2) : 0;
                 $printSgstAmount = $printGstType === 'both' ? round($printGstAmount - $printCgstAmount, 2) : 0;
                 $printRoundOffAmount = (float) ($printInvoice['round_off_amount'] ?? 0);
