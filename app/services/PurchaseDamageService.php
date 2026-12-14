@@ -1270,8 +1270,8 @@ class PurchaseDamageService
             $supplierId = !empty($source['supplier_id']) ? (int) $source['supplier_id'] : null;
             if (!$supplierId && !empty($record['supplier_name'])) {
                 $matchedSupplierId = DB::fetchValue(
-                    'SELECT id FROM suppliers WHERE concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1',
-                    [$concernId, (string) $record['supplier_name']]
+                    'SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = \'active\' ORDER BY (concern_id = ?) DESC, id ASC LIMIT 1',
+                    [(string) $record['supplier_name'], $concernId]
                 );
                 $supplierId = $matchedSupplierId ? (int) $matchedSupplierId : null;
             }

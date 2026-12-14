@@ -1754,8 +1754,6 @@ if ($hasPrefill && !empty($existingItems)) {
 (function () {
     const suppliersCatalog = <?= json_encode(array_values($suppliers ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const supplierSelect = document.getElementById('supplierSelect');
-    const targetConcernSelect = document.getElementById('billConcernId');
-    const fixedConcernId = <?= json_encode((int) ($selectedCid ?? 0)) ?>;
     const canEditSupplier = <?= json_encode($canEditSupplier ?? false) ?>;
     const canDeleteSupplier = <?= json_encode($canDeleteSupplier ?? false) ?>;
     const searchInput = document.getElementById('supplierSearchInput');
@@ -1768,13 +1766,7 @@ if ($hasPrefill && !empty($existingItems)) {
     };
 
     const getVisibleSuppliers = function () {
-        const concernId = targetConcernSelect
-            ? String(targetConcernSelect.value || '')
-            : String(fixedConcernId || '');
-        if (!concernId) return suppliersCatalog;
-        return suppliersCatalog.filter(function (sup) {
-            return String(sup.concern_id || '') === concernId;
-        });
+        return suppliersCatalog;
     };
 
     const findSupplierById = function (id) {
@@ -1783,7 +1775,7 @@ if ($hasPrefill && !empty($existingItems)) {
     };
 
     const syncViewButton = function () {
-        // Keep View available for the selected supplier or current concern's directory.
+        // Keep View available for the selected supplier or shared directory.
         if (viewBtn) viewBtn.disabled = false;
     };
 
@@ -1812,9 +1804,7 @@ if ($hasPrefill && !empty($existingItems)) {
         if (matches.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'dropdown-item-text text-muted small py-2';
-            empty.textContent = targetConcernSelect && !targetConcernSelect.value
-                ? 'Choose a target concern first.'
-                : 'No matching suppliers found.';
+            empty.textContent = 'No matching suppliers found.';
             menu.appendChild(empty);
         } else {
             matches.forEach(function (sup) {
@@ -1930,9 +1920,7 @@ if ($hasPrefill && !empty($existingItems)) {
             const td = document.createElement('td');
             td.colSpan = (canEditSupplier || canDeleteSupplier) ? 10 : 9;
             td.className = 'text-center text-muted py-3';
-            td.textContent = targetConcernSelect && !targetConcernSelect.value
-                ? 'Choose a target concern to view its suppliers.'
-                : 'No suppliers found for this concern.';
+            td.textContent = 'No suppliers found.';
             tr.appendChild(td);
             tbody.appendChild(tr);
             return;
@@ -2002,27 +1990,6 @@ if ($hasPrefill && !empty($existingItems)) {
         if (filterEl) filterEl.value = '';
         renderSupplierDirectory('');
     };
-
-    if (targetConcernSelect) {
-        targetConcernSelect.addEventListener('change', function () {
-            if (!findSupplierById(supplierSelect.value)) {
-                supplierSelect.value = '';
-                searchInput.value = '';
-                searchInput.setCustomValidity('');
-                syncViewButton();
-            }
-            if (menu.classList.contains('show')) {
-                renderSuggestions(searchInput.value);
-            }
-            const listPane = document.getElementById('viewSupListPane');
-            const detailsPane = document.getElementById('viewSupDetailsPane');
-            if (listPane && listPane.style.display !== 'none') {
-                renderSupplierDirectory(document.getElementById('viewSupDirectoryFilter')?.value || '');
-            } else if (detailsPane && detailsPane.style.display !== 'none' && !supplierSelect.value) {
-                showSupplierDirectoryPane();
-            }
-        });
-    }
 
     const dirFilter = document.getElementById('viewSupDirectoryFilter');
     if (dirFilter) {

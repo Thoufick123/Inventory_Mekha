@@ -22,7 +22,7 @@ class ConcernDashboardController extends Controller {
                 [$cid]
             );
             $totalCustomers = (int)DB::fetchValue("SELECT COUNT(*) FROM customers WHERE concern_id = ?", [$cid]);
-            $totalSuppliers = (int)DB::fetchValue("SELECT COUNT(*) FROM suppliers WHERE concern_id = ?", [$cid]);
+            $totalSuppliers = (int)DB::fetchValue("SELECT COUNT(*) FROM suppliers");
             $cashBalance = (float)DB::fetchValue("SELECT COALESCE(SUM(balance), 0) FROM cash_accounts WHERE concern_id = ?", [$cid]);
 
             $recentLedger = DB::fetchAll(

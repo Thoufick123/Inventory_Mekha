@@ -14,6 +14,7 @@ require_once __DIR__ . '/../app/core/Autoloader.php';
 
 use App\Core\Auth;
 use App\Core\DB;
+use App\Models\Supplier;
 use App\Services\BackupService;
 use App\Services\DocumentNumberService;
 use App\Services\NumberSeries;
@@ -87,6 +88,12 @@ try {
         Auth::id() === 1 && Auth::concernId() === 1 && !Auth::isSuperAdmin()
         && Auth::can('pos_billing', 'add') && !Auth::can('pos_billing', 'delete') && !Auth::can('admin_dashboard', 'view'),
         'Auth tenant & role permission isolation'
+    );
+    $supplierModel = new Supplier();
+    assertTrue(
+        count($supplierModel->all('id ASC')) === 2
+        && (int)($supplierModel->find(2)['concern_id'] ?? 0) === 2,
+        'Supplier master is globally visible across concerns'
     );
 
     // 2. StockService::move(), cross-tenant isolation, negative prevention & CHECK constraint

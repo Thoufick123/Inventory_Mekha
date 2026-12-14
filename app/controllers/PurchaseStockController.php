@@ -332,13 +332,8 @@ class PurchaseStockController extends Controller {
 
         // Supplier filter list
         $supSql = "SELECT id, name, company_name FROM suppliers";
-        $supParams = [];
-        if ($selectedCid) {
-            $supSql .= " WHERE concern_id = ?";
-            $supParams[] = $selectedCid;
-        }
         $supSql .= " ORDER BY name ASC";
-        $suppliers = DB::fetchAll($supSql, $supParams);
+        $suppliers = DB::fetchAll($supSql);
 
         $allConcerns = $isSuperAdmin ? DB::fetchAll("SELECT id, name, code FROM concerns ORDER BY name ASC") : [];
         $canEditRollStock = $isSuperAdmin || Auth::can('purchase_stocks', 'edit');
@@ -624,7 +619,7 @@ class PurchaseStockController extends Controller {
         if ($supplierId <= 0) {
             $supplierId = null;
         } else {
-            $validSup = DB::fetchValue("SELECT id FROM suppliers WHERE id = ? AND concern_id = ?", [$supplierId, $concernId]);
+            $validSup = DB::fetchValue("SELECT id FROM suppliers WHERE id = ? AND status = 'active'", [$supplierId]);
             if (!$validSup) {
                 $supplierId = null;
             }

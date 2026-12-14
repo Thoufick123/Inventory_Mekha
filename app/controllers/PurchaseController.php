@@ -182,18 +182,18 @@ class PurchaseController extends Controller
         if (mb_strlen($district) < 2 || mb_strlen($state) < 2) {
             $errors[] = 'Enter a valid district and state.';
         }
-        if (!$errors && DB::fetchValue('SELECT id FROM suppliers WHERE concern_id = ? AND phone = ? LIMIT 1', [$cid, $phone])) {
-            $errors[] = 'A supplier with this phone number is already registered in this concern.';
+        if (!$errors && DB::fetchValue('SELECT id FROM suppliers WHERE phone = ? LIMIT 1', [$phone])) {
+            $errors[] = 'A supplier with this phone number is already registered.';
         }
-        if (!$errors && $gstin !== '' && DB::fetchValue('SELECT id FROM suppliers WHERE concern_id = ? AND gstin = ? LIMIT 1', [$cid, $gstin])) {
-            $errors[] = 'A supplier with this GSTIN is already registered in this concern.';
+        if (!$errors && $gstin !== '' && DB::fetchValue('SELECT id FROM suppliers WHERE gstin = ? LIMIT 1', [$gstin])) {
+            $errors[] = 'A supplier with this GSTIN is already registered.';
         }
         if ($errors) {
             $this->renderJson(['success' => false, 'message' => implode(' ', $errors)], 422);
             return;
         }
 
-        $code = 'SUP-' . str_pad((string) ((int) DB::fetchValue('SELECT COUNT(*) FROM suppliers WHERE concern_id = ?', [$cid]) + 1), 3, '0', STR_PAD_LEFT);
+        $code = 'SUP-' . str_pad((string) ((int) DB::fetchValue('SELECT COUNT(*) FROM suppliers') + 1), 3, '0', STR_PAD_LEFT);
         DB::query(
             "INSERT INTO suppliers (concern_id, code, name, company_name, phone, email, gstin, address, city, district, state, status)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')",
@@ -227,10 +227,7 @@ class PurchaseController extends Controller
         }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
-        $cid = Auth::concernId();
-        $existing = $cid
-            ? DB::fetch('SELECT * FROM suppliers WHERE id = ? AND concern_id = ?', [$id, $cid])
-            : DB::fetch('SELECT * FROM suppliers WHERE id = ?', [$id]);
+        $existing = DB::fetch('SELECT * FROM suppliers WHERE id = ?', [$id]);
 
         if (!$existing) {
             $this->renderJson(['success' => false, 'message' => 'Supplier not found or access denied.'], 404);
@@ -269,11 +266,11 @@ class PurchaseController extends Controller
         if (mb_strlen($district) < 2 || mb_strlen($state) < 2) {
             $errors[] = 'Enter a valid district and state.';
         }
-        if (!$errors && DB::fetchValue('SELECT id FROM suppliers WHERE concern_id = ? AND phone = ? AND id != ? LIMIT 1', [$targetCid, $phone, $id])) {
-            $errors[] = 'A supplier with this phone number is already registered in this concern.';
+        if (!$errors && DB::fetchValue('SELECT id FROM suppliers WHERE phone = ? AND id != ? LIMIT 1', [$phone, $id])) {
+            $errors[] = 'A supplier with this phone number is already registered.';
         }
-        if (!$errors && $gstin !== '' && DB::fetchValue('SELECT id FROM suppliers WHERE concern_id = ? AND gstin = ? AND id != ? LIMIT 1', [$targetCid, $gstin, $id])) {
-            $errors[] = 'A supplier with this GSTIN is already registered in this concern.';
+        if (!$errors && $gstin !== '' && DB::fetchValue('SELECT id FROM suppliers WHERE gstin = ? AND id != ? LIMIT 1', [$gstin, $id])) {
+            $errors[] = 'A supplier with this GSTIN is already registered.';
         }
         if ($errors) {
             $this->renderJson(['success' => false, 'message' => implode(' ', $errors)], 422);
@@ -312,10 +309,7 @@ class PurchaseController extends Controller
         }
 
         $id = (int) ($_POST['supplier_id'] ?? 0);
-        $cid = Auth::concernId();
-        $supplier = $cid
-            ? DB::fetch('SELECT * FROM suppliers WHERE id = ? AND concern_id = ?', [$id, $cid])
-            : DB::fetch('SELECT * FROM suppliers WHERE id = ?', [$id]);
+        $supplier = DB::fetch('SELECT * FROM suppliers WHERE id = ?', [$id]);
 
         if (!$supplier) {
             $this->renderJson(['success' => false, 'message' => 'Supplier not found or access denied.'], 404);
@@ -487,7 +481,7 @@ class PurchaseController extends Controller
         unset($billRow);
 
         if ($cid) {
-            $suppliers = DB::fetchAll("SELECT id, name, company_name FROM suppliers WHERE concern_id = ? AND status = 'active'", [$cid]);
+            $suppliers = DB::fetchAll("SELECT id, name, company_name FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name, price, size FROM variants WHERE concern_id = ? AND status = 'active'", [$cid]);
         } else {
             $suppliers = DB::fetchAll("SELECT id, name, company_name FROM suppliers WHERE status = 'active'");
@@ -510,7 +504,7 @@ class PurchaseController extends Controller
         $cid = Auth::concernId();
 
         if ($cid) {
-            $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
+            $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name, price, size FROM variants WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
             $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
         } else {
@@ -658,7 +652,7 @@ class PurchaseController extends Controller
         );
 
         if ($cid) {
-            $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
+            $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name, price, size FROM variants WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
             $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
         } else {
