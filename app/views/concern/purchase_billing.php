@@ -215,8 +215,8 @@
                 <thead class="table-light">
                     <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                         <th class="ps-3" style="width: 36px;">#</th>
-                        <th>Supplier</th>
                         <th>Inv #</th>
+                        <th>Supplier</th>
                         <th>Date</th>
                         <th>Type</th>
                         <th class="text-center">Items / Qty</th>
@@ -254,15 +254,15 @@
                                 data-inward="<?= $inwStatus ?>">
                                 <td class="ps-3 text-muted"><?= $bIdx++ ?></td>
                                 <td>
+                                    <?php if (!empty($b['supplier_invoice_no'])): ?>
+                                        <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($b['supplier_invoice_no']) ?></span>
+                                    <?php else: ?><span class="text-muted">-</span><?php endif; ?>
+                                </td>
+                                <td>
                                     <div class="fw-bold text-dark"><?= htmlspecialchars($b['supplier_name']) ?></div>
                                     <?php if (!empty($b['concern_name']) && empty($selectedCid)): ?>
                                         <small class="text-muted"><?= htmlspecialchars($b['concern_name']) ?></small>
                                     <?php endif; ?>
-                                </td>
-                                <td>
-                                    <?php if (!empty($b['supplier_invoice_no'])): ?>
-                                        <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($b['supplier_invoice_no']) ?></span>
-                                    <?php else: ?><span class="text-muted">-</span><?php endif; ?>
                                 </td>
                                 <td class="text-nowrap"><?= date('d M Y', strtotime($b['bill_date'])) ?></td>
                                 <td class="text-nowrap">
