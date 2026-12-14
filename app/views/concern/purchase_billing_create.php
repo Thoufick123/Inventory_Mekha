@@ -842,9 +842,10 @@ if ($hasPrefill && !empty($existingItems)) {
                         <label class="form-label small fw-semibold mb-1">Supplier <?= $supplierIsOptional ? '<span class="text-muted">(optional)</span>' : '<span class="text-danger">*</span>' ?></label>
                         <?php
                         $selectedSupplierLabel = '';
-                        if ($hasHeaderPrefill && !empty($bill['supplier_id'])) {
+                        $selectedSupplierId = (int) ($bill['supplier_id'] ?? 0);
+                        if ($selectedSupplierId > 0) {
                             foreach ($suppliers as $sup) {
-                                if ((int) $sup['id'] === (int) $bill['supplier_id']) {
+                                if ((int) $sup['id'] === $selectedSupplierId) {
                                     $selectedSupplierLabel = $sup['name'] . (!empty($sup['company_name']) ? ' (' . $sup['company_name'] . ')' : '');
                                     break;
                                 }
@@ -855,7 +856,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <select name="supplier_id" id="supplierSelect" class="d-none" <?= $supplierIsOptional ? '' : 'required' ?>>
                                 <option value=""><?= $supplierIsOptional ? '-- No supplier --' : '-- Select registered supplier --' ?></option>
                                 <?php foreach ($suppliers as $sup): ?>
-                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= ($hasHeaderPrefill && ($bill['supplier_id'] ?? 0) == $sup['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $sup['id'] ?>" data-concern-id="<?= (int) ($sup['concern_id'] ?? 0) ?>" data-district="<?= htmlspecialchars($sup['district'] ?? '') ?>" <?= $selectedSupplierId === (int) $sup['id'] ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($sup['name']) ?> <?= !empty($sup['company_name']) ? ('(' . htmlspecialchars($sup['company_name']) . ')') : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -921,9 +922,9 @@ if ($hasPrefill && !empty($existingItems)) {
                 </div>
 
                 <?php
-                $defaultGlobalTaxMode = 'Exclude GST';
-                $defaultGlobalGstType = 'Exempted';
-                $defaultGlobalTaxInputType = 'Percentage';
+                $defaultGlobalTaxMode = $bill['tax_mode'] ?? 'Exclude GST';
+                $defaultGlobalGstType = $bill['gst_type'] ?? 'Exempted';
+                $defaultGlobalTaxInputType = $bill['tax_input_type'] ?? 'Percentage';
                 if ($hasHeaderPrefill && !empty($existingItems)) {
                     $firstItem = $existingItems[0];
                     $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Exclude GST';
@@ -958,14 +959,14 @@ if ($hasPrefill && !empty($existingItems)) {
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold mb-1">Tax Mode</label>
-                        <select id="globalTaxMode" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
+                        <select id="globalTaxMode" name="global_tax_mode" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
                             <option value="Exclude GST" <?= $defaultGlobalTaxMode === 'Exclude GST' ? 'selected' : '' ?>>Exclude GST</option>
                             <option value="Include GST" <?= $defaultGlobalTaxMode === 'Include GST' ? 'selected' : '' ?>>Include GST</option>
                         </select>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold mb-1">GST Type</label>
-                        <select id="globalGstType" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
+                        <select id="globalGstType" name="global_gst_type" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
                             <option value="Exempted" <?= $defaultGlobalGstType === 'Exempted' ? 'selected' : '' ?>>Exempted</option>
                             <option value="Both (CGST and SGST)" <?= $defaultGlobalGstType === 'Both (CGST and SGST)' ? 'selected' : '' ?>>Both (CGST & SGST)</option>
                             <option value="CGST" <?= $defaultGlobalGstType === 'CGST' ? 'selected' : '' ?>>CGST</option>
@@ -975,7 +976,7 @@ if ($hasPrefill && !empty($existingItems)) {
                     </div>
                     <div class="col-md-1" id="globalTaxInputTypeWrap" style="<?= $defaultGlobalGstType === 'Exempted' ? 'display:none;' : '' ?>">
                         <label class="form-label small fw-semibold mb-1">Mode</label>
-                        <select id="globalTaxInputType" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
+                        <select id="globalTaxInputType" name="global_tax_input_type" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
                             <option value="Percentage" <?= $defaultGlobalTaxInputType === 'Percentage' ? 'selected' : '' ?>>%</option>
                             <option value="Amount" <?= $defaultGlobalTaxInputType === 'Amount' ? 'selected' : '' ?>>₹</option>
                         </select>

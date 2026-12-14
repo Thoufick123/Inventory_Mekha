@@ -524,6 +524,7 @@ class PurchaseController extends Controller
         $savedDesigns = RollRegistryService::getSavedDesigns($targetCid);
 
         $draftPrefill = null;
+        $validationDraft = null;
         if (!empty($_SESSION['_qty_mismatch_pending']) && empty($_SESSION['_qty_mismatch_pending']['isProductAdding'])) {
             $draftPrefill = $_SESSION['_qty_mismatch_pending'];
             unset($_SESSION['_qty_mismatch_pending']);
@@ -532,11 +533,18 @@ class PurchaseController extends Controller
                 'attachmentPaths' => $draftPrefill['attachmentPaths'] ?? [],
             ];
         }
+        if (!$draftPrefill && isset($_SESSION['_purchase_validation_pending'])) {
+            $pending = $_SESSION['_purchase_validation_pending'];
+            unset($_SESSION['_purchase_validation_pending']);
+            if (is_array($pending) && ($pending['module'] ?? '') === 'purchase_billing') {
+                $validationDraft = $pending;
+            }
+        }
 
         $headerPrefillBill = null;
         $headerPrefillItems = [];
         $isHeaderPrefill = false;
-        if (!$draftPrefill && !empty($_GET['prefill_bill_id'])) {
+        if (!$draftPrefill && !$validationDraft && !empty($_GET['prefill_bill_id'])) {
             $prefillId = (int)$_GET['prefill_bill_id'];
             $hbSql = "SELECT * FROM purchase_bills WHERE id = ?";
             $hbParams = [$prefillId];
@@ -571,9 +579,9 @@ class PurchaseController extends Controller
             'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
             'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
-            'bill' => $draftPrefill['bill'] ?? $headerPrefillBill,
+            'bill' => $draftPrefill['bill'] ?? $validationDraft['bill'] ?? $headerPrefillBill,
             'existingItems' => $draftPrefill['items'] ?? $headerPrefillItems,
-            'isDraftPrefill' => !empty($draftPrefill),
+            'isDraftPrefill' => !empty($draftPrefill) || !empty($validationDraft),
             'isHeaderPrefill' => $isHeaderPrefill,
             'qtyMismatchModal' => !empty($draftPrefill) ? [
                 'warning' => (string) ($draftPrefill['warning'] ?? ''),
@@ -2031,12 +2039,6 @@ class PurchaseController extends Controller
             ];
         }
 
-        if (empty($itemsToInsert)) {
-            $this->flash('error', 'Please enter at least one item with quantity and price.');
-            $this->redirect($createRedirect);
-            return;
-        }
-
         $qtyMismatchWarning = null;
         if ($isProductAddingInvoice && $matchedPurchaseBillQty !== null) {
             $newTotalQty = array_reduce($itemsToInsert, fn($carry, $it) => $carry + (float) ($it['qty'] ?? 0), 0.0);
@@ -2080,6 +2082,46 @@ class PurchaseController extends Controller
             if ($matchedBillAtt) {
                 $attachmentPaths = $this->getBillAttachmentPaths($matchedBillAtt);
             }
+        }
+        if (empty($itemsToInsert)) {
+            $rawTaxRow = [];
+            foreach ([$simpleItemsRaw, $rollsRaw, $garmentOtherRaw, $finishedRaw] as $rawRows) {
+                if (!is_array($rawRows)) {
+                    continue;
+                }
+                foreach ($rawRows as $rawRow) {
+                    if (is_array($rawRow)) {
+                        $rawTaxRow = $rawRow;
+                        break 2;
+                    }
+                }
+            }
+            $attachmentPath = $attachmentPaths[0] ?? null;
+            $_SESSION['_purchase_validation_pending'] = [
+                'module' => $isProductAddingInvoice ? 'product_adding' : 'purchase_billing',
+                'bill' => [
+                    'concern_id' => $cid,
+                    'supplier_id' => $supplierId,
+                    'supplier_invoice_no' => $supplierInvoiceNo,
+                    'bill_date' => $billDate,
+                    'notes' => $notes,
+                    'payment_status' => $paymentStatus,
+                    'payment_method' => $paymentMethod,
+                    'payment_reference' => $paymentReference,
+                    'paid_amount' => $paidAmount,
+                    'fabric_description' => $fabricDescription,
+                    'attachment_path' => $attachmentPath,
+                    'attachment_paths' => empty($attachmentPaths)
+                        ? null
+                        : json_encode($attachmentPaths, JSON_UNESCAPED_SLASHES),
+                    'tax_mode' => $_POST['global_tax_mode'] ?? $rawTaxRow['tax_mode'] ?? 'Exclude GST',
+                    'gst_type' => $_POST['global_gst_type'] ?? $rawTaxRow['gst'] ?? $rawTaxRow['gst_type'] ?? 'Exempted',
+                    'tax_input_type' => $_POST['global_tax_input_type'] ?? $rawTaxRow['tax_input_type'] ?? 'Percentage',
+                ],
+            ];
+            $this->flash('error', 'Please enter at least one item with quantity and price.');
+            $this->redirect($createRedirect);
+            return;
         }
         if (empty($attachmentPaths)) {
             $this->flash('error', 'Tax Invoice / Bill Attachment is required. Please upload at least one invoice file.');

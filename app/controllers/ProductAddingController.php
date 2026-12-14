@@ -288,6 +288,7 @@ class ProductAddingController extends Controller
             $cid ? [$cid] : []
         );
         $draftPrefill = null;
+        $validationDraft = null;
         if ($billId === 0 && !empty($_SESSION['_qty_mismatch_pending']) && !empty($_SESSION['_qty_mismatch_pending']['isProductAdding'])) {
             $draftPrefill = $_SESSION['_qty_mismatch_pending'];
             unset($_SESSION['_qty_mismatch_pending']);
@@ -296,11 +297,18 @@ class ProductAddingController extends Controller
                 'attachmentPaths' => $draftPrefill['attachmentPaths'] ?? [],
             ];
         }
+        if ($billId === 0 && !$draftPrefill && isset($_SESSION['_purchase_validation_pending'])) {
+            $pending = $_SESSION['_purchase_validation_pending'];
+            unset($_SESSION['_purchase_validation_pending']);
+            if (is_array($pending) && ($pending['module'] ?? '') === 'product_adding') {
+                $validationDraft = $pending;
+            }
+        }
 
         $headerPrefillBill = null;
         $headerPrefillItems = [];
         $isHeaderPrefill = false;
-        if ($billId === 0 && !$draftPrefill && !empty($_GET['prefill_bill_id'])) {
+        if ($billId === 0 && !$draftPrefill && !$validationDraft && !empty($_GET['prefill_bill_id'])) {
             $prefillId = (int)$_GET['prefill_bill_id'];
             $hbSql = "SELECT * FROM purchase_bills WHERE id = ?";
             $hbParams = [$prefillId];
@@ -355,9 +363,9 @@ class ProductAddingController extends Controller
             'pageDescription' => 'Record fabric rolls, garment supplies/accessories and finished goods received from vendors.',
             'savedBill' => $savedBill,
             'savedBillItems' => $savedBillItems,
-            'bill' => $draftPrefill['bill'] ?? $headerPrefillBill,
+            'bill' => $draftPrefill['bill'] ?? $validationDraft['bill'] ?? $headerPrefillBill,
             'existingItems' => $draftPrefill['items'] ?? $headerPrefillItems,
-            'isDraftPrefill' => !empty($draftPrefill),
+            'isDraftPrefill' => !empty($draftPrefill) || !empty($validationDraft),
             'isHeaderPrefill' => $isHeaderPrefill,
             'qtyMismatchModal' => !empty($draftPrefill) ? [
                 'warning' => (string) ($draftPrefill['warning'] ?? ''),
