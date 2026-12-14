@@ -181,14 +181,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
                                 <th>Subcategory</th>
-                                <th class="text-center">Code</th>
                                 <th class="text-center" title="Complementary">Free</th>
                                 <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 58px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($subcategories)): ?>
-                                <tr><td colspan="<?= ($canEditHierarchy || $canDeleteHierarchy) ? '4' : '3' ?>" class="text-center py-3 text-muted">No subcategories created.</td></tr>
+                                <tr><td colspan="<?= ($canEditHierarchy || $canDeleteHierarchy) ? '3' : '2' ?>" class="text-center py-3 text-muted">No subcategories created.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($subcategories as $sc): ?>
                                     <?php $isSubComp = !empty($sc['is_complementary']); ?>
@@ -199,9 +198,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 <small class="text-muted">HSN <?= htmlspecialchars($effectiveHsn) ?></small>
                                             <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;">Parent: <span class="badge bg-light text-dark border"><?= htmlspecialchars($sc['category_name']) ?></span></div>
-                                        </td>
-                                        <td class="text-center text-nowrap">
-                                            <span class="badge bg-light text-secondary border font-monospace">[<?= htmlspecialchars($sc['code'] ?: 'SUB') ?>]</span>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
@@ -268,14 +264,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
                             <tr>
                                 <th>Item Name</th>
-                                <th class="text-center">Code</th>
                                 <th class="text-center" title="Complementary">Free</th>
                                 <?php if ($canEditHierarchy || $canDeleteHierarchy): ?><th class="text-center" style="width: 52px;">Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($subSubcategories)): ?>
-                                <tr><td colspan="<?= ($canEditHierarchy || $canDeleteHierarchy) ? '4' : '3' ?>" class="text-center py-3 text-muted">No Item Names created.</td></tr>
+                                <tr><td colspan="<?= ($canEditHierarchy || $canDeleteHierarchy) ? '3' : '2' ?>" class="text-center py-3 text-muted">No Item Names created.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($subSubcategories as $ssc): ?>
                                     <?php $isSscComp = !empty($ssc['is_complementary']); ?>
@@ -286,9 +281,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 <small class="text-muted">HSN <?= htmlspecialchars($effectiveHsn) ?></small>
                                             <?php endif; ?>
                                             <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($ssc['category_name']) ?> &rsaquo; <?= htmlspecialchars($ssc['subcategory_name'] ?? 'General') ?></div>
-                                        </td>
-                                        <td class="text-center text-nowrap">
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">[<?= htmlspecialchars($ssc['code'] ?: 'IN') ?>]</span>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <button type="button"
@@ -787,15 +779,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <input type="text" name="name" class="form-control" placeholder="e.g. Menswear, Kids, Maternity" required>
                 </div>
                 <div class="row g-2 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Short Code</label>
-                        <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. M, K, W" maxlength="10">
-                    </div>
-                    <div class="col-md-4">
+                    <div class="col-md-6">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="categoryDefaultHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#categoryDefaultGstRate" autocomplete="off">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-6">
                         <label class="form-label small fw-semibold">GST Rate (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="default_gst_rate" id="categoryDefaultGstRate" class="form-control font-monospace" placeholder="Optional">
                     </div>
@@ -834,10 +822,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Subcategory Name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Shirts, Baby Dress, T-Shirts" required>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold">Short Code</label>
-                    <input type="text" name="code" class="form-control font-monospace" placeholder="e.g. SH, BD, TS" maxlength="10">
                 </div>
                 <div class="mb-2">
                     <label for="subcategoryHsn" class="form-label small fw-semibold">HSN Code</label>
@@ -940,11 +924,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <input type="text" name="name" id="editHierarchyName" class="form-control" required>
                 </div>
                 <div class="row g-2">
-                    <div class="col-md-4" id="editHierarchyCodeWrap">
-                        <label class="form-label small fw-semibold">Short Code</label>
-                        <input type="text" name="code" id="editHierarchyCode" class="form-control font-monospace" maxlength="10">
-                    </div>
-                    <div class="col-md-4 d-none" id="editHierarchyHsnWrap">
+                    <div class="col-md-6 d-none" id="editHierarchyHsnWrap">
                         <label class="form-label small fw-semibold">Default HSN</label>
                         <input type="text" name="default_hsn" id="editHierarchyHsn" class="form-control font-monospace" placeholder="Search HSN" data-hsn-autocomplete data-hsn-type="HSN" data-hsn-gst-target="#editHierarchyGst" autocomplete="off">
                     </div>
@@ -1183,7 +1163,8 @@ function openEditHierarchyModal(tier, data) {
     document.getElementById('editHierarchyTier').value = tier;
     document.getElementById('editHierarchyId').value = data.id || '';
     document.getElementById('editHierarchyName').value = data.name || '';
-    document.getElementById('editHierarchyCode').value = data.code || '';
+    const editCodeEl = document.getElementById('editHierarchyCode');
+    if (editCodeEl) editCodeEl.value = data.code || '';
 
     const catWrap = document.getElementById('editHierarchyCatWrap');
     const subWrap = document.getElementById('editHierarchySubcatWrap');
@@ -1206,7 +1187,7 @@ function openEditHierarchyModal(tier, data) {
     if (tier === 'category') {
         titleEl.innerHTML = '<i class="bi bi-pencil-square text-primary me-1.5"></i> Edit Main Category';
         nameLabel.innerHTML = 'Category Name <span class="text-danger">*</span>';
-        codeWrap.className = 'col-md-4';
+        if (codeWrap) codeWrap.className = 'col-md-4';
         gstWrap.classList.remove('d-none');
         document.getElementById('editHierarchyGst').value = data.default_gst_rate ?? '';
     } else if (tier === 'subcategory') {

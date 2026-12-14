@@ -1597,7 +1597,7 @@ class CatalogMappingController extends Controller
         try {
             if ($tier === 'category') {
                 $existing = DB::fetch('SELECT * FROM categories WHERE id = ?', [$id]);
-                if (!$existing || ($userCid !== null && (int) $existing['concern_id'] !== $userCid)) {
+                if (!$existing || ($userCid !== null && !Auth::isSuperAdmin() && (int) $existing['concern_id'] !== $userCid)) {
                     throw new Exception('Main Category not found or unauthorized.');
                 }
                 $rowCid = (int) $existing['concern_id'];
@@ -1624,7 +1624,7 @@ class CatalogMappingController extends Controller
                 $this->flash('success', "Main Category '{$name}' updated successfully.");
             } elseif ($tier === 'subcategory') {
                 $existing = DB::fetch('SELECT * FROM subcategories WHERE id = ?', [$id]);
-                if (!$existing || ($userCid !== null && (int) $existing['concern_id'] !== $userCid)) {
+                if (!$existing || ($userCid !== null && !Auth::isSuperAdmin() && (int) $existing['concern_id'] !== $userCid)) {
                     throw new Exception('Subcategory not found or unauthorized.');
                 }
                 $rowCid = (int) $existing['concern_id'];

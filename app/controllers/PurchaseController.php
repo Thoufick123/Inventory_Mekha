@@ -2083,6 +2083,22 @@ class PurchaseController extends Controller
                 $attachmentPaths = $this->getBillAttachmentPaths($matchedBillAtt);
             }
         }
+        if ($supplierInvoiceNo !== '') {
+            $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
+            $duplicateInvoice = DB::fetch(
+                "SELECT id, bill_no FROM purchase_bills
+                 WHERE concern_id = ?
+                   AND LOWER(TRIM(COALESCE(supplier_invoice_no, ''))) = LOWER(TRIM(?))
+                   AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') = ?
+                 LIMIT 1",
+                [$cid, $supplierInvoiceNo, $currentSourceModule]
+            );
+            if ($duplicateInvoice) {
+                $this->flash('error', "Duplicate Invoice Number: Invoice '{$supplierInvoiceNo}' already exists.");
+                $this->redirect($createRedirect);
+                return;
+            }
+        }
         if (empty($itemsToInsert)) {
             $rawTaxRow = [];
             foreach ([$simpleItemsRaw, $rollsRaw, $garmentOtherRaw, $finishedRaw] as $rawRows) {
@@ -3236,6 +3252,22 @@ class PurchaseController extends Controller
             }
         }
 
+        if ($supplierInvoiceNo !== '') {
+            $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
+            $duplicateInvoice = DB::fetch(
+                "SELECT id, bill_no FROM purchase_bills
+                 WHERE concern_id = ?
+                   AND LOWER(TRIM(COALESCE(supplier_invoice_no, ''))) = LOWER(TRIM(?))
+                   AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') = ?
+                 LIMIT 1",
+                [$cid, $supplierInvoiceNo, $currentSourceModule]
+            );
+            if ($duplicateInvoice) {
+                $this->flash('error', "Duplicate Invoice Number: Invoice '{$supplierInvoiceNo}' already exists.");
+                $this->redirect($createRedirect);
+                return;
+            }
+        }
         if (empty($itemsToInsert)) {
             $this->flash('error', 'Please enter at least one item with valid quantity and price.');
             $this->redirect($editBillUrl);

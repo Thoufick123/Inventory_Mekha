@@ -561,18 +561,23 @@ if ($hasPrefill && !empty($existingItems)) {
                                     $labelAttrParts = [];
                                     $vAttrsRaw = $savedItem['variant_attributes'] ?? '';
                                     $vAttrs = is_string($vAttrsRaw) && $vAttrsRaw !== '' ? json_decode($vAttrsRaw, true) : (is_array($vAttrsRaw) ? $vAttrsRaw : []);
-                                    if (!is_array($vAttrs)) $vAttrs = [];
-                                    $itemSize = trim((string)($savedItem['variant_size'] ?? ($savedItem['size'] ?? ($vAttrs['size'] ?? ($vAttrs['Size'] ?? '')))));
-                                    $itemColor = trim((string)($savedItem['color'] ?? ($vAttrs['color'] ?? ($vAttrs['Color'] ?? ''))));
-                                    if ($itemSize !== '') $labelAttrParts[] = 'Size: ' . $itemSize;
-                                    if ($itemColor !== '') $labelAttrParts[] = 'Color: ' . $itemColor;
-                                    if (!empty($savedItem['pattern'])) $labelAttrParts[] = 'Pattern: ' . trim((string)$savedItem['pattern']);
+                                    if (!is_array($vAttrs))
+                                        $vAttrs = [];
+                                    $itemSize = trim((string) ($savedItem['variant_size'] ?? ($savedItem['size'] ?? ($vAttrs['size'] ?? ($vAttrs['Size'] ?? '')))));
+                                    $itemColor = trim((string) ($savedItem['color'] ?? ($vAttrs['color'] ?? ($vAttrs['Color'] ?? ''))));
+                                    if ($itemSize !== '')
+                                        $labelAttrParts[] = 'Size: ' . $itemSize;
+                                    if ($itemColor !== '')
+                                        $labelAttrParts[] = 'Color: ' . $itemColor;
+                                    if (!empty($savedItem['pattern']))
+                                        $labelAttrParts[] = 'Pattern: ' . trim((string) $savedItem['pattern']);
                                     foreach ($vAttrs as $ak => $av) {
-                                        $akNorm = strtolower(trim((string)$ak));
-                                        if (in_array($akNorm, ['size', 'color'], true)) continue;
-                                        $avStr = is_array($av) ? implode(', ', $av) : trim((string)$av);
+                                        $akNorm = strtolower(trim((string) $ak));
+                                        if (in_array($akNorm, ['size', 'color'], true))
+                                            continue;
+                                        $avStr = is_array($av) ? implode(', ', $av) : trim((string) $av);
                                         if ($avStr !== '') {
-                                            $labelAttrParts[] = ucwords(str_replace('_', ' ', (string)$ak)) . ': ' . $avStr;
+                                            $labelAttrParts[] = ucwords(str_replace('_', ' ', (string) $ak)) . ': ' . $avStr;
                                         }
                                     }
                                     ?>
@@ -587,9 +592,9 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-in-stock="<?= $isSavedItemInStock ? '1' : '0' ?>"
                                                 data-item-name="<?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?>"
                                                 data-item-section="<?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?>"
-                                                data-item-category="<?= htmlspecialchars((string)($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
-                                                data-item-subcategory="<?= htmlspecialchars((string)($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
-                                                data-item-label-name="<?= htmlspecialchars((string)($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>"
                                                 data-generated-label-count="<?= $generatedLabelQty ?>"
@@ -644,9 +649,9 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-label-item-id="<?= $savedItemId ?>"
                                                 data-label-item-name="<?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?>"
                                                 data-label-item-section="<?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?>"
-                                                data-label-item-category="<?= htmlspecialchars((string)($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-item-subcategory="<?= htmlspecialchars((string)($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
-                                                data-label-item-label-name="<?= htmlspecialchars((string)($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>">
                                                 <i class="bi bi-printer me-1"></i>Print labels
@@ -798,11 +803,41 @@ if ($hasPrefill && !empty($existingItems)) {
         <?php endif; ?>
 
         <!-- Section 1: Purchase & Supplier Details -->
-        <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card border-0 shadow-sm rounded-3 mb-3" id="purchaseSupplierDetailsCard">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center">
                 <i class="bi bi-receipt text-primary me-2 fs-6"></i>
                 <h6 class="mb-0 fw-bold text-dark">Purchase & Supplier Details</h6>
+                <?php if (!empty($isHeaderPrefill)): ?>
+                    <span class="badge bg-secondary-subtle text-secondary border ms-auto small">
+                        <i class="bi bi-lock-fill me-1"></i>Read-Only (From Purchase Billing)
+                    </span>
+                <?php endif; ?>
             </div>
+            <?php if (!empty($isHeaderPrefill)): ?>
+                <style>
+                    #purchaseSupplierDetailsCard .card-body input,
+                    #purchaseSupplierDetailsCard .card-body select,
+                    #purchaseSupplierDetailsCard .card-body textarea,
+                    #purchaseSupplierDetailsCard .card-body button {
+                        pointer-events: none !important;
+                        background-color: #f8f9fa !important;
+                        color: #495057 !important;
+                    }
+                    #purchaseSupplierDetailsCard .card-body button {
+                        opacity: 0.65;
+                    }
+                </style>
+                <script>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        document.querySelectorAll('#purchaseSupplierDetailsCard .card-body input, #purchaseSupplierDetailsCard .card-body select, #purchaseSupplierDetailsCard .card-body textarea, #purchaseSupplierDetailsCard .card-body button').forEach(function(el) {
+                            el.setAttribute('tabindex', '-1');
+                            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                                el.readOnly = true;
+                            }
+                        });
+                    });
+                </script>
+            <?php endif; ?>
             <div class="card-body p-3">
                 <?php if ($isEdit): ?>
                     <div class="alert alert-info py-2 px-3 mb-2 small">
@@ -899,10 +934,11 @@ if ($hasPrefill && !empty($existingItems)) {
                             <div class="mt-2 small">
                                 <span class="d-block text-muted mb-1">Existing invoice attachment(s):</span>
                                 <div class="d-flex flex-wrap gap-2">
-                                <?php foreach ($existingAttachments as $index => $attachmentPath):
+                                <?php
+                                foreach ($existingAttachments as $index => $attachmentPath):
                                     $attUrl = \App\Services\CloudinaryService::url($attachmentPath);
-                                    $isPdfAtt = str_ends_with(strtolower((string)$attachmentPath), '.pdf');
-                                ?>
+                                    $isPdfAtt = str_ends_with(strtolower((string) $attachmentPath), '.pdf');
+                                    ?>
                                     <?php if ($isPdfAtt): ?>
                                         <a href="<?= htmlspecialchars($attUrl) ?>" target="_blank" rel="noopener" class="border rounded-2 bg-white p-1 shadow-sm d-flex flex-column align-items-center text-decoration-none text-danger" style="width:68px;" title="Open PDF">
                                             <i class="bi bi-file-earmark-pdf fs-4 my-1"></i>
