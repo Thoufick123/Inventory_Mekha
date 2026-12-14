@@ -109,7 +109,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <tr>
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($c['name']) ?></strong>
-                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;">[<?= htmlspecialchars($c['code'] ?: 'CAT') ?>] &bull; HSN <?= htmlspecialchars($c['default_hsn'] ?: 'Not set') ?></div>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;">HSN <?= htmlspecialchars($c['default_hsn'] ?: 'Not set') ?></div>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">

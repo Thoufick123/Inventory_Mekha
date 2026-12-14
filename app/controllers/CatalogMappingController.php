@@ -240,6 +240,17 @@ class CatalogMappingController extends Controller
 
         $stockAlertCid = (int) ($_GET['stock_alert_concern_id'] ?? $cid ?? 0);
 
+        $expiryKey = $stockAlertCid > 0 ? ('expiry_alert_days_concern_' . $stockAlertCid) : 'expiry_alert_days';
+        $lowStockKey = $stockAlertCid > 0 ? ('low_stock_alert_threshold_concern_' . $stockAlertCid) : 'low_stock_alert_threshold';
+        $savedExpiryDays = DB::fetchValue("SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1", [$expiryKey]);
+        if ($savedExpiryDays === null || $savedExpiryDays === false) {
+            $savedExpiryDays = DB::fetchValue("SELECT setting_value FROM settings WHERE setting_key = 'expiry_alert_days' LIMIT 1");
+        }
+        $savedLowStock = DB::fetchValue("SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1", [$lowStockKey]);
+        if ($savedLowStock === null || $savedLowStock === false) {
+            $savedLowStock = DB::fetchValue("SELECT setting_value FROM settings WHERE setting_key = 'low_stock_alert_threshold' LIMIT 1");
+        }
+
         $this->render('concern/catalog_mapping', [
             'pageTitle' => 'Catalog Management',
             'currentModule' => 'catalog_mapping',
@@ -258,8 +269,8 @@ class CatalogMappingController extends Controller
             'selectedStockAlertConcernId' => $stockAlertCid,
             'stockAlertConcernId' => $stockAlertCid,
             'stockAlertConcerns' => Auth::isSuperAdmin() ? Auth::allConcerns() : [],
-            'expiryAlertDays' => 30,
-            'lowStockAlertThreshold' => 5,
+            'expiryAlertDays' => ($savedExpiryDays !== null && $savedExpiryDays !== false) ? (int) $savedExpiryDays : 30,
+            'lowStockAlertThreshold' => ($savedLowStock !== null && $savedLowStock !== false) ? (int) $savedLowStock : 5,
         ]);
     }
 
@@ -1080,15 +1091,6 @@ class CatalogMappingController extends Controller
                 if ($dupCat) {
                     throw new Exception("Duplicate Error: Main Category '{$name}' already exists. Duplicates are not allowed.");
                 }
-                if (!empty($code)) {
-                    $dupCode = DB::fetch(
-                        "SELECT id, code FROM categories WHERE concern_id = ? AND code = ? AND status != 'deleted'",
-                        [$cid, $code]
-                    );
-                    if ($dupCode) {
-                        throw new Exception("Duplicate Error: Category code '{$code}' already exists. Duplicates are not allowed.");
-                    }
-                }
 
                 DB::query(
                     "INSERT INTO categories (concern_id, name, code, default_hsn, default_gst_rate, status, created_at)
@@ -1124,15 +1126,6 @@ class CatalogMappingController extends Controller
                 );
                 if ($dupSub) {
                     throw new Exception("Duplicate Error: Subcategory '{$name}' already exists under the selected parent category. Duplicates are not allowed.");
-                }
-                if (!empty($code)) {
-                    $dupSubCode = DB::fetch(
-                        "SELECT id, code FROM subcategories WHERE concern_id = ? AND LOWER(TRIM(code)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                        [$cid, $code]
-                    );
-                    if ($dupSubCode) {
-                        throw new Exception("Duplicate Error: Subcategory code '{$code}' already exists. Duplicates are not allowed.");
-                    }
                 }
 
                 $hsn = $this->optionalHierarchyHsn($_POST['default_hsn'] ?? '');
@@ -1176,15 +1169,6 @@ class CatalogMappingController extends Controller
                 );
                 if ($dupSubSub) {
                     throw new Exception("Duplicate Error: Item Name '{$name}' already exists under the selected parent subcategory. Duplicates are not allowed.");
-                }
-                if (!empty($code)) {
-                    $dupSubSubCode = DB::fetch(
-                        "SELECT id, code FROM sub_subcategories WHERE concern_id = ? AND LOWER(TRIM(code)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                        [$cid, $code]
-                    );
-                    if ($dupSubSubCode) {
-                        throw new Exception("Duplicate Error: Item Name code '{$code}' already exists. Duplicates are not allowed.");
-                    }
                 }
 
                 $hsn = $this->optionalHierarchyHsn($_POST['default_hsn'] ?? '');
@@ -1623,8 +1607,8 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 2));
                 }
                 $dup = DB::fetch(
-                    'SELECT id, name, code FROM categories WHERE concern_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
-                    [$rowCid, $id, $name, $code]
+                    'SELECT id, name, code FROM categories WHERE concern_id = ? AND id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
+                    [$rowCid, $id, $name]
                 );
                 if ($dup) {
                     throw new Exception("Duplicate Category: '{$dup['name']}' [{$dup['code']}] already exists.");
@@ -1649,8 +1633,8 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 3));
                 }
                 $dup = DB::fetch(
-                    'SELECT id, name, code FROM subcategories WHERE category_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
-                    [$catId, $id, $name, $code]
+                    'SELECT id, name, code FROM subcategories WHERE category_id = ? AND id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
+                    [$catId, $id, $name]
                 );
                 if ($dup) {
                     throw new Exception("Duplicate Subcategory: '{$dup['name']}' [{$dup['code']}] already exists under this category.");
@@ -2088,5 +2072,51 @@ class CatalogMappingController extends Controller
         }
 
         $this->redirect($returnUrl);
+    }
+
+    public function updateLowStockAlertThreshold(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
+        \App\Core\Csrf::verify($_POST['csrf_token'] ?? '');
+
+        $cid = (int) ($_POST['concern_id'] ?? Auth::concernId() ?? 0);
+        $threshold = max(1, (int) ($_POST['low_stock_threshold'] ?? 5));
+        $key = $cid > 0 ? ('low_stock_alert_threshold_concern_' . $cid) : 'low_stock_alert_threshold';
+
+        $existing = DB::fetch("SELECT id FROM settings WHERE setting_key = ? LIMIT 1", [$key]);
+        if ($existing) {
+            DB::query("UPDATE settings SET setting_value = ? WHERE id = ?", [(string) $threshold, (int) $existing['id']]);
+        } else {
+            DB::query(
+                "INSERT INTO settings (setting_group, setting_key, setting_value) VALUES ('inventory', ?, ?)",
+                [$key, (string) $threshold]
+            );
+        }
+
+        $this->flash('success', "Low stock alert threshold updated to {$threshold} units.");
+        $this->redirect('/production/catalog-mapping' . ($cid > 0 ? '?stock_alert_concern_id=' . $cid : ''));
+    }
+
+    public function updateExpiryAlertDays(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');
+        \App\Core\Csrf::verify($_POST['csrf_token'] ?? '');
+
+        $cid = (int) ($_POST['concern_id'] ?? Auth::concernId() ?? 0);
+        $days = max(0, (int) ($_POST['expiry_alert_days'] ?? 30));
+        $key = $cid > 0 ? ('expiry_alert_days_concern_' . $cid) : 'expiry_alert_days';
+
+        $existing = DB::fetch("SELECT id FROM settings WHERE setting_key = ? LIMIT 1", [$key]);
+        if ($existing) {
+            DB::query("UPDATE settings SET setting_value = ? WHERE id = ?", [(string) $days, (int) $existing['id']]);
+        } else {
+            DB::query(
+                "INSERT INTO settings (setting_group, setting_key, setting_value) VALUES ('inventory', ?, ?)",
+                [$key, (string) $days]
+            );
+        }
+
+        $this->flash('success', "Stock expiry alert window updated to {$days} days.");
+        $this->redirect('/production/catalog-mapping' . ($cid > 0 ? '?stock_alert_concern_id=' . $cid : ''));
     }
 }
