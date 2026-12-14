@@ -84,7 +84,8 @@
                     <?php if (!empty($isSuperAdmin)): ?>
                         <div>
                             <label for="stockAlertConcernId" class="form-label small fw-semibold mb-1">Concern</label>
-                            <select name="concern_id" id="stockAlertConcernId" class="form-select form-select-sm" required style="width: 210px;" onchange="const url = new URL(window.location.href); url.searchParams.set('stock_alert_concern_id', this.value); window.location.assign(url.toString());">
+                            <select name="concern_id" id="stockAlertConcernId" class="form-select form-select-sm" style="width: 210px;" onchange="const url = new URL(window.location.href); if (this.value && this.value !== '0') { url.searchParams.set('stock_alert_concern_id', this.value); } else { url.searchParams.delete('stock_alert_concern_id'); } window.location.assign(url.toString());">
+                                <option value="0" <?= empty($stockAlertConcernId) ? 'selected' : '' ?>>All Concerns (Global Default)</option>
                                 <?php foreach ($stockAlertConcerns as $concern): ?>
                                     <option value="<?= (int)$concern['id'] ?>" <?= ((int)$concern['id'] === (int)$stockAlertConcernId ? 'selected' : '') ?>>
                                         <?= htmlspecialchars($concern['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($concern['code'], ENT_QUOTES, 'UTF-8') ?>)
