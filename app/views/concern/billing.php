@@ -3046,7 +3046,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return false;
             }
             const cashGiven = calculateCashGiven();
-            if (cashGiven < currentNet) {
+            if (cashGiven + 0.01 < currentNet) {
                 showPosInlineError('Customer gave less than the invoice total. Choose Partially Paid / COD and enter the advance amount.', paymentStatusSelect);
                 return false;
             }
