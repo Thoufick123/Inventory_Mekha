@@ -124,15 +124,16 @@
                                 <td class="fw-semibold text-dark"><?= htmlspecialchars($r['customer_name']) ?></td>
                                 <td>
                                     <?php if (!empty($r['returned_items'])): ?>
-                                        <div class="d-flex flex-column gap-1">
-                                            <?php foreach ($r['returned_items'] as $ri): ?>
-                                                <div>
+                                        <div class="d-inline-flex flex-nowrap align-items-center gap-2">
+                                            <?php foreach ($r['returned_items'] as $riIdx => $ri): ?>
+                                                <?php if ($riIdx > 0): ?><span class="text-muted">·</span><?php endif; ?>
+                                                <span class="text-nowrap">
                                                     <span class="fw-semibold text-dark"><?= htmlspecialchars($ri['name']) ?></span>
                                                     <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($ri['product_code'] ?: '-') ?></span>
                                                     <?php if (count($r['returned_items']) > 1): ?>
                                                         <span class="text-success fw-bold ms-1">+<?= number_format((float)$ri['qty'], 2) ?></span>
                                                     <?php endif; ?>
-                                                </div>
+                                                </span>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php else: ?>
@@ -143,13 +144,14 @@
                                 <td class="text-end"><span class="text-success fw-bold">+<?= number_format((float)$r['returned_qty'], 2) ?></span></td>
                                 <td>
                                     <?php if ($r['type'] === 'exchange' && !empty($r['exchange_items'])): ?>
-                                        <div class="d-flex flex-column gap-1">
-                                            <?php foreach ($r['exchange_items'] as $ei): ?>
-                                                <div>
+                                        <div class="d-inline-flex flex-nowrap align-items-center gap-2">
+                                            <?php foreach ($r['exchange_items'] as $eiIdx => $ei): ?>
+                                                <?php if ($eiIdx > 0): ?><span class="text-muted">·</span><?php endif; ?>
+                                                <span class="text-nowrap">
                                                     <span class="text-dark fw-semibold"><?= htmlspecialchars($ei['name']) ?></span>
                                                     <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($ei['product_code'] ?: '-') ?></span>
                                                     <span class="text-danger fw-bold ms-1">-<?= number_format((float)$ei['qty'], 2) ?></span>
-                                                </div>
+                                                </span>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php elseif ($r['type'] === 'exchange' && $r['exchange_variant_name']): ?>
