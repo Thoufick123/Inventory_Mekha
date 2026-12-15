@@ -190,6 +190,7 @@ class InwardController extends Controller {
         $batchSql = "
             SELECT o.id AS outward_id,
                    o.outward_no,
+                   o.inward_authorized_path,
                    o.gate_pass_no,
                    o.vehicle_number,
                    o.driver_name,
@@ -404,7 +405,25 @@ class InwardController extends Controller {
         $forceDeleteConfirm = $_SESSION['_inward_force_delete_confirm'] ?? null;
         unset($_SESSION['_inward_force_delete_confirm']);
 
+        $docHistoryMap = [];
+        try {
+            if (DB::fetchValue("SHOW TABLES LIKE 'dispatch_doc_history'")) {
+                $histRows = DB::fetchAll(
+                    "SELECT h.outward_id, h.old_url, h.new_url, h.reason, h.created_at, COALESCE(u.name, 'System') AS changed_by_name
+                     FROM dispatch_doc_history h
+                     LEFT JOIN users u ON u.id = h.changed_by
+                     WHERE h.doc_type = 'inward_authorized'
+                     ORDER BY h.id DESC"
+                );
+                foreach ($histRows as $hr) {
+                    $docHistoryMap[(string) $hr['outward_id']][] = $hr;
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         $this->render('concern/inward', [
+            'docHistoryMap' => $docHistoryMap,
             'pageTitle'              => 'Inward',
             'currentModule'          => 'inward',
             'inwardBatches'          => $inwardBatches,
@@ -1832,6 +1851,7 @@ class InwardController extends Controller {
 
         $sql = "SELECT o.id AS outward_id,
                        o.outward_no,
+                   o.inward_authorized_path,
                        o.gate_pass_no,
                        o.vehicle_number,
                        o.transporter_name,
@@ -1996,5 +2016,81 @@ class InwardController extends Controller {
         } else {
             \App\Services\ExportService::downloadExcel($filename, 'Inward Stock Consignments Report', $metadata, $headers, $rows, $totals);
         }
+    }
+
+    public function uploadAuthorizedDoc(): void
+    {
+        \App\Core\ModuleGuard::enforce('inward', 'add|edit');
+        \App\Core\Csrf::verify($_POST['csrf_token'] ?? '');
+
+        $outwardId = (int) ($_POST['outward_id'] ?? 0);
+        if ($outwardId <= 0) {
+            $this->flash('error', 'Invalid inward dispatch selected.');
+            $this->redirect('/m/inward');
+            return;
+        }
+
+        if (!DB::fetchValue("SHOW COLUMNS FROM outwards LIKE 'inward_authorized_path'")) {
+            DB::query("ALTER TABLE outwards ADD COLUMN inward_authorized_path VARCHAR(255) NULL");
+        }
+        DB::query("CREATE TABLE IF NOT EXISTS dispatch_doc_history (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            outward_id INT NOT NULL,
+            doc_type ENUM('outward_signed','inward_authorized') NOT NULL,
+            old_url VARCHAR(500) NULL,
+            new_url VARCHAR(500) NOT NULL,
+            reason TEXT NULL,
+            changed_by INT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_outward_doc (outward_id, doc_type)
+        )");
+
+        if (empty($_FILES['authorized_doc']['name']) || ($_FILES['authorized_doc']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $this->flash('error', 'Please select a valid image or PDF file to upload.');
+            $this->redirect('/m/inward');
+            return;
+        }
+
+        $oldUrl = (string) (DB::fetchValue("SELECT inward_authorized_path FROM outwards WHERE id = ?", [$outwardId]) ?: '');
+        $reason = trim((string) ($_POST['change_reason'] ?? ''));
+        if ($oldUrl !== '' && $reason === '') {
+            $this->flash('error', 'Please enter a reason for changing the existing inward authorized content.');
+            $this->redirect('/m/inward');
+            return;
+        }
+
+        try {
+            $savedUrl = \App\Services\CloudinaryService::saveUploadedFile($_FILES['authorized_doc'], 'dispatch_docs', ['jpg', 'jpeg', 'png', 'webp', 'pdf']);
+            if (!$savedUrl) {
+                throw new Exception('Failed to upload file to Cloudinary.');
+            }
+            DB::query("UPDATE outwards SET inward_authorized_path = ? WHERE id = ?", [$savedUrl, $outwardId]);
+            DB::query(
+                "INSERT INTO dispatch_doc_history (outward_id, doc_type, old_url, new_url, reason, changed_by) VALUES (?, 'inward_authorized', ?, ?, ?, ?)",
+                [$outwardId, $oldUrl !== '' ? $oldUrl : null, $savedUrl, $reason !== '' ? $reason : 'Initial upload', Auth::id()]
+            );
+            $this->flash('success', 'Inward authorized content uploaded successfully.');
+        } catch (\Throwable $e) {
+            $this->flash('error', $e->getMessage());
+        }
+        $this->redirect('/m/inward');
+    }
+
+    public function docHistoryJson($id): void
+    {
+        \App\Core\ModuleGuard::enforce('inward', 'view');
+        $outwardId = (int) $id;
+        $rows = [];
+        if ($outwardId > 0 && DB::fetchValue("SHOW TABLES LIKE 'dispatch_doc_history'")) {
+            $rows = DB::fetchAll(
+                "SELECT h.*, COALESCE(u.name, 'System') AS changed_by_name
+                 FROM dispatch_doc_history h
+                 LEFT JOIN users u ON u.id = h.changed_by
+                 WHERE h.outward_id = ? AND h.doc_type = 'inward_authorized'
+                 ORDER BY h.id DESC",
+                [$outwardId]
+            );
+        }
+        $this->json(['success' => true, 'history' => $rows]);
     }
 }

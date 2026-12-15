@@ -235,6 +235,9 @@
                                         <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-1.5" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
                                             <i class="bi bi-printer"></i>
                                         </button>
+                                        <button type="button" class="btn btn-sm <?= !empty($o['signed_print_path']) ? 'btn-success' : 'btn-outline-dark' ?> p-1 px-1.5" title="<?= !empty($o['signed_print_path']) ? 'View / Replace Signed Outward Print' : 'Upload Outward Print with Authorized Sign' ?>" onclick="openUploadSignedDocModal(<?= (int)$o['id'] ?>, <?= htmlspecialchars(json_encode($o['outward_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($o['signed_print_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)">
+                                            <i class="bi bi-file-earmark-arrow-up"></i>
+                                        </button>
 
                                         <!-- 2. Print Delivery Challan & Invoice -->
                                         <?php if (!empty($o['linked_batch_id'])): ?>
@@ -1918,4 +1921,130 @@ function printOutwardMasterQr(outwardNo, destination, piecesCount) {
     win.document.close();
 }
 
+</script>
+
+
+<!-- Upload Outward Print with Authorized Sign Modal -->
+<div class="modal fade" id="modalUploadSignedDoc" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="<?= \App\Core\Controller::url('/production/outward/upload-signed-doc') ?>" enctype="multipart/form-data" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '', ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="outward_id" id="uploadSignedOutwardId" value="">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-file-earmark-arrow-up me-1"></i> Upload Outward Print with Authorized Sign</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-2 small text-muted">Outward #: <strong id="uploadSignedOutwardNo" class="text-dark"></strong></div>
+                <div id="uploadSignedExistingWrap" class="mb-3 d-none">
+                    <img id="uploadSignedExistingPreview" src="" alt="Current Signed Print" class="img-thumbnail mb-2 d-none" style="max-height: 110px; object-fit: contain;">
+                    <div>
+                        <a id="uploadSignedExistingLink" href="#" target="_blank" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-eye me-1"></i> View Uploaded Signed Print
+                        </a>
+                    </div>
+                </div>
+                <label for="uploadSignedFileInput" class="form-label small fw-semibold">Select Image / PDF <span class="text-danger">*</span></label>
+                <input type="file" id="uploadSignedFileInput" name="signed_doc" class="form-control" accept="image/*,.pdf" required onchange="previewSelectedDoc(this, 'uploadSignedNewPreview')">
+                <img id="uploadSignedNewPreview" src="" alt="Selected Preview" class="img-thumbnail mt-2 d-none" style="max-height: 110px; object-fit: contain;">
+                <div class="form-text mb-3">Accepted: JPG, PNG, WEBP, PDF (max 5 MB).</div>
+                <div id="uploadSignedReasonWrap" class="mb-3 d-none">
+                    <label for="uploadSignedReasonInput" class="form-label small fw-semibold">Reason for Changing Image <span class="text-danger">*</span></label>
+                    <textarea id="uploadSignedReasonInput" name="change_reason" class="form-control form-control-sm" rows="2" placeholder="Enter reason for replacing the existing signed print..."></textarea>
+                </div>
+                <div id="uploadSignedHistoryWrap" class="mt-2">
+                    <div class="small fw-bold text-secondary mb-1"><i class="bi bi-clock-history me-1"></i> Document Change Ledger</div>
+                    <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered mb-0" style="font-size: 0.75rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th>By</th>
+                                    <th>Reason</th>
+                                    <th>Old</th>
+                                    <th>New</th>
+                                </tr>
+                            </thead>
+                            <tbody id="uploadSignedHistoryBody">
+                                <tr><td colspan="5" class="text-center text-muted py-2">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold"><i class="bi bi-upload me-1"></i> Upload</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function previewSelectedDoc(input, imgId) {
+    const img = document.getElementById(imgId);
+    if (!img) return;
+    const file = input.files && input.files[0];
+    if (file && file.type && file.type.startsWith('image/')) {
+        img.src = URL.createObjectURL(file);
+        img.classList.remove('d-none');
+    } else {
+        img.src = '';
+        img.classList.add('d-none');
+    }
+}
+function openUploadSignedDocModal(outwardId, outwardNo, existingPath) {
+    document.getElementById('uploadSignedOutwardId').value = outwardId;
+    document.getElementById('uploadSignedOutwardNo').textContent = outwardNo || ('#' + outwardId);
+    const wrap = document.getElementById('uploadSignedExistingWrap');
+    const link = document.getElementById('uploadSignedExistingLink');
+    const reasonWrap = document.getElementById('uploadSignedReasonWrap');
+    const reasonInput = document.getElementById('uploadSignedReasonInput');
+    const prevImg = document.getElementById('uploadSignedExistingPreview');
+    const newPrev = document.getElementById('uploadSignedNewPreview');
+    if (newPrev) { newPrev.src = ''; newPrev.classList.add('d-none'); }
+    if (existingPath) {
+        const resolvedUrl = /^https?:\/\//i.test(existingPath) ? existingPath : (<?= json_encode(\App\Core\Controller::url('/')) ?> + existingPath.replace(/^\/+/, ''));
+        link.href = resolvedUrl;
+        if (prevImg) {
+            if (!/\.pdf(\?|$)/i.test(resolvedUrl)) {
+                prevImg.src = resolvedUrl;
+                prevImg.classList.remove('d-none');
+            } else {
+                prevImg.src = '';
+                prevImg.classList.add('d-none');
+            }
+        }
+        wrap.classList.remove('d-none');
+        reasonWrap.classList.remove('d-none');
+        reasonInput.required = true;
+        reasonInput.value = '';
+    } else {
+        wrap.classList.add('d-none');
+        reasonWrap.classList.add('d-none');
+        reasonInput.required = false;
+        reasonInput.value = '';
+    }
+    const histBody = document.getElementById('uploadSignedHistoryBody');
+    const histMap = <?= json_encode($docHistoryMap ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const rows = histMap[String(outwardId)] || [];
+    if (rows.length > 0) {
+        const renderDocThumb = (url, label) => {
+            if (!url) return '-';
+            if (/\.pdf(\?|$)/i.test(url)) return `<a href="${url}" target="_blank" class="badge bg-light text-dark border">${label} PDF</a>`;
+            return `<a href="${url}" target="_blank" title="Open ${label}"><img src="${url}" alt="${label}" class="img-thumbnail" style="width: 44px; height: 44px; object-fit: cover;"></a>`;
+        };
+        histBody.innerHTML = rows.map(h => `<tr>
+            <td class="text-nowrap">${(h.created_at || '').substring(0, 16)}</td>
+            <td>${h.changed_by_name || 'System'}</td>
+            <td>${(h.reason || '-').replace(/</g, '&lt;')}</td>
+            <td class="text-center">${renderDocThumb(h.old_url, 'Old')}</td>
+            <td class="text-center">${renderDocThumb(h.new_url, 'New')}</td>
+        </tr>`).join('');
+    } else {
+        histBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-2">No change history recorded yet.</td></tr>';
+    }
+    const modalEl = document.getElementById('modalUploadSignedDoc');
+    if (modalEl && modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
 </script>

@@ -215,6 +215,9 @@ $router->post('/m/inward/credit', [InwardController::class, 'creditStock'], 'inw
 $router->post('/warehouse/inward/credit', [InwardController::class, 'creditStock'], 'inward', 'add|edit');
 $router->post('/m/inward/receive-assets', [InwardController::class, 'receiveAssetTransfer'], 'inward', 'add');
 $router->get('/m/inward/pieces/{id}', [InwardController::class, 'piecesJson'], 'inward', 'view');
+$router->post('/m/inward/upload-authorized-doc', [InwardController::class, 'uploadAuthorizedDoc'], 'inward', 'add|edit');
+$router->post('/warehouse/inward/upload-authorized-doc', [InwardController::class, 'uploadAuthorizedDoc'], 'inward', 'add|edit');
+$router->get('/m/inward/doc-history/{id}', [InwardController::class, 'docHistoryJson'], 'inward', 'view');
 $router->get('/warehouse/inward/pieces/{id}', [InwardController::class, 'piecesJson'], 'inward', 'view');
 $router->get('/m/inward/export', [InwardController::class, 'exportInward'], 'inward', 'export');
 $router->get('/warehouse/inward/export', [InwardController::class, 'exportInward'], 'inward', 'export');
@@ -356,6 +359,9 @@ $router->post('/m/outward/dispatch', [OutwardController::class, 'dispatch'], 'ou
 $router->post('/production/outward/dispatch', [OutwardController::class, 'dispatch'], 'outward', 'edit');
 $router->get('/m/outward/traceability/{id}', [OutwardController::class, 'traceability'], 'outward', 'view');
 $router->get('/production/outward/traceability/{id}', [OutwardController::class, 'traceability'], 'outward', 'view');
+$router->post('/m/outward/upload-signed-doc', [OutwardController::class, 'uploadSignedDoc'], 'outward', 'add|edit');
+$router->post('/production/outward/upload-signed-doc', [OutwardController::class, 'uploadSignedDoc'], 'outward', 'add|edit');
+$router->get('/production/outward/doc-history/{id}', [OutwardController::class, 'docHistoryJson'], 'outward', 'view');
 $router->get('/m/outward/export', [SalesController::class, 'exportOutward'], 'outward', 'export');
 $router->get('/production/outward/export', [SalesController::class, 'exportOutward'], 'outward', 'export');
 $router->get('/m/dispatch', [SalesController::class, 'dispatch'], 'dispatch', 'view');
