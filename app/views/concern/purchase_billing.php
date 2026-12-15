@@ -1,40 +1,50 @@
 <div class="container-fluid px-0">
     <style>
-        .compact-purchase-bill-table > :not(caption) > * > * {
-            padding: 0.4rem 0.5rem;
-            vertical-align: middle;
-        }
         .compact-purchase-bill-table tbody .badge {
-            font-size: 0.68rem;
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
         }
         .purchase-bill-action-btn {
-            width: 28px;
-            height: 28px;
+            width: 24px;
+            height: 24px;
             padding: 0 !important;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            border-radius: 6px !important;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+        .pb-action-pill {
+            height: 24px;
+            padding: 0 0.45rem !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.72rem !important;
+            line-height: 1.2 !important;
         }
         #tablePurchaseBills {
             width: 100%;
             table-layout: auto;
+            font-size: 0.79rem;
             font-variant-numeric: tabular-nums;
         }
         #tablePurchaseBills > :not(caption) > tr > * {
-            padding: .45rem .55rem;
-            line-height: 1.35;
+            padding: 0.26rem 0.45rem;
+            line-height: 1.25;
+            vertical-align: middle;
+        }
+        #tablePurchaseBills th,
+        #tablePurchaseBills td:not([colspan]) {
+            white-space: nowrap;
         }
         #tablePurchaseBills thead th {
-            white-space: nowrap;
+            font-size: 0.69rem;
+            letter-spacing: 0.03em;
+            padding-top: 0.36rem;
+            padding-bottom: 0.36rem;
             background-color: var(--bs-tertiary-bg, #f8f9fa);
-        }
-        #tablePurchaseBills tbody td:nth-child(2) {
-            min-width: 9rem;
-            overflow-wrap: anywhere;
-        }
-        #tablePurchaseBills tbody td:nth-child(5) > div {
-            flex-wrap: wrap !important;
         }
     </style>
 
@@ -259,9 +269,9 @@
                                     <?php else: ?><span class="text-muted">-</span><?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="fw-bold text-dark"><?= htmlspecialchars($b['supplier_name']) ?></div>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($b['supplier_name']) ?></span>
                                     <?php if (!empty($b['concern_name']) && empty($selectedCid)): ?>
-                                        <small class="text-muted"><?= htmlspecialchars($b['concern_name']) ?></small>
+                                        <span class="text-muted ms-1" style="font-size: 0.71rem;">(<?= htmlspecialchars($b['concern_name']) ?>)</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-nowrap"><?= date('d M Y', strtotime($b['bill_date'])) ?></td>
@@ -290,10 +300,10 @@
                                 </td>
                                 <td class="text-center">
                                     <?php if (!empty($b['is_cross_module_pending'])): ?>
-                                        <span class="text-muted small">—</span>
+                                        <span class="text-muted">—</span>
                                     <?php else: ?>
                                         <span class="badge bg-secondary-subtle text-secondary border"><?= (int)($b['items_count'] ?? 1) ?> Items</span>
-                                        <div class="text-muted" style="font-size: 0.70rem;">Qty: <?= number_format((float)($b['total_qty'] ?? 0), 2) ?></div>
+                                        <span class="text-muted ms-1" style="font-size: 0.73rem;">· Qty: <?= number_format((float)($b['total_qty'] ?? 0), 2) ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['total_amount'], 2)) ?></td>
@@ -308,7 +318,7 @@
                                         <span class="badge bg-warning-subtle text-warning border border-warning">Unpaid</span>
                                     <?php endif; ?>
                                     <?php if (!empty($b['payment_method'])): ?>
-                                        <div class="text-muted text-capitalize" style="font-size: 0.68rem;"><?= htmlspecialchars(str_replace('_', ' ', $b['payment_method'])) ?></div>
+                                        <span class="text-muted text-capitalize ms-1" style="font-size: 0.72rem;"><?= htmlspecialchars(str_replace('_', ' ', $b['payment_method'])) ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center">
@@ -330,7 +340,7 @@
                                                     'prefill_concern_id' => (int)($b['concern_id'] ?? 0),
                                                 ]));
                                                 ?>
-                                                <a href="<?= htmlspecialchars($pbPrefillUrl) ?>" class="btn btn-sm btn-outline-primary text-nowrap" title="Complete Purchase Billing">
+                                                <a href="<?= htmlspecialchars($pbPrefillUrl) ?>" class="btn btn-sm btn-outline-primary text-nowrap pb-action-pill" title="Complete Purchase Billing">
                                                     <i class="bi bi-plus-circle me-1"></i>Complete Bill
                                                 </a>
                                             <?php endif; ?>

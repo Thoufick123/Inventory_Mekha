@@ -930,16 +930,54 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(data => {
                 if (data.success) {
                     const selectTailor = document.getElementById('selectTailor');
-                    const opt = document.createElement('option');
-                    opt.value = data.id;
-                    opt.textContent = `${data.name} ${data.phone ? '(' + data.phone + ')' : ''}`;
-                    opt.selected = true;
-                    selectTailor.appendChild(opt);
+                    if (selectTailor) {
+                        const opt = document.createElement('option');
+                        opt.value = data.id;
+                        opt.textContent = `${data.name} ${data.phone ? '(' + data.phone + ')' : ''}`.trim();
+                        opt.selected = true;
+                        selectTailor.appendChild(opt);
+                    }
+
+                    const tailorMenu = document.getElementById('tailorDropdownMenu');
+                    if (tailorMenu) {
+                        let checkboxList = document.getElementById('tailorCheckboxList');
+                        if (!checkboxList) {
+                            tailorMenu.innerHTML = '';
+                            checkboxList = document.createElement('div');
+                            checkboxList.id = 'tailorCheckboxList';
+                            tailorMenu.appendChild(checkboxList);
+                        }
+                        const itemLabel = document.createElement('label');
+                        itemLabel.className = 'dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2 tailor-option-item';
+                        itemLabel.style.cursor = 'pointer';
+
+                        const cb = document.createElement('input');
+                        cb.type = 'checkbox';
+                        cb.className = 'form-check-input mt-0 tailor-multi-cb';
+                        cb.name = 'tailor_ids[]';
+                        cb.value = String(data.id);
+                        cb.dataset.label = data.name || '';
+                        cb.checked = true;
+
+                        const span = document.createElement('span');
+                        span.className = 'small';
+                        span.textContent = `${data.name}${data.phone ? ' (' + data.phone + ')' : ''}`;
+
+                        itemLabel.appendChild(cb);
+                        itemLabel.appendChild(span);
+                        checkboxList.appendChild(itemLabel);
+                        tailorMenu.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
 
                     // Close modal
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('modalAddTailor'));
-                    if (modal) modal.hide();
+                    const modalEl = document.getElementById('modalAddTailor');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    }
                     formQuickAddTailor.reset();
+                    if (quickTailorPhone) {
+                        quickTailorPhone.classList.remove('is-invalid', 'is-valid');
+                    }
                     errDiv.style.display = 'none';
                 } else {
                     errDiv.textContent = data.message || 'Failed to save tailor.';
