@@ -365,39 +365,39 @@
 <!-- MODAL: STITCHING WASTAGE SELLING (MATCHING IMAGE 2)            -->
 <!-- ============================================================== -->
 <div class="modal fade" id="modalSellStitchingWastage" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-bottom py-3">
+            <div class="modal-header border-bottom py-2 px-3">
                 <div>
-                    <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
+                    <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
                         <i class="bi bi-recycle text-danger"></i> Stitching Wastage Selling
-                    </h5>
-                    <div class="text-muted small">
-                        Liquidate and invoice thread waste, fabric trimmings, rejected panels & production scrap generated from stitching.
+                    </h6>
+                    <div class="text-muted" style="font-size: 0.74rem;">
+                        Liquidate and invoice thread waste, fabric trimmings, rejected panels &amp; production scrap generated from stitching.
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="<?= \App\Core\Controller::url('/production/stitching/wastage/sell') ?>" method="POST" id="formSellStitchingWastage">
+            <form action="<?= \App\Core\Controller::url('/production/stitching/wastage/sell') ?>" method="POST" id="formSellStitchingWastage" class="d-flex flex-column overflow-hidden">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                 
-                <div class="modal-body p-4">
+                <div class="modal-body p-3">
                     
                     <!-- 1. SELECT STITCHING BATCH -->
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold text-dark mb-1">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-dark mb-1">
                             Select Stitching Module Batch / Program <span class="text-danger">*</span>
                         </label>
                         <?php if (empty($saleEligibleBatches)): ?>
-                            <select name="stitching_id" id="scrapStitchingBatch" class="form-select" disabled>
+                            <select name="stitching_id" id="scrapStitchingBatch" class="form-select form-select-sm" disabled>
                                 <option value="" disabled selected>-- No Available Stitching Batches --</option>
                             </select>
                         <?php else: ?>
                             <div class="dropdown" id="scrapBatchMultiDropdown">
-                                <button class="form-select text-start text-truncate" type="button" id="scrapBatchDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapBatchDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     -- Select Completed / In-Progress Stitching Batch --
                                 </button>
-                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 260px; overflow-y: auto;" id="scrapBatchDropdownMenu">
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 200px; overflow-y: auto; z-index: 1060;" id="scrapBatchDropdownMenu">
                                     <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
                                         <input type="text" class="form-control form-control-sm" id="scrapBatchSearchInput" placeholder="Search batch..." autocomplete="off">
                                         <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapBatchSelectAllBtn">All</button>
@@ -421,20 +421,20 @@
                         <?php endif; ?>
 
                         <?php if (empty($saleEligibleBatches)): ?>
-                            <div class="alert alert-warning border-warning-subtle py-2 px-3 small mt-2 mb-0 d-flex align-items-center gap-2">
-                                <i class="bi bi-exclamation-triangle-fill text-warning fs-6"></i>
+                            <div class="alert alert-warning border-warning-subtle py-1 px-2 small mt-2 mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-exclamation-triangle-fill text-warning"></i>
                                 <div><strong>No Available Batches:</strong> All existing stitching batches have already completed scrap selling, or no active batches are found.</div>
                             </div>
                         <?php endif; ?>
 
                         <!-- Selected Batch Chip -->
-                        <div id="scrapBatchChip" class="badge bg-light text-primary border p-2 mt-2" style="display:none; font-size: 0.85rem;">
+                        <div id="scrapBatchChip" class="badge bg-light text-primary border px-2 py-1 mt-1" style="display:none; font-size: 0.78rem;">
                             <i class="bi bi-check2-circle me-1"></i> <span id="scrapBatchChipText">Batch info</span>
                         </div>
 
                         <!-- Batch Info Box (Matching Image 2) -->
-                        <div id="scrapBatchInfoBox" class="alert alert-light border rounded-3 py-2 px-3 small mt-2 mb-0" style="display:none;">
-                            <div class="d-flex flex-wrap justify-content-between text-secondary">
+                        <div id="scrapBatchInfoBox" class="alert alert-light border rounded-3 py-1 px-2 small mt-1 mb-0" style="display:none;">
+                            <div class="d-flex flex-wrap justify-content-between text-secondary" style="font-size: 0.76rem;">
                                 <span>Received: <strong class="text-dark" id="scrapInfoReceived">0 pcs</strong></span>
                                 <span>Stitched: <strong class="text-dark" id="scrapInfoStitched">0 pcs</strong></span>
                                 <span>Batch Weight: <strong class="text-dark" id="scrapInfoWeight">0.00 kg</strong></span>
@@ -444,33 +444,33 @@
                     </div>
 
                     <!-- 2. BUYER INFORMATION -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-2 mb-2">
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Scrap Buyer Name <span class="text-danger">*</span>
                             </label>
-                            <input type="text" name="buyer_name" class="form-control" placeholder="e.g. City Scrap Traders" required>
+                            <input type="text" name="buyer_name" class="form-control form-control-sm" placeholder="e.g. City Scrap Traders" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Buyer Phone (10 digits) <span class="text-danger">*</span>
                             </label>
-                            <input type="tel" name="buyer_phone" id="buyerPhone" class="form-control font-monospace" 
+                            <input type="tel" name="buyer_phone" id="buyerPhone" class="form-control form-control-sm font-monospace" 
                                    placeholder="e.g. 9876543210" pattern="[0-9]{10}" maxlength="10" required>
-                            <div class="form-text small text-muted">Must be exactly 10 numeric digits.</div>
+                            <div class="form-text text-muted" style="font-size: 0.7rem;">Must be exactly 10 numeric digits.</div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Buyer Company / Organization
                             </label>
-                            <input type="text" name="buyer_company" class="form-control" placeholder="e.g. City Scrap & Recycling Co.">
+                            <input type="text" name="buyer_company" class="form-control form-control-sm" placeholder="e.g. City Scrap & Recycling Co.">
                         </div>
                     </div>
 
                     <!-- 3. WASTAGE CATEGORY & UNIT -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-2 mb-2">
                         <div class="col-md-8">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Stitching Waste Category <span class="text-danger">*</span>
                             </label>
                             <?php
@@ -483,10 +483,10 @@
                                 ];
                             ?>
                             <div class="dropdown" id="scrapWasteCatMultiDropdown">
-                                <button class="form-select text-start text-truncate" type="button" id="scrapWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     Thread &amp; Yarn Waste
                                 </button>
-                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 240px; overflow-y: auto;" id="scrapWasteCatDropdownMenu">
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 200px; overflow-y: auto; z-index: 1060;" id="scrapWasteCatDropdownMenu">
                                     <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
                                         <input type="text" class="form-control form-control-sm" id="scrapWasteCatSearchInput" placeholder="Search category..." autocomplete="off">
                                         <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapWasteCatSelectAllBtn">All</button>
@@ -502,10 +502,10 @@
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Unit Type <span class="text-danger">*</span>
                             </label>
-                            <select name="unit_type" id="scrapUnitType" class="form-select fw-semibold" required>
+                            <select name="unit_type" id="scrapUnitType" class="form-select form-select-sm fw-semibold" required>
                                 <option value="KG" selected>Kilograms (KG)</option>
                                 <option value="Pcs">Pieces (Pcs)</option>
                             </select>
@@ -513,30 +513,30 @@
                     </div>
 
                     <!-- 4. QUANTITY, RATE & DYNAMIC TOTAL PRICE (MATCHING IMAGE 2) -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-2 mb-2">
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Quantity <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <input type="number" step="0.01" name="quantity" id="scrapQuantity" class="form-control font-monospace fw-bold" placeholder="0.00" min="0.01" required>
                                 <span class="input-group-text font-monospace small" id="lblScrapUnit">KG</span>
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Selling Rate (₹ per unit) <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
                                 <input type="number" step="0.01" name="selling_rate" id="scrapSellingRate" class="form-control font-monospace fw-bold" placeholder="0.00" min="0.01" required>
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Total Sale Price (₹) <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
                                 <input type="number" step="0.01" name="total_price" id="scrapTotalPrice" class="form-control font-monospace fw-bold text-success" placeholder="0.00" min="0.01" required>
                             </div>
@@ -544,37 +544,37 @@
                     </div>
 
                     <!-- Dynamic calculation label (Matching Image 2) -->
-                    <div class="p-2 mb-3 bg-light rounded-3 text-center small text-secondary font-monospace" id="scrapCalcDisplay">
+                    <div class="py-1 px-2 mb-2 bg-light border rounded-2 text-center small text-secondary font-monospace" id="scrapCalcDisplay">
                         0.00 KG × ₹0.00/KG = ₹0.00
                     </div>
 
                     <!-- 5. AMOUNT RECEIVED & SALE DATE -->
-                    <div class="row g-3">
+                    <div class="row g-2">
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Amount Received (₹) <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
                                 <input type="number" step="0.01" name="amount_received" id="scrapAmountReceived" class="form-control font-monospace fw-bold" placeholder="0.00" required>
                             </div>
-                            <div class="form-text small text-muted">Directly inwards cash into Concern financial cash account.</div>
+                            <div class="form-text text-muted" style="font-size: 0.7rem;">Directly inwards cash into Concern financial cash account.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold text-dark mb-1">
+                            <label class="form-label small fw-semibold text-dark mb-1">
                                 Sale Date <span class="text-danger">*</span>
                             </label>
-                            <input type="date" name="sale_date" class="form-control font-monospace" value="<?= date('Y-m-d') ?>" required>
+                            <input type="date" name="sale_date" class="form-control form-control-sm font-monospace" value="<?= date('Y-m-d') ?>" required>
                         </div>
                     </div>
 
                 </div>
-                <div class="modal-footer border-top bg-light py-3 px-4 d-flex justify-content-between">
-                    <button type="button" class="btn btn-outline-secondary fw-semibold" data-bs-dismiss="modal">
+                <div class="modal-footer border-top bg-light py-2 px-3 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">
                         Cancel
                     </button>
-                    <button type="submit" class="btn btn-danger fw-semibold shadow-sm" id="btnSubmitScrapSale" <?= empty($saleEligibleBatches) ? 'disabled' : '' ?>>
-                        <i class="bi bi-check2-circle me-1"></i> Record Wastage Sale & Inward Cash
+                    <button type="submit" class="btn btn-sm btn-danger fw-semibold shadow-sm" id="btnSubmitScrapSale" <?= empty($saleEligibleBatches) ? 'disabled' : '' ?>>
+                        <i class="bi bi-check2-circle me-1"></i> Record Wastage Sale &amp; Inward Cash
                     </button>
                 </div>
             </form>
