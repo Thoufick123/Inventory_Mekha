@@ -372,7 +372,7 @@
                     <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
                         <i class="bi bi-recycle text-danger"></i> Stitching Wastage Selling
                     </h6>
-                    <div class="text-muted" style="font-size: 0.74rem;">
+                    <div class="text-muted" style="font-size: 0.78rem;">
                         Liquidate and invoice thread waste, fabric trimmings, rejected panels &amp; production scrap generated from stitching.
                     </div>
                 </div>
@@ -394,10 +394,10 @@
                             </select>
                         <?php else: ?>
                             <div class="dropdown" id="scrapBatchMultiDropdown">
-                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapBatchDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapBatchDropdownBtn" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false">
                                     -- Select Completed / In-Progress Stitching Batch --
                                 </button>
-                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 200px; overflow-y: auto; z-index: 1060;" id="scrapBatchDropdownMenu">
+                                <div class="dropdown-menu w-100 p-2 mt-1 shadow-sm" style="max-height: 220px; overflow-y: auto;" id="scrapBatchDropdownMenu">
                                     <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
                                         <input type="text" class="form-control form-control-sm" id="scrapBatchSearchInput" placeholder="Search batch..." autocomplete="off">
                                         <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapBatchSelectAllBtn">All</button>
@@ -421,20 +421,20 @@
                         <?php endif; ?>
 
                         <?php if (empty($saleEligibleBatches)): ?>
-                            <div class="alert alert-warning border-warning-subtle py-1 px-2 small mt-2 mb-0 d-flex align-items-center gap-2">
-                                <i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                            <div class="alert alert-warning border-warning-subtle py-2 px-3 small mt-2 mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-exclamation-triangle-fill text-warning fs-6"></i>
                                 <div><strong>No Available Batches:</strong> All existing stitching batches have already completed scrap selling, or no active batches are found.</div>
                             </div>
                         <?php endif; ?>
 
                         <!-- Selected Batch Chip -->
-                        <div id="scrapBatchChip" class="badge bg-light text-primary border px-2 py-1 mt-1" style="display:none; font-size: 0.78rem;">
+                        <div id="scrapBatchChip" class="badge bg-light text-primary border p-2 mt-2" style="display:none; font-size: 0.80rem;">
                             <i class="bi bi-check2-circle me-1"></i> <span id="scrapBatchChipText">Batch info</span>
                         </div>
 
                         <!-- Batch Info Box (Matching Image 2) -->
-                        <div id="scrapBatchInfoBox" class="alert alert-light border rounded-3 py-1 px-2 small mt-1 mb-0" style="display:none;">
-                            <div class="d-flex flex-wrap justify-content-between text-secondary" style="font-size: 0.76rem;">
+                        <div id="scrapBatchInfoBox" class="alert alert-light border rounded-3 py-2 px-3 small mt-2 mb-0" style="display:none;">
+                            <div class="d-flex flex-wrap justify-content-between text-secondary">
                                 <span>Received: <strong class="text-dark" id="scrapInfoReceived">0 pcs</strong></span>
                                 <span>Stitched: <strong class="text-dark" id="scrapInfoStitched">0 pcs</strong></span>
                                 <span>Batch Weight: <strong class="text-dark" id="scrapInfoWeight">0.00 kg</strong></span>
@@ -457,7 +457,7 @@
                             </label>
                             <input type="tel" name="buyer_phone" id="buyerPhone" class="form-control form-control-sm font-monospace" 
                                    placeholder="e.g. 9876543210" pattern="[0-9]{10}" maxlength="10" required>
-                            <div class="form-text text-muted" style="font-size: 0.7rem;">Must be exactly 10 numeric digits.</div>
+                            <div class="form-text text-muted" style="font-size: 0.72rem;">Must be exactly 10 numeric digits.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold text-dark mb-1">
@@ -483,10 +483,10 @@
                                 ];
                             ?>
                             <div class="dropdown" id="scrapWasteCatMultiDropdown">
-                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button class="form-select form-select-sm text-start text-truncate" type="button" id="scrapWasteCatDropdownBtn" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false">
                                     Thread &amp; Yarn Waste
                                 </button>
-                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 200px; overflow-y: auto; z-index: 1060;" id="scrapWasteCatDropdownMenu">
+                                <div class="dropdown-menu w-100 p-2 mt-1 shadow-sm" style="max-height: 210px; overflow-y: auto;" id="scrapWasteCatDropdownMenu">
                                     <div class="d-flex align-items-center gap-1 mb-2 pb-2 border-bottom">
                                         <input type="text" class="form-control form-control-sm" id="scrapWasteCatSearchInput" placeholder="Search category..." autocomplete="off">
                                         <button type="button" class="btn btn-outline-primary btn-sm text-nowrap px-2" id="scrapWasteCatSelectAllBtn">All</button>
@@ -544,7 +544,7 @@
                     </div>
 
                     <!-- Dynamic calculation label (Matching Image 2) -->
-                    <div class="py-1 px-2 mb-2 bg-light border rounded-2 text-center small text-secondary font-monospace" id="scrapCalcDisplay">
+                    <div class="py-1 px-2 mb-2 bg-light rounded-3 text-center small text-secondary font-monospace" id="scrapCalcDisplay">
                         0.00 KG × ₹0.00/KG = ₹0.00
                     </div>
 
@@ -558,7 +558,7 @@
                                 <span class="input-group-text">₹</span>
                                 <input type="number" step="0.01" name="amount_received" id="scrapAmountReceived" class="form-control font-monospace fw-bold" placeholder="0.00" required>
                             </div>
-                            <div class="form-text text-muted" style="font-size: 0.7rem;">Directly inwards cash into Concern financial cash account.</div>
+                            <div class="form-text text-muted" style="font-size: 0.72rem;">Directly inwards cash into Concern financial cash account.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-dark mb-1">
