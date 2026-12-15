@@ -851,13 +851,13 @@
 
 <!-- Modal 3: Traceability Details Modal -->
 <div class="modal fade" id="modalTraceability" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-dark text-white py-3">
-                <h5 class="modal-title fw-bold"><i class="bi bi-shield-check me-2 text-info"></i> Consignment Traceability Audit</h5>
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-check me-2 text-info"></i> Consignment Traceability Audit</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4" id="traceBody">
+            <div class="modal-body p-3" id="traceBody">
                 <div class="text-center py-4">
                     <div class="spinner-border text-primary" role="status"></div>
                     <div class="small text-muted mt-2">Loading traceability timeline...</div>
@@ -1759,27 +1759,36 @@ function openTraceabilityModal(outwardNo, id, concernId) {
             let itemsHtml = '';
             if (data.items && data.items.length > 0) {
                 itemsHtml = `
-                    <div class="col-12 mt-2">
-                        <div class="card border rounded-3 p-3 bg-white">
-                            <small class="fw-bold text-dark text-uppercase d-block mb-2">Itemized Product Details</small>
-                            <table class="table table-sm table-bordered align-middle mb-0 small w-100">
-                                <thead class="bg-light text-uppercase" style="font-size: 0.7rem;">
+                    <div class="mt-2">
+                        <div class="fw-bold text-dark text-uppercase small mb-1" style="font-size: 0.72rem; letter-spacing: 0.03em;">
+                            <i class="bi bi-box-seam text-primary me-1"></i>Itemized Product Details (${data.items.length})
+                        </div>
+                        <div class="table-responsive border rounded-3 bg-white">
+                            <table class="table table-sm table-bordered table-hover align-middle mb-0 trace-compact-table trace-items-table">
+                                <thead class="table-light">
                                     <tr>
+                                        <th class="text-center" style="width: 32px;">#</th>
                                         <th>Product Details</th>
                                         <th>Variant ID</th>
-                                        <th>Specs &amp; Attributes</th>
-                                        <th>HSN / GST</th>
-                                        <th class="text-end">Price / MRP</th>
+                                        <th class="text-center">Size</th>
+                                        <th class="text-center">Color</th>
+                                        <th>Specs / Weight</th>
+                                        <th class="text-center">HSN</th>
+                                        <th class="text-center">GST</th>
+                                        <th class="text-end">Price</th>
+                                        <th class="text-end">MRP</th>
+                                        <th class="text-end">Cost</th>
                                         <th class="text-end">Dispatched Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${data.items.map(it => {
+                                    ${data.items.map((it, idx) => {
                                         const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
                                         const extraAttrs = Object.entries(it.custom_attributes || {}).map(([k, v]) => `<span class="badge bg-light text-dark border me-1">${k}: ${v}</span>`).join('');
-                                        const weightInfo = parseFloat(it.weight || 0) > 0 ? `<div class="text-muted" style="font-size:0.72rem;">Weight: ${parseFloat(it.weight)} ${it.weight_unit || 'kg'}</div>` : '';
+                                        const weightInfo = parseFloat(it.weight || 0) > 0 ? `${parseFloat(it.weight)} ${it.weight_unit || 'kg'}` : '';
+                                        const specsText = [extraAttrs, weightInfo ? `<span class="text-muted">Wt: ${weightInfo}</span>` : ''].filter(Boolean).join(' ');
                                         const hsnInfo = it.hsn_code ? `<span class="font-monospace fw-semibold">${it.hsn_code}</span>` : '<span class="text-muted">—</span>';
-                                        const gstInfo = (it.gst_rate !== null && it.gst_rate !== undefined && it.gst_rate !== '') ? `<div class="text-muted" style="font-size:0.72rem;">GST ${parseFloat(it.gst_rate)}%</div>` : '';
+                                        const gstInfo = (it.gst_rate !== null && it.gst_rate !== undefined && it.gst_rate !== '') ? `${parseFloat(it.gst_rate)}%` : '—';
                                         const priceVal = parseFloat(it.price || it.unit_price || 0);
                                         const mrpVal = parseFloat(it.mrp || 0);
                                         const costVal = parseFloat(it.cost_price || 0);
@@ -1789,29 +1798,28 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                             : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
                                         return `
                                         <tr>
+                                            <td class="text-center text-muted font-monospace">${idx + 1}</td>
                                             <td>
-                                                <div class="fw-bold text-dark">${it.variant_name || '-'}</div>
-                                                ${hierarchy ? `<div class="text-muted" style="font-size:0.72rem;">${hierarchy}</div>` : ''}
-                                                ${it.style_code ? `<div class="font-monospace text-secondary" style="font-size:0.7rem;">Style: ${it.style_code}</div>` : ''}
+                                                <span class="fw-bold text-dark">${it.variant_name || '-'}</span>
+                                                ${hierarchy ? `<span class="text-muted ms-1" style="font-size:0.71rem;">(${hierarchy})</span>` : ''}
+                                                ${it.style_code ? `<span class="font-monospace text-secondary ms-1" style="font-size:0.70rem;">[${it.style_code}]</span>` : ''}
                                             </td>
                                             <td>
                                                 <span class="badge bg-light text-dark border font-monospace">${variantCode}</span>
                                             </td>
-                                            <td>
-                                                <div>
-                                                    ${it.size ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">Size: ${it.size}</span>` : ''}
-                                                    ${it.color ? `<span class="badge bg-secondary-subtle text-dark border me-1">Color: ${it.color}</span>` : ''}
-                                                </div>
-                                                ${extraAttrs ? `<div class="mt-1">${extraAttrs}</div>` : ''}
-                                                ${weightInfo}
+                                            <td class="text-center">
+                                                ${it.size ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${it.size}</span>` : '<span class="text-muted">—</span>'}
                                             </td>
-                                            <td>${hsnInfo}${gstInfo}</td>
-                                            <td class="text-end text-nowrap">
-                                                <div class="fw-semibold text-dark">₹${priceVal.toFixed(2)}</div>
-                                                ${mrpVal > 0 ? `<div class="text-muted" style="font-size:0.72rem;">MRP: ₹${mrpVal.toFixed(2)}</div>` : ''}
-                                                ${costVal > 0 ? `<div class="text-muted" style="font-size:0.7rem;">Cost: ₹${costVal.toFixed(2)}</div>` : ''}
+                                            <td class="text-center">
+                                                ${it.color ? `<span class="badge bg-secondary-subtle text-dark border">${it.color}</span>` : '<span class="text-muted">—</span>'}
                                             </td>
-                                            <td class="text-end fw-bold text-success text-nowrap">${parseInt(it.qty)} pcs</td>
+                                            <td>${specsText || '<span class="text-muted">—</span>'}</td>
+                                            <td class="text-center">${hsnInfo}</td>
+                                            <td class="text-center text-muted">${gstInfo}</td>
+                                            <td class="text-end fw-semibold text-dark">₹${priceVal.toFixed(2)}</td>
+                                            <td class="text-end text-muted">${mrpVal > 0 ? '₹' + mrpVal.toFixed(2) : '—'}</td>
+                                            <td class="text-end text-muted">${costVal > 0 ? '₹' + costVal.toFixed(2) : '—'}</td>
+                                            <td class="text-end fw-bold text-success">${parseInt(it.qty)} pcs</td>
                                         </tr>`;
                                     }).join('')}
                                 </tbody>
@@ -1821,12 +1829,15 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                 `;
             } else if (data.is_asset_transfer && Array.isArray(data.asset_items) && data.asset_items.length > 0) {
                 itemsHtml = `
-                    <div class="col-12 mt-3">
-                        <h6 class="fw-bold text-dark mb-2"><i class="bi bi-qr-code me-1 text-primary"></i> Dispatched Asset Units (${data.asset_items.length})</h6>
-                        <div class="table-responsive border rounded-3">
-                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.82rem;">
+                    <div class="mt-2">
+                        <div class="fw-bold text-dark text-uppercase small mb-1" style="font-size: 0.72rem; letter-spacing: 0.03em;">
+                            <i class="bi bi-qr-code me-1 text-primary"></i>Dispatched Asset Units (${data.asset_items.length})
+                        </div>
+                        <div class="table-responsive border rounded-3 bg-white">
+                            <table class="table table-sm table-bordered table-hover align-middle mb-0 trace-compact-table trace-items-table">
                                 <thead class="table-light">
                                     <tr>
+                                        <th class="text-center" style="width: 32px;">#</th>
                                         <th>Unit Label Code</th>
                                         <th>Asset Name</th>
                                         <th>Category</th>
@@ -1835,9 +1846,10 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${data.asset_items.map(function(ai) {
+                                    ${data.asset_items.map(function(ai, idx) {
                                         return `
                                         <tr>
+                                            <td class="text-center text-muted font-monospace">${idx + 1}</td>
                                             <td><span class="badge bg-dark font-monospace">${ai.unit_code || ai.asset_code || '-'}</span></td>
                                             <td class="fw-bold text-dark">${ai.asset_name || '-'}</td>
                                             <td>${ai.category || 'General'}</td>
@@ -1852,70 +1864,107 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                 `;
             }
 
-            var qtySummaryHtml = data.is_asset_transfer
-                ? `<small class="text-muted d-block mb-1">Asset &amp; Total Quantity</small>
-                   <div class="fw-bold text-dark">${data.product_name || '-'}</div>
-                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count || 0} asset(s)</div>`
-                : `<small class="text-muted d-block mb-1">Product &amp; Total Quantity</small>
-                   <div class="fw-bold text-dark">${data.product_name} (${data.size})</div>
-                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count} pcs <span class="fs-6 text-muted font-normal">(${data.cartons_count} box)</span></div>`;
+            var qtySummaryCellHtml = data.is_asset_transfer
+                ? `<span class="trace-meta-label">Asset &amp; Total Quantity</span>
+                   <span class="fw-bold text-dark">${data.product_name || '-'}</span>
+                   <span class="fw-bold text-success ms-1">(${data.pieces_count || 0} asset(s))</span>`
+                : `<span class="trace-meta-label">Product &amp; Total Quantity</span>
+                   <span class="fw-bold text-dark">${data.product_name} (${data.size})</span>
+                   <span class="fw-bold text-success ms-1">${data.pieces_count} pcs</span> <span class="text-muted">(${data.cartons_count} box)</span>`;
 
             var html = `
-                <div class="row g-3">
-                    <div class="col-md-5">
-                        <div class="p-3 bg-light rounded-3 border h-100">
-                            <small class="text-muted d-block mb-1">Outward Gate Pass</small>
-                            <div class="fw-bold font-monospace fs-5 text-primary">${data.outward_no}</div>
-                            <small class="text-muted d-block mt-2 mb-1">Dispatch Type / Batch</small>
-                            <div class="fw-bold text-dark font-monospace">${data.batch_no}</div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="p-3 bg-light rounded-3 border h-100">
-                            ${qtySummaryHtml}
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="p-2 bg-light rounded-3 border h-100 d-flex flex-column align-items-center justify-content-center text-center">
-                            <div id="outwardMasterQrBox" class="bg-white p-1 rounded border mb-1"></div>
-                            <div class="font-monospace fw-bold text-dark" style="font-size: 0.7rem;">${data.outward_no}</div>
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.7rem;" onclick="printOutwardMasterQr('${String(data.outward_no).replace(/'/g, "\\'")}', '${String(data.destination || '').replace(/'/g, "\\'")}', '${data.pieces_count || 0}')">
-                                <i class="bi bi-printer me-1"></i>Print QR
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <div class="p-3 bg-light rounded-3 border">
-                            <div class="row g-2 small">
-                                <div class="col-md-4">
-                                    <span class="text-muted">Origin Facility / Unit:</span><br>
-                                    <strong>${data.source_concern || '-'}</strong>
-                                </div>
-                                <div class="col-md-4">
-                                    <span class="text-muted">Destination Target:</span><br>
-                                    <strong>${data.destination}</strong>
-                                </div>
-                                <div class="col-md-4">
-                                    <span class="text-muted">Carrier / Vehicle:</span><br>
+                <style>
+                    .trace-compact-table {
+                        font-size: 0.78rem;
+                        font-variant-numeric: tabular-nums;
+                    }
+                    .trace-compact-table > :not(caption) > * > * {
+                        padding: 0.24rem 0.45rem;
+                        vertical-align: middle;
+                        line-height: 1.25;
+                    }
+                    .trace-compact-table thead th {
+                        font-size: 0.67rem;
+                        letter-spacing: 0.03em;
+                        text-transform: uppercase;
+                        color: #64748b;
+                        white-space: nowrap;
+                        padding-top: 0.34rem;
+                        padding-bottom: 0.34rem;
+                    }
+                    .trace-compact-table .badge {
+                        font-size: 0.67rem;
+                        padding: 0.22em 0.45em;
+                    }
+                    .trace-meta-label {
+                        font-size: 0.65rem;
+                        text-transform: uppercase;
+                        letter-spacing: 0.03em;
+                        color: #64748b;
+                        font-weight: 600;
+                        display: block;
+                        margin-bottom: 1px;
+                    }
+                    .trace-items-table th,
+                    .trace-items-table td:not([colspan]) {
+                        white-space: nowrap;
+                    }
+                </style>
+                <div class="table-responsive border rounded-3 mb-2 bg-white">
+                    <table class="table table-sm table-bordered mb-0 trace-compact-table">
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Outward Gate Pass</span>
+                                    <span class="fw-bold font-monospace text-primary">${data.outward_no}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Dispatch Type / Batch</span>
+                                    <span class="fw-semibold text-dark font-monospace">${data.batch_no}</span>
+                                </td>
+                                <td>
+                                    ${qtySummaryCellHtml}
+                                </td>
+                                <td rowspan="3" class="text-center align-middle bg-light" style="width: 120px;">
+                                    <div id="outwardMasterQrBox" class="bg-white p-1 rounded border d-inline-block mb-1"></div>
+                                    <div class="font-monospace fw-bold text-dark" style="font-size: 0.68rem;">${data.outward_no}</div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.68rem;" onclick="printOutwardMasterQr('${String(data.outward_no).replace(/'/g, "\\'")}', '${String(data.destination || '').replace(/'/g, "\\'")}', '${data.pieces_count || 0}')">
+                                        <i class="bi bi-printer me-1"></i>Print QR
+                                    </button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Origin Facility / Unit</span>
+                                    <span class="fw-semibold text-dark">${data.source_concern || '-'}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Destination Target</span>
+                                    <span class="fw-semibold text-dark">${data.destination}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Carrier / Vehicle</span>
                                     <span class="badge bg-dark font-monospace">${data.vehicle_number}</span>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Driver Details:</span><br>
-                                    <strong>${data.driver_name} (${data.driver_contact})</strong>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Dispatched At:</span><br>
-                                    <strong>${data.dispatched_at}</strong>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Status:</span><br>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Driver Details</span>
+                                    <span class="fw-semibold text-dark">${data.driver_name} (${data.driver_contact})</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Dispatched At</span>
+                                    <span class="fw-semibold text-dark">${data.dispatched_at}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Status</span>
                                     <span class="badge bg-success">${data.status}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    ${itemsHtml}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
+                ${itemsHtml}
             `;
             document.getElementById('traceBody').innerHTML = html;
             const qrBox = document.getElementById('outwardMasterQrBox');
