@@ -409,18 +409,60 @@ if ($hasPrefill && !empty($existingItems)) {
 <div class="container-fluid px-0">
 
     <?php if ($isProductAddingForm && !empty($savedBill)): ?>
-        <section class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
-                <h5 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Purchase &amp; Supplier Details</h5>
+        <style>
+            .pa-summary-table > :not(caption) > * > * {
+                padding: 0.28rem 0.5rem;
+                vertical-align: middle;
+                line-height: 1.25;
+            }
+            .pa-summary-label {
+                font-size: 0.66rem;
+                text-transform: uppercase;
+                letter-spacing: 0.03em;
+                color: #64748b;
+                font-weight: 600;
+                display: block;
+                margin-bottom: 1px;
+            }
+            #productAddingBulkLabelTable {
+                font-size: 0.79rem;
+                font-variant-numeric: tabular-nums;
+            }
+            #productAddingBulkLabelTable > :not(caption) > * > * {
+                padding: 0.24rem 0.42rem;
+                vertical-align: middle;
+                line-height: 1.25;
+            }
+            #productAddingBulkLabelTable thead th {
+                font-size: 0.68rem;
+                letter-spacing: 0.03em;
+                white-space: nowrap;
+                padding-top: 0.35rem;
+                padding-bottom: 0.35rem;
+            }
+            #productAddingBulkLabelTable tbody .badge {
+                font-size: 0.67rem;
+                padding: 0.24em 0.48em;
+            }
+            .pa-btn-xs {
+                padding: 0.16rem 0.45rem !important;
+                font-size: 0.72rem !important;
+                line-height: 1.25 !important;
+                border-radius: 5px !important;
+            }
+        </style>
+        <section class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
+                <h6 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Purchase &amp; Supplier Details</h6>
                 <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
-                    <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary" title="Edit Product Adding Bill">
+                    <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary pa-btn-xs" title="Edit Product Adding Bill">
                         <i class="bi bi-pencil-square me-1"></i>Edit bill
                     </a>
                 <?php endif; ?>
             </div>
-            <div class="card-body">
+            <div class="card-body p-2">
                 <?php if (!empty($savedBill['exchange_damage_id'])): ?>
-                    <div class="alert alert-info py-2 px-3 mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="alert alert-info py-1 px-2 mb-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
                             <i class="bi bi-arrow-left-right me-1"></i>
                             <strong>Supplier Damage Exchange Replacement</strong> (<?= htmlspecialchars($savedBill['exchange_damage_no'] ?: ('DAM #' . (int) $savedBill['exchange_damage_id'])) ?>) —
@@ -429,96 +471,99 @@ if ($hasPrefill && !empty($existingItems)) {
                         <a href="<?= \App\Core\Controller::url('/m/purchase_stocks?tab=damage') ?>" class="btn btn-xs btn-outline-dark py-0 px-2" style="font-size: 0.72rem;">Back to Purchase Damage</a>
                     </div>
                 <?php endif; ?>
-                <div class="row g-3">
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Target concern</div>
-                        <div class="fw-semibold"><?= htmlspecialchars($savedBill['concern_name'] ?? '—') ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Supplier</div>
-                        <div class="fw-semibold"><?= htmlspecialchars($savedBill['supplier_name'] ?? '—') ?></div>
-                        <?php if (!empty($savedBill['supplier_company'])): ?>
-                            <div class="small text-muted"><?= htmlspecialchars($savedBill['supplier_company']) ?></div>
-                        <?php endif; ?>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Supplier invoice</div>
-                        <div class="fw-semibold"><?= htmlspecialchars($savedBill['supplier_invoice_no'] ?? '—') ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Purchase date</div>
-                        <div class="fw-semibold">
-                            <?= !empty($savedBill['bill_date']) ? htmlspecialchars(date('d M Y', strtotime((string) $savedBill['bill_date']))) : '—' ?>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Payment status</div>
-                        <div class="fw-semibold"><?= htmlspecialchars(ucfirst((string) ($savedBill['payment_status'] ?? 'unpaid'))) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Payment method</div>
-                        <div class="fw-semibold"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) ($savedBill['payment_method'] ?? 'credit')))) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Paid amount</div>
-                        <div class="fw-semibold">₹<?= number_format((float) ($savedBill['paid_amount'] ?? 0), 2) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Stock status</div>
-                        <div class="fw-semibold"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) ($savedBill['inward_status'] ?? 'pending')))) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Purchase amount</div>
-                        <div class="fw-semibold">₹<?= number_format((float) ($savedBill['total_amount'] ?? 0), 2) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Tax amount</div>
-                        <div class="fw-semibold">₹<?= number_format((float) ($savedBill['tax_amount'] ?? 0), 2) ?></div>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <div class="small text-muted">Net amount</div>
-                        <div class="fw-semibold text-primary">₹<?= number_format((float) ($savedBill['net_amount'] ?? 0), 2) ?></div>
-                    </div>
-                    <?php if ($savedBillAttachments): ?>
-                        <div class="col-6 col-md-4 col-lg-2">
-                            <div class="small text-muted">Invoice attachments</div>
-                            <div class="d-flex flex-wrap gap-1 mt-1">
-                                <?php foreach ($savedBillAttachments as $index => $attachmentPath): ?>
-                                    <a href="<?= htmlspecialchars(\App\Services\CloudinaryService::url($attachmentPath)) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-paperclip me-1"></i>Attachment <?= $index + 1 ?>
-                                    </a>
-                                <?php endforeach; ?>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-                    <?php if (trim((string) ($savedBill['notes'] ?? '')) !== ''): ?>
-                        <div class="col-12">
-                            <div class="small text-muted">Purchase notes</div>
-                            <div><?= nl2br(htmlspecialchars((string) $savedBill['notes'])) ?></div>
-                        </div>
-                    <?php endif; ?>
-                    <?php if (trim((string) ($savedBill['fabric_description'] ?? '')) !== ''): ?>
-                        <div class="col-12">
-                            <div class="small text-muted">Purchase description</div>
-                            <div><?= nl2br(htmlspecialchars((string) $savedBill['fabric_description'])) ?></div>
-                        </div>
-                    <?php endif; ?>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0 small pa-summary-table">
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <span class="pa-summary-label">Target Concern</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($savedBill['concern_name'] ?? '—') ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Supplier</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($savedBill['supplier_name'] ?? '—') ?></span>
+                                    <?php if (!empty($savedBill['supplier_company'])): ?>
+                                        <span class="text-muted ms-1" style="font-size:0.72rem;">(<?= htmlspecialchars($savedBill['supplier_company']) ?>)</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Supplier Invoice</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($savedBill['supplier_invoice_no'] ?? '—') ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Purchase Date</span>
+                                    <span class="fw-semibold text-dark"><?= !empty($savedBill['bill_date']) ? htmlspecialchars(date('d M Y', strtotime((string) $savedBill['bill_date']))) : '—' ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Payment Status</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars(ucfirst((string) ($savedBill['payment_status'] ?? 'unpaid'))) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Payment Method</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) ($savedBill['payment_method'] ?? 'credit')))) ?></span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="pa-summary-label">Paid Amount</span>
+                                    <span class="fw-semibold text-dark">₹<?= number_format((float) ($savedBill['paid_amount'] ?? 0), 2) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Stock Status</span>
+                                    <span class="fw-semibold text-dark"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) ($savedBill['inward_status'] ?? 'pending')))) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Purchase Amount</span>
+                                    <span class="fw-semibold text-dark">₹<?= number_format((float) ($savedBill['total_amount'] ?? 0), 2) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Tax Amount</span>
+                                    <span class="fw-semibold text-dark">₹<?= number_format((float) ($savedBill['tax_amount'] ?? 0), 2) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Net Amount</span>
+                                    <span class="fw-semibold text-primary">₹<?= number_format((float) ($savedBill['net_amount'] ?? 0), 2) ?></span>
+                                </td>
+                                <td>
+                                    <span class="pa-summary-label">Invoice Attachments</span>
+                                    <?php if ($savedBillAttachments): ?>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <?php foreach ($savedBillAttachments as $index => $attachmentPath): ?>
+                                                <a href="<?= htmlspecialchars(\App\Services\CloudinaryService::url($attachmentPath)) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary pa-btn-xs">
+                                                    <i class="bi bi-paperclip me-1"></i>Attachment <?= $index + 1 ?>
+                                                </a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <span class="text-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php if (trim((string) ($savedBill['notes'] ?? '')) !== '' || trim((string) ($savedBill['fabric_description'] ?? '')) !== ''): ?>
+                                <tr>
+                                    <?php if (trim((string) ($savedBill['notes'] ?? '')) !== ''): ?>
+                                        <td colspan="<?= trim((string) ($savedBill['fabric_description'] ?? '')) !== '' ? '3' : '6' ?>">
+                                            <span class="pa-summary-label">Purchase Notes</span>
+                                            <span><?= nl2br(htmlspecialchars((string) $savedBill['notes'])) ?></span>
+                                        </td>
+                                    <?php endif; ?>
+                                    <?php if (trim((string) ($savedBill['fabric_description'] ?? '')) !== ''): ?>
+                                        <td colspan="<?= trim((string) ($savedBill['notes'] ?? '')) !== '' ? '3' : '6' ?>">
+                                            <span class="pa-summary-label">Purchase Description</span>
+                                            <span><?= nl2br(htmlspecialchars((string) $savedBill['fabric_description'])) ?></span>
+                                        </td>
+                                    <?php endif; ?>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </section>
 
-        <style>
-            #productAddingBulkLabelTable > :not(caption) > * > * {
-                padding: 0.35rem 0.5rem;
-                vertical-align: middle;
-            }
-            #productAddingBulkLabelTable tbody .badge {
-                font-size: 0.70rem;
-            }
-        </style>
-        <section class="card border-0 shadow-sm rounded-3 mb-4">
+        <section class="card border-0 shadow-sm rounded-3 mb-3">
             <?php if (empty($savedBillItems)): ?>
-                <div class="card-body text-muted">This saved bill has no printable lines.</div>
+                <div class="card-body py-2 px-3 text-muted small">This saved bill has no printable lines.</div>
             <?php else: ?>
                 <form action="<?= $productAddingLabelUrl ?>" method="POST" target="productAddingLabelPreviewFrame" id="productAddingBulkLabelForm">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
@@ -529,24 +574,29 @@ if ($hasPrefill && !empty($existingItems)) {
                             <i class="bi bi-table text-primary fs-6"></i>
                             <h6 class="mb-0 fw-bold text-dark">Bill Items &amp; Label Generation (<?= count($savedBillItems) ?>)</h6>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" id="productAddingSelectAllLines">
+                        <button type="button" class="btn btn-sm btn-outline-primary pa-btn-xs" id="productAddingSelectAllLines">
                             Select all
                         </button>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered table-hover align-middle mb-0 small" id="productAddingBulkLabelTable">
-                            <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
+                            <thead class="table-light text-uppercase text-secondary">
                                 <tr>
-                                    <th class="text-center" style="width: 44px;">Bulk</th>
+                                    <th class="text-center" style="width: 36px;">Bulk</th>
+                                    <th class="text-center" style="width: 32px;">#</th>
                                     <th>Item</th>
+                                    <th>Code / HSN</th>
                                     <th class="text-center">Type</th>
+                                    <th class="text-end">Unit</th>
+                                    <th class="text-end">Line</th>
                                     <th class="text-end">Qty</th>
+                                    <th class="text-end">Stock Qty</th>
                                     <th class="text-center">Label Progress</th>
-                                    <th class="text-end pe-3">Actions</th>
+                                    <th class="text-end pe-2">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($savedBillItems as $savedItem): ?>
+                                <?php foreach ($savedBillItems as $rowIdx => $savedItem): ?>
                                     <?php
                                     $savedItemId = (int) $savedItem['id'];
                                     $itemSection = (string) $savedItem['section_type'];
@@ -580,9 +630,10 @@ if ($hasPrefill && !empty($existingItems)) {
                                             $labelAttrParts[] = ucwords(str_replace('_', ' ', (string) $ak)) . ': ' . $avStr;
                                         }
                                     }
+                                    $itemUnit = trim((string) ($savedItem['unit'] ?? ''));
                                     ?>
                                     <tr>
-                                        <td class="text-center align-middle">
+                                        <td class="text-center">
                                             <input
                                                 class="form-check-input m-0 product-adding-bulk-checkbox"
                                                 type="checkbox"
@@ -604,32 +655,33 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 <?= $isSavedItemInStock ? '' : 'checked' ?>
                                                 aria-label="Select <?= htmlspecialchars($savedItem['item_name']) ?> for bulk actions">
                                         </td>
+                                        <td class="text-center text-muted"><?= $rowIdx + 1 ?></td>
                                         <td>
-                                            <div class="fw-semibold"><?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?></div>
-                                            <div class="small text-muted">
-                                                <?= htmlspecialchars($savedItem['item_code'] ?? '') ?>
-                                                <?php if (!empty($savedItem['hsn_code'])): ?> · HSN <?= htmlspecialchars($savedItem['hsn_code']) ?><?php endif; ?>
-                                            </div>
+                                            <span class="fw-semibold text-dark"><?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?></span>
                                             <?php if (!empty($labelAttrParts)): ?>
-                                                <div class="small text-primary-emphasis mt-1">
+                                                <div class="text-primary-emphasis" style="font-size: 0.71rem; line-height: 1.2;">
                                                     <?= htmlspecialchars(implode(' · ', $labelAttrParts)) ?>
                                                 </div>
                                             <?php endif; ?>
-                                            <div class="small text-muted">
-                                                Unit ₹<?= number_format((float) ($savedItem['unit_price'] ?? 0), 2) ?>
-                                                · Line ₹<?= number_format((float) ($savedItem['total_price'] ?? 0), 2) ?>
-                                            </div>
                                         </td>
-                                        <td class="text-center"><span class="badge text-bg-light border"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?></span></td>
-                                        <td class="text-end">
-                                            <?= htmlspecialchars((string) $purchaseQty) ?> <?= htmlspecialchars($savedItem['unit'] ?? '') ?>
-                                            <?php if ($isSavedItemInStock): ?>
-                                                <div class="small text-success">Stocked: <?= htmlspecialchars((string) $stockedQty) ?> <?= htmlspecialchars($savedItem['unit'] ?? '') ?></div>
-                                            <?php else: ?>
-                                                <div class="small text-primary">Stock qty: <?= htmlspecialchars((string) $purchaseQty) ?> <?= htmlspecialchars($savedItem['unit'] ?? '') ?></div>
+                                        <td class="text-muted text-nowrap" style="font-size: 0.74rem;">
+                                            <?= htmlspecialchars($savedItem['item_code'] ?? '—') ?>
+                                            <?php if (!empty($savedItem['hsn_code'])): ?>
+                                                <span class="text-secondary">· HSN <?= htmlspecialchars($savedItem['hsn_code']) ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-center">
+                                        <td class="text-center text-nowrap">
+                                            <span class="badge text-bg-light border"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?></span>
+                                        </td>
+                                        <td class="text-end text-nowrap">₹<?= number_format((float) ($savedItem['unit_price'] ?? 0), 2) ?></td>
+                                        <td class="text-end text-nowrap fw-semibold">₹<?= number_format((float) ($savedItem['total_price'] ?? 0), 2) ?></td>
+                                        <td class="text-end text-nowrap fw-semibold">
+                                            <?= htmlspecialchars((string) $purchaseQty) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
+                                        </td>
+                                        <td class="text-end text-nowrap <?= $isSavedItemInStock ? 'text-success' : 'text-primary' ?>">
+                                            <?= htmlspecialchars((string) ($isSavedItemInStock ? $stockedQty : $purchaseQty)) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
+                                        </td>
+                                        <td class="text-center text-nowrap">
                                             <?php if ($savedItem['labels_complete']): ?>
                                                 <span id="productAddingLabelProgress<?= $savedItemId ?>" class="badge text-bg-success">
                                                     <?= $generatedLabelQty ?> labels
@@ -644,7 +696,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                         <td class="text-end text-nowrap">
                                             <button
                                                 type="button"
-                                                class="btn btn-sm btn-outline-primary"
+                                                class="btn btn-sm btn-outline-primary pa-btn-xs"
                                                 data-label-form-id="productAddingLabelForm<?= $savedItemId ?>"
                                                 data-label-item-id="<?= $savedItemId ?>"
                                                 data-label-item-name="<?= htmlspecialchars($savedItem['item_name'] ?: 'Purchase item') ?>"
@@ -659,13 +711,13 @@ if ($hasPrefill && !empty($existingItems)) {
                                             <?php if ($isSavedItemInStock): ?>
                                                 <span class="badge text-bg-success ms-1">In stock</span>
                                             <?php elseif ($savedItem['labels_complete']): ?>
-                                                <button type="submit" form="productAddingStockForm<?= $savedItemId ?>" class="btn btn-sm btn-success ms-1" data-product-adding-stock-button="<?= $savedItemId ?>">
+                                                <button type="submit" form="productAddingStockForm<?= $savedItemId ?>" class="btn btn-sm btn-success ms-1 pa-btn-xs" data-product-adding-stock-button="<?= $savedItemId ?>">
                                                     <i class="bi bi-box-arrow-in-down me-1"></i>Add stock
                                                 </button>
                                             <?php else: ?>
                                                 <button
                                                     type="button"
-                                                    class="btn btn-sm btn-outline-secondary ms-1"
+                                                    class="btn btn-sm btn-outline-secondary ms-1 pa-btn-xs"
                                                     data-product-adding-stock-button="<?= $savedItemId ?>"
                                                     data-stock-form-id="productAddingStockForm<?= $savedItemId ?>"
                                                     disabled
@@ -685,12 +737,12 @@ if ($hasPrefill && !empty($existingItems)) {
                                 type="submit"
                                 id="productAddingBulkStockButton"
                                 form="productAddingBulkStockForm"
-                                class="btn btn-success"
+                                class="btn btn-sm btn-success"
                                 disabled
                                 title="Print at least one label for a pending line first">
                                 <i class="bi bi-box-arrow-in-down me-1"></i>Add selected to stock
                             </button>
-                            <button type="button" class="btn btn-primary" id="productAddingBulkLabelButton">
+                            <button type="button" class="btn btn-sm btn-primary" id="productAddingBulkLabelButton">
                                 <i class="bi bi-printer-fill me-1"></i>Print selected lines
                             </button>
                         </div>
