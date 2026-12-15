@@ -3,6 +3,44 @@
 // Production Outward & Dispatch View (Unified Batch and Finished-Good Scanner)
 ?>
 <div class="container-fluid px-3 py-1">
+    <style>
+        #outwardDispatchTable {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #outwardDispatchTable > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        #outwardDispatchTable thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        #outwardDispatchTable th,
+        #outwardDispatchTable td:not([colspan]) {
+            white-space: nowrap;
+        }
+        #outwardDispatchTable .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .out-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+    </style>
     <!-- Export Toolbar Card -->
     <?php
     $exportTitle = 'Export Production Outward & Dispatch (Excel, PDF, CSV)';
@@ -16,7 +54,7 @@
     <!-- Main Card -->
     <div class="card border-0 shadow-sm rounded-3">
         <!-- Concern filter and search -->
-        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="badge bg-light text-dark border px-2 py-1" style="font-size:0.75rem;">
                 <?= (int)$totalRecords ?> Total dispatches
             </span>
@@ -76,26 +114,26 @@
 
         <!-- Table Responsive Section (Matches uploaded screenshot media_1795170848846_b64fdf16.jpg) -->
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size: 0.86rem;">
-                <thead class="bg-light text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+            <table class="table table-sm table-bordered table-hover align-middle mb-0" id="outwardDispatchTable">
+                <thead class="table-light fw-semibold">
                     <tr>
-                        <th class="ps-3 py-3" style="min-width: 170px;">OUTWARD #</th>
-                        <th style="min-width: 160px;">PRODUCT</th>
-                        <th style="min-width: 140px;">OUTWARD TYPE</th>
-                        <th style="min-width: 170px;">DESTINATION WAREHOUSE</th>
-                        <th style="min-width: 130px;">TOTAL PIECES</th>
-                        <th style="min-width: 170px;">INWARD / PENDING</th>
-                        <th style="min-width: 130px;">VEHICLE NUMBER</th>
-                        <th style="min-width: 140px;">DISPATCHED AT</th>
-                        <th style="min-width: 120px;">STATUS</th>
-                        <th class="text-end pe-3" style="min-width: 110px;">ACTION</th>
+                        <th class="ps-2">OUTWARD #</th>
+                        <th>PRODUCT</th>
+                        <th>OUTWARD TYPE</th>
+                        <th>DESTINATION WAREHOUSE</th>
+                        <th class="text-end">TOTAL PIECES</th>
+                        <th>INWARD / PENDING</th>
+                        <th class="text-center">VEHICLE NUMBER</th>
+                        <th>DISPATCHED AT</th>
+                        <th class="text-center">STATUS</th>
+                        <th class="text-end pe-2">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($outwards)): ?>
                         <tr>
-                            <td colspan="10" class="text-center py-5 text-muted">
-                                <i class="bi bi-truck fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                            <td colspan="10" class="text-center py-4 text-muted">
+                                <i class="bi bi-truck fs-3 d-block mb-1 text-secondary opacity-50"></i>
                                 No outward dispatches found. Create a new outward manifest to dispatch stock.
                             </td>
                         </tr>
@@ -103,17 +141,17 @@
                         <?php foreach ($outwards as $o): ?>
                             <tr>
                                 <!-- 1. OUTWARD # -->
-                                <td class="ps-3 py-3">
-                                    <div class="fw-bold font-monospace text-primary" style="font-size:0.92rem;">
+                                <td class="ps-2">
+                                    <span class="fw-bold font-monospace text-primary">
                                         <?= htmlspecialchars($o['outward_no']) ?>
-                                    </div>
+                                    </span>
                                 </td>
 
                                 <!-- 2. PRODUCT -->
                                 <td>
-                                    <div class="fw-semibold text-dark">
+                                    <span class="fw-semibold text-dark">
                                         <?= htmlspecialchars($o['product_name'] ?? '-') ?>
-                                    </div>
+                                    </span>
                                 </td>
 
                                 <!-- 3. OUTWARD TYPE -->
@@ -136,7 +174,7 @@
                                         $outTypeClass = 'bg-info-subtle text-info-emphasis border-info-subtle';
                                     }
                                     ?>
-                                    <span class="badge border <?= $outTypeClass ?>" style="font-size: 0.75rem;">
+                                    <span class="badge border <?= $outTypeClass ?>">
                                         <?= htmlspecialchars($outTypeLabel) ?>
                                     </span>
                                 </td>
@@ -153,17 +191,17 @@
                                         $destTarget = explode(' (', $o['display_warehouse_name'])[0];
                                     }
                                     ?>
-                                    <span class="badge bg-light text-dark border px-2 py-1 font-monospace" style="font-size: 0.8rem;">
+                                    <span class="badge bg-light text-dark border font-monospace">
                                         <?= htmlspecialchars($destTarget) ?>
                                     </span>
                                 </td>
 
                                 <!-- 5. TOTAL PIECES -->
-                                <td>
-                                    <span class="fw-bold text-success fs-6">
+                                <td class="text-end">
+                                    <span class="fw-bold text-success">
                                         <?= (int)$o['pieces_count'] ?> <?= !empty($o['asset_count']) ? 'asset(s)' : 'pcs' ?>
                                         <?php if (empty($o['asset_count'])): ?>
-                                            <span class="small text-muted font-normal">(<?= (int)$o['cartons_count'] ?> box)</span>
+                                            <span class="text-muted fw-normal">(<?= (int)$o['cartons_count'] ?> box)</span>
                                         <?php endif; ?>
                                     </span>
                                 </td>
@@ -180,21 +218,21 @@
                                         $damagedQty = $isAssetOutward ? 0 : (int)round((float)($o['inward_rejected_qty'] ?? 0));
                                         $pendingQty = max(0, $dispatchedTotal - $inStockQty - $damagedQty);
                                     ?>
-                                    <div class="d-flex flex-column gap-1">
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle text-start">
+                                    <div class="d-inline-flex flex-nowrap align-items-center gap-1">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
                                             In Stock: <?= $inStockQty ?> <?= $unitLabel ?>
                                         </span>
                                         <?php if ($pendingQty > 0): ?>
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-start">
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
                                                 Pending: <?= $pendingQty ?> <?= $unitLabel ?>
                                             </span>
                                         <?php else: ?>
-                                            <span class="badge bg-light text-muted border text-start">
+                                            <span class="badge bg-light text-muted border">
                                                 Pending: 0 <?= $unitLabel ?>
                                             </span>
                                         <?php endif; ?>
                                         <?php if ($damagedQty > 0): ?>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-start">
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
                                                 Damaged: <?= $damagedQty ?> <?= $unitLabel ?>
                                             </span>
                                         <?php endif; ?>
@@ -202,53 +240,49 @@
                                 </td>
 
                                 <!-- 6. VEHICLE NUMBER -->
-                                <td>
-                                    <span class="badge bg-dark text-white rounded-pill px-2.5 py-1 font-monospace fw-normal" style="font-size: 0.8rem; letter-spacing: 0.05em;">
+                                <td class="text-center">
+                                    <span class="badge bg-dark text-white rounded-pill font-monospace fw-normal">
                                         <?= htmlspecialchars($o['display_vehicle'] ?: '-') ?>
                                     </span>
                                 </td>
 
                                 <!-- 7. DISPATCHED AT -->
                                 <td>
-                                    <div class="text-dark small">
-                                        <?= date('d M Y', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?>
-                                    </div>
-                                    <small class="text-muted" style="font-size:0.75rem;">
-                                        <?= date('h:i A', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?>
-                                    </small>
+                                    <span class="text-dark"><?= date('d M Y', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?></span>
+                                    <span class="text-muted ms-1" style="font-size:0.72rem;"><?= date('h:i A', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?></span>
                                 </td>
 
                                 <!-- 8. STATUS -->
-                                <td>
-                                    <span class="badge rounded-pill px-2.5 py-1 fw-bold text-white d-inline-flex align-items-center gap-1" style="background:#10b981; font-size: 0.72rem;">
+                                <td class="text-center">
+                                    <span class="badge rounded-pill fw-bold text-white d-inline-flex align-items-center gap-1" style="background:#10b981;">
                                         <i class="bi bi-check-lg"></i> DISPATCHED
                                     </span>
                                 </td>
 
                                 <!-- 9. ACTION -->
-                                <td class="text-end pe-3">
+                                <td class="text-end pe-2">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <!-- 1. Traceability / View Modal -->
-                                        <button type="button" class="btn btn-sm btn-outline-info p-1 px-2" title="View Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
-                                            <i class="bi bi-eye fs-6"></i>
+                                        <button type="button" class="btn btn-outline-info out-action-btn" title="View Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                            <i class="bi bi-eye"></i>
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-1.5" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                        <button type="button" class="btn btn-outline-secondary out-action-btn" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
                                             <i class="bi bi-printer"></i>
                                         </button>
-                                        <button type="button" class="btn btn-sm <?= !empty($o['signed_print_path']) ? 'btn-success' : 'btn-outline-dark' ?> p-1 px-1.5" title="<?= !empty($o['signed_print_path']) ? 'View / Replace Signed Outward Print' : 'Upload Outward Print with Authorized Sign' ?>" onclick="openUploadSignedDocModal(<?= (int)$o['id'] ?>, <?= htmlspecialchars(json_encode($o['outward_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($o['signed_print_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)">
+                                        <button type="button" class="btn <?= !empty($o['signed_print_path']) ? 'btn-success' : 'btn-outline-dark' ?> out-action-btn" title="<?= !empty($o['signed_print_path']) ? 'View / Replace Signed Outward Print' : 'Upload Outward Print with Authorized Sign' ?>" onclick="openUploadSignedDocModal(<?= (int)$o['id'] ?>, <?= htmlspecialchars(json_encode($o['outward_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($o['signed_print_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)">
                                             <i class="bi bi-file-earmark-arrow-up"></i>
                                         </button>
 
                                         <!-- 2. Print Delivery Challan & Invoice -->
                                         <?php if (!empty($o['linked_batch_id'])): ?>
-                                        <a href="<?= \App\Core\Controller::url('/production/batches/challan/' . $o['linked_batch_id']) ?>" target="_blank" class="btn btn-sm btn-outline-success p-1 px-1.5" title="Print Delivery Challan & Outward Invoice">
+                                        <a href="<?= \App\Core\Controller::url('/production/batches/challan/' . $o['linked_batch_id']) ?>" target="_blank" class="btn btn-outline-success out-action-btn" title="Print Delivery Challan & Outward Invoice">
                                             <i class="bi bi-receipt"></i>
                                         </a>
                                         <?php endif; ?>
 
                                         <!-- 3. Edit Dispatch Modal -->
                                         <?php if (\App\Core\Auth::can('outward', 'edit')): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-primary p-1 px-1.5" title="Edit Dispatch" onclick='openEditOutwardModal(<?= json_encode($o, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                        <button type="button" class="btn btn-outline-primary out-action-btn" title="Edit Dispatch" onclick='openEditOutwardModal(<?= json_encode($o, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <?php endif; ?>
@@ -259,7 +293,7 @@
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
                                             <input type="hidden" name="id" value="<?= (int)$o['id'] ?>">
                                             <input type="hidden" name="concern_id" value="<?= (int)($selectedConcernId ?? 0) ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger p-1 px-1.5" title="Delete Outward">
+                                            <button type="submit" class="btn btn-outline-danger out-action-btn" title="Delete Outward">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
