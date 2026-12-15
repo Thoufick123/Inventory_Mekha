@@ -364,6 +364,17 @@
 <!-- ============================================================== -->
 <!-- MODAL: STITCHING WASTAGE SELLING (MATCHING IMAGE 2)            -->
 <!-- ============================================================== -->
+<style>
+    #modalSellStitchingWastage .dropdown-menu.show {
+        position: static !important;
+        transform: none !important;
+        width: 100% !important;
+        float: none !important;
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        margin-top: 0.25rem !important;
+    }
+</style>
 <div class="modal fade" id="modalSellStitchingWastage" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content border-0 shadow-lg rounded-4">
