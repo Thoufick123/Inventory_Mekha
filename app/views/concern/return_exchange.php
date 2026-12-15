@@ -1,5 +1,51 @@
 <div class="container-fluid px-0">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <style>
+        .re-compact-table {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .re-compact-table > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        .re-compact-table thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        .re-compact-table th,
+        .re-compact-table td:not([colspan]) {
+            white-space: nowrap;
+        }
+        .re-compact-table .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .re-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+        .re-truncate {
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            display: inline-block;
+            vertical-align: middle;
+        }
+    </style>
+    <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h4 class="fw-bold mb-1 text-dark">Shop Returns &amp; Exchanges</h4>
             <p class="text-secondary small mb-0">Find a customer invoice, select returned items, and process a refund or exchange.</p>
@@ -16,15 +62,15 @@
     ?>
 
     <?php if (\App\Core\Auth::can('return_exchange', 'add|edit')): ?>
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body p-3 p-md-4">
-            <label for="shop_return_phone" class="form-label fw-semibold small mb-2">
+    <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card-body p-3">
+            <label for="shop_return_phone" class="form-label fw-semibold small mb-1">
                 <i class="bi bi-search text-success me-1"></i> Search by Customer Phone, POS Bill No or Invoice No.
             </label>
-            <form id="shopReturnLookupForm" class="input-group shop-return-lookup">
+            <form id="shopReturnLookupForm" class="input-group input-group-sm shop-return-lookup">
                 <span class="input-group-text bg-white"><i class="bi bi-qr-code text-success"></i></span>
                 <input type="text" id="shop_return_phone" class="form-control" placeholder="Scan POS bill / invoice number or enter customer phone" autocomplete="off" required>
-                <button type="submit" class="btn btn-success px-4 fw-semibold" id="shop_return_lookup_button">
+                <button type="submit" class="btn btn-success px-3 fw-semibold" id="shop_return_lookup_button">
                     <i class="bi bi-search me-1"></i> Lookup Order
                 </button>
             </form>
@@ -36,20 +82,20 @@
 
     <div class="card border-0 shadow-sm rounded-3">
         <div id="returnTransactions"></div>
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-arrow-counterclockwise me-2 text-warning"></i> Return Transactions</h6>
             <span class="badge bg-light text-dark border"><?= count($returns) ?> Records</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-custom">
-                <thead>
+            <table class="table table-sm table-bordered table-hover align-middle mb-0 table-custom re-compact-table" id="returnTransactionsTable">
+                <thead class="table-light">
                     <tr>
                         <th>Return No</th>
                         <th>Invoice</th>
                         <th>Type</th>
                         <th>Customer</th>
                         <th>Returned Variant</th>
-                        <th>Restocked (+Qty)</th>
+                        <th class="text-end">Restocked (+Qty)</th>
                         <th>Exchange Replacement</th>
                         <th>Scanned Codes</th>
                         <th>Reason</th>
@@ -66,79 +112,83 @@
                                 <td>
                                     <span class="badge bg-dark font-monospace"><?= htmlspecialchars($r['return_no']) ?></span>
                                     <?php if (($r['production_status'] ?? '') === 'CANCELLED'): ?>
-                                        <span class="badge bg-danger-subtle text-danger d-block mt-1">Cancelled</span>
+                                        <span class="badge bg-danger-subtle text-danger ms-1">Cancelled</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="font-monospace small"><?= htmlspecialchars($r['invoice_no'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="font-monospace"><?= htmlspecialchars($r['invoice_no'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
                                     <span class="badge <?= $r['type'] === 'exchange' ? 'bg-info text-dark' : 'bg-secondary' ?>">
                                         <?= strtoupper($r['type']) ?>
                                     </span>
                                 </td>
-                                <td class="fw-bold text-dark"><?= htmlspecialchars($r['customer_name']) ?></td>
+                                <td class="fw-semibold text-dark"><?= htmlspecialchars($r['customer_name']) ?></td>
                                 <td>
                                     <?php if (!empty($r['returned_items'])): ?>
                                         <div class="d-flex flex-column gap-1">
                                             <?php foreach ($r['returned_items'] as $ri): ?>
                                                 <div>
-                                                    <div class="fw-semibold"><?= htmlspecialchars($ri['name']) ?></div>
-                                                    <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($ri['product_code'] ?: '-') ?></small>
+                                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($ri['name']) ?></span>
+                                                    <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($ri['product_code'] ?: '-') ?></span>
                                                     <?php if (count($r['returned_items']) > 1): ?>
-                                                        <small class="text-success fw-bold">+<?= number_format((float)$ri['qty'], 2) ?></small>
+                                                        <span class="text-success fw-bold ms-1">+<?= number_format((float)$ri['qty'], 2) ?></span>
                                                     <?php endif; ?>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php else: ?>
-                                        <div class="fw-semibold"><?= htmlspecialchars($r['returned_variant_name']) ?></div>
-                                        <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($r['returned_product_code']) ?></small>
+                                        <span class="fw-semibold text-dark"><?= htmlspecialchars($r['returned_variant_name']) ?></span>
+                                        <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($r['returned_product_code']) ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td><span class="text-success fw-bold fs-6">+<?= number_format((float)$r['returned_qty'], 2) ?></span></td>
+                                <td class="text-end"><span class="text-success fw-bold">+<?= number_format((float)$r['returned_qty'], 2) ?></span></td>
                                 <td>
                                     <?php if ($r['type'] === 'exchange' && !empty($r['exchange_items'])): ?>
                                         <div class="d-flex flex-column gap-1">
                                             <?php foreach ($r['exchange_items'] as $ei): ?>
                                                 <div>
-                                                    <div class="text-dark small fw-semibold"><?= htmlspecialchars($ei['name']) ?></div>
-                                                    <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($ei['product_code'] ?: '-') ?></small>
-                                                    <small class="text-danger fw-bold">-<?= number_format((float)$ei['qty'], 2) ?></small>
+                                                    <span class="text-dark fw-semibold"><?= htmlspecialchars($ei['name']) ?></span>
+                                                    <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($ei['product_code'] ?: '-') ?></span>
+                                                    <span class="text-danger fw-bold ms-1">-<?= number_format((float)$ei['qty'], 2) ?></span>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php elseif ($r['type'] === 'exchange' && $r['exchange_variant_name']): ?>
-                                        <div class="text-dark small fw-semibold"><?= htmlspecialchars($r['exchange_variant_name']) ?></div>
-                                        <small class="badge bg-light text-dark border font-monospace">Product Code: <?= htmlspecialchars($r['exchange_product_code'] ?: '-') ?></small>
-                                        <small class="text-danger fw-bold">-<?= number_format($r['exchange_qty'], 2) ?></small>
+                                        <span class="text-dark fw-semibold"><?= htmlspecialchars($r['exchange_variant_name']) ?></span>
+                                        <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($r['exchange_product_code'] ?: '-') ?></span>
+                                        <span class="text-danger fw-bold ms-1">-<?= number_format($r['exchange_qty'], 2) ?></span>
                                     <?php else: ?>
-                                        <span class="text-muted small">None (Pure Return)</span>
+                                        <span class="text-muted">None (Pure Return)</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="small font-monospace text-break"><?= htmlspecialchars($r['scanned_code_display'] ?: '-') ?></td>
-                                <td class="small text-muted"><?= htmlspecialchars($r['reason'] ?: '-') ?></td>
+                                <td class="font-monospace">
+                                    <span class="re-truncate" title="<?= htmlspecialchars($r['scanned_code_display'] ?: '-') ?>"><?= htmlspecialchars($r['scanned_code_display'] ?: '-') ?></span>
+                                </td>
+                                <td class="text-muted">
+                                    <span class="re-truncate" title="<?= htmlspecialchars($r['reason'] ?: '-') ?>"><?= htmlspecialchars($r['reason'] ?: '-') ?></span>
+                                </td>
                                 <td><?= date('d M Y', strtotime($r['return_date'])) ?></td>
                                 <td class="text-end">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <?php if (!empty($r['production_return_id'])): ?>
-                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-secondary" title="Print POS / A4 Receipt">
+                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-outline-secondary re-action-btn" title="Print POS / A4 Receipt">
                                                 <i class="bi bi-printer"></i>
                                             </a>
-                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-info" title="View Bill & Print Options">
+                                            <a href="<?= \App\Core\Controller::url('/m/return_exchange?print_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-outline-info re-action-btn" title="View Bill & Print Options">
                                                 <i class="bi bi-eye"></i>
                                             </a>
                                         <?php else: ?>
-                                            <button type="button" class="btn btn-sm btn-outline-info" onclick='openViewReturnModal(<?= json_encode($r, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="View Return Details">
+                                            <button type="button" class="btn btn-outline-info re-action-btn" onclick='openViewReturnModal(<?= json_encode($r, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="View Return Details">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                         <?php endif; ?>
                                         <?php if (($r['production_status'] ?? '') !== 'CANCELLED'): ?>
                                             <?php if (\App\Core\Auth::can('return_exchange', 'edit')): ?>
                                                 <?php if (!empty($r['production_return_id'])): ?>
-                                                    <a href="<?= \App\Core\Controller::url('/m/return_exchange?edit_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-sm btn-outline-primary" title="Edit Full Return / Exchange">
+                                                    <a href="<?= \App\Core\Controller::url('/m/return_exchange?edit_rma=' . (int)$r['production_return_id']) ?>" class="btn btn-outline-primary re-action-btn" title="Edit Full Return / Exchange">
                                                         <i class="bi bi-pencil"></i>
                                                     </a>
                                                 <?php else: ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick='openEditReturnModal(<?= json_encode($r, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit Return">
+                                                    <button type="button" class="btn btn-outline-primary re-action-btn" onclick='openEditReturnModal(<?= json_encode($r, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit Return">
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
                                                 <?php endif; ?>
@@ -151,7 +201,7 @@
                                                     <input type="hidden" name="return_to" value="return_exchange">
                                                     <input type="hidden" name="cancel_reason" value="Cancelled from return and exchange register">
                                                 <?php endif; ?>
-                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="<?= !empty($r['production_return_id']) ? 'Cancel and reverse return' : 'Delete Return' ?>">
+                                                <button type="submit" class="btn btn-outline-danger re-action-btn" title="<?= !empty($r['production_return_id']) ? 'Cancel and reverse return' : 'Delete Return' ?>">
                                                     <i class="bi bi-trash"></i>
                                                 </button>
                                             </form>
