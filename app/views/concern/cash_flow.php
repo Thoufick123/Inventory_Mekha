@@ -12,6 +12,50 @@ $formatCashDenomination = static function ($value): string {
 };
 ?>
 <div class="container-fluid px-0">
+    <style>
+        .cashflow-compact-table {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .cashflow-compact-table > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        .cashflow-compact-table thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        .cashflow-compact-table th,
+        .cashflow-compact-table td:not([colspan]) {
+            white-space: nowrap;
+        }
+        .cashflow-compact-table .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .cashflow-compact-table .cf-desc-cell {
+            max-width: 280px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .cf-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+    </style>
     <!-- Breadcrumb & Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
@@ -305,7 +349,7 @@ $formatCashDenomination = static function ($value): string {
                 }
                 ksort($availableStreams);
                 ?>
-                <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i> Consolidated Cash Flow Ledger</h6>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <select id="ledgerStreamFilter" name="stream" class="form-select form-select-sm" style="width: auto; min-width: 150px;" aria-label="Filter by Flow Stream">
@@ -324,7 +368,7 @@ $formatCashDenomination = static function ($value): string {
                     </div>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 table-custom">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 table-custom cashflow-compact-table">
                         <thead>
                             <tr>
                                 <th>Date</th>
@@ -392,7 +436,7 @@ $formatCashDenomination = static function ($value): string {
                                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">Disbursement</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="small text-muted"><?= htmlspecialchars($row['description'] ?: '-') ?></td>
+                                        <td class="text-muted cf-desc-cell" title="<?= htmlspecialchars($row['description'] ?: '-') ?>"><?= htmlspecialchars($row['description'] ?: '-') ?></td>
                                         <td class="text-end font-monospace">
                                             <?php if ($row['type'] === 'credit'): ?>
                                                 <span class="text-success fw-bold">+₹<?= number_format($row['amount'], 2) ?></span>
@@ -407,16 +451,16 @@ $formatCashDenomination = static function ($value): string {
                                                 <span class="text-muted">-</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end font-monospace small text-muted">
-                                            <div>₹<?= number_format((float)($row['balance_before'] ?? 0), 2) ?></div>
+                                        <td class="text-end font-monospace text-muted">
+                                            <span>₹<?= number_format((float)($row['balance_before'] ?? 0), 2) ?></span>
                                             <?php if (!empty($row['account_name'])): ?>
-                                                <div class="text-muted" style="font-size: 0.7rem;"><?= htmlspecialchars($row['account_name']) ?></div>
+                                                <span class="text-muted ms-1" style="font-size: 0.69rem;">(<?= htmlspecialchars($row['account_name']) ?>)</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end font-monospace small fw-semibold text-dark">
-                                            <div>₹<?= number_format((float)($row['balance_after'] ?? 0), 2) ?></div>
+                                        <td class="text-end font-monospace fw-semibold text-dark">
+                                            <span>₹<?= number_format((float)($row['balance_after'] ?? 0), 2) ?></span>
                                             <?php if (!empty($row['account_name'])): ?>
-                                                <div class="text-muted fw-normal" style="font-size: 0.7rem;"><?= htmlspecialchars($row['account_name']) ?></div>
+                                                <span class="text-muted fw-normal ms-1" style="font-size: 0.69rem;">(<?= htmlspecialchars($row['account_name']) ?>)</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
@@ -440,13 +484,13 @@ $formatCashDenomination = static function ($value): string {
                                                 ?>
                                                 <?php if ($isExpenseLedgerRow): ?>
                                                     <?php if (\App\Core\Auth::can('expense', 'view') || \App\Core\Auth::can('cash_flow', 'view')): ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                    <button type="button" class="btn btn-outline-info cf-action-btn" title="View"
                                                         onclick='showVoucherDetails(<?= json_encode($ledgerExpense, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
                                                     </button>
                                                     <?php endif; ?>
                                                     <?php if (\App\Core\Auth::can('expense', 'edit') || \App\Core\Auth::can('cash_flow', 'edit')): ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" title="Edit"
+                                                    <button type="button" class="btn btn-outline-primary cf-action-btn" title="Edit"
                                                         onclick='openEditExpenseModal(<?= json_encode($ledgerExpense, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
@@ -457,18 +501,18 @@ $formatCashDenomination = static function ($value): string {
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                                         <input type="hidden" name="id" value="<?= (int)$row['expense_id'] ?>">
                                                         <input type="hidden" name="return_to_cash_flow" value="1">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete">
+                                                        <button type="submit" class="btn btn-outline-danger cf-action-btn" title="Delete">
                                                             <i class="bi bi-trash"></i>
                                                         </button>
                                                     </form>
                                                     <?php endif; ?>
                                                 <?php elseif (in_array($row['ref_module'] ?? '', ['Cash Top-Up', 'Shift Register'], true)): ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                    <button type="button" class="btn btn-outline-info cf-action-btn" title="View"
                                                         onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
                                                     </button>
                                                     <?php if (\App\Core\Auth::can('cash_flow', 'edit')): ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" title="Edit"
+                                                    <button type="button" class="btn btn-outline-primary cf-action-btn" title="Edit"
                                                         onclick='openEditLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
@@ -478,13 +522,13 @@ $formatCashDenomination = static function ($value): string {
                                                         onsubmit="return confirm('Delete this <?= htmlspecialchars($row['ref_module']) ?> record and reverse the account balance?');">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                                         <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete">
+                                                        <button type="submit" class="btn btn-outline-danger cf-action-btn" title="Delete">
                                                             <i class="bi bi-trash"></i>
                                                         </button>
                                                     </form>
                                                     <?php endif; ?>
                                                 <?php else: ?>
-                                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-1" title="View"
+                                                    <button type="button" class="btn btn-outline-info cf-action-btn" title="View"
                                                         onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
                                                     </button>
@@ -595,7 +639,7 @@ $formatCashDenomination = static function ($value): string {
 
             <!-- Recent Transactions Table -->
             <div class="card border-0 shadow-sm rounded-3">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-clock-history me-2 text-primary"></i> Account Transactions Log</h6>
                     <?php if (\App\Core\Auth::can('cash_flow', 'add')): ?>
                     <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalAddAccount">
@@ -604,7 +648,7 @@ $formatCashDenomination = static function ($value): string {
                     <?php endif; ?>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 table-custom">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 table-custom cashflow-compact-table">
                         <thead>
                             <tr>
                                 <th>Date</th>
@@ -723,12 +767,12 @@ $formatCashDenomination = static function ($value): string {
 
             <!-- Shift History Table -->
             <div class="card border-0 shadow-sm rounded-3">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-clock-history me-2 text-primary"></i> Shift Register Audit History</h6>
                     <span class="badge bg-light text-dark border"><?= count($shiftsHistory) ?> Shifts Logged</span>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 table-custom">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 table-custom cashflow-compact-table">
                         <thead>
                             <tr>
                                 <th>Cashier</th>
