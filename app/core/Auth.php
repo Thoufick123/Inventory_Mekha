@@ -427,13 +427,17 @@ class Auth {
 
     private static function hasEditPricePermissionColumns(): bool {
         static $hasCols = false;
-        if ($hasCols) {
+        if ($hasCols || SchemaGuard::isReady('auth_edit_price_cols')) {
+            $hasCols = true;
             return true;
         }
         try {
             $rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions` LIKE 'can_edit_price'"), 'Field');
             $upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions` LIKE 'can_edit_price'"), 'Field');
             $hasCols = in_array('can_edit_price', $rpCols, true) && in_array('can_edit_price', $upCols, true);
+            if ($hasCols) {
+                SchemaGuard::markReady('auth_edit_price_cols');
+            }
         } catch (\Throwable $e) {
             $hasCols = false;
         }
@@ -489,8 +493,14 @@ class Auth {
         $userMap = [];
         if ($userId > 0) {
             $cid = (int)($_SESSION['user']['concern_id'] ?? ($_SESSION['concern']['id'] ?? 0));
-            $upCols = array_column(DB::fetchAll("DESCRIBE user_permissions"), 'Field');
-            $hasConcernCol = in_array('concern_id', $upCols, true);
+            $hasConcernCol = SchemaGuard::isReady('auth_up_concern_col');
+            if (!$hasConcernCol) {
+                $upCols = array_column(DB::fetchAll("DESCRIBE user_permissions"), 'Field');
+                $hasConcernCol = in_array('concern_id', $upCols, true);
+                if ($hasConcernCol) {
+                    SchemaGuard::markReady('auth_up_concern_col');
+                }
+            }
             $userPerms = [];
 
             if ($hasConcernCol && $cid > 0) {
@@ -605,12 +615,16 @@ class Auth {
 
     private static function hasUsersEmployeeIdColumn(): bool {
         static $hasCol = false;
-        if ($hasCol) {
+        if ($hasCol || SchemaGuard::isReady('auth_users_employee_id_col')) {
+            $hasCol = true;
             return true;
         }
         try {
             $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users` LIKE 'employee_id'"), 'Field');
             $hasCol = in_array('employee_id', $cols, true);
+            if ($hasCol) {
+                SchemaGuard::markReady('auth_users_employee_id_col');
+            }
         } catch (\Throwable $e) {
             $hasCol = false;
         }
