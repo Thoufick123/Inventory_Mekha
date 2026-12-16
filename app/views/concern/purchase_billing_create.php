@@ -1074,7 +1074,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="IGST" <?= $defaultGlobalGstType === 'IGST' ? 'selected' : '' ?>>IGST</option>
                         </select>
                     </div>
-                    <?php if (!$isProductAddingForm && !empty($isEditMode)): ?>
+                    <?php if (!$isProductAddingForm && !empty($isEdit)): ?>
                         <input type="hidden" id="globalTaxInputType" name="global_tax_input_type" value="<?= htmlspecialchars($defaultGlobalTaxInputType ?: 'Percentage') ?>">
                     <?php else: ?>
                     <div class="col-md-1" id="globalTaxInputTypeWrap" style="<?= $defaultGlobalGstType === 'Exempted' ? 'display:none;' : '' ?>">
