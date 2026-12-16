@@ -454,11 +454,16 @@ if ($hasPrefill && !empty($existingItems)) {
         <section class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
                 <h6 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Purchase &amp; Supplier Details</h6>
-                <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
-                    <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary pa-btn-xs" title="Edit Product Adding Bill">
-                        <i class="bi bi-pencil-square me-1"></i>Edit bill
+                <div class="d-flex align-items-center gap-2">
+                    <a href="<?= \App\Core\Controller::url('/m/product_adding') ?>" class="btn btn-sm btn-outline-secondary pa-btn-xs" title="Back to Product Adding">
+                        <i class="bi bi-arrow-left me-1"></i>Back
                     </a>
-                <?php endif; ?>
+                    <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                        <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary pa-btn-xs" title="Edit Product Adding Bill">
+                            <i class="bi bi-pencil-square me-1"></i>Edit bill
+                        </a>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="card-body p-2">
                 <?php if (!empty($savedBill['exchange_damage_id'])): ?>
@@ -569,7 +574,7 @@ if ($hasPrefill && !empty($existingItems)) {
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                     <input type="hidden" name="bill_id" value="<?= (int) $savedBill['id'] ?>">
                     <input type="hidden" name="inline_preview" value="1">
-                    <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div id="productAddingBillItemsHeader" class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-table text-primary fs-6"></i>
                             <h6 class="mb-0 fw-bold text-dark">Bill Items &amp; Label Generation (<?= count($savedBillItems) ?>)</h6>
@@ -791,9 +796,14 @@ if ($hasPrefill && !empty($existingItems)) {
                     </form>
                 <?php endforeach; ?>
                 <div class="card-footer bg-light d-none" id="productAddingLabelPreviewPanel">
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <span class="fw-semibold"><i class="bi bi-printer text-primary me-1"></i>Generated labels</span>
-                        <span class="small text-muted">Print from the preview below; it will remain on this Product Adding page.</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small text-muted d-none d-sm-inline">Print from the preview below; it will remain on this Product Adding page.</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary pa-btn-xs" id="btnCloseProductAddingLabelPreview" title="Close preview and go back to Bill Items">
+                                <i class="bi bi-arrow-left me-1"></i>Back
+                            </button>
+                        </div>
                     </div>
                     <iframe
                         id="productAddingLabelPreviewFrame"
@@ -7966,9 +7976,22 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     const previewFrame = document.getElementById('productAddingLabelPreviewFrame');
     const previewPanel = document.getElementById('productAddingLabelPreviewPanel');
+    const closePreviewBtn = document.getElementById('btnCloseProductAddingLabelPreview');
+    const billItemsHeader = document.getElementById('productAddingBillItemsHeader');
     const bulkLabelFeedback = document.getElementById('productAddingBulkLabelFeedback');
     const bulkStockButton = document.getElementById('productAddingBulkStockButton');
     if (!bulkLabelForm || !countModalElement || !countRows || !previewFrame || !previewPanel) return;
+
+    if (closePreviewBtn) {
+        closePreviewBtn.addEventListener('click', function () {
+            previewPanel.classList.add('d-none');
+            previewFrame.src = 'about:blank';
+            const scrollTarget = billItemsHeader || bulkLabelForm;
+            if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
+                scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
 
     let pendingLabelForm = null;
 
