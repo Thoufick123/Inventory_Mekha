@@ -253,6 +253,107 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                         </div>
                         <div class="col-12 col-sm-6">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
+                                <i class="bi bi-geo-alt text-muted me-1"></i> STATE
+                            </label>
+                            <select id="posStateTypeSelect" class="form-select" style="border-radius: 8px; font-size: 0.88rem;">
+                                <option value="Tamil Nadu">Tamil Nadu</option>
+                                <option value="Other State">Other State</option>
+                            </select>
+                            <input type="hidden" name="billing_state" id="posBillingStateHidden" value="Tamil Nadu">
+                            <input type="hidden" name="billing_district" id="posBillingDistrictHidden" value="">
+                        </div>
+                        <div class="col-12 col-sm-6" id="posTnDistrictWrap">
+                            <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
+                                <i class="bi bi-map text-muted me-1"></i> DISTRICT
+                            </label>
+                            <div class="input-group input-group-sm">
+                                <select id="posTnDistrictSelect" class="form-select" style="border-radius: 8px 0 0 8px; font-size: 0.88rem;">
+                                    <option value="">-- Select District --</option>
+                                    <?php
+                                    $tnDistricts = [];
+                                    try {
+                                        $tnDistricts = \App\Core\DB::fetchAll("SELECT name FROM tamilnadu_districts ORDER BY name ASC");
+                                    } catch (\Throwable $e) {
+                                    }
+                                    if (empty($tnDistricts)) {
+                                        $tnDistricts = array_map(fn($n) => ['name' => $n], [
+                                            'Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode',
+                                            'Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai',
+                                            'Nagapattinam','Namakkal','Nilgiris (The Nilgiris)','Perambalur','Pudukkottai','Ramanathapuram',
+                                            'Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli',
+                                            'Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore',
+                                            'Viluppuram','Virudhunagar'
+                                        ]);
+                                    }
+                                    foreach ($tnDistricts as $td):
+                                    ?>
+                                        <option value="<?= htmlspecialchars($td['name']) ?>"><?= htmlspecialchars($td['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" id="btnAddTnDistrict" class="btn btn-outline-primary" title="Add District" style="border-radius: 0 8px 8px 0;">+ Add</button>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6 d-none" id="posOtherStateWrap">
+                            <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
+                                <i class="bi bi-geo text-muted me-1"></i> OTHER STATE NAME
+                            </label>
+                            <input type="text" id="posOtherStateInput" class="form-control" placeholder="Enter state name" style="border-radius: 8px; font-size: 0.88rem;">
+                        </div>
+                        <div class="col-12 col-sm-6 d-none" id="posOtherDistrictWrap">
+                            <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
+                                <i class="bi bi-map text-muted me-1"></i> OTHER DISTRICT NAME
+                            </label>
+                            <input type="text" id="posOtherDistrictInput" class="form-control" placeholder="Enter district name" style="border-radius: 8px; font-size: 0.88rem;">
+                        </div>
+                        <script>
+                            document.addEventListener('DOMContentLoaded', function() {
+                                const stateSel = document.getElementById('posStateTypeSelect');
+                                const tnWrap = document.getElementById('posTnDistrictWrap');
+                                const tnSel = document.getElementById('posTnDistrictSelect');
+                                const addBtn = document.getElementById('btnAddTnDistrict');
+                                const otherStateWrap = document.getElementById('posOtherStateWrap');
+                                const otherDistWrap = document.getElementById('posOtherDistrictWrap');
+                                const otherStateInp = document.getElementById('posOtherStateInput');
+                                const otherDistInp = document.getElementById('posOtherDistrictInput');
+                                const hiddenState = document.getElementById('posBillingStateHidden');
+                                const hiddenDist = document.getElementById('posBillingDistrictHidden');
+
+                                function syncStateDistrict() {
+                                    if (!stateSel) return;
+                                    const isTn = stateSel.value === 'Tamil Nadu';
+                                    tnWrap.classList.toggle('d-none', !isTn);
+                                    otherStateWrap.classList.toggle('d-none', isTn);
+                                    otherDistWrap.classList.toggle('d-none', isTn);
+                                    if (isTn) {
+                                        hiddenState.value = 'Tamil Nadu';
+                                        hiddenDist.value = tnSel ? tnSel.value : '';
+                                    } else {
+                                        hiddenState.value = otherStateInp ? otherStateInp.value.trim() : '';
+                                        hiddenDist.value = otherDistInp ? otherDistInp.value.trim() : '';
+                                    }
+                                }
+
+                                stateSel?.addEventListener('change', syncStateDistrict);
+                                tnSel?.addEventListener('change', syncStateDistrict);
+                                otherStateInp?.addEventListener('input', syncStateDistrict);
+                                otherDistInp?.addEventListener('input', syncStateDistrict);
+                                addBtn?.addEventListener('click', function() {
+                                    const name = (prompt('Enter new Tamil Nadu district name:') || '').trim();
+                                    if (!name) return;
+                                    const exists = Array.from(tnSel.options).find(o => o.value.toLowerCase() === name.toLowerCase());
+                                    if (exists) {
+                                        tnSel.value = exists.value;
+                                    } else {
+                                        const opt = new Option(name, name, true, true);
+                                        tnSel.add(opt);
+                                    }
+                                    syncStateDistrict();
+                                });
+                                syncStateDistrict();
+                            });
+                        </script>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-receipt text-muted me-1"></i> GST TYPE
                             </label>
                             <select name="gst_type" id="gst_type" class="form-select" style="border-radius: 8px; font-size: 0.88rem;">

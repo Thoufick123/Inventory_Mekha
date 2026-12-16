@@ -385,3 +385,48 @@ INSERT INTO `settings` (`id`, `setting_group`, `setting_key`, `setting_value`, `
 ('1705', 'inventory', 'low_stock_alert_threshold', '5', '2026-12-14 16:29:56'),
 ('1706', 'inventory', 'expiry_alert_days', '30', '2026-12-14 16:30:04')
 ON DUPLICATE KEY UPDATE `setting_group` = VALUES(`setting_group`), `setting_key` = VALUES(`setting_key`), `setting_value` = VALUES(`setting_value`), `updated_at` = VALUES(`updated_at`);
+
+-- 38 Districts of Tamil Nadu
+CREATE TABLE IF NOT EXISTS `tamilnadu_districts` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(100) NOT NULL UNIQUE
+);
+INSERT IGNORE INTO `tamilnadu_districts` (`name`) VALUES
+('Ariyalur'),
+('Chengalpattu'),
+('Chennai'),
+('Coimbatore'),
+('Cuddalore'),
+('Dharmapuri'),
+('Dindigul'),
+('Erode'),
+('Kallakurichi'),
+('Kancheepuram'),
+('Kanniyakumari'),
+('Karur'),
+('Krishnagiri'),
+('Madurai'),
+('Mayiladuthurai'),
+('Nagapattinam'),
+('Namakkal'),
+('Nilgiris (The Nilgiris)'),
+('Perambalur'),
+('Pudukkottai'),
+('Ramanathapuram'),
+('Ranipet'),
+('Salem'),
+('Sivaganga'),
+('Tenkasi'),
+('Thanjavur'),
+('Theni'),
+('Thoothukudi'),
+('Tiruchirappalli'),
+('Tirunelveli'),
+('Tirupathur'),
+('Tiruppur'),
+('Tiruvallur'),
+('Tiruvannamalai'),
+('Tiruvarur'),
+('Vellore'),
+('Viluppuram'),
+('Virudhunagar');

@@ -887,6 +887,20 @@ class SalesController extends Controller {
             }
             $params[] = $term;
         }
+        $filterState = trim((string)($_GET['state'] ?? ''));
+        $filterDistrict = trim((string)($_GET['district'] ?? ''));
+        if ($filterState === 'Tamil Nadu') {
+            $where[] = "LOWER(COALESCE(si.billing_state, '')) = 'tamil nadu'";
+        } elseif ($filterState === 'Other State') {
+            $where[] = "COALESCE(si.billing_state, '') != '' AND LOWER(si.billing_state) != 'tamil nadu'";
+        } elseif ($filterState !== '') {
+            $where[] = "LOWER(COALESCE(si.billing_state, '')) LIKE ?";
+            $params[] = '%' . strtolower($filterState) . '%';
+        }
+        if ($filterDistrict !== '') {
+            $where[] = "LOWER(COALESCE(si.billing_district, '')) LIKE ?";
+            $params[] = '%' . strtolower($filterDistrict) . '%';
+        }
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
         $totalInvoices = (int)DB::fetchValue(
@@ -917,6 +931,7 @@ class SalesController extends Controller {
                         sii.gst_rate, COALESCE(sii.gst_amount, 0) AS gst_amount,
                         si.id AS invoice_id, si.invoice_no, si.invoice_date, si.payment_method,
                         si.payment_status, si.voided_at, si.billing_company_name,
+                        si.billing_state, si.billing_district,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                         COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
@@ -949,6 +964,7 @@ class SalesController extends Controller {
             $invoices = DB::fetchAll(
                 "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
                         si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
+                        si.billing_state, si.billing_district,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone
                  FROM sales_invoices si
@@ -2868,6 +2884,18 @@ class SalesController extends Controller {
                     array_merge([$cid, $invoiceNo], $invoiceValues, [Auth::id()])
                 );
                 $invoiceId = (int)DB::lastInsertId();
+            }
+
+            $billingState = trim((string)($_POST['billing_state'] ?? ''));
+            $billingDistrict = trim((string)($_POST['billing_district'] ?? ''));
+            if ($billingState !== '' || $billingDistrict !== '') {
+                try {
+                    DB::query("UPDATE sales_invoices SET billing_state = ?, billing_district = ? WHERE id = ?", [$billingState ?: null, $billingDistrict ?: null, $invoiceId]);
+                    if (strcasecmp($billingState, 'Tamil Nadu') === 0 && $billingDistrict !== '' && DB::fetchValue("SHOW TABLES LIKE 'tamilnadu_districts'")) {
+                        DB::query("INSERT IGNORE INTO tamilnadu_districts (name) VALUES (?)", [$billingDistrict]);
+                    }
+                } catch (\Throwable $e) {
+                }
             }
 
             if ($appliedCouponId > 0) {

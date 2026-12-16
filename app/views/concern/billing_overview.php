@@ -418,7 +418,20 @@ document.addEventListener('DOMContentLoaded', function() {
                             <option value="voided" <?= $status === 'voided' ? 'selected' : '' ?>>Voided Bills</option>
                         </select>
                     </div>
-                    <div class="col-12 d-flex justify-content-end">
+                    <div class="col-12 col-md-3">
+                        <label for="pos_bill_state" class="visually-hidden">State</label>
+                        <?php $selState = (string)($_GET['state'] ?? ''); ?>
+                        <select id="pos_bill_state" name="state" class="form-select" aria-label="State">
+                            <option value="" <?= $selState === '' ? 'selected' : '' ?>>All States</option>
+                            <option value="Tamil Nadu" <?= $selState === 'Tamil Nadu' ? 'selected' : '' ?>>Tamil Nadu</option>
+                            <option value="Other State" <?= $selState === 'Other State' ? 'selected' : '' ?>>Other State</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label for="pos_bill_district" class="visually-hidden">District</label>
+                        <input type="search" id="pos_bill_district" name="district" class="form-control" value="<?= htmlspecialchars((string)($_GET['district'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Filter by District (e.g. Karur)">
+                    </div>
+                    <div class="col-12 col-md-6 d-flex justify-content-end align-items-center">
                         <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>
                     </div>
                 </div>
@@ -437,6 +450,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>HSN</th>
                         <th>Customer Name</th>
                         <th>Address</th>
+                        <th>State</th>
+                        <th>District</th>
                         <th>Batch / Size</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Selling Value</th>
@@ -476,6 +491,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <td class="font-monospace"><?= htmlspecialchars($sale['hsn_code'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="fw-semibold"><?= htmlspecialchars($sale['customer_name'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td style="white-space: normal; min-width: 180px;"><?= htmlspecialchars($sale['customer_address'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string)(($sale['billing_state'] ?? '') !== '' ? $sale['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string)(($sale['billing_district'] ?? '') !== '' ? $sale['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
                                     <?= htmlspecialchars($sale['batch_no'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
                                     <?php if (!empty($sale['size'])): ?>
@@ -519,6 +536,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th class="ps-3">Bill No.</th>
                         <th>Date</th>
                         <th>Bill To</th>
+                        <th>State</th>
+                        <th>District</th>
                         <th class="text-center">Items</th>
                         <th class="text-end">Total</th>
                         <th>Payment</th>
@@ -529,7 +548,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$invoices): ?>
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-5">
+                            <td colspan="10" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No bills match the selected filters.' : 'No POS bills have been created.' ?>
                             </td>
                         </tr>
@@ -556,6 +575,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                     <?php endif; ?>
                                     <span class="text-muted small ms-2"><?= htmlspecialchars($invoice['customer_phone'] ?: '-', ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
+                                <td><?= htmlspecialchars((string)(($invoice['billing_state'] ?? '') !== '' ? $invoice['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string)(($invoice['billing_district'] ?? '') !== '' ? $invoice['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-center"><?= number_format((int)$invoice['items_count']) ?></td>
                                 <td class="text-end fw-bold">₹<?= number_format((float)$invoice['net_amount'], 2) ?></td>
                                 <td><span class="badge bg-primary-subtle text-primary text-uppercase"><?= htmlspecialchars($formatPaymentMethod($invoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></td>
