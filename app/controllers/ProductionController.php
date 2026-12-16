@@ -1213,9 +1213,8 @@ class ProductionController extends Controller {
             $existingCat = DB::fetch(
                 "SELECT id FROM categories
                  WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$catName, $concernId, $concernId]
+                [$catName, $concernId]
             );
             if (!$existingCat) {
                 throw new \InvalidArgumentException("Main Category '{$catName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
@@ -1230,9 +1229,8 @@ class ProductionController extends Controller {
             $existingSub = DB::fetch(
                 "SELECT id FROM subcategories
                  WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$catId, $subcatName, $concernId, $concernId]
+                [$catId, $subcatName, $concernId]
             );
             if (!$existingSub) {
                 throw new \InvalidArgumentException("Sub Category '{$subcatName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
@@ -1247,9 +1245,8 @@ class ProductionController extends Controller {
             $existingSubSub = DB::fetch(
                 "SELECT id FROM sub_subcategories
                  WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active'
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$subcatId, $subSubcatName, $concernId, $concernId]
+                [$subcatId, $subSubcatName, $concernId]
             );
             if (!$existingSubSub) {
                 throw new \InvalidArgumentException("Item Name '{$subSubcatName}' was not found in Catalog Management. Please go to Catalog Management and create it first.");
