@@ -388,9 +388,11 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                                 $descMeta .= ' • Unit weight: ' . number_format((float)$s['weight'], 3) . ' ' . $s['weight_unit'];
                                             }
                                             $descMeta .= ' • Location: ' . $locLabel;
+                                            $itemNameForDesc = trim((string)($s['sub_subcategory_name'] ?? ''));
+                                            $variantDescTitle = ($itemNameForDesc !== '' && $itemNameForDesc !== '-') ? $itemNameForDesc : $displayName;
                                             ?>
-                                            <div class="text-truncate" style="max-width: 310px;" title="<?= htmlspecialchars($displayName . ' | ' . $descMeta) ?>">
-                                                <span class="fw-semibold text-dark"><?= htmlspecialchars($displayName) ?></span>
+                                            <div class="text-truncate" style="max-width: 310px;" title="<?= htmlspecialchars($variantDescTitle . ' | ' . $descMeta) ?>">
+                                                <span class="fw-semibold text-dark"><?= htmlspecialchars($variantDescTitle) ?></span>
                                                 <span class="text-muted small ms-1">(<?= htmlspecialchars($s['size'] ?: 'Free') ?><?= $color !== '' ? ' • ' . htmlspecialchars($color) : '' ?>)</span>
                                                 <span class="text-muted small ms-1 stock-location d-none"><?= htmlspecialchars($locLabel, ENT_QUOTES, 'UTF-8') ?></span>
                                                 <?php if (!empty($s['is_complementary'])): ?>

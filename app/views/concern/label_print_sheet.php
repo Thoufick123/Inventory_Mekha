@@ -1050,9 +1050,9 @@ if (!empty($multiLabels)) {
                             $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
                             $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
                             $sProdCatalogLabelName = trim((string)($labelData['catalog_label_name'] ?? ''));
+                            $sProdItemName = trim((string)($labelData['sub_subcategory_name'] ?? ''));
                             $sProdSubcategory = trim((string)($labelData['subcategory_name'] ?? ''));
-                            $sProdLabelMode = (($labelData['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                            $sProdPrefixName = ($sProdLabelMode === 'product' && $sProdCatalogLabelName !== '') ? $sProdCatalogLabelName : $sProdSubcategory;
+                            $sProdPrefixName = $sProdItemName !== '' ? $sProdItemName : ($sProdCatalogLabelName !== '' ? $sProdCatalogLabelName : $sProdSubcategory);
                             $sProdColor = $withoutStandardPlaceholder($labelData['variant_color'] ?? ($label2Val ?? ''));
                             $sSizeClean = $withoutStandardPlaceholder($sSize ?? '');
                             $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
