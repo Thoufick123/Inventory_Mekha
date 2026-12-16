@@ -116,6 +116,16 @@ class Auth {
         }
     }
 
+    /**
+     * Release the PHP session file lock early for verified read-only GET routes
+     * after authentication, permissions, and CSRF initialization have completed.
+     */
+    public static function releaseSessionLock(): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+
     public static function check(): bool {
         self::startSession();
         if (!isset($_SESSION['user']) || empty($_SESSION['user']['id'])) {
