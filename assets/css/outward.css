@@ -1,0 +1,36 @@
+        #outwardDispatchTable {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #outwardDispatchTable > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        #outwardDispatchTable thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        #outwardDispatchTable th,
+        #outwardDispatchTable td:not([colspan]) {
+            white-space: nowrap;
+        }
+        #outwardDispatchTable .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .out-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }

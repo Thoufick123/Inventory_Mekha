@@ -1,0 +1,42 @@
+        .cashflow-compact-table {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .cashflow-compact-table > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        .cashflow-compact-table thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        .cashflow-compact-table th,
+        .cashflow-compact-table td:not([colspan]) {
+            white-space: nowrap;
+        }
+        .cashflow-compact-table .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .cashflow-compact-table .cf-desc-cell {
+            max-width: 280px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .cf-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
