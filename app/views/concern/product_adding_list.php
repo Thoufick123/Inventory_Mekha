@@ -196,7 +196,7 @@
                                 <td class="text-nowrap"><?= htmlspecialchars(date('d M Y', strtotime((string)$bill['bill_date']))) ?></td>
                                 <?php $isPaCrossPending = !empty($bill['is_cross_module_pending']); ?>
                                 <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((int)$bill['item_count']) ?></td>
-                                <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((float)$bill['total_qty'], 2) ?></td>
+                                <td class="text-end"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : number_format((float)$bill['total_qty'], 0) ?></td>
                                 <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['total_amount'], 2)) ?></td>
                                 <td class="text-end text-nowrap"><?= $isPaCrossPending ? '<span class="text-muted">—</span>' : ('₹' . number_format((float)$bill['tax_amount'], 2)) ?></td>
                                 <td class="text-end text-nowrap fw-bold text-primary">

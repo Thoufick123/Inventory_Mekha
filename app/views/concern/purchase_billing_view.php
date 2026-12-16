@@ -407,7 +407,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 <td><?= $idx++ ?></td>
                                 <td class="fw-semibold text-dark text-start"><?= htmlspecialchars($o['item_name']) ?></td>
                                 <td class="font-monospace"><?= htmlspecialchars($o['hsn_code'] ?: '-') ?></td>
-                                <td class="fw-semibold"><?= number_format($o['qty'], 2) ?></td>
+                                <td class="fw-semibold"><?= number_format($o['qty'], 0) ?></td>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($o['unit']) ?></span></td>
                                 <td>₹<?= number_format($o['unit_price'], 2) ?></td>
                                 <td>₹<?= number_format($o['total_price'], 2) ?></td>
@@ -842,7 +842,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                         <div class="d-flex gap-3 text-muted small mt-2" style="font-size: 0.75rem;">
                             <div><strong>Total Line Items:</strong> <?= count($items) ?></div>
                             <div>&bull;</div>
-                            <div><strong>Total Qty:</strong> <?= number_format($printQtyTotal, 2) ?></div>
+                            <div><strong>Total Qty:</strong> <?= number_format($printQtyTotal, 0) ?></div>
                             <?php if ($printWtTotal > 0): ?>
                                 <div>&bull;</div>
                                 <div><strong>Total Net Wt:</strong> <?= number_format($printWtTotal, 2) ?> kg</div>

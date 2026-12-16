@@ -646,7 +646,7 @@
                                         <td class="table-primary py-1 px-2">
                                             <?php if ($isInStock && $availableQty > 0): ?>
                                                 <span class="fw-bold text-primary">
-                                                    <?= number_format($availableQty, 2) ?> <span class="fw-normal text-muted"><?= htmlspecialchars($g['unit'] ?: 'Pcs') ?></span>
+                                                    <?= number_format($availableQty, 0) ?> <span class="fw-normal text-muted"><?= htmlspecialchars($g['unit'] ?: 'Pcs') ?></span>
                                                 </span>
                                             <?php elseif ($isInStock): ?>
                                                 <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1" style="font-size: 0.7rem;">
@@ -862,7 +862,7 @@
                                                     <td data-stock-field="colour"><?= htmlspecialchars((string)($stock['colour'] ?: '—')) ?></td>
 <td data-stock-field="pattern"><?= htmlspecialchars((string)($stock['pattern'] ?: '—')) ?></td>
 <td data-stock-field="size"><?= htmlspecialchars((string)($stock['size'] ?: '—')) ?></td>
-                                                    <td class="text-end text-nowrap"><?= number_format($stock['qty'], 2) ?> <?= htmlspecialchars($stock['unit']) ?></td>
+                                                    <td class="text-end text-nowrap"><?= number_format($stock['qty'], 0) ?> <?= htmlspecialchars($stock['unit']) ?></td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             </tbody>

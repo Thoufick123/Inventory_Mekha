@@ -116,7 +116,7 @@
                                                 <span class="small text-dark"><?= htmlspecialchars($p['catalog_name'] ?? 'General / Per-Roll') ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><span class="fw-bold text-primary"><?= number_format((float)($p['planned_qty'] ?? 0), 2) ?></span> <span class="small text-muted">Units</span></td>
+                                        <td><span class="fw-bold text-primary"><?= number_format((float)($p['planned_qty'] ?? 0), 0) ?></span> <span class="small text-muted">Units</span></td>
                                         <td><?= date('d M Y', strtotime($p['start_date'])) ?></td>
                                         <td><?= date('d M Y', strtotime($p['target_date'])) ?></td>
                                         <td class="text-center">

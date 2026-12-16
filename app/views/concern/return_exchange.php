@@ -112,7 +112,7 @@
                                     <?php elseif ($r['type'] === 'exchange' && $r['exchange_variant_name']): ?>
                                         <span class="text-dark fw-semibold"><?= htmlspecialchars($r['exchange_variant_name']) ?></span>
                                         <span class="badge bg-light text-dark border font-monospace ms-1"><?= htmlspecialchars($r['exchange_product_code'] ?: '-') ?></span>
-                                        <span class="text-danger fw-bold ms-1">-<?= number_format($r['exchange_qty'], 2) ?></span>
+                                        <span class="text-danger fw-bold ms-1">-<?= number_format($r['exchange_qty'], 0) ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">None (Pure Return)</span>
                                     <?php endif; ?>

@@ -303,7 +303,7 @@
                                         <span class="text-muted">—</span>
                                     <?php else: ?>
                                         <span class="badge bg-secondary-subtle text-secondary border"><?= (int)($b['items_count'] ?? 1) ?> Items</span>
-                                        <span class="text-muted ms-1" style="font-size: 0.73rem;">· Qty: <?= number_format((float)($b['total_qty'] ?? 0), 2) ?></span>
+                                        <span class="text-muted ms-1" style="font-size: 0.73rem;">· Qty: <?= number_format((float)($b['total_qty'] ?? 0), 0) ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end text-nowrap"><?= !empty($b['is_cross_module_pending']) ? '<span class="text-muted">—</span>' : ('₹' . number_format($b['total_amount'], 2)) ?></td>
