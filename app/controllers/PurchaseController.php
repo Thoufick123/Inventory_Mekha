@@ -3261,18 +3261,19 @@ class PurchaseController extends Controller
         }
 
         if ($supplierInvoiceNo !== '') {
-            $currentSourceModule = $isProductAddingInvoice ? 'product_adding' : 'purchase_billing';
+            $currentSourceModule = !empty($bill['source_module']) ? $bill['source_module'] : 'purchase_billing';
             $duplicateInvoice = DB::fetch(
                 "SELECT id, bill_no FROM purchase_bills
                  WHERE concern_id = ?
                    AND LOWER(TRIM(COALESCE(supplier_invoice_no, ''))) = LOWER(TRIM(?))
                    AND COALESCE(NULLIF(source_module, ''), 'purchase_billing') = ?
+                   AND id != ?
                  LIMIT 1",
-                [$cid, $supplierInvoiceNo, $currentSourceModule]
+                [$cid, $supplierInvoiceNo, $currentSourceModule, $billId]
             );
             if ($duplicateInvoice) {
                 $this->flash('error', "Duplicate Invoice Number: Invoice '{$supplierInvoiceNo}' already exists.");
-                $this->redirect($createRedirect);
+                $this->redirect($editBillUrl);
                 return;
             }
         }

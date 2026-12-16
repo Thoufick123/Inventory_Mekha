@@ -381,5 +381,7 @@ INSERT INTO `settings` (`id`, `setting_group`, `setting_key`, `setting_value`, `
 ('938', 'sticker_printer', 'price_offset_x_mm', '15', '2026-12-08 18:38:21'),
 ('939', 'sticker_printer', 'price_offset_y_mm', '1', '2026-12-08 18:38:21'),
 ('1465', 'sticker_printer', 'discount_offset_x_mm', '-4', '2026-12-11 14:57:35'),
-('1466', 'sticker_printer', 'discount_offset_y_mm', '3', '2026-12-11 14:57:35')
+('1466', 'sticker_printer', 'discount_offset_y_mm', '3', '2026-12-11 14:57:35'),
+('1705', 'inventory', 'low_stock_alert_threshold', '5', '2026-12-14 16:29:56'),
+('1706', 'inventory', 'expiry_alert_days', '30', '2026-12-14 16:30:04')
 ON DUPLICATE KEY UPDATE `setting_group` = VALUES(`setting_group`), `setting_key` = VALUES(`setting_key`), `setting_value` = VALUES(`setting_value`), `updated_at` = VALUES(`updated_at`);
