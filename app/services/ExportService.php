@@ -294,9 +294,15 @@ class ExportService {
         if (!empty($totals)) {
             echo '<tr class="totals">' . "\n";
             $formattedTotals = \App\Core\MoneyFormatter::formatExportRow($totals, $headers);
-            foreach ($formattedTotals as $tot) {
-                if (is_numeric($tot)) {
+            foreach ($formattedTotals as $colIdx => $tot) {
+                $colHeader = (string)($headers[$colIdx] ?? '');
+                $isCurrencyCol = preg_match('/₹|price|cost|amount|val|tax|mrp|gst|balance|revenue|spend|loss|pay/i', $colHeader) === 1;
+                if (is_numeric($tot) && $isCurrencyCol) {
                     echo '<td class="currency">' . number_format((float)$tot, 2, '.', '') . '</td>';
+                } elseif (is_numeric($tot)) {
+                    $numVal = (float)$tot;
+                    $formattedNum = (floor($numVal) == $numVal) ? number_format($numVal, 0, '.', '') : (string)$numVal;
+                    echo '<td class="num">' . $formattedNum . '</td>';
                 } else {
                     echo '<td>' . htmlspecialchars((string)$tot) . '</td>';
                 }

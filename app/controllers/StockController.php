@@ -2377,11 +2377,11 @@ class StockController extends Controller {
             $totalQty += (float)$s['qty'];
             $totalVal += $val;
             $rows[] = [
-                $s['product_code'],
+                \App\Services\QrService::formatBrandVariantCode((int)($s['variant_id'] ?? 0)) ?: $s['product_code'],
                 $s['variant_name'],
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
-                (float)$s['qty'],
+                (int)round((float)$s['qty']),
                 '₹' . number_format($costPrice, 2),
                 '₹' . number_format($sellingPrice, 2),
                 '₹' . number_format($mrpPrice, 2),
@@ -2390,13 +2390,13 @@ class StockController extends Controller {
             ];
         }
 
-        $totals = ['Total', '', '', '', $totalQty, '', '', '', '₹' . number_format($totalVal, 2), ''];
+        $totals = ['Total', '', '', '', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), ''];
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
             'Total Products' => count($stocks),
-            'Total Units' => number_format($totalQty, 2),
+            'Total Units' => number_format($totalQty, 0),
             'Total Cost Valuation' => '₹' . number_format($totalVal, 2)
         ];
 
