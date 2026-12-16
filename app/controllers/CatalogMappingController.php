@@ -171,13 +171,36 @@ class CatalogMappingController extends Controller
                 'SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC, (s.concern_id = ?) DESC, s.id ASC',
                 [$cid]
             );
-            $attributes = DB::fetchAll(
-                'SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC'
+            $rawAttributes = DB::fetchAll(
+                'SELECT * FROM product_attributes ORDER BY attribute_type ASC, (concern_id = ?) DESC, sort_order ASC, id ASC',
+                [$cid]
             );
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
             $rawSubcategories = DB::fetchAll('SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
-            $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
+            $rawAttributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC, id ASC');
+        }
+
+        $attributes = [];
+        $seenAttrValues = [];
+        foreach ($rawAttributes as $attrRow) {
+            $aType = strtolower(trim((string) ($attrRow['attribute_type'] ?? '')));
+            $splitVals = array_values(array_filter(array_map('trim', preg_split('/[,;|]+/', (string) ($attrRow['attribute_value'] ?? '')))));
+            if (empty($splitVals)) {
+                continue;
+            }
+            $uniqueVals = [];
+            foreach ($splitVals as $sv) {
+                $normVal = strtolower($sv);
+                if (!isset($seenAttrValues[$aType][$normVal])) {
+                    $seenAttrValues[$aType][$normVal] = true;
+                    $uniqueVals[] = $sv;
+                }
+            }
+            if (!empty($uniqueVals)) {
+                $attrRow['attribute_value'] = implode(', ', $uniqueVals);
+                $attributes[] = $attrRow;
+            }
         }
 
         $categories = [];
@@ -936,9 +959,7 @@ class CatalogMappingController extends Controller
     private function syncMappingAttributes(int $concernId, array $valuesByType): void
     {
         $existingRows = DB::fetchAll(
-            'SELECT attribute_type, attribute_value FROM product_attributes
-             WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL',
-            [$concernId]
+            'SELECT attribute_type, attribute_value FROM product_attributes'
         );
         $knownValues = [];
         foreach ($existingRows as $row) {
@@ -1288,8 +1309,8 @@ class CatalogMappingController extends Controller
 
         try {
             $existingAttrs = DB::fetchAll(
-                'SELECT attribute_value FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
-                [$cid, $type]
+                'SELECT attribute_value FROM product_attributes WHERE LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
+                [$type]
             );
             $existingValues = [];
             foreach ($existingAttrs as $existingAttr) {
