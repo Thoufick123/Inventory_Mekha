@@ -1236,7 +1236,7 @@ class DamageController extends Controller {
             $rows[] = [
                 $d['damage_no'],
                 date('d M Y, h:i A', strtotime($d['created_at'])),
-                $d['product_code'],
+                \App\Services\QrService::formatBrandVariantCode((int)($d['variant_id'] ?? 0)) ?: $d['product_code'],
                 $d['variant_name'],
                 $d['size'] ?? '-',
                 (float)$d['qty'],

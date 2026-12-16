@@ -1,5 +1,39 @@
 <?php $lowStockAlertThresholds = $lowStockAlertThresholds ?? []; ?>
 <link rel="stylesheet" href="<?= \App\Core\Controller::assetUrl('/assets/css/stocks.css') ?>">
+<style>
+    .stock-quick-label {
+        display: flex;
+        justify-content: center;
+        padding: 0.75rem;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 0.5rem;
+    }
+    .stock-quick-label .label-sticker {
+        width: 240px;
+        background: #ffffff;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+    }
+    <?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
+    .stock-quick-label .pa-label-concern-header {
+        text-align: left;
+        letter-spacing: normal;
+    }
+    .stock-quick-label .pa-label-body {
+        align-items: stretch;
+        justify-content: flex-start;
+        border-bottom: none;
+        padding: 0;
+    }
+    .stock-quick-label .pa-label-qr-frame {
+        border: 1px solid #000000;
+    }
+    .stock-quick-label .pa-label-info-col {
+        align-self: stretch;
+    }
+</style>
 <?php
 $expiryAlertDays = $expiryAlertDays ?? 30;
 $expiryAlertProducts = $expiryAlertProducts ?? [];

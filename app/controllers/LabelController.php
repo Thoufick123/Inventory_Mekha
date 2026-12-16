@@ -2475,7 +2475,7 @@ class LabelController extends Controller {
             $rows[] = [
                 '#JOB-' . str_pad($j['id'], 4, '0', STR_PAD_LEFT),
                 date('d M Y, h:i A', strtotime($j['created_at'])),
-                $j['product_code'],
+                \App\Services\QrService::formatBrandVariantCode((int)($j['variant_id'] ?? 0)) ?: $j['product_code'],
                 $j['variant_name'],
                 $qty,
                 strtoupper($j['barcode_type'] ?? 'QR CODE'),

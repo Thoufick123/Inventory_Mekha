@@ -192,7 +192,7 @@ class ConcernDashboardController extends Controller {
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT sl.id, sl.created_at, sl.ref_module, sl.qty_in, sl.qty_out,
+        $sql = "SELECT sl.id, sl.variant_id, sl.created_at, sl.ref_module, sl.qty_in, sl.qty_out,
                        v.name AS variant_name, v.product_code, u.name AS user_name, con.name AS concern_name
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
@@ -229,25 +229,26 @@ class ConcernDashboardController extends Controller {
             $outQty = (float)($r['qty_out'] ?? 0);
             $totalIn += $inQty;
             $totalOut += $outQty;
+            $formattedCode = \App\Services\QrService::formatBrandVariantCode((int)($r['variant_id'] ?? 0)) ?: ($r['product_code'] ?? '');
 
             $exportData[] = [
                 $sl++,
                 date('d M Y H:i', strtotime($r['created_at'])),
                 $r['concern_name'] ?? 'Main Enterprise',
-                $r['product_code'],
+                $formattedCode,
                 $r['variant_name'],
                 $r['ref_module'],
-                $inQty > 0 ? number_format($inQty, 2) : '-',
-                $outQty > 0 ? number_format($outQty, 2) : '-',
+                $inQty > 0 ? number_format($inQty, 0) : '-',
+                $outQty > 0 ? number_format($outQty, 0) : '-',
                 $r['user_name'] ?? 'System'
             ];
         }
 
         $totalsRow = [
             'TOTAL MOVEMENTS', '', count($exportData) . ' Movements', '', '', '',
-            number_format($totalIn, 2),
-            number_format($totalOut, 2),
-            'NET: ' . number_format($totalIn - $totalOut, 2)
+            number_format($totalIn, 0),
+            number_format($totalOut, 0),
+            'NET: ' . number_format($totalIn - $totalOut, 0)
         ];
 
         $concernName = $cid ? (Auth::concern()['name'] ?? 'Concern') : 'Consolidated (All Concerns)';
