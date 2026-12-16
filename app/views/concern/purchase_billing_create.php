@@ -646,6 +646,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-brand-name="<?= htmlspecialchars((string) ($savedItem['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>"
                                                 data-generated-label-count="<?= $generatedLabelQty ?>"
@@ -704,6 +705,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-label-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-brand-name="<?= htmlspecialchars((string) ($savedItem['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>">
                                                 <i class="bi bi-printer me-1"></i>Print labels
@@ -3822,7 +3824,7 @@ async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, a
 }
 
 function ensureProductAddingHierarchyDatalists() {
-    const ids = ['fgCategoryDatalist', 'fgSubcategoryDatalist', 'fgSubSubcategoryDatalist'];
+    const ids = ['fgCategoryDatalist', 'fgSubcategoryDatalist', 'fgSubSubcategoryDatalist', 'fgBrandDatalist'];
     ids.forEach(id => {
         if (!document.getElementById(id)) {
             const dl = document.createElement('datalist');
@@ -3830,6 +3832,12 @@ function ensureProductAddingHierarchyDatalists() {
             document.body.appendChild(dl);
         }
     });
+    const brandDl = document.getElementById('fgBrandDatalist');
+    if (brandDl && !brandDl.dataset.seeded) {
+        brandDl.dataset.seeded = '1';
+        const initialBrands = <?= json_encode(array_values(array_unique(array_filter(array_map(static fn($b) => trim((string)($b['name'] ?? '')), $brands ?? []))))) ?>;
+        brandDl.innerHTML = initialBrands.map(name => `<option value="${escapeHtml(name)}">`).join('');
+    }
 }
 
 function resolveProductAddingCategoryId(value) {
@@ -3928,6 +3936,7 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
             </td>
             <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="onFinishedVariantSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
             <td data-label="Item Name"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" list="fgSubSubcategoryDatalist" required placeholder="Type Item Name..." autocomplete="off" onfocus="onFinishedVariantSubSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
+            <td data-label="Brand Name"><input type="text" name="${prefix}[brand_name]" class="form-control form-control-sm fg-variant-brand-name" list="fgBrandDatalist" maxlength="100" placeholder="Optional..." autocomplete="off"></td>
             ${dynamicAttributeCells}
             <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
             <td data-label="Quantity">
@@ -4198,6 +4207,10 @@ function buildProductAddingFields(id) {
                         <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
                     </div>
                     <div>
+                        <label class="fg-quick-fill-label" for="fgQuickBrand_${id}">Brand Name</label>
+                        <input id="fgQuickBrand_${id}" type="text" class="form-control form-control-sm" data-quick-fill-field="brand_name" list="fgBrandDatalist" maxlength="100" placeholder="Brand (Optional)..." autocomplete="off">
+                    </div>
+                    <div>
                         <label class="fg-quick-fill-label" for="fgQuickQty_${id}">Qty</label>
                         <input id="fgQuickQty_${id}" type="number" min="1" step="1" class="form-control form-control-sm" data-quick-fill-field="quantity" placeholder="Qty...">
                         <div class="form-check mt-1 d-none">
@@ -4250,6 +4263,7 @@ function buildProductAddingFields(id) {
                             <th>CATEGORY *</th>
                             <th>SUBCATEGORY</th>
                             <th>ITEM NAME *</th>
+                            <th>BRAND NAME</th>
                             ${getProductAddingMatrixAttributeTypes().map(type => `<th data-attribute-type="${escapeHtml(type)}">${escapeHtml(type.toUpperCase())}</th>`).join('')}
                             <th>WEIGHT (kg)</th>
                             <th>QTY *</th>
@@ -4598,6 +4612,7 @@ function applyProductAddingQuickFill(fgId) {
     }
     const field = name => panel.querySelector(`[data-quick-fill-field="${name}"]`)?.value.trim() || '';
     const quickProductName = field('product_name');
+    const brandNameValue = field('brand_name');
     const quantityValue = field('quantity');
     const weightValue = field('weight');
     const hsnValue = field('hsn');
@@ -4701,6 +4716,10 @@ function applyProductAddingQuickFill(fgId) {
             if (nameHidden && subSubcategoryVal !== '') {
                 nameHidden.value = subSubcategoryVal.slice(0, 150);
             }
+        }
+        if (brandNameValue !== '') {
+            const brandInput = row.querySelector('.fg-variant-brand-name');
+            if (brandInput) brandInput.value = brandNameValue.slice(0, 100);
         }
         if (quantities.length) {
             row.querySelector('.fg-variant-qty').value = String(quantities[index]);
@@ -7058,6 +7077,7 @@ function loadInitialData() {
                         if (input) input.value = value ?? '';
                     };
                     setValue('.fg-variant-weight', item.net_weight || item.variant_weight || '');
+                    setValue('.fg-variant-brand-name', item.brand_name || '');
                     setValue('.fg-variant-qty', item.qty);
                     setValue('.fg-variant-hsn', item.hsn_code || '');
                     const hsnInput = row.querySelector('.fg-variant-hsn');
@@ -8107,12 +8127,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const buildBrandOptionsHtml = function (selectedVal = '') {
         const list = Array.isArray(cachedBrands) ? cachedBrands : [];
         let opts = '<option value="">-- Concern Default --</option>';
+        let matched = false;
+        const normalizedSelected = String(selectedVal || '').trim().toLowerCase();
         list.forEach(function (b) {
             const bName = String(b.name || '').trim();
             if (!bName) return;
-            const sel = (selectedVal && selectedVal.toLowerCase() === bName.toLowerCase()) ? ' selected' : '';
-            opts += `<option value="${escapeHtml(bName)}"${sel}>${escapeHtml(bName)}</option>`;
+            const isSel = Boolean(normalizedSelected && normalizedSelected === bName.toLowerCase());
+            if (isSel) matched = true;
+            opts += `<option value="${escapeHtml(bName)}"${isSel ? ' selected' : ''}>${escapeHtml(bName)}</option>`;
         });
+        if (selectedVal && selectedVal.trim() !== '' && !matched) {
+            opts += `<option value="${escapeHtml(selectedVal.trim())}" selected>${escapeHtml(selectedVal.trim())}</option>`;
+        }
         return opts;
     };
 
@@ -8121,6 +8147,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const prev = sel.value;
             sel.innerHTML = buildBrandOptionsHtml(prev);
         });
+        const brandDl = document.getElementById('fgBrandDatalist');
+        if (brandDl && Array.isArray(cachedBrands)) {
+            const names = [...new Set(cachedBrands.map(b => String(b.name || '').trim()).filter(Boolean))];
+            brandDl.innerHTML = names.map(name => `<option value="${escapeHtml(name)}">`).join('');
+        }
     };
 
     const openLabelCountModal = function (targetForm, items) {
@@ -8148,7 +8179,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div class="small text-muted mt-1"><strong>Attributes:</strong> ${escapeHtml(item.attributes)}</div>
                                         <div class="small text-muted mb-1">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
                                         <select class="form-select form-select-sm" data-label-brand-item-id="${item.id}" aria-label="Brand for ${escapeHtml(item.name)}">
-                                            ${buildBrandOptionsHtml(defaultTopBrand)}
+                                            ${buildBrandOptionsHtml(item.brandName || defaultTopBrand)}
                                         </select>
                                     </td>
                                     <td style="width: 110px">
@@ -8180,6 +8211,7 @@ document.addEventListener('DOMContentLoaded', function () {
             subcategory: input.dataset.itemSubcategory || '-',
             attributes: input.dataset.itemAttributes || '-',
             section: input.dataset.itemSection || 'Purchase item',
+            brandName: input.dataset.itemBrandName || '',
             defaultCount: input.dataset.defaultLabelCount || '1'
         };
     };
@@ -8196,6 +8228,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 subcategory: button.dataset.labelItemSubcategory || '-',
                 attributes: button.dataset.labelItemAttributes || '-',
                 section: button.dataset.labelItemSection || 'Purchase item',
+                brandName: button.dataset.labelItemBrandName || '',
                 defaultCount: button.dataset.defaultLabelCount || '1'
             }]);
         });
