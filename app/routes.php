@@ -67,7 +67,7 @@ $router->post('/admin/assets/category/update', [AdminController::class, 'updateA
 $router->post('/admin/assets/category/delete', [AdminController::class, 'deleteAssetCategory'], 'admin_assets', 'delete');
 $router->post('/admin/assets/outward', [OutwardController::class, 'storeAssetTransfer'], 'outward', 'add');
 $router->get('/admin/export-center', [AdminController::class, 'exportCenter'], 'super_admin');
-$router->get('/admin/export-center/counts', [AdminController::class, 'exportCenterCounts'], 'super_admin');
+$router->get('/admin/export-center/counts', [AdminController::class, 'exportCenterCounts'], 'super_admin', 'view', true);
 $router->post('/admin/export-center/preview', [AdminController::class, 'previewExportCenter'], 'super_admin');
 $router->post('/admin/export-center/download', [AdminController::class, 'downloadExportCenter'], 'super_admin');
 
@@ -117,13 +117,13 @@ $router->post('/m/product_adding/update_label_stock', [LabelController::class, '
 $router->post('/m/product_adding/add_purchase_bill_to_stock', [LabelController::class, 'addPurchaseBillingToStock'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_hsn', [PurchaseController::class, 'saveHsnAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/save_roll_spec', [PurchaseController::class, 'saveRollSpecAjax'], 'product_adding', 'add');
-$router->get('/m/product_adding/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'product_adding', 'view');
+$router->get('/m/product_adding/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'product_adding', 'view', true);
 $router->post('/m/product_adding/suppliers/store', [PurchaseController::class, 'storeSupplierAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'product_adding', 'edit');
 $router->post('/m/product_adding/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'product_adding', 'delete');
 $router->post('/m/product_adding/categories/store', [ProductAddingController::class, 'storeHierarchyAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/attributes/store', [ProductAddingController::class, 'storeAttributeAjax'], 'product_adding', 'add');
-$router->get('/m/product_adding/brands', [ProductAddingController::class, 'brandsListAjax'], 'product_adding', 'view');
+$router->get('/m/product_adding/brands', [ProductAddingController::class, 'brandsListAjax'], 'product_adding', 'view', true);
 $router->post('/m/product_adding/brands/store', [ProductAddingController::class, 'storeBrandAjax'], 'product_adding', 'add');
 $router->post('/m/product_adding/brands/update', [ProductAddingController::class, 'updateBrandAjax'], 'product_adding', 'edit');
 $router->post('/m/product_adding/brands/delete', [ProductAddingController::class, 'deleteBrandAjax'], 'product_adding', 'delete');
@@ -148,8 +148,8 @@ $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [Cat
 $router->post('/m/product_adding/create-hsn', [CatalogMappingController::class, 'createHsn'], 'product_adding', 'add');
 $router->post('/m/product_adding/update-hsn', [CatalogMappingController::class, 'updateHsn'], 'product_adding', 'edit');
 $router->post('/m/product_adding/delete-hsn', [CatalogMappingController::class, 'deleteHsn'], 'product_adding', 'delete');
-$router->get('/api/product-adding/subcategories', [ProductAddingController::class, 'subcategories'], 'product_adding', 'view');
-$router->get('/api/product-adding/sub-subcategories', [ProductAddingController::class, 'subSubcategories'], 'product_adding', 'view');
+$router->get('/api/product-adding/subcategories', [ProductAddingController::class, 'subcategories'], 'product_adding', 'view', true);
+$router->get('/api/product-adding/sub-subcategories', [ProductAddingController::class, 'subSubcategories'], 'product_adding', 'view', true);
 
 // Dashboard & Concern Reports
 $router->get('/dashboard', [ConcernDashboardController::class, 'index']);
@@ -157,7 +157,7 @@ $router->get('/dashboard/export', [ConcernDashboardController::class, 'exportDas
 $router->get('/m/concern_dashboard', [ConcernDashboardController::class, 'index']);
 $router->get('/m/concern_dashboard/export', [ConcernDashboardController::class, 'exportDashboard'], 'concern_dashboard', 'export');
 $router->get('/m/export-center', [ConcernDashboardController::class, 'exportCenter']);
-$router->get('/m/export-center/counts', [ConcernDashboardController::class, 'exportCenterCounts']);
+$router->get('/m/export-center/counts', [ConcernDashboardController::class, 'exportCenterCounts'], null, 'view', true);
 $router->post('/m/export-center/preview', [ConcernDashboardController::class, 'previewExportCenter']);
 $router->post('/m/export-center/download', [ConcernDashboardController::class, 'downloadExportCenter']);
 
@@ -184,9 +184,9 @@ $router->post('/m/variants/delete', [VariantController::class, 'delete'], 'stock
 // QR Label Printing (used by Stitching, Product Adding, Stocks) & Barcode Scanning
 $router->post('/m/label_generation/generate', [LabelController::class, 'generate']);
 $router->get('/scan', [LabelController::class, 'scanPage'], 'stocks', 'view');
-$router->get('/api/qr/lookup', [LabelController::class, 'lookup'], 'stocks', 'view');
+$router->get('/api/qr/lookup', [LabelController::class, 'lookup'], 'stocks', 'view', true);
 $router->post('/api/qr/lookup', [LabelController::class, 'lookup'], 'stocks', 'view');
-$router->get('/api/qr-finder/trace', [LabelController::class, 'qrFinderTrace']);
+$router->get('/api/qr-finder/trace', [LabelController::class, 'qrFinderTrace'], null, 'view', true);
 $router->post('/api/qr-finder/trace', [LabelController::class, 'qrFinderTrace']);
 
 // Stock & Ledger
@@ -238,7 +238,7 @@ $router->post('/m/purchase_billing/update_status', [PurchaseController::class, '
 $router->post('/m/purchase_billing/delete', [PurchaseController::class, 'deleteBill'], 'purchase_billing', 'delete');
 $router->post('/m/purchase_billing/save_hsn', [PurchaseController::class, 'saveHsnAjax'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/save_roll_spec', [PurchaseController::class, 'saveRollSpecAjax'], 'purchase_billing', 'add');
-$router->get('/m/purchase_billing/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'purchase_billing', 'view');
+$router->get('/m/purchase_billing/roll_photo_lookup', [PurchaseController::class, 'lookupRollPhotoAjax'], 'purchase_billing', 'view', true);
 $router->post('/m/purchase_billing/suppliers/store', [PurchaseController::class, 'storeSupplierAjax'], 'purchase_billing', 'add');
 $router->post('/m/purchase_billing/suppliers/update', [PurchaseController::class, 'updateSupplierAjax'], 'purchase_billing', 'edit');
 $router->post('/m/purchase_billing/suppliers/delete', [PurchaseController::class, 'deleteSupplierAjax'], 'purchase_billing', 'delete');
@@ -293,7 +293,7 @@ $router->post('/shop/customers/update', [SalesController::class, 'updateCustomer
 $router->post('/m/customers/delete', [SalesController::class, 'deleteCustomer'], 'customers', 'delete');
 $router->post('/shop/customers/delete', [SalesController::class, 'deleteCustomer'], 'customers', 'delete');
 $router->get('/m/customers/export', [SalesController::class, 'exportCustomers'], 'customers', 'export');
-$router->get('/api/customers/details', [SalesController::class, 'customerProfile'], 'customers', 'view');
+$router->get('/api/customers/details', [SalesController::class, 'customerProfile'], 'customers', 'view', true);
 // Stock Requests & Inter-Module Movement
 $router->get('/production/stock-requests', [ProductionStockRequestController::class, 'index'], 'request', 'view');
 $router->get('/production/stock-requests/export', [ProductionStockRequestController::class, 'export'], 'request', 'export');
@@ -332,11 +332,11 @@ $router->get('/m/billing/channels', [SalesController::class, 'listCustomerChanne
 $router->post('/m/billing/channels/add', [SalesController::class, 'storeCustomerChannel'], 'billing', 'add');
 $router->post('/m/billing/channels/update', [SalesController::class, 'updateCustomerChannel'], 'billing', 'edit');
 $router->post('/m/billing/channels/delete', [SalesController::class, 'deleteCustomerChannel'], 'billing', 'delete');
-$router->get('/api/pos/variant-lookup', [SalesController::class, 'variantLookup'], 'billing', 'view');
-$router->get('/api/pos/customer-lookup', [SalesController::class, 'customerLookup'], 'billing', 'view');
-$router->get('/api/pos/production-batches', [SalesController::class, 'productionBatchLookup'], 'billing', 'view');
-$router->get('/api/pos/invoice-details', [SalesController::class, 'invoiceDetails'], 'billing', 'view');
-$router->get('/api/pos/coupons', [CouponController::class, 'apiActive'], 'billing', 'view');
+$router->get('/api/pos/variant-lookup', [SalesController::class, 'variantLookup'], 'billing', 'view', true);
+$router->get('/api/pos/customer-lookup', [SalesController::class, 'customerLookup'], 'billing', 'view', true);
+$router->get('/api/pos/production-batches', [SalesController::class, 'productionBatchLookup'], 'billing', 'view', true);
+$router->get('/api/pos/invoice-details', [SalesController::class, 'invoiceDetails'], 'billing', 'view', true);
+$router->get('/api/pos/coupons', [CouponController::class, 'apiActive'], 'billing', 'view', true);
 $router->get('/m/billing/coupon-print', [CouponController::class, 'printCoupon'], 'billing', 'view');
 
 // POS Coupons
@@ -418,13 +418,13 @@ $router->get('/api/programs/roll-lookup', [ProductionController::class, 'apiRoll
 $router->get('/api/programs/details', [ProductionController::class, 'apiProgramDetails'], 'catalog_program', 'view');
 
 // APIs for 3-Tier Hierarchy & HSN Lookups
-$router->get('/api/categories/subcategories', [ProductionController::class, 'getSubcategoriesAjax']);
-$router->get('/api/categories/subsubcategories', [ProductionController::class, 'getSubSubcategoriesAjax']);
+$router->get('/api/categories/subcategories', [ProductionController::class, 'getSubcategoriesAjax'], null, 'view', true);
+$router->get('/api/categories/subsubcategories', [ProductionController::class, 'getSubSubcategoriesAjax'], null, 'view', true);
 $router->post('/api/programs/hierarchy/create', [ProductAddingController::class, 'storeHierarchyAjax'], 'catalog_program', 'add');
 $router->post('/api/programs/hierarchy/create-edit', [ProductAddingController::class, 'storeHierarchyAjax'], 'catalog_program', 'edit');
 $router->post('/api/attributes/quick-add', [ProductionController::class, 'quickAddAttributeAjax'], 'catalog_program', 'add');
 $router->post('/api/attributes/delete', [ProductionController::class, 'deleteAttributeAjax'], 'catalog_program', 'delete');
-$router->get('/api/hsn/search', [ProductionController::class, 'searchHsnAjax']);
+$router->get('/api/hsn/search', [ProductionController::class, 'searchHsnAjax'], null, 'view', true);
 // Cutting & Wastage Flow (Matching UI Images 1, 2, 3)
 $router->get('/production/cutting', [ProductionController::class, 'cuttingIndex'], 'cutting_wastage', 'view');
 $router->get('/m/cutting_wastage', [ProductionController::class, 'cuttingIndex'], 'cutting_wastage', 'view');
@@ -471,7 +471,7 @@ $router->post('/production/stitching/delete', [ProductionController::class, 'del
 // Stitching API Endpoints
 $router->get('/api/stitching/cutting-details', [ProductionController::class, 'apiCuttingDetailsForStitching'], 'stitching_wastage', 'add');
 $router->post('/api/stitching/quick-tailor', [ProductionController::class, 'apiQuickAddTailor'], 'stitching_wastage', 'add');
-$router->get('/m/stitching/brands', [ProductAddingController::class, 'brandsListAjax'], 'stitching_wastage', 'view');
+$router->get('/m/stitching/brands', [ProductAddingController::class, 'brandsListAjax'], 'stitching_wastage', 'view', true);
 $router->post('/m/stitching/brands/store', [ProductAddingController::class, 'storeBrandAjax'], 'stitching_wastage', 'add');
 $router->post('/m/stitching/brands/update', [ProductAddingController::class, 'updateBrandAjax'], 'stitching_wastage', 'edit');
 $router->post('/m/stitching/brands/delete', [ProductAddingController::class, 'deleteBrandAjax'], 'stitching_wastage', 'delete');
@@ -563,8 +563,8 @@ $router->post('/m/staff/save-role-permissions', [StaffController::class, 'saveRo
 $router->post('/m/staff/save-user-permissions', [StaffController::class, 'saveUserPermissions'], 'staff', 'edit');
 $router->post('/m/staff/toggle-status', [StaffController::class, 'toggleStatus'], 'staff', 'edit');
 $router->post('/m/staff/create-role', [StaffController::class, 'createRole'], 'staff', 'add');
-$router->get('/api/staff/role-permissions', [StaffController::class, 'apiGetRolePermissions'], 'staff', 'view');
-$router->get('/api/staff/user-permissions', [StaffController::class, 'apiGetUserPermissions'], 'staff', 'view');
+$router->get('/api/staff/role-permissions', [StaffController::class, 'apiGetRolePermissions'], 'staff', 'view', true);
+$router->get('/api/staff/user-permissions', [StaffController::class, 'apiGetUserPermissions'], 'staff', 'view', true);
 $router->get('/m/staff/export', [StaffController::class, 'export'], 'staff', 'export');
 $router->get('/m/staff/export_roles', [StaffController::class, 'exportRoles'], 'staff', 'export');
 $router->post('/m/staff/store', [StaffController::class, 'store'], 'staff', 'add');

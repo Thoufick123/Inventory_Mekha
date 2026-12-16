@@ -1,0 +1,80 @@
+        .re-compact-table {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .re-compact-table > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        .re-compact-table thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        .re-compact-table th,
+        .re-compact-table td:not([colspan]) {
+            white-space: nowrap;
+        }
+        .re-compact-table .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .re-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+        .re-truncate {
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+.shop-return-lookup {
+    max-width: 520px;
+}
+.shop-return-action,
+.shop-return-payment {
+    border: 1px solid #dbe2ea;
+    background: #fff;
+    color: #334155;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.shop-return-action.active {
+    border-color: #16a34a;
+    background: #f0fdf4;
+    color: #166534;
+}
+.shop-return-payment.active {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary) inset;
+}
+.shop-return-scanned-row > td {
+    background-color: #fff3cd !important;
+}
+.shop-return-scanned-row > td:first-child {
+    box-shadow: inset 4px 0 #f0ad4e;
+}
+.shop-return-scan {
+    width: min(100%, 390px);
+}
+@media (max-width: 575.98px) {
+    .shop-return-scan {
+        width: 100%;
+    }
+}

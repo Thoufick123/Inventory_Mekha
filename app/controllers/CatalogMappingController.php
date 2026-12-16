@@ -18,8 +18,10 @@ class CatalogMappingController extends Controller
      */
     protected function ensureSchema(): void
     {
-        if (self::$schemaEnsured)
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('catalog_mapping_schema')) {
+            self::$schemaEnsured = true;
             return;
+        }
 
         try {
             // 1. Ensure catalog_id on purchase_bill_items
@@ -148,6 +150,7 @@ class CatalogMappingController extends Controller
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('catalog_mapping_schema');
         } catch (\Throwable $e) {
             error_log('CatalogMapping schema check error: ' . $e->getMessage());
         }
@@ -1107,10 +1110,10 @@ class CatalogMappingController extends Controller
                 if (empty($code))
                     $code = strtoupper(substr($name, 0, 2));
 
-                // Strict duplicate validation: name and code
+                // Strict duplicate validation: global name check across concerns
                 $dupCat = DB::fetch(
-                    "SELECT id, name FROM categories WHERE concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                    [$cid, $name]
+                    "SELECT id, name FROM categories WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
+                    [$name]
                 );
                 if ($dupCat) {
                     throw new Exception("Duplicate Error: Main Category '{$name}' already exists. Duplicates are not allowed.");
@@ -1132,10 +1135,6 @@ class CatalogMappingController extends Controller
                     throw new Exception('Selected parent category was not found or is inactive.');
                 }
                 $parentCid = (int) $parentCategory['concern_id'];
-                if (($userCid !== null && $parentCid !== $userCid) ||
-                        ($itemCid !== null && $parentCid !== $itemCid)) {
-                    throw new Exception('Selected parent category belongs to a different concern.');
-                }
                 if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
                     throw new Exception('Selected parent category has an invalid concern.');
                 }
@@ -1143,10 +1142,10 @@ class CatalogMappingController extends Controller
                 if (empty($code))
                     $code = strtoupper(substr($name, 0, 2));
 
-                // Strict duplicate validation: name under parent category and short code
+                // Strict duplicate validation: name under parent category globally
                 $dupSub = DB::fetch(
-                    "SELECT id FROM subcategories WHERE category_id = ? AND concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                    [$catId, $cid, $name]
+                    "SELECT id FROM subcategories WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
+                    [$catId, $name]
                 );
                 if ($dupSub) {
                     throw new Exception("Duplicate Error: Subcategory '{$name}' already exists under the selected parent category. Duplicates are not allowed.");
@@ -1176,10 +1175,6 @@ class CatalogMappingController extends Controller
                 if (!$catId || $catId !== (int) $parentSubcategory['category_id']) {
                     throw new Exception('Selected subcategory does not belong to the selected main category.');
                 }
-                if (($userCid !== null && $parentCid !== $userCid) ||
-                        ($itemCid !== null && $parentCid !== $itemCid)) {
-                    throw new Exception('Selected parent subcategory belongs to a different concern.');
-                }
                 if (!DB::fetch('SELECT id FROM concerns WHERE id = ?', [$parentCid])) {
                     throw new Exception('Selected parent subcategory has an invalid concern.');
                 }
@@ -1188,8 +1183,8 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 2));
 
                 $dupSubSub = DB::fetch(
-                    "SELECT id FROM sub_subcategories WHERE subcategory_id = ? AND concern_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
-                    [$subcatId, $cid, $name]
+                    "SELECT id FROM sub_subcategories WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status != 'deleted'",
+                    [$subcatId, $name]
                 );
                 if ($dupSubSub) {
                     throw new Exception("Duplicate Error: Item Name '{$name}' already exists under the selected parent subcategory. Duplicates are not allowed.");
@@ -1384,6 +1379,12 @@ class CatalogMappingController extends Controller
      */
     public static function ensureComplementarySchema(): void
     {
+        static $ensured = false;
+        if ($ensured || \App\Core\SchemaGuard::isReady('catalog_complementary_schema')) {
+            $ensured = true;
+            return;
+        }
+        $allChecked = true;
         foreach (['categories', 'subcategories', 'sub_subcategories', 'variants', 'product_attributes'] as $table) {
             try {
                 $cols = array_column(DB::fetchAll("DESCRIBE {$table}"), 'Field');
@@ -1394,8 +1395,12 @@ class CatalogMappingController extends Controller
                     DB::query("ALTER TABLE product_attributes ADD COLUMN complementary_values TEXT NULL");
                 }
             } catch (Exception $e) {
-                // Ignore if table does not exist yet
+                $allChecked = false;
             }
+        }
+        if ($allChecked) {
+            $ensured = true;
+            \App\Core\SchemaGuard::markReady('catalog_complementary_schema');
         }
     }
 
@@ -1631,8 +1636,8 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 2));
                 }
                 $dup = DB::fetch(
-                    'SELECT id, name, code FROM categories WHERE concern_id = ? AND id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
-                    [$rowCid, $id, $name]
+                    'SELECT id, name, code FROM categories WHERE id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
+                    [$id, $name]
                 );
                 if ($dup) {
                     throw new Exception("Duplicate Category: '{$dup['name']}' [{$dup['code']}] already exists.");
@@ -1649,7 +1654,7 @@ class CatalogMappingController extends Controller
                 }
                 $rowCid = (int) $existing['concern_id'];
                 $catId = (int) ($_POST['category_id'] ?? $existing['category_id']);
-                $parentCat = DB::fetch('SELECT id FROM categories WHERE id = ? AND concern_id = ?', [$catId, $rowCid]);
+                $parentCat = DB::fetch('SELECT id FROM categories WHERE id = ?', [$catId]);
                 if (!$parentCat) {
                     throw new Exception('Selected parent Main Category is invalid.');
                 }
@@ -1675,7 +1680,7 @@ class CatalogMappingController extends Controller
                 }
                 $rowCid = (int)$existing['concern_id'];
                 $subcatId = (int)($_POST['subcategory_id'] ?? $existing['subcategory_id']);
-                $parentSub = DB::fetch('SELECT id FROM subcategories WHERE id = ? AND concern_id = ?', [$subcatId, $rowCid]);
+                $parentSub = DB::fetch('SELECT id FROM subcategories WHERE id = ?', [$subcatId]);
                 if (!$parentSub) {
                     throw new Exception('Selected parent Subcategory is invalid.');
                 }

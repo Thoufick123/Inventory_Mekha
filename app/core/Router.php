@@ -7,25 +7,26 @@ class Router {
     private array $routes = [];
     private $notFoundHandler = null;
 
-    public function get(string $path, $handler, ?string $moduleCode = null, string $permission = 'view'): void {
-        $this->addRoute('GET', $path, $handler, $moduleCode, $permission);
+    public function get(string $path, $handler, ?string $moduleCode = null, string $permission = 'view', bool $readOnlySession = false): void {
+        $this->addRoute('GET', $path, $handler, $moduleCode, $permission, $readOnlySession);
     }
 
     public function post(string $path, $handler, ?string $moduleCode = null, string $permission = 'add'): void {
-        $this->addRoute('POST', $path, $handler, $moduleCode, $permission);
+        $this->addRoute('POST', $path, $handler, $moduleCode, $permission, false);
     }
 
-    private function addRoute(string $method, string $path, $handler, ?string $moduleCode, string $permission): void {
+    private function addRoute(string $method, string $path, $handler, ?string $moduleCode, string $permission, bool $readOnlySession = false): void {
         $pattern = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '(?P<$1>[^/]+)', $path);
         $pattern = '#^' . $pattern . '$#';
 
         $this->routes[] = [
-            'method'     => $method,
-            'path'       => $path,
-            'pattern'    => $pattern,
-            'handler'    => $handler,
-            'module'     => $moduleCode,
-            'permission' => $permission,
+            'method'            => $method,
+            'path'              => $path,
+            'pattern'           => $pattern,
+            'handler'           => $handler,
+            'module'            => $moduleCode,
+            'permission'        => $permission,
+            'read_only_session' => $readOnlySession,
         ];
     }
 
@@ -91,6 +92,13 @@ class Router {
                     } else {
                         ModuleGuard::enforce($route['module'], $route['permission']);
                     }
+                }
+
+                // Release session lock on explicitly opted-in read-only GET routes
+                if ($method === 'GET' && !empty($route['read_only_session'])) {
+                    Auth::check();
+                    Csrf::token();
+                    Auth::releaseSessionLock();
                 }
 
                 // Register automatic fallback audit trace for authenticated POST requests

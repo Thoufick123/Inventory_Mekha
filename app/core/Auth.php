@@ -116,6 +116,16 @@ class Auth {
         }
     }
 
+    /**
+     * Release the PHP session file lock early for verified read-only GET routes
+     * after authentication, permissions, and CSRF initialization have completed.
+     */
+    public static function releaseSessionLock(): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+
     public static function check(): bool {
         self::startSession();
         if (!isset($_SESSION['user']) || empty($_SESSION['user']['id'])) {
@@ -129,8 +139,8 @@ class Auth {
         // Real-time active status check to immediately evict deactivated users
         try {
             $userId = (int)$_SESSION['user']['id'];
-            $userStatus = DB::fetchValue("SELECT status FROM users WHERE id = ?", [$userId]);
-            if ($userStatus !== 'active') {
+            $freshUser = DB::fetch("SELECT role_id, concern_id, status FROM users WHERE id = ?", [$userId]);
+            if (!$freshUser || $freshUser['status'] !== 'active') {
                 self::logout();
                 return false;
             }
@@ -147,16 +157,9 @@ class Auth {
             // Real-time user state & permission refresh so permission/role changes take effect immediately without re-login
             if (!self::isSuperAdmin()) {
                 self::ensurePermissionsSchema();
-                $freshUser = DB::fetch("SELECT role_id, concern_id, status FROM users WHERE id = ?", [$userId]);
-                if ($freshUser) {
-                    if ($freshUser['status'] !== 'active') {
-                        self::logout();
-                        return false;
-                    }
-                    $_SESSION['user']['role_id'] = (int)$freshUser['role_id'];
-                    if (!empty($_SESSION['concern']['id'])) {
-                        $_SESSION['user']['concern_id'] = (int)$_SESSION['concern']['id'];
-                    }
+                $_SESSION['user']['role_id'] = (int)$freshUser['role_id'];
+                if (!empty($_SESSION['concern']['id'])) {
+                    $_SESSION['user']['concern_id'] = (int)$_SESSION['concern']['id'];
                 }
                 self::loadPermissions($userId, (int)($_SESSION['user']['role_id'] ?? 0));
                 self::$permissionsRefreshed = true;
@@ -335,7 +338,11 @@ class Auth {
     }
 
     public static function allConcerns(): array {
-        return DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
+        static $cache = null;
+        if ($cache === null) {
+            $cache = DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
+        }
+        return $cache;
     }
 
     /**
@@ -427,13 +434,17 @@ class Auth {
 
     private static function hasEditPricePermissionColumns(): bool {
         static $hasCols = false;
-        if ($hasCols) {
+        if ($hasCols || SchemaGuard::isReady('auth_edit_price_cols')) {
+            $hasCols = true;
             return true;
         }
         try {
             $rpCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `role_permissions` LIKE 'can_edit_price'"), 'Field');
             $upCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `user_permissions` LIKE 'can_edit_price'"), 'Field');
             $hasCols = in_array('can_edit_price', $rpCols, true) && in_array('can_edit_price', $upCols, true);
+            if ($hasCols) {
+                SchemaGuard::markReady('auth_edit_price_cols');
+            }
         } catch (\Throwable $e) {
             $hasCols = false;
         }
@@ -489,8 +500,14 @@ class Auth {
         $userMap = [];
         if ($userId > 0) {
             $cid = (int)($_SESSION['user']['concern_id'] ?? ($_SESSION['concern']['id'] ?? 0));
-            $upCols = array_column(DB::fetchAll("DESCRIBE user_permissions"), 'Field');
-            $hasConcernCol = in_array('concern_id', $upCols, true);
+            $hasConcernCol = SchemaGuard::isReady('auth_up_concern_col');
+            if (!$hasConcernCol) {
+                $upCols = array_column(DB::fetchAll("DESCRIBE user_permissions"), 'Field');
+                $hasConcernCol = in_array('concern_id', $upCols, true);
+                if ($hasConcernCol) {
+                    SchemaGuard::markReady('auth_up_concern_col');
+                }
+            }
             $userPerms = [];
 
             if ($hasConcernCol && $cid > 0) {
@@ -598,19 +615,27 @@ class Auth {
         }
         $selectedId = self::concernId();
         if ($selectedId) {
-            return DB::fetch("SELECT id, name, code, logo FROM concerns WHERE id = ?", [$selectedId]);
+            static $cache = [];
+            if (!array_key_exists($selectedId, $cache)) {
+                $cache[$selectedId] = DB::fetch("SELECT id, name, code, logo FROM concerns WHERE id = ?", [$selectedId]);
+            }
+            return $cache[$selectedId];
         }
         return null;
     }
 
     private static function hasUsersEmployeeIdColumn(): bool {
         static $hasCol = false;
-        if ($hasCol) {
+        if ($hasCol || SchemaGuard::isReady('auth_users_employee_id_col')) {
+            $hasCol = true;
             return true;
         }
         try {
             $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `users` LIKE 'employee_id'"), 'Field');
             $hasCol = in_array('employee_id', $cols, true);
+            if ($hasCol) {
+                SchemaGuard::markReady('auth_users_employee_id_col');
+            }
         } catch (\Throwable $e) {
             $hasCol = false;
         }

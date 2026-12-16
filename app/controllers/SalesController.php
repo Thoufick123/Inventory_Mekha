@@ -1291,7 +1291,7 @@ class SalesController extends Controller {
                  LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
                  LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                  LEFT JOIN stocks s ON v.id = s.variant_id AND s.concern_id = ? AND s.location = 'Main Store'
-                 WHERE v.concern_id = ? AND v.status = 'active'
+                 WHERE (v.concern_id = ? OR COALESCE(s.qty, 0) > 0) AND v.status = 'active'
                  ORDER BY v.name ASC",
                 [$cid, $cid]
             );
@@ -1859,7 +1859,7 @@ class SalesController extends Controller {
                     FROM stocks
                     WHERE (location = 'Main Store' OR location = 'Main Store (WH-01)')
                     GROUP BY variant_id, concern_id
-                ) s ON v.id = s.variant_id AND s.concern_id = v.concern_id
+                ) s ON v.id = s.variant_id AND s.concern_id = " . ($cid ? "?" : "v.concern_id") . "
                 LEFT JOIN catalogs c ON c.id = v.catalog_id AND c.concern_id = v.concern_id
                 LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
                 LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
@@ -1867,7 +1867,8 @@ class SalesController extends Controller {
                 WHERE v.status = 'active'";
         $params = [];
         if ($cid) {
-            $sql .= " AND v.concern_id = ?";
+            $params[] = $cid;
+            $sql .= " AND (v.concern_id = ? OR COALESCE(s.qty, 0) > 0)";
             $params[] = $cid;
         }
 
@@ -2596,10 +2597,10 @@ class SalesController extends Controller {
                      LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
                      LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
                      LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
-                     WHERE v.id IN ({$vPlaceholders}) AND v.concern_id = ? AND v.status = 'active'
+                     WHERE v.id IN ({$vPlaceholders}) AND v.status = 'active'
                      ORDER BY v.id ASC
                      FOR UPDATE",
-                    array_merge($cartVariantIds, [$cid])
+                    $cartVariantIds
                 );
                 foreach ($lockedVariants as $lv) {
                     $variantsById[(int)$lv['id']] = $lv;
@@ -3456,9 +3457,21 @@ class SalesController extends Controller {
 
             // Link selected production batches
             if (!empty($selectedBatches) && is_array($selectedBatches)) {
+                $batchIds = array_values(array_unique(array_filter(array_map('intval', $selectedBatches), static fn($id) => $id > 0)));
+                $batchesById = [];
+                if (!empty($batchIds)) {
+                    $ph = implode(',', array_fill(0, count($batchIds), '?'));
+                    $batchRows = DB::fetchAll(
+                        "SELECT id, total_boxes, batch_qty, variant_id FROM batches WHERE id IN ({$ph})",
+                        $batchIds
+                    );
+                    foreach ($batchRows as $br) {
+                        $batchesById[(int)$br['id']] = $br;
+                    }
+                }
                 foreach ($selectedBatches as $bId) {
                     $bId = (int)$bId;
-                    $bInfo = DB::fetch("SELECT * FROM batches WHERE id = ?", [$bId]);
+                    $bInfo = $batchesById[$bId] ?? null;
                     if ($bInfo) {
                         DB::query(
                             "INSERT INTO production_outward_batches (concern_id, outward_id, batch_id, cartons_count, pieces_count) VALUES (?, ?, ?, ?, ?)",
@@ -4200,8 +4213,8 @@ class SalesController extends Controller {
                  FROM stocks
                  WHERE location IN ('Main Store', 'Main Store (WH-01)')
                  GROUP BY concern_id, variant_id
-             ) s ON s.concern_id = v.concern_id AND s.variant_id = v.id
-             WHERE v.concern_id = ? AND v.status = 'active' AND v.id = ?
+             ) s ON s.concern_id = ? AND s.variant_id = v.id
+             WHERE v.status = 'active' AND v.id = ?
                AND COALESCE(s.qty, 0) > 0
              LIMIT 1",
             [$invoiceConcernId, $variantId]
