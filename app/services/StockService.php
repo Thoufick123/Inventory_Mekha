@@ -142,13 +142,13 @@ class StockService {
         return DB::transaction(static function () use (
             $concernId, $variantId, $location, $qtyIn, $qtyOut, $refModule, $refId, $note, $userId
         ): float {
-            // 1. Verify variant belongs to concern
+            // 1. Verify variant exists (variants are globally shared across concerns)
             $var = DB::fetch(
-                "SELECT id, name, product_code, cost_price, price, mrp FROM variants WHERE id = ? AND concern_id = ?",
-                [$variantId, $concernId]
+                "SELECT id, name, product_code, cost_price, price, mrp FROM variants WHERE id = ?",
+                [$variantId]
             );
             if (!$var) {
-                throw new Exception("Variant #{$variantId} does not belong to concern #{$concernId}.");
+                throw new Exception("Variant #{$variantId} not found.");
             }
 
             // 2. Lock stock row for update
@@ -286,11 +286,11 @@ class StockService {
         self::ensureLedgerValuationSchema();
 
         $variant = DB::fetch(
-            "SELECT cost_price, mrp, price FROM variants WHERE id = ? AND concern_id = ?",
-            [$variantId, $concernId]
+            "SELECT cost_price, mrp, price FROM variants WHERE id = ?",
+            [$variantId]
         );
         if (!$variant) {
-            throw new Exception("Variant #{$variantId} does not belong to concern #{$concernId}.");
+            throw new Exception("Variant #{$variantId} not found.");
         }
 
         DB::query(

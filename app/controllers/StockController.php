@@ -661,8 +661,8 @@ class StockController extends Controller {
                  LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
                  LEFT JOIN categories c ON c.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
                  LEFT JOIN concerns con ON v.concern_id = con.id
-                 WHERE v.id = ?" . ($concernId ? " AND v.concern_id = ?" : ""),
-                $concernId ? [$variantId, $concernId] : [$variantId]
+                 WHERE v.id = ?" . ($concernId ? " AND (v.concern_id = ? OR EXISTS (SELECT 1 FROM stocks s_chk WHERE s_chk.variant_id = v.id AND s_chk.concern_id = ?))" : ""),
+                $concernId ? [$variantId, $concernId, $concernId] : [$variantId]
             );
 
             if (!$variant) {
@@ -1357,7 +1357,7 @@ class StockController extends Controller {
                          ORDER BY inbound.id DESC
                          LIMIT 1) AS latest_inbound_module
                  FROM stocks s
-                 JOIN variants v ON v.id = s.variant_id AND v.concern_id = s.concern_id
+                 JOIN variants v ON v.id = s.variant_id
                  WHERE s.concern_id = ? AND s.variant_id = ? AND s.location = ?
                  FOR UPDATE",
                 [$concernId, $variantId, $location]
@@ -1649,7 +1649,7 @@ class StockController extends Controller {
                          ORDER BY inbound.id DESC
                          LIMIT 1) AS latest_inbound_module
                  FROM stocks s
-                 JOIN variants v ON v.id = s.variant_id AND v.concern_id = s.concern_id
+                 JOIN variants v ON v.id = s.variant_id
                  WHERE s.concern_id = ? AND s.variant_id = ? AND s.location = ?
                  FOR UPDATE",
                 [$concernId, $variantId, $location]

@@ -1059,138 +1059,15 @@ class InwardController extends Controller {
     }
 
     /**
-     * Resolve or replicate a product variant for destination concern tenant isolation
+     * Preserve the original product variant ID across concerns so QR/Variant codes
+     * (e.g. GRMV037) stay identical between outward and inwarded stock.
      */
     protected function resolveVariantForConcern(int $destConcernId, int $sourceVariantId): int {
-        $var = DB::fetch("SELECT * FROM variants WHERE id = ?", [$sourceVariantId]);
-        if (!$var) {
+        $exists = DB::fetchValue("SELECT id FROM variants WHERE id = ? LIMIT 1", [$sourceVariantId]);
+        if (!$exists) {
             throw new Exception("Variant #{$sourceVariantId} not found.");
         }
-        if ((int)$var['concern_id'] === $destConcernId) {
-            return $sourceVariantId;
-        }
-
-        // Check if destination concern already has a variant with this Product code
-        $existing = DB::fetch(
-            "SELECT id FROM variants WHERE concern_id = ? AND product_code = ?",
-            [$destConcernId, $var['product_code']]
-        );
-        if ($existing) {
-            return (int)$existing['id'];
-        }
-
-        $sourceConcernId = (int)$var['concern_id'];
-        $sourceCategory = DB::fetch(
-            "SELECT name, code, default_hsn, default_gst_rate
-             FROM categories WHERE id = ? AND concern_id = ?",
-            [(int)$var['category_id'], $sourceConcernId]
-        );
-        if (!$sourceCategory) {
-            throw new Exception("Source category for variant #{$sourceVariantId} is unavailable.");
-        }
-        $catId = (int)DB::fetchValue(
-            "SELECT id FROM categories WHERE concern_id = ? AND name = ? LIMIT 1",
-            [$destConcernId, $sourceCategory['name']]
-        );
-        if (!$catId) {
-            DB::query(
-                "INSERT INTO categories (concern_id, name, code, default_hsn, default_gst_rate, status)
-                 VALUES (?, ?, ?, ?, ?, 'active')",
-                [$destConcernId, $sourceCategory['name'], $sourceCategory['code'], $sourceCategory['default_hsn'], $sourceCategory['default_gst_rate']]
-            );
-            $catId = (int)DB::lastInsertId();
-        }
-
-        $subId = null;
-        if (!empty($var['subcategory_id'])) {
-            $sourceSubcategory = DB::fetch(
-                "SELECT name, code FROM subcategories WHERE id = ? AND concern_id = ?",
-                [(int)$var['subcategory_id'], $sourceConcernId]
-            );
-            if ($sourceSubcategory) {
-                $subId = (int)DB::fetchValue(
-                    "SELECT id FROM subcategories WHERE concern_id = ? AND category_id = ? AND name = ? LIMIT 1",
-                    [$destConcernId, $catId, $sourceSubcategory['name']]
-                );
-                if (!$subId) {
-                    DB::query(
-                        "INSERT INTO subcategories (concern_id, category_id, name, code, status)
-                         VALUES (?, ?, ?, ?, 'active')",
-                        [$destConcernId, $catId, $sourceSubcategory['name'], $sourceSubcategory['code']]
-                    );
-                    $subId = (int)DB::lastInsertId();
-                }
-            }
-        }
-
-        $brandId = null;
-        if (!empty($var['brand_id'])) {
-            $brand = DB::fetch(
-                "SELECT id, name, concern_id FROM brands WHERE id = ?",
-                [(int)$var['brand_id']]
-            );
-            if ($brand) {
-                if ($brand['concern_id'] === null) {
-                    $brandId = (int)$brand['id'];
-                } else {
-                    $brandId = (int)DB::fetchValue(
-                        "SELECT id FROM brands WHERE (concern_id = ? OR concern_id IS NULL) AND name = ? LIMIT 1",
-                        [$destConcernId, $brand['name']]
-                    );
-                    if (!$brandId) {
-                        DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$destConcernId, $brand['name']]);
-                        $brandId = (int)DB::lastInsertId();
-                    }
-                }
-            }
-        }
-
-        $catalogId = null;
-        if (!empty($var['catalog_id'])) {
-            $catalog = DB::fetch(
-                "SELECT name, source_module FROM catalogs WHERE id = ? AND concern_id = ?",
-                [(int)$var['catalog_id'], $sourceConcernId]
-            );
-            if ($catalog) {
-                $catalogId = (int)DB::fetchValue(
-                    "SELECT id FROM catalogs WHERE concern_id = ? AND name = ? AND source_module = ? LIMIT 1",
-                    [$destConcernId, $catalog['name'], $catalog['source_module']]
-                );
-                if (!$catalogId) {
-                    DB::query(
-                        "INSERT INTO catalogs (concern_id, category_id, subcategory_id, name, status, source_module)
-                         VALUES (?, ?, ?, ?, 'in_house', ?)",
-                        [$destConcernId, $catId, $subId, $catalog['name'], $catalog['source_module']]
-                    );
-                    $catalogId = (int)DB::lastInsertId();
-                }
-            }
-        }
-
-        DB::query("
-            INSERT INTO variants (
-                concern_id, catalog_id, product_code, name, category_id, subcategory_id,
-                brand_id, size, weight, weight_unit, attributes, cost_price, price, mrp,
-                creation_date, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', NOW())
-        ", [
-            $destConcernId,
-            $catalogId,
-            $var['product_code'],
-            $var['name'],
-            $catId,
-            $subId,
-            $brandId,
-            $var['size'] ?: 'Standard',
-            $var['weight'] ?: 0.00,
-            $var['weight_unit'] ?: 'pcs',
-            $var['attributes'],
-            $var['cost_price'] ?: 0.00,
-            $var['price'] ?: 0.00,
-            $var['mrp'] ?: 0.00
-        ]);
-
-        return (int)DB::lastInsertId();
+        return $sourceVariantId;
     }
 
     public function receiveCuttingInward(): void {
