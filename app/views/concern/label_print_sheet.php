@@ -17,18 +17,21 @@ if (empty($printerProfileOptions)) {
 }
 $printerCfg = $printerProfileOptions[$activePrinterVersion]['config']
     ?? \App\Services\StickerPrinterConfigService::getConfig();
+$globalPrinterCfg = \App\Services\StickerPrinterConfigService::getConfig();
 $printerProfilePayload = [];
 foreach ($printerProfileOptions as $versionKey => $versionData) {
     $versionConfig = \App\Services\StickerPrinterConfigService::normalize($versionData['config']);
+    $versionConfig['show_header'] = !empty($globalPrinterCfg['show_header']) ? 1 : 0;
+    $printerProfileOptions[$versionKey]['config']['show_header'] = $versionConfig['show_header'];
     $printerProfilePayload[$versionKey] = [
-        'label' => (string)$versionData['label'],
+        'label' => (string) $versionData['label'],
         'config' => $versionConfig,
         'dimensions' => \App\Services\StickerPrinterConfigService::getComputedPageDimensions($versionConfig),
     ];
 }
-$cfgCols = max(1, (int)$printerCfg['columns_per_row']);
-$cfgW = (float)$printerCfg['sticker_width_mm'];
-$cfgH = (float)$printerCfg['sticker_height_mm'];
+$cfgCols = max(1, (int) $printerCfg['columns_per_row']);
+$cfgW = (float) $printerCfg['sticker_width_mm'];
+$cfgH = (float) $printerCfg['sticker_height_mm'];
 $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '/admin/printer-config' : '/m/printer-config');
 ?>
 <!DOCTYPE html>
@@ -69,30 +72,31 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             max-width: 420px;
             gap: 16px;
         }
-        <?php foreach ($printerProfileOptions as $profileKey => $profileData):
+        <?php
+        foreach ($printerProfileOptions as $profileKey => $profileData):
             $profileCfg = $profileData['config'];
-            $profileCols = max(1, (int)$profileCfg['columns_per_row']);
-            $profileW = (float)$profileCfg['sticker_width_mm'];
-            $profileH = (float)$profileCfg['sticker_height_mm'];
-            $profileHGap = (float)$profileCfg['horizontal_gap_mm'];
-            $profileVGap = (float)$profileCfg['vertical_gap_mm'];
-            $profileQrW = (int)($profileCfg['qr_width_px'] ?? $profileCfg['qr_size_px']);
-            $profileQrH = (int)($profileCfg['qr_height_px'] ?? $profileCfg['qr_size_px']);
-            $profileQrGap = (float)$profileCfg['qr_text_gap_px'];
-            $profilePadMm = (float)$profileCfg['content_padding_mm'];
-            $profileCW = (float)$profileCfg['content_width_mm'];
-            $profileCH = (float)$profileCfg['content_height_mm'];
-            $profileScale = (int)$profileCfg['font_scale'];
-            $profileHeadFontPx = round((float)$profileCfg['heading_font_px'] * $profileScale / 100, 1);
-            $profileBodyFontPx = round((float)$profileCfg['body_font_px'] * $profileScale / 100, 1);
-            $profileCodeFontPx = round((float)$profileCfg['code_font_px'] * $profileScale / 100, 1);
-            $profileHeadGapPx = (float)$profileCfg['header_body_gap_px'];
-            $profileLineH = (float)$profileCfg['line_height'];
+            $profileCols = max(1, (int) $profileCfg['columns_per_row']);
+            $profileW = (float) $profileCfg['sticker_width_mm'];
+            $profileH = (float) $profileCfg['sticker_height_mm'];
+            $profileHGap = (float) $profileCfg['horizontal_gap_mm'];
+            $profileVGap = (float) $profileCfg['vertical_gap_mm'];
+            $profileQrW = (int) ($profileCfg['qr_width_px'] ?? $profileCfg['qr_size_px']);
+            $profileQrH = (int) ($profileCfg['qr_height_px'] ?? $profileCfg['qr_size_px']);
+            $profileQrGap = (float) $profileCfg['qr_text_gap_px'];
+            $profilePadMm = (float) $profileCfg['content_padding_mm'];
+            $profileCW = (float) $profileCfg['content_width_mm'];
+            $profileCH = (float) $profileCfg['content_height_mm'];
+            $profileScale = (int) $profileCfg['font_scale'];
+            $profileHeadFontPx = round((float) $profileCfg['heading_font_px'] * $profileScale / 100, 1);
+            $profileBodyFontPx = round((float) $profileCfg['body_font_px'] * $profileScale / 100, 1);
+            $profileCodeFontPx = round((float) $profileCfg['code_font_px'] * $profileScale / 100, 1);
+            $profileHeadGapPx = (float) $profileCfg['header_body_gap_px'];
+            $profileLineH = (float) $profileCfg['line_height'];
             $profileJustify = $profileCfg['vertical_align'] === 'center'
                 ? 'center'
                 : ($profileCfg['vertical_align'] === 'bottom' ? 'flex-end' : 'flex-start');
-            $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string)$profileKey, ENT_QUOTES, 'UTF-8') . '"]';
-        ?>
+            $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string) $profileKey, ENT_QUOTES, 'UTF-8') . '"]';
+            ?>
         <?= $profileSelector ?> {
             grid-template-columns: repeat(<?= $profileCols ?>, <?= $profileW ?>mm);
             column-gap: <?= $profileHGap ?>mm;
@@ -113,9 +117,10 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         }
         <?= $profileSelector ?> .label-sticker > * {
             position: relative;
-            left: <?= (float)$profileCfg['offset_x_mm'] ?>mm;
-            top: <?= (float)$profileCfg['offset_y_mm'] ?>mm;
+            left: <?= (float) $profileCfg['offset_x_mm'] ?>mm;
+            top: <?= (float) $profileCfg['offset_y_mm'] ?>mm;
         }
+        <?= $profileSelector ?> .pa-label-concern-header,
         <?= $profileSelector ?> .pa-label-header,
         <?= $profileSelector ?> .label-header-bar {
             <?php if (empty($profileCfg['show_header'])): ?>display: none !important;<?php endif; ?>
@@ -124,10 +129,12 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         <?= $profileSelector ?> .pa-label-header,
         <?= $profileSelector ?> .label-header-bar {
             position: relative !important;
-            left: <?= (float)$profileCfg['header_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['header_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['header_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['header_offset_y_mm'] ?>mm !important;
             font-size: <?= $profileHeadFontPx ?>px !important;
             line-height: <?= $profileLineH ?> !important;
+            text-align: left !important;
+            letter-spacing: normal !important;
             padding-bottom: 1px !important;
             margin-bottom: <?= $profileHeadGapPx ?>px !important;
             white-space: nowrap !important;
@@ -143,8 +150,8 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             padding: 0 !important;
             border: <?= !empty($profileCfg['show_qr_frame']) ? '1px solid #000000' : 'none' ?> !important;
             position: relative !important;
-            left: <?= (float)$profileCfg['qr_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['qr_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['qr_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['qr_offset_y_mm'] ?>mm !important;
         }
         <?= $profileSelector ?> .pa-label-qr-frame .label-qr-box,
         <?= $profileSelector ?> .pa-label-qr-frame .label-qr-box img,
@@ -160,7 +167,7 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             flex: 0 0 auto !important;
             justify-content: flex-start !important;
             gap: <?= $profileQrGap ?>px !important;
-            padding: 1px 0 !important;
+            padding: 0 !important;
             border-bottom: none !important;
             <?php if ($profileCW > 0): ?>width: <?= $profileCW ?>mm !important;<?php endif; ?>
             <?php if ($profileCH > 0): ?>height: <?= $profileCH ?>mm !important;<?php endif; ?>
@@ -184,9 +191,9 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         <?= $profileSelector ?> .pa-label-code-text {
             <?php if (empty($profileCfg['show_code_under_qr'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['code_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['code_offset_y_mm'] ?>mm !important;
-            margin-top: 1px !important;
+            left: <?= (float) $profileCfg['code_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['code_offset_y_mm'] ?>mm !important;
+            margin-top: 2px !important;
             font-size: <?= $profileCodeFontPx ?>px !important;
             line-height: <?= $profileLineH ?> !important;
         }
@@ -194,8 +201,8 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
         <?= $profileSelector ?> .concern-name-text {
             <?php if (empty($profileCfg['show_brand'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['brand_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['brand_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['brand_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['brand_offset_y_mm'] ?>mm !important;
             font-size: <?= $profileHeadFontPx ?>px !important;
             line-height: <?= $profileLineH ?> !important;
             white-space: nowrap !important;
@@ -203,33 +210,29 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             text-overflow: ellipsis !important;
             max-width: 100% !important;
         }
-        <?= $profileSelector ?> .pa-label-brand {
-            left: 0 !important;
-            top: 0 !important;
-        }
         <?= $profileSelector ?> .pa-label-product {
             <?php if (empty($profileCfg['show_product_name'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['product_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['product_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['product_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['product_offset_y_mm'] ?>mm !important;
         }
         <?= $profileSelector ?> .pa-label-attrs {
             <?php if (empty($profileCfg['show_attributes'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['attrs_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['attrs_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['attrs_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['attrs_offset_y_mm'] ?>mm !important;
         }
         <?= $profileSelector ?> .pa-label-mrp {
             <?php if (empty($profileCfg['show_mrp'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['mrp_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['mrp_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['mrp_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['mrp_offset_y_mm'] ?>mm !important;
         }
         <?= $profileSelector ?> .pa-label-disc {
             <?php if (empty($profileCfg['show_discount_price'])): ?>display: none !important;<?php endif; ?>
             position: relative !important;
-            left: <?= (float)$profileCfg['discount_offset_x_mm'] ?>mm !important;
-            top: <?= (float)$profileCfg['discount_offset_y_mm'] ?>mm !important;
+            left: <?= (float) $profileCfg['discount_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['discount_offset_y_mm'] ?>mm !important;
             margin-left: auto !important;
             text-align: right !important;
             flex-shrink: 0 !important;
@@ -406,16 +409,17 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             #printerAlignmentOverlay {
                 display: none !important;
             }
-            <?php foreach ($printerProfileOptions as $profileKey => $profileData):
+            <?php
+            foreach ($printerProfileOptions as $profileKey => $profileData):
                 $profileCfg = $profileData['config'];
-                $profileCols = max(1, (int)$profileCfg['columns_per_row']);
-                $profileW = (float)$profileCfg['sticker_width_mm'];
-                $profileH = (float)$profileCfg['sticker_height_mm'];
-                $profileHGap = (float)$profileCfg['horizontal_gap_mm'];
-                $profileVGap = (float)$profileCfg['vertical_gap_mm'];
+                $profileCols = max(1, (int) $profileCfg['columns_per_row']);
+                $profileW = (float) $profileCfg['sticker_width_mm'];
+                $profileH = (float) $profileCfg['sticker_height_mm'];
+                $profileHGap = (float) $profileCfg['horizontal_gap_mm'];
+                $profileVGap = (float) $profileCfg['vertical_gap_mm'];
                 $profileRowBreak = !empty($profileCfg['row_break_per_row']) && $profileCfg['paper_mode'] === 'roll';
-                $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string)$profileKey, ENT_QUOTES, 'UTF-8') . '"]';
-            ?>
+                $profileSelector = '.label-grid.configured-mode[data-printer-version="' . htmlspecialchars((string) $profileKey, ENT_QUOTES, 'UTF-8') . '"]';
+                ?>
             <?= $profileSelector ?> {
                 <?php if ($profileRowBreak): ?>
                 display: flex !important;
@@ -432,13 +436,13 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
                 column-gap: <?= $profileHGap ?>mm !important;
             }
             <?= $profileSelector ?> .label-sticker {
-                height: <?= max(10, $profileH - 2.5) ?>mm !important;
-                min-height: <?= max(10, $profileH - 2.5) ?>mm !important;
+                height: <?= max(10, $profileH - 0.5) ?>mm !important;
+                min-height: <?= max(10, $profileH - 0.5) ?>mm !important;
                 flex: 0 0 <?= $profileW ?>mm !important;
                 border: <?= !empty($profileCfg['show_border']) ? '1px solid #000000' : 'none' ?> !important;
                 border-radius: 0 !important;
-                <?php if ((int)$profileCfg['content_rotation'] !== 0): ?>
-                transform: rotate(<?= (int)$profileCfg['content_rotation'] ?>deg) !important;
+                <?php if ((int) $profileCfg['content_rotation'] !== 0): ?>
+                transform: rotate(<?= (int) $profileCfg['content_rotation'] ?>deg) !important;
                 <?php endif; ?>
             }
             <?php if ($profileRowBreak): ?>
@@ -474,35 +478,35 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
 <?php
 $concern = \App\Core\Auth::concern();
 $concernName = $labelData['concern_name'] ?? ($concern['name'] ?? 'GRM Inventory');
-$refNo       = $labelData['ref_no'] ?? ($labelData['cost_or_ref'] ?? 'REF-001');
+$refNo = $labelData['ref_no'] ?? ($labelData['cost_or_ref'] ?? 'REF-001');
 $headerTitle = $labelData['header_title'] ?? ($labelData['item_title'] ?? 'Garment Item');
-$label1Name  = $labelData['label_1_name'] ?? 'Item';
-$label1Val   = $labelData['label_1_val'] ?? ($labelData['item_title'] ?? '-');
-$label2Name  = $labelData['label_2_name'] ?? 'Color';
+$label1Name = $labelData['label_1_name'] ?? 'Item';
+$label1Val = $labelData['label_1_val'] ?? ($labelData['item_title'] ?? '-');
+$label2Name = $labelData['label_2_name'] ?? 'Color';
 $withoutStandardPlaceholder = static function ($value): string {
-    $value = trim((string)$value);
+    $value = trim((string) $value);
     return strcasecmp($value, 'STANDARD') === 0 ? '' : $value;
 };
-$label2Val   = $withoutStandardPlaceholder($labelData['label_2_val'] ?? ($labelData['color_or_spec'] ?? ''));
-$designVal   = $labelData['design'] ?? ($labelData['label_3_val'] ?? ($labelData['pattern'] ?? 'STANDARD'));
+$label2Val = $withoutStandardPlaceholder($labelData['label_2_val'] ?? ($labelData['color_or_spec'] ?? ''));
+$designVal = $labelData['design'] ?? ($labelData['label_3_val'] ?? ($labelData['pattern'] ?? 'STANDARD'));
 $variantAttributes = $labelData['variant_attributes'] ?? [];
 $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
-$priceVal    = (float)($labelData['price'] ?? ($labelData['price_mrp'] ?? 0));
-$tagCode     = $labelData['tag_code'] ?? ($labelData['item_code'] ?? 'Product Code');
-$qrText      = $qrCodeText ?? ($labelData['qr_payload'] ?? $tagCode);
-$badge       = $labelData['section_badge'] ?? 'STANDARD';
-$viewOnly    = !empty($viewOnly);
-$isFinishedGoods = in_array((string)($labelType ?? ''), ['purchase_fg', 'production'], true)
-    || in_array((string)($labelData['stock_tab'] ?? ''), ['finished_goods', 'production'], true);
+$priceVal = (float) ($labelData['price'] ?? ($labelData['price_mrp'] ?? 0));
+$tagCode = $labelData['tag_code'] ?? ($labelData['item_code'] ?? 'Product Code');
+$qrText = $qrCodeText ?? ($labelData['qr_payload'] ?? $tagCode);
+$badge = $labelData['section_badge'] ?? 'STANDARD';
+$viewOnly = !empty($viewOnly);
+$isFinishedGoods = in_array((string) ($labelType ?? ''), ['purchase_fg', 'production'], true) ||
+    in_array((string) ($labelData['stock_tab'] ?? ''), ['finished_goods', 'production'], true);
 $finishedGoodsCode = static function (array $data): string {
-    $variantId = (int)($data['variant_id'] ?? 0);
+    $variantId = (int) ($data['variant_id'] ?? 0);
     if ($variantId <= 0) {
         return '';
     }
 
-    $currentCode = trim((string)($data['tag_code'] ?? $data['qr_payload'] ?? ''));
+    $currentCode = trim((string) ($data['tag_code'] ?? $data['qr_payload'] ?? ''));
     $parsedCode = \App\Services\QrService::parseFinishedGoodsCode($currentCode);
-    if ($parsedCode && (int)$parsedCode['variant_id'] === $variantId) {
+    if ($parsedCode && (int) $parsedCode['variant_id'] === $variantId) {
         return strtoupper($currentCode);
     }
 
@@ -525,14 +529,14 @@ if ($isFinishedGoods && !empty($labelData['variant_id']) && ($labelLayout ?? '')
     $tagCode = $finishedGoodsCode($labelData);
     $qrText = $tagCode;
 }
-$displaySingleProductCode = !empty($labelData['variant_id']) ? (string)(int)$labelData['variant_id'] : $tagCode;
-$isProduction = ($labelType === 'production') 
-    || (($labelData['section_title'] ?? '') === 'PRODUCTION FINISHED GARMENT')
-    || (($labelData['stock_tab'] ?? '') === 'production');
+$displaySingleProductCode = !empty($labelData['variant_id']) ? (string) (int) $labelData['variant_id'] : $tagCode;
+$isProduction = ($labelType === 'production') ||
+    (($labelData['section_title'] ?? '') === 'PRODUCTION FINISHED GARMENT') ||
+    (($labelData['stock_tab'] ?? '') === 'production');
 $isPurchaseFinishedGoods = $isFinishedGoods && !$isProduction;
 $multiLabelUnit = ($labelType ?? '') === 'product_adding' ? 'bill lines' : 'variants';
-$isProductAddingLabel = ($labelType ?? '') === 'product_adding'
-    || (($labelLayout ?? '') === 'product_adding' && !empty($labelData['variant_id']));
+$isProductAddingLabel = ($labelType ?? '') === 'product_adding' ||
+    (($labelLayout ?? '') === 'product_adding' && !empty($labelData['variant_id']));
 
 // Precalculate variant summary for batch mode
 $variantSummary = [];
@@ -556,15 +560,15 @@ if (!empty($multiLabels)) {
             <i class="bi <?= $viewOnly ? 'bi-eye' : 'bi-printer' ?> text-primary"></i>
             <span><?= $viewOnly ? 'Finished Goods Label' : 'Print Sheet Preview' ?></span>
             <?php if (!$viewOnly): ?>
-                <span class="badge bg-primary-subtle text-primary border border-primary fs-6">Job #<?= (int)($jobId ?? 1) ?></span>
+                <span class="badge bg-primary-subtle text-primary border border-primary fs-6">Job #<?= (int) ($jobId ?? 1) ?></span>
             <?php endif; ?>
         </h5>
         <div class="d-flex align-items-center gap-2 flex-wrap" style="white-space: nowrap;">
             <?php if (!$viewOnly): ?>
                 <select id="printerProfileSelect" class="form-select form-select-sm" aria-label="Saved printer configuration" style="width:auto; min-width:190px;">
                     <?php foreach ($printerProfileOptions as $versionKey => $versionData): ?>
-                        <option value="<?= htmlspecialchars((string)$versionKey, ENT_QUOTES, 'UTF-8') ?>" <?= $versionKey === $activePrinterVersion ? 'selected' : '' ?>>
-                            <?= htmlspecialchars((string)$versionData['label']) ?> (<?= htmlspecialchars(strtoupper((string)$versionKey)) ?>)<?= $versionKey === $activePrinterVersion ? ' · Active' : '' ?>
+                        <option value="<?= htmlspecialchars((string) $versionKey, ENT_QUOTES, 'UTF-8') ?>" <?= $versionKey === $activePrinterVersion ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string) $versionData['label']) ?> (<?= htmlspecialchars(strtoupper((string) $versionKey)) ?>)<?= $versionKey === $activePrinterVersion ? ' · Active' : '' ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -607,9 +611,9 @@ if (!empty($multiLabels)) {
             <?php if (!empty($multiLabels)): ?>
                 <span>
                     <?= $viewOnly ? 'Viewing' : 'Printing' ?>
-                    <strong><?= (int)$qty ?> <?= $viewOnly ? 'label' : 'labels' ?></strong>
+                    <strong><?= (int) $qty ?> <?= $viewOnly ? 'label' : 'labels' ?></strong>
                     <?php if (!$viewOnly || ($variantCount ?? count($multiLabels)) !== 1): ?>
-                        across <strong><?= (int)($variantCount ?? count($multiLabels)) ?> <?= htmlspecialchars($multiLabelUnit) ?></strong>
+                        across <strong><?= (int) ($variantCount ?? count($multiLabels)) ?> <?= htmlspecialchars($multiLabelUnit) ?></strong>
                     <?php endif; ?>
                     <?php if (($labelType ?? '') === 'production'): ?>
                         for Batch <strong>#<?= htmlspecialchars($batchNo ?? 'BATCH') ?></strong>
@@ -619,7 +623,7 @@ if (!empty($multiLabels)) {
                     &bull; Concern: <strong><?= htmlspecialchars($concernName) ?></strong>
                 </span>
             <?php else: ?>
-                <span><?= $viewOnly ? 'Viewing' : 'Printing' ?> <strong><?= (int)$qty ?> <?= $viewOnly ? 'label' : 'copies' ?></strong> of <strong><?= htmlspecialchars(!empty($headerTitle) ? $headerTitle : $label1Val) ?></strong> (<?= htmlspecialchars($tagCode) ?>) &bull; Concern: <strong><?= htmlspecialchars($concernName) ?></strong></span>
+                <span><?= $viewOnly ? 'Viewing' : 'Printing' ?> <strong><?= (int) $qty ?> <?= $viewOnly ? 'label' : 'copies' ?></strong> of <strong><?= htmlspecialchars(!empty($headerTitle) ? $headerTitle : $label1Val) ?></strong> (<?= htmlspecialchars($tagCode) ?>) &bull; Concern: <strong><?= htmlspecialchars($concernName) ?></strong></span>
             <?php endif; ?>
         </div>
         <?php if (!empty($multiLabels) && !empty($variantSummary) && ($labelType ?? '') !== 'product_adding'): ?>
@@ -635,46 +639,47 @@ if (!empty($multiLabels)) {
     </div>
 </div>
 
-<div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid" data-printer-version="<?= htmlspecialchars((string)$activePrinterVersion, ENT_QUOTES, 'UTF-8') ?>">
+<div class="label-grid <?= !$viewOnly ? 'configured-mode' : '' ?>" id="labelGrid" data-printer-version="<?= htmlspecialchars((string) $activePrinterVersion, ENT_QUOTES, 'UTF-8') ?>">
     <?php
     $renderLabels = is_array($multiLabels ?? null) ? $multiLabels : [];
     if (!$renderLabels && $isProduction) {
-        $renderLabels = array_fill(0, max(0, (int)$qty), $labelData);
+        $renderLabels = array_fill(0, max(0, (int) $qty), $labelData);
     }
     ?>
     <?php if (!empty($renderLabels)): ?>
-        <?php foreach ($renderLabels as $lbl):
+        <?php
+        foreach ($renderLabels as $lbl):
             $isLabelFinishedGoods = ($lbl['stock_tab'] ?? '') === 'finished_goods';
             $isPurchaseFinishedGoodsLabel = $isLabelFinishedGoods && !$isProduction;
-            $cName     = $lbl['concern_name'] ?? $concernName;
-            $rNo       = $lbl['ref_no'] ?? 'REF-001';
-            $hTitle    = $lbl['header_title'] ?? ($lbl['item_title'] ?? '');
-            $l1Name    = $lbl['label_1_name'] ?? 'Program';
-            $l1Val     = $lbl['label_1_val'] ?? '-';
-            $l2Name    = $lbl['label_2_name'] ?? 'Color';
-            $l2Val     = $withoutStandardPlaceholder($lbl['label_2_val'] ?? '');
-            $dVal      = $lbl['design'] ?? ($lbl['label_3_val'] ?? 'STANDARD');
+            $cName = $lbl['concern_name'] ?? $concernName;
+            $rNo = $lbl['ref_no'] ?? 'REF-001';
+            $hTitle = $lbl['header_title'] ?? ($lbl['item_title'] ?? '');
+            $l1Name = $lbl['label_1_name'] ?? 'Program';
+            $l1Val = $lbl['label_1_val'] ?? '-';
+            $l2Name = $lbl['label_2_name'] ?? 'Color';
+            $l2Val = $withoutStandardPlaceholder($lbl['label_2_val'] ?? '');
+            $dVal = $lbl['design'] ?? ($lbl['label_3_val'] ?? 'STANDARD');
             $lblVariantAttributes = $lbl['variant_attributes'] ?? [];
             $lblVariantAttributes = is_array($lblVariantAttributes) ? $lblVariantAttributes : [];
-            $pVal      = (float)($lbl['price'] ?? ($lbl['price_mrp'] ?? 0));
-            $labelMrpVal = (float)($lbl['price_mrp'] ?? $pVal);
+            $pVal = (float) ($lbl['price'] ?? ($lbl['price_mrp'] ?? 0));
+            $labelMrpVal = (float) ($lbl['price_mrp'] ?? $pVal);
             $hasLabelDiscount = $labelMrpVal > $pVal && $labelMrpVal > 0;
-            $tCode     = $isLabelFinishedGoods && !empty($lbl['variant_id'])
+            $tCode = $isLabelFinishedGoods && !empty($lbl['variant_id'])
                 ? $finishedGoodsCode($lbl)
                 : ($lbl['tag_code'] ?? ($lbl['item_code'] ?? 'Product Code'));
             $displayCode = $isProduction && !empty($lbl['variant_id'])
-                ? \App\Services\QrService::formatBrandVariantCode((int)$lbl['variant_id'])
+                ? \App\Services\QrService::formatBrandVariantCode((int) $lbl['variant_id'])
                 : ($isPurchaseFinishedGoodsLabel
                     ? $tCode
-                    : (!empty($lbl['variant_id']) ? (string)(int)$lbl['variant_id'] : $tCode));
-            $iQr       = $isProduction && !empty($lbl['variant_id'])
+                    : (!empty($lbl['variant_id']) ? (string) (int) $lbl['variant_id'] : $tCode));
+            $iQr = $isProduction && !empty($lbl['variant_id'])
                 ? $displayCode
                 : ($isLabelFinishedGoods && !empty($lbl['variant_id'])
                     ? $tCode
                     : ($lbl['qr_payload'] ?? $tCode));
-            $basePriceVal = (float)($lbl['base_price'] ?? ($lbl['price_mrp'] ?? $pVal));
-            $discPriceVal = (float)($lbl['discount_price'] ?? $pVal);
-            $vSize     = !empty($lbl['variant_size'])
+            $basePriceVal = (float) ($lbl['base_price'] ?? ($lbl['price_mrp'] ?? $pVal));
+            $discPriceVal = (float) ($lbl['discount_price'] ?? $pVal);
+            $vSize = !empty($lbl['variant_size'])
                 ? $lbl['variant_size']
                 : ($isPurchaseFinishedGoodsLabel
                     ? ($lblVariantAttributes['Size'] ?? '')
@@ -683,23 +688,24 @@ if (!empty($multiLabels)) {
             if ($vSize === '' && !$isProductAddingLabel) {
                 $vSize = 'Free';
             }
-        ?>
-            <?php if ($isProductAddingLabel || $isProduction):
-                $paBrandTag = strtoupper(trim((string)($lbl['brand_name'] ?? '')));
-                $paDateRaw = trim((string)($isProduction
+            ?>
+            <?php
+            if ($isProductAddingLabel || $isProduction):
+                $paBrandTag = strtoupper(trim((string) ($lbl['brand_name'] ?? '')));
+                $paDateRaw = trim((string) ($isProduction
                     ? ($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? '')
                     : ($lbl['purchase_date'] ?? '')));
                 $paMonthYear = '';
                 if ($paDateRaw !== '') {
                     $paDateTs = strtotime($paDateRaw);
                     if ($paDateTs !== false) {
-                        $paMonthLetter = chr(64 + (int)date('n', $paDateTs));
+                        $paMonthLetter = chr(64 + (int) date('n', $paDateTs));
                         $paMonthYear = $paMonthLetter . date('y', $paDateTs);
                     }
                 }
                 if ($isProduction) {
-                    $paCatalogLabelName = trim((string)($lbl['catalog_label_name'] ?? ''));
-                    $paSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
+                    $paCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
+                    $paSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
                     $paLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
                     $paProductTitle = strtoupper(trim(
                         ($paLabelMode === 'product' && $paCatalogLabelName !== '')
@@ -708,37 +714,37 @@ if (!empty($multiLabels)) {
                     ));
                     $paProdSize = implode(' / ', array_filter(
                         [$vSize, $paMonthYear],
-                        static fn($value) => trim((string)$value) !== ''
+                        static fn($value) => trim((string) $value) !== ''
                     ));
                     $paProdColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? $l2Val);
                     $paAttrParts = [$paProdSize, $paProdColor];
                 } else {
-                    $paProductTitle = strtoupper(trim((string)($hTitle ?: $l1Val ?: 'PRODUCT')));
+                    $paProductTitle = strtoupper(trim((string) ($hTitle ?: $l1Val ?: 'PRODUCT')));
                     $paAttrParts = $isPurchaseFinishedGoodsLabel
                         ? [$vSize, $l2Val]
                         : [$l2Val, $dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? $dVal : ''];
                 }
                 $paBaseAttrs = implode(' / ', array_map(
-                    static fn($value) => strtoupper(trim((string)$value)),
-                    array_filter($paAttrParts, static fn($value) => trim((string)$value) !== '')
+                    static fn($value) => strtoupper(trim((string) $value)),
+                    array_filter($paAttrParts, static fn($value) => trim((string) $value) !== '')
                 ));
                 $paAttrLine = $isProduction
                     ? $paBaseAttrs
                     : implode(' ', array_filter(
                         [$paBaseAttrs, $paMonthYear],
-                        static fn($value) => trim((string)$value) !== ''
+                        static fn($value) => trim((string) $value) !== ''
                     ));
-                $paMrpVal = (float)($isProduction
+                $paMrpVal = (float) ($isProduction
                     ? ($lbl['base_price'] ?? $lbl['price_mrp'] ?? $pVal)
                     : ($lbl['price_mrp'] ?? $pVal));
-                $paSellVal = (float)($isProduction
+                $paSellVal = (float) ($isProduction
                     ? ($lbl['discount_price'] ?? $lbl['price'] ?? $pVal)
                     : ($lbl['price'] ?? $pVal));
                 $paHasDiscount = $paMrpVal > $paSellVal && $paMrpVal > 0;
                 $paCodeDisplay = $isPurchaseFinishedGoodsLabel
                     ? $displayCode
-                    : (trim((string)($lbl['product_code'] ?? '')) ?: $displayCode);
-            ?>
+                    : (trim((string) ($lbl['product_code'] ?? '')) ?: $displayCode);
+                ?>
             <div class="label-sticker pa-label-sticker">
                 <div class="pa-label-concern-header"><?= htmlspecialchars($cName) ?></div>
                 <div class="pa-label-body">
@@ -825,26 +831,27 @@ if (!empty($multiLabels)) {
                             <?php if (!empty($lbl['purchase_date'])): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label">Pur Date:</span>
-                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$lbl['purchase_date']))) ?></span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string) $lbl['purchase_date']))) ?></span>
                                 </div>
                             <?php endif; ?>
-                        <?php elseif ($isProduction):
-                            $prodBrand = trim((string)($lbl['brand_name'] ?? ''));
-                            $prodCatalogLabelName = trim((string)($lbl['catalog_label_name'] ?? ''));
-                            $prodSubcategory = trim((string)($lbl['subcategory_name'] ?? ''));
-                            $prodLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                            $prodPrefixName = ($prodLabelMode === 'product' && $prodCatalogLabelName !== '') ? $prodCatalogLabelName : $prodSubcategory;
-                            $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
-                            $prodDateRaw = trim((string)($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
-                            $prodMonthYear = '';
-                            if ($prodDateRaw !== '') {
-                                $prodDateTs = strtotime($prodDateRaw);
-                                if ($prodDateTs !== false) {
-                                    $prodMonthYear = chr(64 + (int)date('n', $prodDateTs)) . date('y', $prodDateTs);
-                                }
-                            }
-                            $prodSizeWithMonth = implode(' / ', array_filter([$vSize, $prodMonthYear], static fn($value) => trim((string)$value) !== ''));
-                            $prodSubcatAndSize = implode(' • ', array_filter([$prodPrefixName, $prodSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
+                        <?php
+                elseif ($isProduction):
+                    $prodBrand = trim((string) ($lbl['brand_name'] ?? ''));
+                    $prodCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
+                    $prodSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
+                    $prodLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
+                    $prodPrefixName = ($prodLabelMode === 'product' && $prodCatalogLabelName !== '') ? $prodCatalogLabelName : $prodSubcategory;
+                    $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
+                    $prodDateRaw = trim((string) ($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
+                    $prodMonthYear = '';
+                    if ($prodDateRaw !== '') {
+                        $prodDateTs = strtotime($prodDateRaw);
+                        if ($prodDateTs !== false) {
+                            $prodMonthYear = chr(64 + (int) date('n', $prodDateTs)) . date('y', $prodDateTs);
+                        }
+                    }
+                    $prodSizeWithMonth = implode(' / ', array_filter([$vSize, $prodMonthYear], static fn($value) => trim((string) $value) !== ''));
+                    $prodSubcatAndSize = implode(' • ', array_filter([$prodPrefixName, $prodSizeWithMonth], static fn($value) => trim((string) $value) !== ''));
                         ?>
                             <?php if ($prodBrand !== ''): ?>
                             <div class="label-detail-row">
@@ -909,8 +916,8 @@ if (!empty($multiLabels)) {
             <?php endif; ?>
         <?php endforeach; ?>
     <?php else: ?>
-        <?php 
-        $singleMrpVal = (float)($labelData['price_mrp'] ?? $priceVal);
+        <?php
+        $singleMrpVal = (float) ($labelData['price_mrp'] ?? $priceVal);
         $singleHasDiscount = $singleMrpVal > $priceVal && $singleMrpVal > 0;
         $sSize = !empty($labelData['variant_size'])
             ? $labelData['variant_size']
@@ -923,34 +930,35 @@ if (!empty($multiLabels)) {
         }
         ?>
         <?php for ($i = 0; $i < $qty; $i++): ?>
-            <?php if ($isProductAddingLabel):
-                $singlePaBrand = strtoupper(trim((string)($labelData['brand_name'] ?? '')));
-                $singlePaDateRaw = trim((string)($labelData['purchase_date'] ?? ''));
+            <?php
+            if ($isProductAddingLabel):
+                $singlePaBrand = strtoupper(trim((string) ($labelData['brand_name'] ?? '')));
+                $singlePaDateRaw = trim((string) ($labelData['purchase_date'] ?? ''));
                 $singlePaMonthYear = '';
                 if ($singlePaDateRaw !== '') {
                     $singlePaDateTs = strtotime($singlePaDateRaw);
                     if ($singlePaDateTs !== false) {
-                        $singlePaMonthYear = chr(64 + (int)date('n', $singlePaDateTs)) . date('y', $singlePaDateTs);
+                        $singlePaMonthYear = chr(64 + (int) date('n', $singlePaDateTs)) . date('y', $singlePaDateTs);
                     }
                 }
-                $singlePaProduct = strtoupper(trim((string)($headerTitle ?: $label1Val ?: 'PRODUCT')));
+                $singlePaProduct = strtoupper(trim((string) ($headerTitle ?: $label1Val ?: 'PRODUCT')));
                 $singlePaAttributes = $isPurchaseFinishedGoods
                     ? [$sSize, $label2Val]
                     : [$label2Val, $designVal !== '' && strtoupper($designVal) !== 'STANDARD' ? $designVal : ''];
                 $singlePaBaseAttributes = implode(' / ', array_map(
-                    static fn($value) => strtoupper(trim((string)$value)),
-                    array_filter($singlePaAttributes, static fn($value) => trim((string)$value) !== '')
+                    static fn($value) => strtoupper(trim((string) $value)),
+                    array_filter($singlePaAttributes, static fn($value) => trim((string) $value) !== '')
                 ));
                 $singlePaAttributeLine = implode(' ', array_filter(
                     [$singlePaBaseAttributes, $singlePaMonthYear],
-                    static fn($value) => trim((string)$value) !== ''
+                    static fn($value) => trim((string) $value) !== ''
                 ));
-                $singlePaMrp = (float)($labelData['price_mrp'] ?? $priceVal);
+                $singlePaMrp = (float) ($labelData['price_mrp'] ?? $priceVal);
                 if ($singlePaMrp <= 0) {
                     $singlePaMrp = $priceVal;
                 }
                 $singlePaHasDiscount = $singlePaMrp > $priceVal;
-            ?>
+                ?>
                 <div class="label-sticker pa-label-sticker">
                     <div class="pa-label-concern-header"><?= htmlspecialchars($concernName) ?></div>
                     <div class="pa-label-body">
@@ -1041,30 +1049,31 @@ if (!empty($multiLabels)) {
                             <?php if (!empty($labelData['purchase_date'])): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label">Pur Date:</span>
-                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$labelData['purchase_date']))) ?></span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string) $labelData['purchase_date']))) ?></span>
                                 </div>
                             <?php endif; ?>
-                        <?php elseif ($isProduction):
-                            $sBasePrice = (float)($labelData['base_price'] ?? ($labelData['price_mrp'] ?? $priceVal));
-                            $sDiscPrice = (float)($labelData['discount_price'] ?? $priceVal);
-                            $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int)$labelData['variant_id']) : $displaySingleProductCode;
-                            $sProdBrand = trim((string)($labelData['brand_name'] ?? ''));
-                            $sProdCatalogLabelName = trim((string)($labelData['catalog_label_name'] ?? ''));
-                            $sProdSubcategory = trim((string)($labelData['subcategory_name'] ?? ''));
-                            $sProdLabelMode = (($labelData['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                            $sProdPrefixName = ($sProdLabelMode === 'product' && $sProdCatalogLabelName !== '') ? $sProdCatalogLabelName : $sProdSubcategory;
-                            $sProdColor = $withoutStandardPlaceholder($labelData['variant_color'] ?? ($label2Val ?? ''));
-                            $sSizeClean = $withoutStandardPlaceholder($sSize ?? '');
-                            $sProdDateRaw = trim((string)($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
-                            $sProdMonthYear = '';
-                            if ($sProdDateRaw !== '') {
-                                $sProdDateTs = strtotime($sProdDateRaw);
-                                if ($sProdDateTs !== false) {
-                                    $sProdMonthYear = chr(64 + (int)date('n', $sProdDateTs)) . date('y', $sProdDateTs);
-                                }
-                            }
-                            $sProdSizeWithMonth = implode(' / ', array_filter([$sSizeClean, $sProdMonthYear], static fn($value) => trim((string)$value) !== ''));
-                            $sProdSubcatAndSize = implode(' • ', array_filter([$sProdPrefixName, $sProdSizeWithMonth], static fn($value) => trim((string)$value) !== ''));
+                        <?php
+                elseif ($isProduction):
+                    $sBasePrice = (float) ($labelData['base_price'] ?? ($labelData['price_mrp'] ?? $priceVal));
+                    $sDiscPrice = (float) ($labelData['discount_price'] ?? $priceVal);
+                    $sBrandCode = !empty($labelData['variant_id']) ? \App\Services\QrService::formatBrandVariantCode((int) $labelData['variant_id']) : $displaySingleProductCode;
+                    $sProdBrand = trim((string) ($labelData['brand_name'] ?? ''));
+                    $sProdCatalogLabelName = trim((string) ($labelData['catalog_label_name'] ?? ''));
+                    $sProdItemName = trim((string) ($labelData['sub_subcategory_name'] ?? ''));
+                    $sProdSubcategory = trim((string) ($labelData['subcategory_name'] ?? ''));
+                    $sProdPrefixName = $sProdItemName !== '' ? $sProdItemName : ($sProdCatalogLabelName !== '' ? $sProdCatalogLabelName : $sProdSubcategory);
+                    $sProdColor = $withoutStandardPlaceholder($labelData['variant_color'] ?? ($label2Val ?? ''));
+                    $sSizeClean = $withoutStandardPlaceholder($sSize ?? '');
+                    $sProdDateRaw = trim((string) ($labelData['stitching_date'] ?? $labelData['purchase_date'] ?? ''));
+                    $sProdMonthYear = '';
+                    if ($sProdDateRaw !== '') {
+                        $sProdDateTs = strtotime($sProdDateRaw);
+                        if ($sProdDateTs !== false) {
+                            $sProdMonthYear = chr(64 + (int) date('n', $sProdDateTs)) . date('y', $sProdDateTs);
+                        }
+                    }
+                    $sProdSizeWithMonth = implode(' / ', array_filter([$sSizeClean, $sProdMonthYear], static fn($value) => trim((string) $value) !== ''));
+                    $sProdSubcatAndSize = implode(' • ', array_filter([$sProdPrefixName, $sProdSizeWithMonth], static fn($value) => trim((string) $value) !== ''));
                         ?>
                             <?php if ($sProdBrand !== ''): ?>
                             <div class="label-detail-row">
@@ -1125,7 +1134,7 @@ if (!empty($multiLabels)) {
                             <?php if (!empty($labelData['purchase_date'])): ?>
                                 <div class="label-detail-row">
                                     <span class="detail-label">Pur Date:</span>
-                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string)$labelData['purchase_date']))) ?></span>
+                                    <span class="detail-val"><?= htmlspecialchars(date('M Y', strtotime((string) $labelData['purchase_date']))) ?></span>
                                 </div>
                             <?php endif; ?>
                         <?php endif; ?>
