@@ -1463,7 +1463,7 @@ class PurchaseController extends Controller
             'category_name', 'subcategory_name', 'sub_subcategory_name', 'catalog_gst_rate',
             'tax_mode', 'gst', 'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst',
             'mrp', 'selling_price', 'purchase_cost', 'weight', 'catalog_style_name', 'variant_name',
-            'purchase_date', 'expiry_date', 'variants',
+            'purchase_date', 'expiry_date', 'variants', 'brand_name',
         ];
         $customAttributes = [];
         foreach ($f as $key => $value) {
@@ -1901,6 +1901,7 @@ class PurchaseController extends Controller
                             'variant_name',
                             'purchase_date',
                             'expiry_date',
+                            'brand_name',
                         ];
                         foreach ($f as $key => $value) {
                             if (in_array((string) $key, $reservedFields, true) || !is_scalar($value)) {

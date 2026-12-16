@@ -3605,7 +3605,7 @@ function getProductAddingMatrixAttributeTypes() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
@@ -3618,7 +3618,7 @@ function getProductAddingOtherAttributeTypes() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
@@ -3702,7 +3702,7 @@ async function submitAddProductAttributeModal() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     if (reservedTypes.includes(type)) {
         showErr('That name is reserved for a built-in product field. Use the existing field instead.');
