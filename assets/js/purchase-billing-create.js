@@ -196,6 +196,27 @@ function clearInlineHsnError() {
     error.classList.add('d-none');
 }
 
+function showDuplicateHsnAlert(message) {
+    const dupMsg = message || 'This HSN code already exists in HSN Master.';
+    showInlineHsnError(dupMsg);
+    const codeInput = document.getElementById('newHsnCode');
+    if (codeInput) codeInput.focus();
+
+    const alertEl = document.getElementById('modalHsnDuplicateAlert');
+    const textEl = document.getElementById('hsnDuplicateAlertText');
+    if (textEl) textEl.textContent = dupMsg;
+    if (alertEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(alertEl).show();
+    } else if (window.Swal) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'HSN Code Already Exists',
+            text: dupMsg,
+            confirmButtonColor: '#d97706'
+        });
+    }
+}
+
 function saveAndSelectHsn() {
     const code = document.getElementById('newHsnCode').value.trim().toUpperCase();
     const desc = document.getElementById('newHsnDesc').value.trim();
@@ -221,7 +242,7 @@ function saveAndSelectHsn() {
 
     const existing = createdHsnList.find(item => item.hsn_code === code && item.code_type === 'HSN');
     if (existing) {
-        applyCreatedHsn(existing);
+        showDuplicateHsnAlert(`HSN code '${code}' already exists in HSN Master.`);
         return;
     }
 
@@ -249,16 +270,7 @@ function saveAndSelectHsn() {
     })
     .then(data => {
         if (data.duplicate) {
-            const dupMsg = data.message || 'This HSN code already exists in HSN Master.';
-            showInlineHsnError(dupMsg);
-            if (window.Swal) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Duplicate HSN Code',
-                    text: dupMsg,
-                    confirmButtonColor: '#d97706'
-                });
-            }
+            showDuplicateHsnAlert(data.message || `HSN code '${code}' already exists in HSN Master.`);
             return;
         }
         if (!data.success) throw new Error(data.message || 'Unable to save HSN code.');

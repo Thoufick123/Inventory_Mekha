@@ -96,7 +96,17 @@
     <!-- Audit Logs: Profile-wise View (Default) & Flat Table Toggle -->
     <?php
     $profileGroups = [];
-    foreach ($logs as $log) {
+    foreach ($logs as &$log) {
+        $conLabel = trim((string)($log['concern_name'] ?? ''));
+        if ($conLabel === '' && ($log['table_name'] ?? '') === 'concerns') {
+            $payload = json_decode((string)($log['new_json'] ?: $log['old_json']), true);
+            if (is_array($payload) && !empty($payload['name'])) {
+                $conLabel = trim((string)$payload['name']);
+            }
+        }
+        $conLabel = $conLabel !== '' ? $conLabel : 'All Concerns';
+        $log['_concern_label'] = $conLabel;
+
         $uid = (int)($log['user_id'] ?? 0);
         $uName = trim((string)($log['user_name'] ?? '')) ?: 'Guest / System';
         $groupKey = $uid > 0 ? 'u_' . $uid : 'guest_' . md5($uName);
@@ -116,12 +126,12 @@
                 'items'       => [],
             ];
         }
-        $conLabel = trim((string)($log['concern_name'] ?? '')) ?: 'Platform';
         $profileGroups[$groupKey]['concerns'][$conLabel] = true;
         $actKey = strtoupper((string)($log['action'] ?? 'ACTION'));
         $profileGroups[$groupKey]['action_counts'][$actKey] = ($profileGroups[$groupKey]['action_counts'][$actKey] ?? 0) + 1;
         $profileGroups[$groupKey]['items'][] = $log;
     }
+    unset($log);
     ?>
 
     <div class="card border-0 shadow-sm" style="border-radius: 14px;">
@@ -226,7 +236,7 @@
                                                         <span class="text-muted ms-1" style="font-size: 0.74rem;"><?= date('h:i:s A', strtotime((string)$log['created_at'])) ?></span>
                                                     </td>
                                                     <td>
-                                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars($log['concern_name'] ?: 'Platform') ?></span>
+                                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars($log['_concern_label'] ?? ($log['concern_name'] ?: 'All Concerns')) ?></span>
                                                     </td>
                                                     <td>
                                                         <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($act) ?></span>
@@ -297,7 +307,7 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="badge bg-light text-dark border"><?= htmlspecialchars($log['concern_name'] ?: 'Platform') ?></span>
+                                    <span class="badge bg-light text-dark border"><?= htmlspecialchars($log['_concern_label'] ?? ($log['concern_name'] ?: 'All Concerns')) ?></span>
                                 </td>
                                 <td>
                                     <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($act) ?></span>

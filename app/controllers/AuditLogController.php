@@ -181,6 +181,13 @@ class AuditLogController extends Controller
 
         $rows = [];
         foreach ($logs as $log) {
+            $concernLabel = trim((string)($log['concern_name'] ?? ''));
+            if ($concernLabel === '' && ($log['table_name'] ?? '') === 'concerns') {
+                $payload = json_decode((string)($log['new_json'] ?: $log['old_json']), true);
+                if (is_array($payload) && !empty($payload['name'])) {
+                    $concernLabel = (string)$payload['name'];
+                }
+            }
             $rows[] = [
                 '#' . $log['id'],
                 date('d M Y, h:i:s A', strtotime((string)$log['created_at'])),
@@ -188,7 +195,7 @@ class AuditLogController extends Controller
                 $log['role_name'] ?: '-',
                 strtoupper((string)$log['action']),
                 $log['module_code'] ?: $log['table_name'],
-                $log['concern_name'] ?: 'Platform / Global',
+                $concernLabel !== '' ? $concernLabel : 'All Concerns',
             ];
         }
 

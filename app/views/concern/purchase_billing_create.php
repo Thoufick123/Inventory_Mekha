@@ -1275,7 +1275,8 @@ if ($hasPrefill && !empty($existingItems)) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Email</label>
-                            <input type="email" name="email" class="form-control">
+                            <input type="email" name="email" id="quickSupplierEmail" class="form-control" maxlength="150" placeholder="e.g. supplier@company.com" pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Enter a valid email address (e.g. name@domain.com)">
+                            <div class="invalid-feedback">Enter a valid email address (e.g. name@domain.com).</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">District <span class="text-danger">*</span></label>
@@ -1315,10 +1316,37 @@ if ($hasPrefill && !empty($existingItems)) {
     const resetQuickSupplierModalMode = function () {
         form.reset();
         if (idInput) idInput.value = '';
+        const emailEl = document.getElementById('quickSupplierEmail');
+        if (emailEl) emailEl.classList.remove('is-invalid');
         titleEls.forEach(function (el) { el.textContent = 'Add Supplier'; });
         saveButton.innerHTML = '<i class="bi bi-check-circle me-1"></i> Save & Select Supplier';
         errorBox.classList.add('d-none');
     };
+
+    const quickEmailInput = document.getElementById('quickSupplierEmail');
+    const isValidQuickEmail = function (val) {
+        return val === '' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val);
+    };
+    if (quickEmailInput) {
+        quickEmailInput.addEventListener('input', function () {
+            const trimmed = this.value.trim();
+            if (trimmed !== this.value && !this.value.endsWith(' ')) {
+                this.value = trimmed;
+            }
+            if (trimmed === '' || isValidQuickEmail(trimmed)) {
+                this.classList.remove('is-invalid');
+                this.setCustomValidity('');
+            } else {
+                this.setCustomValidity('Enter a valid email address (e.g. name@domain.com).');
+            }
+        });
+        quickEmailInput.addEventListener('blur', function () {
+            this.value = this.value.trim();
+            const ok = isValidQuickEmail(this.value);
+            this.classList.toggle('is-invalid', !ok);
+            this.setCustomValidity(ok ? '' : 'Enter a valid email address (e.g. name@domain.com).');
+        });
+    }
 
     if (openBtn) {
         openBtn.addEventListener('click', resetQuickSupplierModalMode);
@@ -1350,6 +1378,12 @@ if ($hasPrefill && !empty($existingItems)) {
 
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
+        if (quickEmailInput) {
+            quickEmailInput.value = quickEmailInput.value.trim();
+            const emailOk = isValidQuickEmail(quickEmailInput.value);
+            quickEmailInput.classList.toggle('is-invalid', !emailOk);
+            quickEmailInput.setCustomValidity(emailOk ? '' : 'Enter a valid email address (e.g. name@domain.com).');
+        }
         if (!form.reportValidity()) return;
 
         const isEditSup = Boolean(idInput && idInput.value.trim() !== '');
@@ -1827,6 +1861,26 @@ if ($hasPrefill && !empty($existingItems)) {
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary btn-sm px-3" onclick="saveAndSelectHsn()">
                     <i class="bi bi-check-circle me-1"></i> Save HSN Code
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modern Duplicate HSN Alert Modal -->
+<div class="modal fade" id="modalHsnDuplicateAlert" tabindex="-1" aria-hidden="true" style="z-index: 1095;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 text-center p-4">
+            <div class="modal-body p-0">
+                <div class="mb-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning-emphasis" style="width: 64px; height: 64px;">
+                        <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-2">HSN Code Already Exists</h5>
+                <p class="text-secondary small mb-4" id="hsnDuplicateAlertText">This HSN code already exists in HSN Master.</p>
+                <button type="button" class="btn btn-warning text-dark w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-dismiss="modal">
+                    OK
                 </button>
             </div>
         </div>
