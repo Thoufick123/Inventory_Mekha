@@ -1285,10 +1285,6 @@ class PurchaseController extends Controller
         if (!$concernId && $supplierId > 0) {
             $concernId = (int) DB::fetchValue('SELECT concern_id FROM suppliers WHERE id = ?', [$supplierId]);
         }
-        if (!$concernId) {
-            $this->renderJson(['success' => false, 'message' => 'Choose a concern before checking the invoice number.'], 422);
-            return;
-        }
         if ($invoiceNo === '') {
             $this->renderJson(['success' => true, 'duplicate' => false]);
             return;
@@ -1308,27 +1304,36 @@ class PurchaseController extends Controller
         }
         $otherModule = $currentModule === 'product_adding' ? 'purchase_billing' : 'product_adding';
 
-        // 1. Strict duplicate check ONLY within the same module (when supplier is selected)
+        // 1. Strict duplicate check within the same module (or concern if selected)
+        $sameModuleSql = "SELECT pb.id, pb.bill_no
+                          FROM purchase_bills pb
+                          WHERE LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
+                            AND COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = ?";
+        $sameModuleParams = [$invoiceNo, $currentModule];
+        if ($concernId > 0) {
+            $sameModuleSql .= ' AND pb.concern_id = ?';
+            $sameModuleParams[] = $concernId;
+        }
         if ($supplierId > 0) {
-            $sameModuleSql = "SELECT pb.id, pb.bill_no
-                              FROM purchase_bills pb
-                              WHERE pb.concern_id = ? AND pb.supplier_id = ?
-                                AND LOWER(TRIM(pb.supplier_invoice_no)) = LOWER(TRIM(?))
-                                AND COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = ?";
-            $sameModuleParams = [$concernId, $supplierId, $invoiceNo, $currentModule];
-            if ($billId > 0) {
-                $sameModuleSql .= ' AND pb.id != ?';
-                $sameModuleParams[] = $billId;
-            }
-            $sameModuleBill = DB::fetch($sameModuleSql . ' ORDER BY pb.id DESC LIMIT 1', $sameModuleParams);
-            if ($sameModuleBill) {
-                $this->renderJson([
-                    'success' => true,
-                    'duplicate' => true,
-                    'message' => 'This supplier invoice number has already been recorded for the selected supplier.',
-                ]);
-                return;
-            }
+            $sameModuleSql .= ' AND pb.supplier_id = ?';
+            $sameModuleParams[] = $supplierId;
+        }
+        if ($billId > 0) {
+            $sameModuleSql .= ' AND pb.id != ?';
+            $sameModuleParams[] = $billId;
+        }
+        $sameModuleBill = DB::fetch($sameModuleSql . ' ORDER BY pb.id DESC LIMIT 1', $sameModuleParams);
+        if ($sameModuleBill) {
+            $this->renderJson([
+                'success' => true,
+                'duplicate' => true,
+                'message' => "Duplicate Invoice Number: Invoice '" . mb_strtoupper($invoiceNo, 'UTF-8') . "' already exists.",
+            ]);
+            return;
+        }
+        if (!$concernId) {
+            $this->renderJson(['success' => true, 'duplicate' => false]);
+            return;
         }
 
         // 2. Check if the invoice exists in the other module to share & auto-fill header/supplier details

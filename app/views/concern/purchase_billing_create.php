@@ -616,6 +616,68 @@ if ($hasPrefill && !empty($existingItems)) {
                         <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm text-uppercase" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars(mb_strtoupper($invoiceNumber, 'UTF-8')) ?>" oninput="const s=this.selectionStart,e=this.selectionEnd;const u=this.value.toUpperCase();if(this.value!==u){this.value=u;if(s!==null&&e!==null)this.setSelectionRange(s,e);}" required>
                         <div class="invalid-feedback" id="billSupplierInvoiceFeedback" aria-live="polite">Invoice / Bill number is required.</div>
                         <div class="form-text small" id="billSupplierInvoiceStatus" aria-live="polite"></div>
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function () {
+                            const invInput = document.getElementById('billSupplierInvoiceNo');
+                            const invFeedback = document.getElementById('billSupplierInvoiceFeedback');
+                            const invStatus = document.getElementById('billSupplierInvoiceStatus');
+                            if (!invInput) return;
+                            const checkInvoiceUrl = <?= json_encode(\App\Core\Controller::url($isProductAddingForm ? '/m/product_adding/check_invoice' : '/m/purchase_billing/check_invoice')) ?>;
+                            const csrfVal = <?= json_encode($csrfToken ?? '') ?>;
+                            const billIdVal = <?= json_encode((int) ($bill['id'] ?? 0)) ?>;
+                            const isProdAdd = <?= json_encode(!empty($isProductAddingForm) ? '1' : '0') ?>;
+
+                            const runInvoiceCheck = async function () {
+                                const val = invInput.value.trim();
+                                if (!val) {
+                                    invInput.classList.remove('is-invalid');
+                                    invInput.setCustomValidity('');
+                                    if (invFeedback) invFeedback.textContent = 'Invoice / Bill number is required.';
+                                    if (invStatus) { invStatus.textContent = ''; invStatus.className = 'form-text small'; }
+                                    return;
+                                }
+                                const fd = new FormData();
+                                fd.append('csrf_token', csrfVal);
+                                fd.append('supplier_invoice_no', val);
+                                fd.append('concern_id', document.getElementById('billConcernId')?.value || '');
+                                fd.append('supplier_id', document.getElementById('supplierSelect')?.value || '');
+                                fd.append('bill_id', String(billIdVal));
+                                fd.append('product_adding_redirect', isProdAdd);
+                                try {
+                                    const res = await fetch(checkInvoiceUrl, {
+                                        method: 'POST',
+                                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                                        body: fd
+                                    });
+                                    const data = await res.json();
+                                    if (data && data.duplicate) {
+                                        const msg = data.message || 'Duplicate Invoice Number.';
+                                        invInput.classList.add('is-invalid');
+                                        invInput.setCustomValidity(msg);
+                                        if (invFeedback) invFeedback.textContent = msg;
+                                        if (invStatus) { invStatus.textContent = ''; invStatus.className = 'form-text small'; }
+                                    } else if (data && data.success) {
+                                        invInput.classList.remove('is-invalid');
+                                        invInput.setCustomValidity('');
+                                        if (invFeedback) invFeedback.textContent = 'Invoice / Bill number is required.';
+                                        if (invStatus) {
+                                            invStatus.textContent = 'Invoice number is available.';
+                                            invStatus.className = 'form-text small text-success';
+                                        }
+                                    }
+                                } catch (e) {}
+                            };
+
+                            invInput.addEventListener('blur', runInvoiceCheck);
+                            invInput.addEventListener('change', runInvoiceCheck);
+                            document.getElementById('billConcernId')?.addEventListener('change', function () {
+                                if (invInput.value.trim()) runInvoiceCheck();
+                            });
+                            document.getElementById('supplierSelect')?.addEventListener('change', function () {
+                                if (invInput.value.trim()) runInvoiceCheck();
+                            });
+                        });
+                        </script>
                     </div>
 
                     <div class="<?= empty($selectedCid) ? 'col-md-3' : 'col-md-4' ?>">

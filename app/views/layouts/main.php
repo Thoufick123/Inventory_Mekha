@@ -768,7 +768,7 @@
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/hsn-selector.js') ?>"></script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>" defer></script>
 
-    <?php if (($currentModule ?? '') !== 'staff' && (!empty($flashError) || !empty($flashWarning) || !empty($flashSuccess))): ?>
+    <?php if (($currentModule ?? '') !== 'staff' && !empty($flashWarning) && !empty($flashWarningCancelUrl)): ?>
         <!-- FLASH ALERT POPUP MODAL -->
         <div class="modal fade" id="modalFlashAlertPopup" tabindex="-1" aria-hidden="true" style="z-index: 1090;">
             <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
