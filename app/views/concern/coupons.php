@@ -80,16 +80,55 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
     </form>
 
     <!-- Coupons Table -->
+    <style>
+        #couponsRegistryTable {
+            font-size: 0.77rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #couponsRegistryTable > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        #couponsRegistryTable thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+            background-color: #f8fafc;
+        }
+        #couponsRegistryTable th,
+        #couponsRegistryTable td:not([colspan]) {
+            white-space: nowrap;
+        }
+        #couponsRegistryTable .badge {
+            font-size: 0.68rem;
+            padding: 0.22em 0.45em;
+        }
+        .cp-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+    </style>
     <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-list-ul text-primary me-1"></i> Coupon Registry</h6>
             <span class="badge bg-light text-dark border font-monospace"><?= count($coupons) ?> Coupons</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small">
-                <thead class="table-light text-uppercase" style="font-size: 0.72rem;">
+            <table class="table table-sm table-bordered table-striped table-hover align-middle mb-0" id="couponsRegistryTable">
+                <thead>
                     <tr>
-                        <th class="ps-3">Code</th>
+                        <th>Code</th>
                         <th>Title &amp; Customer</th>
                         <?php if (empty($selectedCid)): ?><th>Concern</th><?php endif; ?>
                         <th>Discount</th>
@@ -97,7 +136,7 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                         <th>Usage</th>
                         <th>Expires</th>
                         <th>Status</th>
-                        <th class="text-end pe-3">Actions</th>
+                        <th class="text-center" style="width: 96px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -121,14 +160,16 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                             $badgeCls = $badgeMap[$st] ?? 'bg-light text-dark';
                         ?>
                         <tr>
-                            <td class="ps-3">
-                                <span class="badge bg-dark font-monospace fs-6"><?= htmlspecialchars($cp['code']) ?></span>
+                            <td>
+                                <span class="badge bg-dark font-monospace"><?= htmlspecialchars($cp['code']) ?></span>
                             </td>
                             <td>
-                                <div class="fw-bold text-dark"><?= htmlspecialchars($cp['title']) ?></div>
-                                <?php if (!empty($cp['issued_invoice_no'])): ?>
-                                    <div class="text-info" style="font-size: 0.72rem;">Issued on Bill #<?= htmlspecialchars($cp['issued_invoice_no']) ?></div>
-                                <?php endif; ?>
+                                <div class="d-flex align-items-center gap-1 text-truncate" style="max-width: 260px;" title="<?= htmlspecialchars($cp['title'] . (!empty($cp['issued_invoice_no']) ? ' | Issued on Bill #' . $cp['issued_invoice_no'] : '')) ?>">
+                                    <span class="fw-semibold text-dark text-truncate"><?= htmlspecialchars($cp['title']) ?></span>
+                                    <?php if (!empty($cp['issued_invoice_no'])): ?>
+                                        <span class="text-info text-nowrap" style="font-size: 0.7rem;">· Bill #<?= htmlspecialchars($cp['issued_invoice_no']) ?></span>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                             <?php if (empty($selectedCid)): ?>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($cp['concern_code'] ?: ($cp['concern_name'] ?: '-')) ?></span></td>
@@ -140,20 +181,17 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                             </td>
                             <td class="font-monospace">₹<?= number_format((float) $cp['min_redemption_amount'], 2) ?></td>
                             <td class="font-monospace">
-                                <?= (int) $cp['used_count'] ?> / <?= (int) $cp['max_uses'] === 0 ? '∞' : (int) $cp['max_uses'] ?>
-                                <?php if (!empty($cp['redeemed_invoice_no'])): ?>
-                                    <div class="text-muted" style="font-size: 0.7rem;">Bill #<?= htmlspecialchars($cp['redeemed_invoice_no']) ?></div>
-                                <?php endif; ?>
+                                <?= (int) $cp['used_count'] ?> / <?= (int) $cp['max_uses'] === 0 ? '∞' : (int) $cp['max_uses'] ?><?php if (!empty($cp['redeemed_invoice_no'])): ?> <span class="text-muted" style="font-size: 0.7rem;">(Bill #<?= htmlspecialchars($cp['redeemed_invoice_no']) ?>)</span><?php endif; ?>
                             </td>
                             <td class="font-monospace"><?= !empty($cp['expires_at']) ? date('d M Y', strtotime($cp['expires_at'])) : 'No Expiry' ?></td>
                             <td><span class="badge border <?= $badgeCls ?>"><?= $st ?></span></td>
-                            <td class="text-end pe-3">
+                            <td class="text-center">
                                 <div class="d-inline-flex gap-1">
-                                    <a href="<?= \App\Core\Controller::url('/m/coupons/print?id=' . (int) $cp['id']) ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Print Coupon">
+                                    <a href="<?= \App\Core\Controller::url('/m/coupons/print?id=' . (int) $cp['id']) ?>" target="_blank" class="btn btn-sm btn-outline-secondary cp-action-btn" title="Print Coupon">
                                         <i class="bi bi-printer"></i>
                                     </a>
                                     <?php if ($canEdit): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-primary" title="Edit Coupon"
+                                    <button type="button" class="btn btn-sm btn-outline-primary cp-action-btn" title="Edit Coupon"
                                             onclick='openEditCouponModal(<?= json_encode($cp, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                         <i class="bi bi-pencil"></i>
                                     </button>
@@ -162,7 +200,7 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
                                     <form action="<?= \App\Core\Controller::url('/m/coupons/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete coupon <?= htmlspecialchars(addslashes($cp['code'])) ?>?');">
                                         <input type="hidden" name="csrf_token" value="<?= $csrfVal ?>">
                                         <input type="hidden" name="id" value="<?= (int) $cp['id'] ?>">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Coupon">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger cp-action-btn" title="Delete Coupon">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
