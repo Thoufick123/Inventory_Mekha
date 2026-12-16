@@ -1740,54 +1740,99 @@ if ($hasPrefill && !empty($existingItems)) {
 <?php endif; ?>
 
 <!-- View Supplier Details / Directory Modal -->
+<style>
+    #modalViewSupplier .modal-header { padding: 0.55rem 0.9rem; }
+    #modalViewSupplier .modal-body { padding: 0.65rem 0.9rem; }
+    #modalViewSupplier .modal-footer { padding: 0.5rem 0.9rem; }
+    #viewSupDetailsTable,
+    #viewSupDirectoryTable {
+        font-size: 0.74rem;
+        font-variant-numeric: tabular-nums;
+    }
+    #viewSupDetailsTable > :not(caption) > * > *,
+    #viewSupDirectoryTable > :not(caption) > * > * {
+        padding: 0.22rem 0.4rem;
+        vertical-align: middle;
+        line-height: 1.2;
+    }
+    #viewSupDirectoryTable thead th {
+        font-size: 0.66rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #64748b;
+        white-space: nowrap;
+        padding-top: 0.32rem;
+        padding-bottom: 0.32rem;
+        background-color: #f8fafc;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+    #viewSupDirectoryTable th,
+    #viewSupDirectoryTable td:not([colspan]) {
+        white-space: nowrap;
+    }
+    .sup-dir-truncate {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sup-action-btn {
+        width: 22px;
+        height: 22px;
+        padding: 0 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px !important;
+        font-size: 0.72rem !important;
+    }
+</style>
 <div class="modal fade" id="modalViewSupplier" tabindex="-1" aria-labelledby="modalViewSupplierLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content border-0 shadow-lg rounded-3 overflow-hidden">
-            <div class="modal-header bg-light border-bottom px-4 py-3">
-                <h5 class="modal-title fw-bold text-dark" id="modalViewSupplierLabel">
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" id="modalViewSupplierLabel">
                     <i class="bi bi-person-vcard text-primary me-2"></i>Supplier Details
-                </h5>
+                </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body">
                 <div id="viewSupDetailsPane" style="display: none;">
-                    <div class="row g-3 small">
-                        <div class="col-6">
-                            <div class="text-muted">Supplier Code</div>
-                            <div class="fw-semibold font-monospace" id="viewSupCode">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Contact Name</div>
-                            <div class="fw-semibold" id="viewSupName">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Company / Mill Name</div>
-                            <div class="fw-semibold" id="viewSupCompany">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Phone</div>
-                            <div class="fw-semibold" id="viewSupPhone">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Email</div>
-                            <div class="fw-semibold" id="viewSupEmail">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">GSTIN</div>
-                            <div class="fw-semibold font-monospace" id="viewSupGstin">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">District</div>
-                            <div class="fw-semibold" id="viewSupDistrict">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">State</div>
-                            <div class="fw-semibold" id="viewSupState">-</div>
-                        </div>
-                        <div class="col-12">
-                            <div class="text-muted">Address</div>
-                            <div class="fw-semibold" id="viewSupAddress">-</div>
-                        </div>
+                    <div class="table-responsive border rounded-2">
+                        <table class="table table-sm table-bordered align-middle mb-0" id="viewSupDetailsTable">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="width: 15%; font-size: 0.67rem;">Supplier Code</th>
+                                    <td class="fw-semibold font-monospace" style="width: 35%;" id="viewSupCode">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="width: 15%; font-size: 0.67rem;">Contact Name</th>
+                                    <td class="fw-semibold" style="width: 35%;" id="viewSupName">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Company / Mill</th>
+                                    <td class="fw-semibold" id="viewSupCompany">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Phone</th>
+                                    <td class="fw-semibold font-monospace" id="viewSupPhone">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Email</th>
+                                    <td class="fw-semibold" id="viewSupEmail">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">GSTIN</th>
+                                    <td class="fw-semibold font-monospace" id="viewSupGstin">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">District</th>
+                                    <td class="fw-semibold" id="viewSupDistrict">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">State</th>
+                                    <td class="fw-semibold" id="viewSupState">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Address</th>
+                                    <td class="fw-semibold" colspan="3" id="viewSupAddress">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
                 <div id="viewSupListPane" style="display: none;">
@@ -1799,9 +1844,9 @@ if ($hasPrefill && !empty($existingItems)) {
                     <div class="mb-2">
                         <input type="text" id="viewSupDirectoryFilter" class="form-control form-control-sm" placeholder="Filter suppliers by name, company, phone, or district...">
                     </div>
-                    <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
-                        <table class="table table-sm table-hover table-bordered align-middle mb-0 small">
-                            <thead class="table-light text-nowrap">
+                    <div class="table-responsive border rounded-2" style="max-height: 340px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered table-striped table-hover align-middle mb-0" id="viewSupDirectoryTable">
+                            <thead>
                                 <tr>
                                     <th>Code</th>
                                     <th>Contact Name</th>
@@ -1813,7 +1858,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                     <th>District</th>
                                     <th>State</th>
                                     <?php if ($canEditSupplier || $canDeleteSupplier): ?>
-                                    <th class="text-center" style="min-width: 95px;">Action</th>
+                                    <th class="text-center" style="width: 64px;">Action</th>
                                     <?php endif; ?>
                                 </tr>
                             </thead>
@@ -2009,23 +2054,33 @@ if ($hasPrefill && !empty($existingItems)) {
         }
         rows.forEach(function (sup) {
             const tr = document.createElement('tr');
-            const addCell = function (val, cls = '') {
+            const addCell = function (val, cls = '', maxW = 0) {
                 const td = document.createElement('td');
                 if (cls) td.className = cls;
-                td.textContent = val || '-';
+                const text = val || '-';
+                if (maxW > 0) {
+                    const span = document.createElement('span');
+                    span.className = 'sup-dir-truncate';
+                    span.style.maxWidth = maxW + 'px';
+                    span.textContent = text;
+                    span.title = text;
+                    td.appendChild(span);
+                } else {
+                    td.textContent = text;
+                }
                 return td;
             };
 
             const cells = [
                 addCell(sup.code, 'font-monospace text-nowrap'),
-                addCell(sup.name, 'fw-semibold'),
-                addCell(sup.company_name),
-                addCell(sup.phone, 'text-nowrap'),
-                addCell(sup.email),
+                addCell(sup.name, 'fw-semibold', 120),
+                addCell(sup.company_name, '', 140),
+                addCell(sup.phone, 'font-monospace text-nowrap'),
+                addCell(sup.email, '', 150),
                 addCell(sup.gstin, 'font-monospace text-nowrap'),
-                addCell(sup.address),
-                addCell(sup.district),
-                addCell(sup.state),
+                addCell(sup.address, '', 180),
+                addCell(sup.district, '', 100),
+                addCell(sup.state, '', 100),
             ];
             if (canEditSupplier || canDeleteSupplier) {
                 const tdAction = document.createElement('td');
@@ -2033,7 +2088,7 @@ if ($hasPrefill && !empty($existingItems)) {
                 if (canEditSupplier) {
                     const editBtn = document.createElement('button');
                     editBtn.type = 'button';
-                    editBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-2 me-1';
+                    editBtn.className = 'btn btn-outline-secondary btn-sm sup-action-btn me-1';
                     editBtn.title = 'Edit Supplier';
                     editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
                     editBtn.addEventListener('click', function () {
@@ -2044,7 +2099,7 @@ if ($hasPrefill && !empty($existingItems)) {
                 if (canDeleteSupplier) {
                     const delBtn = document.createElement('button');
                     delBtn.type = 'button';
-                    delBtn.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+                    delBtn.className = 'btn btn-outline-danger btn-sm sup-action-btn';
                     delBtn.title = 'Delete Supplier';
                     delBtn.innerHTML = '<i class="bi bi-trash3"></i>';
                     delBtn.addEventListener('click', function () {
