@@ -3,6 +3,44 @@
 // Production Outward & Dispatch View (Unified Batch and Finished-Good Scanner)
 ?>
 <div class="container-fluid px-3 py-1">
+    <style>
+        #outwardDispatchTable {
+            font-size: 0.78rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #outwardDispatchTable > :not(caption) > * > * {
+            padding: 0.24rem 0.45rem;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+        #outwardDispatchTable thead th {
+            font-size: 0.68rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #64748b;
+            white-space: nowrap;
+            padding-top: 0.34rem;
+            padding-bottom: 0.34rem;
+        }
+        #outwardDispatchTable th,
+        #outwardDispatchTable td:not([colspan]) {
+            white-space: nowrap;
+        }
+        #outwardDispatchTable .badge {
+            font-size: 0.67rem;
+            padding: 0.22em 0.45em;
+        }
+        .out-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px !important;
+            font-size: 0.74rem !important;
+        }
+    </style>
     <!-- Export Toolbar Card -->
     <?php
     $exportTitle = 'Export Production Outward & Dispatch (Excel, PDF, CSV)';
@@ -16,7 +54,7 @@
     <!-- Main Card -->
     <div class="card border-0 shadow-sm rounded-3">
         <!-- Concern filter and search -->
-        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="badge bg-light text-dark border px-2 py-1" style="font-size:0.75rem;">
                 <?= (int)$totalRecords ?> Total dispatches
             </span>
@@ -76,26 +114,26 @@
 
         <!-- Table Responsive Section (Matches uploaded screenshot media_1795170848846_b64fdf16.jpg) -->
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size: 0.86rem;">
-                <thead class="bg-light text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+            <table class="table table-sm table-bordered table-hover align-middle mb-0" id="outwardDispatchTable">
+                <thead class="table-light fw-semibold">
                     <tr>
-                        <th class="ps-3 py-3" style="min-width: 170px;">OUTWARD #</th>
-                        <th style="min-width: 160px;">PRODUCT</th>
-                        <th style="min-width: 140px;">OUTWARD TYPE</th>
-                        <th style="min-width: 170px;">DESTINATION WAREHOUSE</th>
-                        <th style="min-width: 130px;">TOTAL PIECES</th>
-                        <th style="min-width: 170px;">INWARD / PENDING</th>
-                        <th style="min-width: 130px;">VEHICLE NUMBER</th>
-                        <th style="min-width: 140px;">DISPATCHED AT</th>
-                        <th style="min-width: 120px;">STATUS</th>
-                        <th class="text-end pe-3" style="min-width: 110px;">ACTION</th>
+                        <th class="ps-2">OUTWARD #</th>
+                        <th>PRODUCT</th>
+                        <th>OUTWARD TYPE</th>
+                        <th>DESTINATION WAREHOUSE</th>
+                        <th class="text-end">TOTAL PIECES</th>
+                        <th>INWARD / PENDING</th>
+                        <th class="text-center">VEHICLE NUMBER</th>
+                        <th>DISPATCHED AT</th>
+                        <th class="text-center">STATUS</th>
+                        <th class="text-end pe-2">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($outwards)): ?>
                         <tr>
-                            <td colspan="10" class="text-center py-5 text-muted">
-                                <i class="bi bi-truck fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                            <td colspan="10" class="text-center py-4 text-muted">
+                                <i class="bi bi-truck fs-3 d-block mb-1 text-secondary opacity-50"></i>
                                 No outward dispatches found. Create a new outward manifest to dispatch stock.
                             </td>
                         </tr>
@@ -103,17 +141,17 @@
                         <?php foreach ($outwards as $o): ?>
                             <tr>
                                 <!-- 1. OUTWARD # -->
-                                <td class="ps-3 py-3">
-                                    <div class="fw-bold font-monospace text-primary" style="font-size:0.92rem;">
+                                <td class="ps-2">
+                                    <span class="fw-bold font-monospace text-primary">
                                         <?= htmlspecialchars($o['outward_no']) ?>
-                                    </div>
+                                    </span>
                                 </td>
 
                                 <!-- 2. PRODUCT -->
                                 <td>
-                                    <div class="fw-semibold text-dark">
+                                    <span class="fw-semibold text-dark">
                                         <?= htmlspecialchars($o['product_name'] ?? '-') ?>
-                                    </div>
+                                    </span>
                                 </td>
 
                                 <!-- 3. OUTWARD TYPE -->
@@ -136,7 +174,7 @@
                                         $outTypeClass = 'bg-info-subtle text-info-emphasis border-info-subtle';
                                     }
                                     ?>
-                                    <span class="badge border <?= $outTypeClass ?>" style="font-size: 0.75rem;">
+                                    <span class="badge border <?= $outTypeClass ?>">
                                         <?= htmlspecialchars($outTypeLabel) ?>
                                     </span>
                                 </td>
@@ -153,17 +191,17 @@
                                         $destTarget = explode(' (', $o['display_warehouse_name'])[0];
                                     }
                                     ?>
-                                    <span class="badge bg-light text-dark border px-2 py-1 font-monospace" style="font-size: 0.8rem;">
+                                    <span class="badge bg-light text-dark border font-monospace">
                                         <?= htmlspecialchars($destTarget) ?>
                                     </span>
                                 </td>
 
                                 <!-- 5. TOTAL PIECES -->
-                                <td>
-                                    <span class="fw-bold text-success fs-6">
+                                <td class="text-end">
+                                    <span class="fw-bold text-success">
                                         <?= (int)$o['pieces_count'] ?> <?= !empty($o['asset_count']) ? 'asset(s)' : 'pcs' ?>
                                         <?php if (empty($o['asset_count'])): ?>
-                                            <span class="small text-muted font-normal">(<?= (int)$o['cartons_count'] ?> box)</span>
+                                            <span class="text-muted fw-normal">(<?= (int)$o['cartons_count'] ?> box)</span>
                                         <?php endif; ?>
                                     </span>
                                 </td>
@@ -180,21 +218,21 @@
                                         $damagedQty = $isAssetOutward ? 0 : (int)round((float)($o['inward_rejected_qty'] ?? 0));
                                         $pendingQty = max(0, $dispatchedTotal - $inStockQty - $damagedQty);
                                     ?>
-                                    <div class="d-flex flex-column gap-1">
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle text-start">
+                                    <div class="d-inline-flex flex-nowrap align-items-center gap-1">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
                                             In Stock: <?= $inStockQty ?> <?= $unitLabel ?>
                                         </span>
                                         <?php if ($pendingQty > 0): ?>
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-start">
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
                                                 Pending: <?= $pendingQty ?> <?= $unitLabel ?>
                                             </span>
                                         <?php else: ?>
-                                            <span class="badge bg-light text-muted border text-start">
+                                            <span class="badge bg-light text-muted border">
                                                 Pending: 0 <?= $unitLabel ?>
                                             </span>
                                         <?php endif; ?>
                                         <?php if ($damagedQty > 0): ?>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-start">
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
                                                 Damaged: <?= $damagedQty ?> <?= $unitLabel ?>
                                             </span>
                                         <?php endif; ?>
@@ -202,53 +240,49 @@
                                 </td>
 
                                 <!-- 6. VEHICLE NUMBER -->
-                                <td>
-                                    <span class="badge bg-dark text-white rounded-pill px-2.5 py-1 font-monospace fw-normal" style="font-size: 0.8rem; letter-spacing: 0.05em;">
+                                <td class="text-center">
+                                    <span class="badge bg-dark text-white rounded-pill font-monospace fw-normal">
                                         <?= htmlspecialchars($o['display_vehicle'] ?: '-') ?>
                                     </span>
                                 </td>
 
                                 <!-- 7. DISPATCHED AT -->
                                 <td>
-                                    <div class="text-dark small">
-                                        <?= date('d M Y', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?>
-                                    </div>
-                                    <small class="text-muted" style="font-size:0.75rem;">
-                                        <?= date('h:i A', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?>
-                                    </small>
+                                    <span class="text-dark"><?= date('d M Y', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?></span>
+                                    <span class="text-muted ms-1" style="font-size:0.72rem;"><?= date('h:i A', strtotime($o['display_dispatched_at'] ?? $o['created_at'])) ?></span>
                                 </td>
 
                                 <!-- 8. STATUS -->
-                                <td>
-                                    <span class="badge rounded-pill px-2.5 py-1 fw-bold text-white d-inline-flex align-items-center gap-1" style="background:#10b981; font-size: 0.72rem;">
+                                <td class="text-center">
+                                    <span class="badge rounded-pill fw-bold text-white d-inline-flex align-items-center gap-1" style="background:#10b981;">
                                         <i class="bi bi-check-lg"></i> DISPATCHED
                                     </span>
                                 </td>
 
                                 <!-- 9. ACTION -->
-                                <td class="text-end pe-3">
+                                <td class="text-end pe-2">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <!-- 1. Traceability / View Modal -->
-                                        <button type="button" class="btn btn-sm btn-outline-info p-1 px-2" title="View Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
-                                            <i class="bi bi-eye fs-6"></i>
+                                        <button type="button" class="btn btn-outline-info out-action-btn" title="View Details" onclick="openTraceabilityModal('<?= htmlspecialchars($o['outward_no']) ?>', <?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                            <i class="bi bi-eye"></i>
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-1.5" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
+                                        <button type="button" class="btn btn-outline-secondary out-action-btn" title="Print A4 Outward Sheet" onclick="printOutwardA4(<?= (int)$o['id'] ?>, <?= (int)($selectedConcernId ?? 0) ?>)">
                                             <i class="bi bi-printer"></i>
                                         </button>
-                                        <button type="button" class="btn btn-sm <?= !empty($o['signed_print_path']) ? 'btn-success' : 'btn-outline-dark' ?> p-1 px-1.5" title="<?= !empty($o['signed_print_path']) ? 'View / Replace Signed Outward Print' : 'Upload Outward Print with Authorized Sign' ?>" onclick="openUploadSignedDocModal(<?= (int)$o['id'] ?>, <?= htmlspecialchars(json_encode($o['outward_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($o['signed_print_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)">
+                                        <button type="button" class="btn <?= !empty($o['signed_print_path']) ? 'btn-success' : 'btn-outline-dark' ?> out-action-btn" title="<?= !empty($o['signed_print_path']) ? 'View / Replace Signed Outward Print' : 'Upload Outward Print with Authorized Sign' ?>" onclick="openUploadSignedDocModal(<?= (int)$o['id'] ?>, <?= htmlspecialchars(json_encode($o['outward_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($o['signed_print_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)">
                                             <i class="bi bi-file-earmark-arrow-up"></i>
                                         </button>
 
                                         <!-- 2. Print Delivery Challan & Invoice -->
                                         <?php if (!empty($o['linked_batch_id'])): ?>
-                                        <a href="<?= \App\Core\Controller::url('/production/batches/challan/' . $o['linked_batch_id']) ?>" target="_blank" class="btn btn-sm btn-outline-success p-1 px-1.5" title="Print Delivery Challan & Outward Invoice">
+                                        <a href="<?= \App\Core\Controller::url('/production/batches/challan/' . $o['linked_batch_id']) ?>" target="_blank" class="btn btn-outline-success out-action-btn" title="Print Delivery Challan & Outward Invoice">
                                             <i class="bi bi-receipt"></i>
                                         </a>
                                         <?php endif; ?>
 
                                         <!-- 3. Edit Dispatch Modal -->
                                         <?php if (\App\Core\Auth::can('outward', 'edit')): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-primary p-1 px-1.5" title="Edit Dispatch" onclick='openEditOutwardModal(<?= json_encode($o, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                        <button type="button" class="btn btn-outline-primary out-action-btn" title="Edit Dispatch" onclick='openEditOutwardModal(<?= json_encode($o, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <?php endif; ?>
@@ -259,7 +293,7 @@
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
                                             <input type="hidden" name="id" value="<?= (int)$o['id'] ?>">
                                             <input type="hidden" name="concern_id" value="<?= (int)($selectedConcernId ?? 0) ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger p-1 px-1.5" title="Delete Outward">
+                                            <button type="submit" class="btn btn-outline-danger out-action-btn" title="Delete Outward">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -817,13 +851,13 @@
 
 <!-- Modal 3: Traceability Details Modal -->
 <div class="modal fade" id="modalTraceability" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-dark text-white py-3">
-                <h5 class="modal-title fw-bold"><i class="bi bi-shield-check me-2 text-info"></i> Consignment Traceability Audit</h5>
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-check me-2 text-info"></i> Consignment Traceability Audit</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4" id="traceBody">
+            <div class="modal-body p-3" id="traceBody">
                 <div class="text-center py-4">
                     <div class="spinner-border text-primary" role="status"></div>
                     <div class="small text-muted mt-2">Loading traceability timeline...</div>
@@ -1725,27 +1759,36 @@ function openTraceabilityModal(outwardNo, id, concernId) {
             let itemsHtml = '';
             if (data.items && data.items.length > 0) {
                 itemsHtml = `
-                    <div class="col-12 mt-2">
-                        <div class="card border rounded-3 p-3 bg-white">
-                            <small class="fw-bold text-dark text-uppercase d-block mb-2">Itemized Product Details</small>
-                            <table class="table table-sm table-bordered align-middle mb-0 small w-100">
-                                <thead class="bg-light text-uppercase" style="font-size: 0.7rem;">
+                    <div class="mt-2">
+                        <div class="fw-bold text-dark text-uppercase small mb-1" style="font-size: 0.72rem; letter-spacing: 0.03em;">
+                            <i class="bi bi-box-seam text-primary me-1"></i>Itemized Product Details (${data.items.length})
+                        </div>
+                        <div class="table-responsive border rounded-3 bg-white">
+                            <table class="table table-sm table-bordered table-hover align-middle mb-0 trace-compact-table trace-items-table">
+                                <thead class="table-light">
                                     <tr>
+                                        <th class="text-center" style="width: 32px;">#</th>
                                         <th>Product Details</th>
                                         <th>Variant ID</th>
-                                        <th>Specs &amp; Attributes</th>
-                                        <th>HSN / GST</th>
-                                        <th class="text-end">Price / MRP</th>
+                                        <th class="text-center">Size</th>
+                                        <th class="text-center">Color</th>
+                                        <th>Specs / Weight</th>
+                                        <th class="text-center">HSN</th>
+                                        <th class="text-center">GST</th>
+                                        <th class="text-end">Price</th>
+                                        <th class="text-end">MRP</th>
+                                        <th class="text-end">Cost</th>
                                         <th class="text-end">Dispatched Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${data.items.map(it => {
+                                    ${data.items.map((it, idx) => {
                                         const hierarchy = it.hierarchy_path || [it.category_name, it.subcategory_name].filter(Boolean).join(' › ');
                                         const extraAttrs = Object.entries(it.custom_attributes || {}).map(([k, v]) => `<span class="badge bg-light text-dark border me-1">${k}: ${v}</span>`).join('');
-                                        const weightInfo = parseFloat(it.weight || 0) > 0 ? `<div class="text-muted" style="font-size:0.72rem;">Weight: ${parseFloat(it.weight)} ${it.weight_unit || 'kg'}</div>` : '';
+                                        const weightInfo = parseFloat(it.weight || 0) > 0 ? `${parseFloat(it.weight)} ${it.weight_unit || 'kg'}` : '';
+                                        const specsText = [extraAttrs, weightInfo ? `<span class="text-muted">Wt: ${weightInfo}</span>` : ''].filter(Boolean).join(' ');
                                         const hsnInfo = it.hsn_code ? `<span class="font-monospace fw-semibold">${it.hsn_code}</span>` : '<span class="text-muted">—</span>';
-                                        const gstInfo = (it.gst_rate !== null && it.gst_rate !== undefined && it.gst_rate !== '') ? `<div class="text-muted" style="font-size:0.72rem;">GST ${parseFloat(it.gst_rate)}%</div>` : '';
+                                        const gstInfo = (it.gst_rate !== null && it.gst_rate !== undefined && it.gst_rate !== '') ? `${parseFloat(it.gst_rate)}%` : '—';
                                         const priceVal = parseFloat(it.price || it.unit_price || 0);
                                         const mrpVal = parseFloat(it.mrp || 0);
                                         const costVal = parseFloat(it.cost_price || 0);
@@ -1755,29 +1798,28 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                             : (rawCode || (it.variant_id ? 'GRMV' + String(it.variant_id).padStart(3, '0') : '-'));
                                         return `
                                         <tr>
+                                            <td class="text-center text-muted font-monospace">${idx + 1}</td>
                                             <td>
-                                                <div class="fw-bold text-dark">${it.variant_name || '-'}</div>
-                                                ${hierarchy ? `<div class="text-muted" style="font-size:0.72rem;">${hierarchy}</div>` : ''}
-                                                ${it.style_code ? `<div class="font-monospace text-secondary" style="font-size:0.7rem;">Style: ${it.style_code}</div>` : ''}
+                                                <span class="fw-bold text-dark">${it.variant_name || '-'}</span>
+                                                ${hierarchy ? `<span class="text-muted ms-1" style="font-size:0.71rem;">(${hierarchy})</span>` : ''}
+                                                ${it.style_code ? `<span class="font-monospace text-secondary ms-1" style="font-size:0.70rem;">[${it.style_code}]</span>` : ''}
                                             </td>
                                             <td>
                                                 <span class="badge bg-light text-dark border font-monospace">${variantCode}</span>
                                             </td>
-                                            <td>
-                                                <div>
-                                                    ${it.size ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">Size: ${it.size}</span>` : ''}
-                                                    ${it.color ? `<span class="badge bg-secondary-subtle text-dark border me-1">Color: ${it.color}</span>` : ''}
-                                                </div>
-                                                ${extraAttrs ? `<div class="mt-1">${extraAttrs}</div>` : ''}
-                                                ${weightInfo}
+                                            <td class="text-center">
+                                                ${it.size ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${it.size}</span>` : '<span class="text-muted">—</span>'}
                                             </td>
-                                            <td>${hsnInfo}${gstInfo}</td>
-                                            <td class="text-end text-nowrap">
-                                                <div class="fw-semibold text-dark">₹${priceVal.toFixed(2)}</div>
-                                                ${mrpVal > 0 ? `<div class="text-muted" style="font-size:0.72rem;">MRP: ₹${mrpVal.toFixed(2)}</div>` : ''}
-                                                ${costVal > 0 ? `<div class="text-muted" style="font-size:0.7rem;">Cost: ₹${costVal.toFixed(2)}</div>` : ''}
+                                            <td class="text-center">
+                                                ${it.color ? `<span class="badge bg-secondary-subtle text-dark border">${it.color}</span>` : '<span class="text-muted">—</span>'}
                                             </td>
-                                            <td class="text-end fw-bold text-success text-nowrap">${parseInt(it.qty)} pcs</td>
+                                            <td>${specsText || '<span class="text-muted">—</span>'}</td>
+                                            <td class="text-center">${hsnInfo}</td>
+                                            <td class="text-center text-muted">${gstInfo}</td>
+                                            <td class="text-end fw-semibold text-dark">₹${priceVal.toFixed(2)}</td>
+                                            <td class="text-end text-muted">${mrpVal > 0 ? '₹' + mrpVal.toFixed(2) : '—'}</td>
+                                            <td class="text-end text-muted">${costVal > 0 ? '₹' + costVal.toFixed(2) : '—'}</td>
+                                            <td class="text-end fw-bold text-success">${parseInt(it.qty)} pcs</td>
                                         </tr>`;
                                     }).join('')}
                                 </tbody>
@@ -1787,12 +1829,15 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                 `;
             } else if (data.is_asset_transfer && Array.isArray(data.asset_items) && data.asset_items.length > 0) {
                 itemsHtml = `
-                    <div class="col-12 mt-3">
-                        <h6 class="fw-bold text-dark mb-2"><i class="bi bi-qr-code me-1 text-primary"></i> Dispatched Asset Units (${data.asset_items.length})</h6>
-                        <div class="table-responsive border rounded-3">
-                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.82rem;">
+                    <div class="mt-2">
+                        <div class="fw-bold text-dark text-uppercase small mb-1" style="font-size: 0.72rem; letter-spacing: 0.03em;">
+                            <i class="bi bi-qr-code me-1 text-primary"></i>Dispatched Asset Units (${data.asset_items.length})
+                        </div>
+                        <div class="table-responsive border rounded-3 bg-white">
+                            <table class="table table-sm table-bordered table-hover align-middle mb-0 trace-compact-table trace-items-table">
                                 <thead class="table-light">
                                     <tr>
+                                        <th class="text-center" style="width: 32px;">#</th>
                                         <th>Unit Label Code</th>
                                         <th>Asset Name</th>
                                         <th>Category</th>
@@ -1801,9 +1846,10 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${data.asset_items.map(function(ai) {
+                                    ${data.asset_items.map(function(ai, idx) {
                                         return `
                                         <tr>
+                                            <td class="text-center text-muted font-monospace">${idx + 1}</td>
                                             <td><span class="badge bg-dark font-monospace">${ai.unit_code || ai.asset_code || '-'}</span></td>
                                             <td class="fw-bold text-dark">${ai.asset_name || '-'}</td>
                                             <td>${ai.category || 'General'}</td>
@@ -1818,70 +1864,107 @@ function openTraceabilityModal(outwardNo, id, concernId) {
                 `;
             }
 
-            var qtySummaryHtml = data.is_asset_transfer
-                ? `<small class="text-muted d-block mb-1">Asset &amp; Total Quantity</small>
-                   <div class="fw-bold text-dark">${data.product_name || '-'}</div>
-                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count || 0} asset(s)</div>`
-                : `<small class="text-muted d-block mb-1">Product &amp; Total Quantity</small>
-                   <div class="fw-bold text-dark">${data.product_name} (${data.size})</div>
-                   <div class="fs-5 fw-bold text-success mt-1">${data.pieces_count} pcs <span class="fs-6 text-muted font-normal">(${data.cartons_count} box)</span></div>`;
+            var qtySummaryCellHtml = data.is_asset_transfer
+                ? `<span class="trace-meta-label">Asset &amp; Total Quantity</span>
+                   <span class="fw-bold text-dark">${data.product_name || '-'}</span>
+                   <span class="fw-bold text-success ms-1">(${data.pieces_count || 0} asset(s))</span>`
+                : `<span class="trace-meta-label">Product &amp; Total Quantity</span>
+                   <span class="fw-bold text-dark">${data.product_name} (${data.size})</span>
+                   <span class="fw-bold text-success ms-1">${data.pieces_count} pcs</span> <span class="text-muted">(${data.cartons_count} box)</span>`;
 
             var html = `
-                <div class="row g-3">
-                    <div class="col-md-5">
-                        <div class="p-3 bg-light rounded-3 border h-100">
-                            <small class="text-muted d-block mb-1">Outward Gate Pass</small>
-                            <div class="fw-bold font-monospace fs-5 text-primary">${data.outward_no}</div>
-                            <small class="text-muted d-block mt-2 mb-1">Dispatch Type / Batch</small>
-                            <div class="fw-bold text-dark font-monospace">${data.batch_no}</div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="p-3 bg-light rounded-3 border h-100">
-                            ${qtySummaryHtml}
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="p-2 bg-light rounded-3 border h-100 d-flex flex-column align-items-center justify-content-center text-center">
-                            <div id="outwardMasterQrBox" class="bg-white p-1 rounded border mb-1"></div>
-                            <div class="font-monospace fw-bold text-dark" style="font-size: 0.7rem;">${data.outward_no}</div>
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.7rem;" onclick="printOutwardMasterQr('${String(data.outward_no).replace(/'/g, "\\'")}', '${String(data.destination || '').replace(/'/g, "\\'")}', '${data.pieces_count || 0}')">
-                                <i class="bi bi-printer me-1"></i>Print QR
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <div class="p-3 bg-light rounded-3 border">
-                            <div class="row g-2 small">
-                                <div class="col-md-4">
-                                    <span class="text-muted">Origin Facility / Unit:</span><br>
-                                    <strong>${data.source_concern || '-'}</strong>
-                                </div>
-                                <div class="col-md-4">
-                                    <span class="text-muted">Destination Target:</span><br>
-                                    <strong>${data.destination}</strong>
-                                </div>
-                                <div class="col-md-4">
-                                    <span class="text-muted">Carrier / Vehicle:</span><br>
+                <style>
+                    .trace-compact-table {
+                        font-size: 0.78rem;
+                        font-variant-numeric: tabular-nums;
+                    }
+                    .trace-compact-table > :not(caption) > * > * {
+                        padding: 0.24rem 0.45rem;
+                        vertical-align: middle;
+                        line-height: 1.25;
+                    }
+                    .trace-compact-table thead th {
+                        font-size: 0.67rem;
+                        letter-spacing: 0.03em;
+                        text-transform: uppercase;
+                        color: #64748b;
+                        white-space: nowrap;
+                        padding-top: 0.34rem;
+                        padding-bottom: 0.34rem;
+                    }
+                    .trace-compact-table .badge {
+                        font-size: 0.67rem;
+                        padding: 0.22em 0.45em;
+                    }
+                    .trace-meta-label {
+                        font-size: 0.65rem;
+                        text-transform: uppercase;
+                        letter-spacing: 0.03em;
+                        color: #64748b;
+                        font-weight: 600;
+                        display: block;
+                        margin-bottom: 1px;
+                    }
+                    .trace-items-table th,
+                    .trace-items-table td:not([colspan]) {
+                        white-space: nowrap;
+                    }
+                </style>
+                <div class="table-responsive border rounded-3 mb-2 bg-white">
+                    <table class="table table-sm table-bordered mb-0 trace-compact-table">
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Outward Gate Pass</span>
+                                    <span class="fw-bold font-monospace text-primary">${data.outward_no}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Dispatch Type / Batch</span>
+                                    <span class="fw-semibold text-dark font-monospace">${data.batch_no}</span>
+                                </td>
+                                <td>
+                                    ${qtySummaryCellHtml}
+                                </td>
+                                <td rowspan="3" class="text-center align-middle bg-light" style="width: 120px;">
+                                    <div id="outwardMasterQrBox" class="bg-white p-1 rounded border d-inline-block mb-1"></div>
+                                    <div class="font-monospace fw-bold text-dark" style="font-size: 0.68rem;">${data.outward_no}</div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.68rem;" onclick="printOutwardMasterQr('${String(data.outward_no).replace(/'/g, "\\'")}', '${String(data.destination || '').replace(/'/g, "\\'")}', '${data.pieces_count || 0}')">
+                                        <i class="bi bi-printer me-1"></i>Print QR
+                                    </button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Origin Facility / Unit</span>
+                                    <span class="fw-semibold text-dark">${data.source_concern || '-'}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Destination Target</span>
+                                    <span class="fw-semibold text-dark">${data.destination}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Carrier / Vehicle</span>
                                     <span class="badge bg-dark font-monospace">${data.vehicle_number}</span>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Driver Details:</span><br>
-                                    <strong>${data.driver_name} (${data.driver_contact})</strong>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Dispatched At:</span><br>
-                                    <strong>${data.dispatched_at}</strong>
-                                </div>
-                                <div class="col-md-4 mt-2">
-                                    <span class="text-muted">Status:</span><br>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="trace-meta-label">Driver Details</span>
+                                    <span class="fw-semibold text-dark">${data.driver_name} (${data.driver_contact})</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Dispatched At</span>
+                                    <span class="fw-semibold text-dark">${data.dispatched_at}</span>
+                                </td>
+                                <td>
+                                    <span class="trace-meta-label">Status</span>
                                     <span class="badge bg-success">${data.status}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    ${itemsHtml}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
+                ${itemsHtml}
             `;
             document.getElementById('traceBody').innerHTML = html;
             const qrBox = document.getElementById('outwardMasterQrBox');

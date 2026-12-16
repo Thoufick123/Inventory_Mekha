@@ -1,14 +1,45 @@
 <!-- Choose Label Counts Modal (Stitching) -->
+<style>
+    #modalStitchingLabelCounts .modal-header { padding: 0.55rem 0.9rem; }
+    #modalStitchingLabelCounts .modal-body { padding: 0.65rem 0.9rem; }
+    #modalStitchingLabelCounts .modal-footer { padding: 0.5rem 0.9rem; }
+    #stitchingLabelCountsTable {
+        font-size: 0.77rem;
+        font-variant-numeric: tabular-nums;
+    }
+    #stitchingLabelCountsTable > :not(caption) > * > * {
+        padding: 0.24rem 0.45rem;
+        vertical-align: middle;
+        line-height: 1.25;
+    }
+    #stitchingLabelCountsTable thead th {
+        font-size: 0.68rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #64748b;
+        white-space: nowrap;
+        padding-top: 0.34rem;
+        padding-bottom: 0.34rem;
+        background-color: #f8fafc;
+    }
+    #stitchingLabelCountsTable .stitching-label-copy-input {
+        width: 74px;
+        height: 25px;
+        min-height: 25px;
+        padding: 0.1rem 0.35rem;
+        font-size: 0.77rem;
+    }
+</style>
 <div class="modal fade" id="modalStitchingLabelCounts" tabindex="-1" aria-labelledby="modalStitchingLabelCountsLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header border-bottom bg-white px-4 py-3">
-                <h5 class="modal-title fw-bold text-dark" id="modalStitchingLabelCountsLabel">Choose label counts</h5>
+            <div class="modal-header border-bottom bg-white">
+                <h6 class="modal-title fw-bold text-dark mb-0" id="modalStitchingLabelCountsLabel">Choose label counts</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-3">
-                <div class="mb-3 p-3 border rounded-3 bg-light">
-                    <label for="stitchingBrandInput" class="form-label small fw-bold text-uppercase text-secondary mb-2">Brand Name (Optional)</label>
+            <div class="modal-body">
+                <div class="mb-2 p-2 border rounded-3 bg-light">
+                    <label for="stitchingBrandInput" class="form-label small fw-bold text-uppercase text-secondary mb-1" style="font-size: 0.7rem;">Brand Name (Optional)</label>
                     <div class="input-group input-group-sm">
                         <input type="text" class="form-control" id="stitchingBrandInput" placeholder="Enter or search brand name..." autocomplete="off" maxlength="100">
                         <input type="hidden" id="stitchingBrandEditId" value="">
@@ -19,28 +50,28 @@
                             Cancel
                         </button>
                     </div>
-                    <div id="stitchingBrandFeedback" class="small mt-2 d-none"></div>
-                    <div id="stitchingBrandList" class="mt-2 d-flex flex-wrap gap-2" style="max-height: 110px; overflow-y: auto;"></div>
-                    <div class="form-text small">Saved brand names are shared across all concerns.</div>
+                    <div id="stitchingBrandFeedback" class="small mt-1 d-none"></div>
+                    <div id="stitchingBrandList" class="mt-2 d-flex flex-wrap gap-1" style="max-height: 90px; overflow-y: auto;"></div>
+                    <div class="form-text mb-0" style="font-size: 0.72rem;">Saved brand names are shared across all concerns.</div>
                 </div>
                 <div class="table-responsive border rounded-3">
-                    <table class="table table-bordered table-striped table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                        <thead class="text-uppercase small text-secondary" style="background-color: #f1f5f9; font-size: 0.72rem;">
+                    <table class="table table-bordered table-striped table-hover table-sm align-middle mb-0" id="stitchingLabelCountsTable">
+                        <thead>
                             <tr>
-                                <th class="text-center py-2" style="width: 40px;">
+                                <th class="text-center" style="width: 34px;">
                                     <input type="checkbox" class="form-check-input" id="stitchingLabelSelectAll" title="Select / Deselect All" style="cursor: pointer; margin: 0; position: static;" checked>
                                 </th>
-                                <th class="text-center py-2" style="width: 45px;">#</th>
-                                <th class="py-2">Selected Product Details</th>
-                                <th class="text-center py-2" style="width: 120px;">Stitched Qty</th>
-                                <th class="text-center py-2" style="width: 120px;">Copies</th>
+                                <th class="text-center" style="width: 36px;">#</th>
+                                <th>Selected Product Details</th>
+                                <th class="text-center" style="width: 96px;">Stitched Qty</th>
+                                <th class="text-center" style="width: 96px;">Copies</th>
                             </tr>
                         </thead>
                         <tbody id="stitchingLabelCountsBody"></tbody>
                     </table>
                 </div>
             </div>
-            <div class="modal-footer border-top bg-light px-4 py-2.5 gap-2">
+            <div class="modal-footer border-top bg-light gap-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary px-3 fw-semibold" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-sm btn-primary px-3 fw-semibold" id="btnConfirmStitchingLabels">
                     <i class="bi bi-printer-fill me-1"></i> Generate labels
@@ -110,23 +141,23 @@
                     <td class="text-center">
                         <input type="checkbox" class="form-check-input stitching-label-row-check" style="cursor: pointer; margin: 0; position: static;" checked>
                     </td>
-                    <td class="text-center text-muted small fw-semibold">${idx + 1}</td>
+                    <td class="text-center text-muted fw-semibold">${idx + 1}</td>
                     <td>
-                        <div class="fw-semibold text-dark">${escapeHtml(itemName)}</div>
-                        <div class="small text-muted mt-1">
-                            <span class="d-inline-block me-3"><strong>Category:</strong> ${escapeHtml(category)}</span>
-                            <span class="d-inline-block"><strong>Subcategory:</strong> ${escapeHtml(subcategory)}</span>
+                        <div class="d-flex flex-wrap align-items-center gap-1" title="${escapeHtml(itemName)} | Category: ${escapeHtml(category)} | Subcategory: ${escapeHtml(subcategory)} | Attributes: ${escapeHtml(attributes)}">
+                            <span class="fw-semibold text-dark">${escapeHtml(itemName)}</span>
+                            <span class="text-muted">·</span>
+                            <span class="text-muted">${escapeHtml(category)} › ${escapeHtml(subcategory)}</span>
+                            <span class="text-muted">·</span>
+                            <span class="text-secondary">${escapeHtml(attributes)}</span>
                         </div>
-                        <div class="small text-muted mt-1"><strong>Attributes:</strong> ${escapeHtml(attributes)}</div>
                     </td>
-                    <td class="text-center text-dark small text-nowrap font-monospace">${escapeHtml(row.subtitle)}</td>
+                    <td class="text-center text-dark text-nowrap font-monospace">${escapeHtml(row.subtitle)}</td>
                     <td class="text-center">
                         <input type="number"
                                min="${config.mode === 'batch' ? 0 : 1}"
                                max="2000"
                                step="1"
                                class="form-control form-control-sm text-center fw-semibold stitching-label-copy-input mx-auto"
-                               style="width: 90px;"
                                data-item-id="${escapeHtml(row.itemId)}"
                                value="${qtyVal}">
                     </td>

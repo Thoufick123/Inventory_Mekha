@@ -343,20 +343,63 @@
                     <?php endif; ?>
 
                     <div class="card-body p-0">
+                        <style>
+                            #tableStitchingItems {
+                                font-size: 0.77rem;
+                                font-variant-numeric: tabular-nums;
+                            }
+                            #tableStitchingItems > :not(caption) > * > * {
+                                padding: 0.24rem 0.4rem;
+                                vertical-align: middle;
+                                line-height: 1.25;
+                            }
+                            #tableStitchingItems thead th {
+                                font-size: 0.68rem;
+                                letter-spacing: 0.03em;
+                                text-transform: uppercase;
+                                color: #64748b;
+                                white-space: nowrap;
+                                padding-top: 0.34rem;
+                                padding-bottom: 0.34rem;
+                                background-color: #f8fafc;
+                            }
+                            #tableStitchingItems .form-control-sm,
+                            #tableStitchingItems .input-group-sm > .form-control {
+                                height: 26px;
+                                min-height: 26px;
+                                padding: 0.12rem 0.35rem;
+                                font-size: 0.76rem;
+                            }
+                            #tableStitchingItems .input-group-sm > .input-group-text {
+                                height: 26px;
+                                padding: 0.12rem 0.35rem;
+                                font-size: 0.72rem;
+                            }
+                            #tableStitchingItems .stitch-cut-badge {
+                                font-size: 0.71rem;
+                                padding: 0.22em 0.45em;
+                                white-space: nowrap;
+                            }
+                            #tableStitchingItems .stitch-print-btn {
+                                padding: 0.15rem 0.45rem;
+                                font-size: 0.73rem;
+                                line-height: 1.25;
+                            }
+                        </style>
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0" id="tableStitchingItems">
-                                <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem;">
+                            <table class="table table-sm table-bordered table-striped table-hover align-middle mb-0" id="tableStitchingItems">
+                                <thead>
                                     <tr>
-                                        <th class="ps-3 py-2">Catalog & Variant</th>
-                                        <th class="text-center py-2" style="width: 80px;">Cut Qty</th>
-                                        <th class="text-center py-2" style="width: 100px;">Stitch Qty <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2" style="width: 96px;">Per Pc Wt <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2" style="width: 96px;">Total Wt <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2" style="width: 108px;">Cost (₹)</th>
-                                        <th class="text-center py-2" style="width: 108px;">Base (₹) <span class="text-danger">*</span></th>
-                                        <th class="text-center py-2" style="width: 108px;">Disc (₹) <span class="text-danger">*</span></th>
+                                        <th style="min-width: 210px;">Catalog &amp; Variant</th>
+                                        <th class="text-center" style="width: 70px;">Cut Qty</th>
+                                        <th class="text-center" style="width: 82px;">Stitch Qty <span class="text-danger">*</span></th>
+                                        <th class="text-center" style="width: 92px;">Per Pc Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center" style="width: 92px;">Total Wt <span class="text-danger">*</span></th>
+                                        <th class="text-center" style="width: 112px;">Cost (₹)</th>
+                                        <th class="text-center" style="width: 112px;">Base (₹) <span class="text-danger">*</span></th>
+                                        <th class="text-center" style="width: 112px;">Disc (₹) <span class="text-danger">*</span></th>
                                         <?php if (\App\Core\Auth::can('label_generation', 'add') || \App\Core\Auth::can('stitching_wastage', 'view')): ?>
-                                        <th class="text-center pe-3 py-2" style="width: 78px;">Labels</th>
+                                        <th class="text-center" style="width: 68px;">Labels</th>
                                         <?php endif; ?>
                                     </tr>
                                 </thead>
@@ -387,48 +430,45 @@
                                             data-subcategory="<?= htmlspecialchars((string)($it['subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                             data-item-name="<?= htmlspecialchars((string)($it['sub_subcategory_name'] ?? ($it['catalog_name'] ?? $it['variant_name'] ?? 'Variant')), ENT_QUOTES, 'UTF-8') ?>"
                                             data-attributes="<?= htmlspecialchars(implode(' · ', array_unique($rowAttributeParts)), ENT_QUOTES, 'UTF-8') ?>">
-                                            <td class="ps-3 py-2">
+                                            <td>
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][cut_qty]" class="input-cut-qty" value="<?= (int)$it['cut_qty'] ?>">
                                                 <input type="hidden" name="items[<?= (int)$it['id'] ?>][catalog_label_name]" class="row-catalog-label-name" data-cat-group="<?= htmlspecialchars($rowGKey) ?>" value="<?= htmlspecialchars((string)($it['catalog_label_name'] ?? '')) ?>">
-
-                                                <div class="d-flex flex-column">
-                                                    <span class="badge bg-light text-dark border align-self-start mb-1 text-truncate" style="max-width: 250px;">
-                                                        <i class="bi bi-tag text-primary me-1"></i> <?= htmlspecialchars($it['catalog_name'] ?: 'Catalog Item') ?>
+                                                <?php
+                                                    $compactVarLabel = $it['variant_name'] ?: ($it['size'] . ' - ' . $it['color']);
+                                                    $compactCatLabel = ($rowCName !== '' && $rowCName !== 'Catalog Item') ? ($rowHLabel !== '' ? "$rowCName ($rowHLabel)" : $rowCName) : ($rowHLabel !== '' ? $rowHLabel : 'Catalog Item');
+                                                ?>
+                                                <div class="d-flex align-items-center gap-1 text-truncate" style="max-width: 310px;" title="<?= htmlspecialchars($compactVarLabel . ' | ' . $compactCatLabel) ?>">
+                                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($compactVarLabel) ?></span>
+                                                    <span class="text-muted">·</span>
+                                                    <span class="badge bg-light text-secondary border fw-normal text-truncate" style="font-size: 0.66rem; padding: 0.16em 0.4em; max-width: 160px;">
+                                                        <?= htmlspecialchars($compactCatLabel) ?>
                                                     </span>
-                                                    <?php if ($rowHLabel !== ''): ?>
-                                                        <div class="small text-muted mb-1" style="font-size: 0.72rem;">
-                                                            <i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars($rowHLabel) ?>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                    <div class="fw-bold text-dark small">
-                                                        <?= htmlspecialchars($it['variant_name'] ?: ($it['size'] . ' - ' . $it['color'])) ?>
-                                                    </div>
                                                 </div>
                                             </td>
-                                            <td class="text-center py-2">
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fs-6 font-monospace">
+                                            <td class="text-center">
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace stitch-cut-badge">
                                                     <?= (int)$it['cut_qty'] ?> pcs
                                                 </span>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <input type="number" name="items[<?= (int)$it['id'] ?>][stitching_qty]" 
                                                        class="form-control form-control-sm text-center fw-bold input-stitch-qty" 
                                                        value="<?= (int)$it['stitching_qty'] ?>" min="0" required placeholder="0">
                                                 <div class="invalid-feedback">Required</div>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <input type="number" step="0.001" name="items[<?= (int)$it['id'] ?>][per_pc_weight]" 
                                                        class="form-control form-control-sm text-center font-monospace input-per-pc-wt" 
                                                        value="<?= number_format((float)$it['per_pc_weight'], 3, '.', '') ?>" min="0.001" required placeholder="0.000">
                                                 <div class="invalid-feedback">Required</div>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <input type="number" step="0.01" name="items[<?= (int)$it['id'] ?>][total_weight]" 
                                                        class="form-control form-control-sm text-center font-monospace bg-light fw-bold input-row-total-wt" 
                                                        value="<?= number_format((float)$it['total_weight'], 2, '.', '') ?>" min="0.01" required placeholder="0.00">
                                                 <div class="invalid-feedback">Required</div>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text">₹</span>
                                                     <input type="number" step="0.01" min="0" name="items[<?= (int)$it['id'] ?>][purchase_cost]" 
@@ -436,7 +476,7 @@
                                                            value="<?= number_format((float)($it['purchase_cost'] ?? $it['variant_cost_price'] ?? 0), 2, '.', '') ?>" placeholder="0.00">
                                                 </div>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <div class="input-group input-group-sm has-validation">
                                                     <span class="input-group-text">₹</span>
                                                     <input type="number" step="0.01" name="items[<?= (int)$it['id'] ?>][base_price]" 
@@ -445,7 +485,7 @@
                                                     <div class="invalid-feedback">Required; must be greater than Discount Price.</div>
                                                 </div>
                                             </td>
-                                            <td class="text-center py-2">
+                                            <td class="text-center">
                                                 <div class="input-group input-group-sm has-validation">
                                                     <span class="input-group-text">₹</span>
                                                     <input type="number" step="0.01" name="items[<?= (int)$it['id'] ?>][discount_price]" 
@@ -455,8 +495,8 @@
                                                 </div>
                                             </td>
                                             <?php if (\App\Core\Auth::can('label_generation', 'add') || \App\Core\Auth::can('stitching_wastage', 'view')): ?>
-                                            <td class="text-center pe-3 py-2">
-                                                <button type="button" class="btn btn-sm btn-outline-dark text-nowrap"
+                                            <td class="text-center">
+                                                <button type="button" class="btn btn-sm btn-outline-dark text-nowrap stitch-print-btn"
                                                         title="Print Labels for this Variant"
                                                         data-item-id="<?= (int)$it['id'] ?>"
                                                         data-variant-name="<?= htmlspecialchars($it['variant_name'] ?: ($it['size'] . ' - ' . $it['color'])) ?>"

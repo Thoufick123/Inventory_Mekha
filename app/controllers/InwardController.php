@@ -19,7 +19,7 @@ class InwardController extends Controller {
     private static bool $schemaEnsured = false;
 
     protected function ensureSchema(): void {
-        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('inward')) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('inward_v2')) {
             self::$schemaEnsured = true;
             AssetTransferSchema::ensure();
             return;
@@ -149,6 +149,9 @@ class InwardController extends Controller {
             if (!in_array('cutting_id', $outCols)) {
                 DB::query("ALTER TABLE `outwards` ADD COLUMN `cutting_id` INT NULL AFTER `destination_concern_id`");
             }
+            if (!in_array('inward_authorized_path', $outCols, true)) {
+                DB::query("ALTER TABLE `outwards` ADD COLUMN `inward_authorized_path` VARCHAR(255) NULL");
+            }
 
             $cutCols = array_column(DB::fetchAll("DESCRIBE `cutting_logs`"), 'Field');
             if (!in_array('inward_source_outward_id', $cutCols)) {
@@ -156,7 +159,7 @@ class InwardController extends Controller {
             }
 
             self::$schemaEnsured = true;
-            \App\Core\SchemaGuard::markReady('inward');
+            \App\Core\SchemaGuard::markReady('inward_v2');
         } catch (\Throwable $e) {
             // Ignore if columns exist
         }
@@ -1816,6 +1819,7 @@ class InwardController extends Controller {
     }
 
     public function exportInward(): void {
+        $this->ensureSchema();
         $cid = Auth::concernId();
         $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : $cid;
         $activeScopeCid = $cid ?: $selectedCid;
