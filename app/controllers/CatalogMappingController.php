@@ -243,14 +243,18 @@ class CatalogMappingController extends Controller
                           COALESCE(con.name, 'Global') AS concern_name
                    FROM hsn_masters hm
                    LEFT JOIN concerns con ON con.id = hm.concern_id
-                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
-        $hsnParams = [];
-        if ($cid) {
-            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
-            $hsnParams[] = $cid;
+                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'
+                   ORDER BY hm.hsn_code ASC" . ($cid ? ', (hm.concern_id = ?) DESC' : '') . ", hm.concern_id IS NULL DESC, hm.concern_id ASC";
+        $rawHsnCodes = DB::fetchAll($hsnSql, $cid ? [$cid] : []);
+        $hsnCodes = [];
+        $seenHsn = [];
+        foreach ($rawHsnCodes as $hsnRow) {
+            $hKey = strtoupper(trim((string) ($hsnRow['hsn_code'] ?? '')));
+            if ($hKey !== '' && !isset($seenHsn[$hKey])) {
+                $seenHsn[$hKey] = true;
+                $hsnCodes[] = $hsnRow;
+            }
         }
-        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL DESC, hm.concern_id ASC';
-        $hsnCodes = DB::fetchAll($hsnSql, $hsnParams);
 
         $hsnCategories = array_values(array_filter(array_unique(array_column($hsnCodes, 'category'))));
         sort($hsnCategories);

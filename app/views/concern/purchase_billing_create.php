@@ -3500,10 +3500,7 @@ function getProductAddingScopedRows(rows) {
     if (!Array.isArray(rows)) return [];
     const concernId = getProductAddingConcernId();
     if (!concernId) return rows;
-    return rows.filter(row => {
-        const rowConcernId = Number(row.concern_id) || 0;
-        return rowConcernId === concernId || rowConcernId === 1 || rowConcernId === 0;
-    }).sort((a, b) => {
+    return [...rows].sort((a, b) => {
         const aMatchesConcern = Number(a.concern_id) === concernId;
         const bMatchesConcern = Number(b.concern_id) === concernId;
         return Number(bMatchesConcern) - Number(aMatchesConcern);
@@ -3511,11 +3508,7 @@ function getProductAddingScopedRows(rows) {
 }
 
 function getProductAddingScopedAttributeRows() {
-    const concernId = getProductAddingConcernId();
-    return (Array.isArray(productAddingAttributes) ? productAddingAttributes : []).filter(row => {
-        const rowConcernId = parseInt(row.concern_id, 10) || 0;
-        return !concernId || !rowConcernId || rowConcernId === 1 || rowConcernId === concernId;
-    });
+    return Array.isArray(productAddingAttributes) ? productAddingAttributes : [];
 }
 
 function getProductAddingAttributeValues(type, categoryId = '', subcategoryId = '', subSubcategoryId = '') {
