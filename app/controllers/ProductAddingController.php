@@ -439,49 +439,51 @@ class ProductAddingController extends Controller
         }
         unset($billRow);
 
-        // Fetch 3-Tier Hierarchy, Attributes & HSN Master for Product Adding
-        if ($cid) {
-            $categories = DB::fetchAll('SELECT * FROM categories WHERE concern_id = ? ORDER BY name ASC', [$cid]);
-            $subcategories = DB::fetchAll('SELECT s.*, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id WHERE s.concern_id = ? ORDER BY s.name ASC', [$cid]);
-            $subSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id WHERE ss.concern_id = ? ORDER BY ss.name ASC', [$cid]);
-            $attributes = DB::fetchAll('SELECT * FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type ASC, sort_order ASC', [$cid]);
-        } else {
-            $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
-            $rawSubcategories = DB::fetchAll('SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
-            $rawSubSubcategories = DB::fetchAll('SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC, con.id ASC');
+        // Fetch 3-Tier Hierarchy, Attributes & HSN Master globally across all concerns (deduplicated)
+        $rawCategories = DB::fetchAll(
+            'SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC' . ($cid ? ', (c.concern_id = ?) DESC, c.id ASC' : ', con.id ASC'),
+            $cid ? [$cid] : []
+        );
+        $rawSubcategories = DB::fetchAll(
+            'SELECT s.*, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC' . ($cid ? ', (s.concern_id = ?) DESC, s.id ASC' : ', con.id ASC'),
+            $cid ? [$cid] : []
+        );
+        $rawSubSubcategories = DB::fetchAll(
+            'SELECT ss.*, s.name AS subcategory_name, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ss LEFT JOIN subcategories s ON ss.subcategory_id = s.id LEFT JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = ss.concern_id ORDER BY ss.name ASC' . ($cid ? ', (ss.concern_id = ?) DESC, ss.id ASC' : ', con.id ASC'),
+            $cid ? [$cid] : []
+        );
 
-            $categories = [];
-            $seenCat = [];
-            foreach ($rawCategories as $row) {
-                $key = strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenCat[$key])) {
-                    $seenCat[$key] = true;
-                    $categories[] = $row;
-                }
+        $categories = [];
+        $seenCat = [];
+        foreach ($rawCategories as $row) {
+            $key = strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenCat[$key])) {
+                $seenCat[$key] = true;
+                $categories[] = $row;
             }
-
-            $subcategories = [];
-            $seenSub = [];
-            foreach ($rawSubcategories as $row) {
-                $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenSub[$key])) {
-                    $seenSub[$key] = true;
-                    $subcategories[] = $row;
-                }
-            }
-
-            $subSubcategories = [];
-            $seenSubSub = [];
-            foreach ($rawSubSubcategories as $row) {
-                $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
-                if (!isset($seenSubSub[$key])) {
-                    $seenSubSub[$key] = true;
-                    $subSubcategories[] = $row;
-                }
-            }
-
-            $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         }
+
+        $subcategories = [];
+        $seenSub = [];
+        foreach ($rawSubcategories as $row) {
+            $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenSub[$key])) {
+                $seenSub[$key] = true;
+                $subcategories[] = $row;
+            }
+        }
+
+        $subSubcategories = [];
+        $seenSubSub = [];
+        foreach ($rawSubSubcategories as $row) {
+            $key = strtolower(trim((string) ($row['category_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string) ($row['name'] ?? '')));
+            if (!isset($seenSubSub[$key])) {
+                $seenSubSub[$key] = true;
+                $subSubcategories[] = $row;
+            }
+        }
+
+        $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
 
         $hsnSql = "SELECT hm.id, hm.concern_id, hm.code_type, hm.hsn_code, hm.description, hm.category, hm.gst_rate, hm.rate_note, hm.is_active,
                           COALESCE(con.name, 'Global') AS concern_name

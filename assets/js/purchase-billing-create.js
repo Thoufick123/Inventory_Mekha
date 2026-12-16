@@ -1312,9 +1312,12 @@ function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryNa
             return true;
         }).map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('');
     }
-    const catId = resolveProductAddingCategoryId(categoryName);
+    const catNameLower = String(categoryName || '').trim().toLowerCase();
+    const matchingCatIds = catNameLower
+        ? new Set(cats.filter(c => String(c.id) === String(categoryName).trim() || String(c.name || '').trim().toLowerCase() === catNameLower).map(c => String(c.id)))
+        : null;
     const subs = getProductAddingScopedRows(productAddingSubcategories)
-        .filter(s => !catId || String(s.category_id) === catId);
+        .filter(s => !matchingCatIds || matchingCatIds.has(String(s.category_id)));
     if (subDl) {
         const seen = new Set();
         subDl.innerHTML = subs.filter(s => {
@@ -1324,9 +1327,12 @@ function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryNa
             return true;
         }).map(s => `<option value="${escapeHtml(s.name)}"></option>`).join('');
     }
-    const subId = resolveProductAddingSubcategoryId(catId, subcategoryName);
+    const subNameLower = String(subcategoryName || '').trim().toLowerCase();
+    const matchingSubIds = subNameLower
+        ? new Set(subs.filter(s => String(s.id) === String(subcategoryName).trim() || String(s.name || '').trim().toLowerCase() === subNameLower).map(s => String(s.id)))
+        : null;
     const subSubs = getProductAddingScopedRows(productAddingSubSubcategories)
-        .filter(ss => !subId || String(ss.subcategory_id) === subId);
+        .filter(ss => !matchingSubIds || matchingSubIds.has(String(ss.subcategory_id)));
     if (subSubDl) {
         const seen = new Set();
         subSubDl.innerHTML = subSubs.filter(ss => {
@@ -1939,21 +1945,38 @@ function validateProductAddingHierarchyField(inputEl, tier, parentCatVal = '', p
             matchedRow = getProductAddingScopedRows(productAddingCategories).find(c => String(c.id) === matchedId) || null;
         }
     } else if (tier === 'subcategory') {
-        const catId = resolveProductAddingCategoryId(parentCatVal);
-        if (catId || !String(parentCatVal || '').trim()) {
-            matchedId = resolveProductAddingSubcategoryId(catId, raw);
-            if (matchedId) {
-                matchedRow = getProductAddingScopedRows(productAddingSubcategories).find(s => String(s.id) === matchedId) || null;
-            }
+        const catLower = String(parentCatVal || '').trim().toLowerCase();
+        const catIds = catLower
+            ? getProductAddingScopedRows(productAddingCategories)
+                .filter(c => String(c.id) === String(parentCatVal).trim() || String(c.name || '').trim().toLowerCase() === catLower)
+                .map(c => String(c.id))
+            : [''];
+        for (const cidVal of catIds) {
+            matchedId = resolveProductAddingSubcategoryId(cidVal, raw);
+            if (matchedId) break;
+        }
+        if (matchedId) {
+            matchedRow = getProductAddingScopedRows(productAddingSubcategories).find(s => String(s.id) === matchedId) || null;
         }
     } else {
-        const catId = resolveProductAddingCategoryId(parentCatVal);
-        const subId = resolveProductAddingSubcategoryId(catId, parentSubVal);
-        if (subId || (!String(parentCatVal || '').trim() && !String(parentSubVal || '').trim())) {
-            matchedId = resolveProductAddingSubSubcategoryId(subId, raw);
-            if (matchedId) {
-                matchedRow = getProductAddingScopedRows(productAddingSubSubcategories).find(ss => String(ss.id) === matchedId) || null;
-            }
+        const catLower = String(parentCatVal || '').trim().toLowerCase();
+        const subLower = String(parentSubVal || '').trim().toLowerCase();
+        const catIds = catLower
+            ? new Set(getProductAddingScopedRows(productAddingCategories)
+                .filter(c => String(c.id) === String(parentCatVal).trim() || String(c.name || '').trim().toLowerCase() === catLower)
+                .map(c => String(c.id)))
+            : null;
+        const subIds = subLower
+            ? getProductAddingScopedRows(productAddingSubcategories)
+                .filter(s => (!catIds || catIds.has(String(s.category_id))) && (String(s.id) === String(parentSubVal).trim() || String(s.name || '').trim().toLowerCase() === subLower))
+                .map(s => String(s.id))
+            : ((!catLower && !subLower) ? [''] : []);
+        for (const sidVal of subIds) {
+            matchedId = resolveProductAddingSubSubcategoryId(sidVal, raw);
+            if (matchedId) break;
+        }
+        if (matchedId) {
+            matchedRow = getProductAddingScopedRows(productAddingSubSubcategories).find(ss => String(ss.id) === matchedId) || null;
         }
     }
     if (matchedId && matchedRow) {
