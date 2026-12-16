@@ -104,19 +104,17 @@ class VariantService
 
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
-        // Search active variants by purchase month/year; expiry does not split variant identity.
+        // Search active variants globally across all concerns so identical items share the same Variant ID.
         $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
-             WHERE v.concern_id = ?
-               AND v.status = 'active'
+             WHERE v.status = 'active'
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
                AND ROUND(v.price, 2) = ?";
         $params = [
-            $concernId,
             $categoryId,
             $subcategoryId ?? 0,
             $subSubcategoryId ?? 0,
@@ -131,7 +129,8 @@ class VariantService
         } else {
             $sql .= " AND v.creation_date IS NULL AND v.creation_month IS NULL AND v.creation_year IS NULL";
         }
-        $sql .= " ORDER BY v.id ASC";
+        $sql .= " ORDER BY (v.concern_id = ?) DESC, v.id ASC";
+        $params[] = $concernId;
         $candidates = DB::fetchAll($sql, $params);
 
         foreach ($candidates as $cand) {
