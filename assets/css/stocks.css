@@ -1,0 +1,69 @@
+.stocks-table-format {
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+.stocks-table-format thead th {
+    background-color: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 2px solid #cbd5e1 !important;
+    white-space: nowrap;
+}
+.stocks-table-format tbody td {
+    padding: 0.5rem 0.75rem;
+    border-color: #e2e8f0 !important;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.stocks-table-format tbody tr:hover {
+    background-color: #f8fafc;
+}
+.stock-alert-table {
+    width: 100%;
+    min-width: 720px;
+    font-size: 0.84rem;
+}
+.stock-alert-table thead th {
+    background-color: #f1f5f9;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border-bottom: 2px solid #cbd5e1;
+    padding: 0.75rem 0.85rem;
+}
+.stock-alert-table tbody td {
+    border-color: #e2e8f0;
+    padding: 0.75rem 0.85rem;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.stock-alert-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+.stock-row-action-icon {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+<?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
+.stock-quick-label {
+    width: 100%;
+}
+.stock-quick-label .label-sticker.pa-label-sticker {
+    display: flex;
+    width: 100%;
+    min-height: 158px;
+    flex-direction: column;
+    box-sizing: border-box;
+    background: #fff;
+}

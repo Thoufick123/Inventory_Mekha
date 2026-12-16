@@ -134,13 +134,21 @@ class ConcernDashboardController extends Controller {
             $dailyPurchases[] = $purchasesByDate[$d] ?? 0.0;
         }
 
-        $invoiceCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoices`"), 'Field');
-        if (in_array('customer_channel', $invoiceCols, true)) {
+        if (\App\Core\SchemaGuard::isReady('sales_inv_customer_channel_col')) {
             $channelExpr = "COALESCE(NULLIF(TRIM(customer_channel), ''), 'Direct Customer')";
-        } elseif (in_array('payment_method', $invoiceCols, true)) {
+        } elseif (\App\Core\SchemaGuard::isReady('sales_inv_payment_method_col')) {
             $channelExpr = "COALESCE(NULLIF(TRIM(payment_method), ''), 'cash')";
         } else {
-            $channelExpr = "'Direct Customer'";
+            $invoiceCols = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoices`"), 'Field');
+            if (in_array('customer_channel', $invoiceCols, true)) {
+                \App\Core\SchemaGuard::markReady('sales_inv_customer_channel_col');
+                $channelExpr = "COALESCE(NULLIF(TRIM(customer_channel), ''), 'Direct Customer')";
+            } elseif (in_array('payment_method', $invoiceCols, true)) {
+                \App\Core\SchemaGuard::markReady('sales_inv_payment_method_col');
+                $channelExpr = "COALESCE(NULLIF(TRIM(payment_method), ''), 'cash')";
+            } else {
+                $channelExpr = "'Direct Customer'";
+            }
         }
         $salesByChannel = DB::fetchAll(
             "SELECT {$channelExpr} AS label, COALESCE(SUM(net_amount), 0) AS total, COUNT(*) AS cnt

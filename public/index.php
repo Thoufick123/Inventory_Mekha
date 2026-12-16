@@ -56,6 +56,9 @@ use App\Core\Env;
 // Load environment variables from .env if present
 Env::load(dirname(__DIR__) . '/.env');
 
+// Start lightweight request performance monitoring
+\App\Core\PerfMonitor::startRequest($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
+
 // Configure error reporting based on APP_DEBUG
 $debug = filter_var($_ENV['APP_DEBUG'] ?? getenv('APP_DEBUG') ?? false, FILTER_VALIDATE_BOOLEAN);
 if ($debug) {

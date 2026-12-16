@@ -1,0 +1,128 @@
+        .compact-purchase-stock-table > :not(caption) > * > * {
+            padding: 0.25rem 0.5rem;
+            vertical-align: middle;
+        }
+        .compact-purchase-stock-table tbody .badge {
+            font-size: 0.68rem;
+        }
+        .compact-purchase-stock-table .btn-sm {
+            line-height: 1;
+        }
+        .purchase-stock-action-btn {
+            width: 28px;
+            height: 28px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px !important;
+        }
+        .purchase-stock-detail-card {
+            padding: 0.75rem 0.95rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+            height: 100%;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .purchase-stock-detail-card.is-highlight {
+            background: #f8fafc;
+            border-color: #cbd5e1;
+        }
+        .purchase-stock-detail-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+        .purchase-stock-history-table thead th,
+        .purchase-stock-history-table tbody td {
+            padding: 0.55rem 0.85rem;
+            vertical-align: middle;
+        }
+            #purchase-stock-ledger {
+            font-size: .82rem;
+            font-variant-numeric: tabular-nums;
+        }
+        #purchase-stock-ledger > :not(caption) > tr > * {
+            padding: .25rem .4rem;
+            line-height: 1.25;
+        }
+        #purchase-stock-ledger th,
+        #purchase-stock-ledger .text-end {
+            white-space: nowrap;
+        }
+        #purchase-stock-ledger tbody td:last-child:not([colspan]) {
+            min-width: 13rem;
+            overflow-wrap: anywhere;
+        }
+        :is(#viewRollConsolidated, #viewRollDetailed) :is(th, td:not([colspan]), .badge) {
+            white-space: nowrap;
+        }
+        :is(#viewRollConsolidated, #viewRollDetailed) td:not([colspan]) > div:not(.d-flex):not(.d-inline-flex) {
+            display: inline;
+        }
+        :is(#viewRollConsolidated, #viewRollDetailed) > .table-responsive > table > :is(tbody, thead) > tr > *,
+        #purchase-trims-table > :is(tbody, thead) > tr > * {
+            padding: .2rem .4rem !important;
+            line-height: 1.2;
+        }
+    #damageAvailableStock .modal-header,
+    #damageAvailableStock .modal-footer { padding: .35rem .65rem !important; }
+    #damageAvailableStock .modal-body { padding: .4rem .65rem !important; }
+    #damageAvailableStock .table-responsive:last-child { margin-bottom: 0 !important; }
+    #damageAvailableStock .table th,
+    #damageAvailableStock .table td {
+        padding: 3px 7px !important;
+        line-height: 1.25;
+        vertical-align: middle;
+    }
+    #damageAvailableStock .modal-dialog { max-width: 60rem; }
+    #damageAvailableStock .form-check-input[data-pick-stock] {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        vertical-align: middle;
+        border: 2px solid #475569;
+        cursor: pointer;
+    }
+    #damageAvailableStock [data-pick-stock]:checked {
+        background-color: #185d99;
+        border-color: #185d99;
+    }
+    #damageAvailableStock [data-pick-stock]:disabled { cursor: default; }
+    #damageAvailableStock .stock-select-cell { text-align: center; }
+    #damageAvailableStock th[scope="col"] { width: 1%; }
+    #damageAvailableStock details:not([open]) {
+        display: inline-block;
+        margin: 0 0 0 .3rem !important;
+    }
+    #damageAvailableStock details dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: .15rem .5rem;
+    }
+    #damageAvailableStock details dd { margin: 0 !important; }
+
+    <?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
+    #rollQrModal .label-sticker.pa-label-sticker {
+        display: flex;
+        width: 100%;
+        max-width: 420px;
+        min-height: 158px;
+        flex-direction: column;
+        box-sizing: border-box;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 10px 14px 12px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+        color: #0f172a;
+        font-family: inherit;
+    }
+    #rollQrModal .pa-label-qr-frame .label-qr-box {
+        width: 56px;
+        height: 56px;
+    }

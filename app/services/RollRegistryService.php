@@ -166,10 +166,16 @@ class RollRegistryService {
     public static function syncSpecs(?int $concernId = null): void {
         self::initTable();
 
-        $hasStockOverrides = (int)DB::fetchValue(
-            "SELECT COUNT(*) FROM information_schema.tables
-             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
-        ) > 0;
+        $hasStockOverrides = \App\Core\SchemaGuard::isReady('roll_registry_has_overrides');
+        if (!$hasStockOverrides) {
+            $hasStockOverrides = (int)DB::fetchValue(
+                "SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+            ) > 0;
+            if ($hasStockOverrides) {
+                \App\Core\SchemaGuard::markReady('roll_registry_has_overrides');
+            }
+        }
         if ($hasStockOverrides) {
             PurchaseStockItemOverrideService::initTable();
         }
@@ -453,10 +459,16 @@ class RollRegistryService {
             return;
         }
 
-        $hasStockOverrides = (int)DB::fetchValue(
-            "SELECT COUNT(*) FROM information_schema.tables
-             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
-        ) > 0;
+        $hasStockOverrides = \App\Core\SchemaGuard::isReady('roll_registry_has_overrides');
+        if (!$hasStockOverrides) {
+            $hasStockOverrides = (int)DB::fetchValue(
+                "SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+            ) > 0;
+            if ($hasStockOverrides) {
+                \App\Core\SchemaGuard::markReady('roll_registry_has_overrides');
+            }
+        }
         if ($hasStockOverrides) {
             PurchaseStockItemOverrideService::initTable();
         }
@@ -533,10 +545,16 @@ class RollRegistryService {
         $sQty = round($specQty, 2);
         $sWt = round($specWeight, 2);
 
-        $hasStockOverrides = (int)DB::fetchValue(
-            "SELECT COUNT(*) FROM information_schema.tables
-             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
-        ) > 0;
+        $hasStockOverrides = \App\Core\SchemaGuard::isReady('roll_registry_has_overrides');
+        if (!$hasStockOverrides) {
+            $hasStockOverrides = (int)DB::fetchValue(
+                "SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+            ) > 0;
+            if ($hasStockOverrides) {
+                \App\Core\SchemaGuard::markReady('roll_registry_has_overrides');
+            }
+        }
         $stockQty = $hasStockOverrides ? 'COALESCE(stock_override.qty, pbi.qty)' : 'pbi.qty';
         $stockUnit = $hasStockOverrides
             ? "COALESCE(NULLIF(TRIM(stock_override.unit), ''), NULLIF(TRIM(pbi.unit), ''), 'Rolls')"
@@ -1068,10 +1086,16 @@ class RollRegistryService {
     public static function getConsolidatedStock(?int $concernId = null, string $search = '', int $supplierId = 0): array {
         self::initTable();
         PurchaseBillSourceService::ensureBrandSchema();
-        $hasStockOverrides = (int)DB::fetchValue(
-            "SELECT COUNT(*) FROM information_schema.tables
-             WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
-        ) > 0;
+        $hasStockOverrides = \App\Core\SchemaGuard::isReady('roll_registry_has_overrides');
+        if (!$hasStockOverrides) {
+            $hasStockOverrides = (int)DB::fetchValue(
+                "SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'purchase_stock_item_overrides'"
+            ) > 0;
+            if ($hasStockOverrides) {
+                \App\Core\SchemaGuard::markReady('roll_registry_has_overrides');
+            }
+        }
         if ($hasStockOverrides) {
             PurchaseStockItemOverrideService::initTable();
         }

@@ -18,8 +18,10 @@ class CatalogMappingController extends Controller
      */
     protected function ensureSchema(): void
     {
-        if (self::$schemaEnsured)
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('catalog_mapping_schema')) {
+            self::$schemaEnsured = true;
             return;
+        }
 
         try {
             // 1. Ensure catalog_id on purchase_bill_items
@@ -148,6 +150,7 @@ class CatalogMappingController extends Controller
             }
 
             self::$schemaEnsured = true;
+            \App\Core\SchemaGuard::markReady('catalog_mapping_schema');
         } catch (\Throwable $e) {
             error_log('CatalogMapping schema check error: ' . $e->getMessage());
         }
@@ -1384,6 +1387,12 @@ class CatalogMappingController extends Controller
      */
     public static function ensureComplementarySchema(): void
     {
+        static $ensured = false;
+        if ($ensured || \App\Core\SchemaGuard::isReady('catalog_complementary_schema')) {
+            $ensured = true;
+            return;
+        }
+        $allChecked = true;
         foreach (['categories', 'subcategories', 'sub_subcategories', 'variants', 'product_attributes'] as $table) {
             try {
                 $cols = array_column(DB::fetchAll("DESCRIBE {$table}"), 'Field');
@@ -1394,8 +1403,12 @@ class CatalogMappingController extends Controller
                     DB::query("ALTER TABLE product_attributes ADD COLUMN complementary_values TEXT NULL");
                 }
             } catch (Exception $e) {
-                // Ignore if table does not exist yet
+                $allChecked = false;
             }
+        }
+        if ($allChecked) {
+            $ensured = true;
+            \App\Core\SchemaGuard::markReady('catalog_complementary_schema');
         }
     }
 

@@ -132,14 +132,17 @@ class DB {
     }
 
     public static function query(string $sql, array $params = []): \PDOStatement {
+        $t0 = microtime(true);
         try {
             $stmt = self::connect()->prepare($sql);
             $stmt->execute($params);
+            PerfMonitor::recordQuery($sql, (microtime(true) - $t0) * 1000.0);
             return $stmt;
         } catch (\Throwable $e) {
             if (self::isConnectionLostException($e) && !self::connect()->inTransaction()) {
                 $stmt = self::reconnect()->prepare($sql);
                 $stmt->execute($params);
+                PerfMonitor::recordQuery($sql, (microtime(true) - $t0) * 1000.0);
                 return $stmt;
             }
             throw $e;

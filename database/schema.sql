@@ -438,6 +438,7 @@ CREATE TABLE `cutting_items` (
   KEY `idx_ci_cutting` (`cutting_id`),
   KEY `idx_ci_roll` (`program_roll_id`),
   KEY `idx_ci_variant` (`variant_id`),
+  KEY `idx_ci_variant_id` (`variant_id`,`id`),
   CONSTRAINT `fk_ci_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -822,6 +823,9 @@ CREATE TABLE `label_jobs` (
   PRIMARY KEY (`id`),
   KEY `idx_label_concern` (`concern_id`),
   KEY `fk_lj_variant` (`variant_id`),
+  KEY `idx_lj_qr_payload` (`qr_payload`),
+  KEY `idx_lj_item_code` (`item_code`),
+  KEY `idx_lj_concern_type_ref` (`concern_id`,`label_type`,`ref_id`),
   CONSTRAINT `fk_lj_concern` FOREIGN KEY (`concern_id`) REFERENCES `concerns` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_lj_variant` FOREIGN KEY (`variant_id`) REFERENCES `variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=87 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -973,7 +977,8 @@ CREATE TABLE `product_attributes` (
   `is_complementary` tinyint(1) NOT NULL DEFAULT '0',
   `complementary_values` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
-  KEY `idx_pattr_concern` (`concern_id`)
+  KEY `idx_pattr_concern` (`concern_id`),
+  KEY `idx_pattr_type_sort` (`attribute_type`,`sort_order`,`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `production_outward_batches`;
@@ -1773,6 +1778,8 @@ CREATE TABLE `stitching_items` (
   PRIMARY KEY (`id`),
   KEY `idx_si_stitching` (`stitching_id`),
   KEY `idx_si_variant` (`variant_id`),
+  KEY `idx_si_variant_id` (`variant_id`,`id`),
+  KEY `idx_si_variant_cat_id` (`variant_id`,`catalog_id`,`id`),
   CONSTRAINT `fk_si_stitching` FOREIGN KEY (`stitching_id`) REFERENCES `stitching_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

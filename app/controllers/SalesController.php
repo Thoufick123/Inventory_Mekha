@@ -3456,9 +3456,21 @@ class SalesController extends Controller {
 
             // Link selected production batches
             if (!empty($selectedBatches) && is_array($selectedBatches)) {
+                $batchIds = array_values(array_unique(array_filter(array_map('intval', $selectedBatches), static fn($id) => $id > 0)));
+                $batchesById = [];
+                if (!empty($batchIds)) {
+                    $ph = implode(',', array_fill(0, count($batchIds), '?'));
+                    $batchRows = DB::fetchAll(
+                        "SELECT id, total_boxes, batch_qty, variant_id FROM batches WHERE id IN ({$ph})",
+                        $batchIds
+                    );
+                    foreach ($batchRows as $br) {
+                        $batchesById[(int)$br['id']] = $br;
+                    }
+                }
                 foreach ($selectedBatches as $bId) {
                     $bId = (int)$bId;
-                    $bInfo = DB::fetch("SELECT * FROM batches WHERE id = ?", [$bId]);
+                    $bInfo = $batchesById[$bId] ?? null;
                     if ($bInfo) {
                         DB::query(
                             "INSERT INTO production_outward_batches (concern_id, outward_id, batch_id, cartons_count, pieces_count) VALUES (?, ?, ?, ?, ?)",

@@ -96,6 +96,79 @@ class StockController extends Controller {
         return '';
     }
 
+    private static function batchResolveStockLabelColors(array $variantIds): array {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn($id) => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+        $resolved = [];
+        $tables = ['qc_inspection_items', 'qc_piece_items', 'stitching_items', 'cutting_items'];
+        foreach ($tables as $tbl) {
+            $missing = array_values(array_diff($ids, array_keys($resolved)));
+            if (empty($missing)) {
+                break;
+            }
+            if (!self::hasTableColumn($tbl, 'color')) {
+                continue;
+            }
+            $ph = implode(',', array_fill(0, count($missing), '?'));
+            $rows = DB::fetchAll(
+                "SELECT t.variant_id, t.color
+                 FROM `{$tbl}` t
+                 INNER JOIN (
+                     SELECT variant_id, MAX(id) AS max_id
+                     FROM `{$tbl}`
+                     WHERE variant_id IN ({$ph}) AND color IS NOT NULL AND TRIM(color) != ''
+                     GROUP BY variant_id
+                 ) latest ON latest.max_id = t.id",
+                $missing
+            );
+            foreach ($rows as $row) {
+                $vid = (int)$row['variant_id'];
+                $val = trim((string)($row['color'] ?? ''));
+                if ($val !== '' && !isset($resolved[$vid])) {
+                    $resolved[$vid] = $val;
+                }
+            }
+        }
+        return $resolved;
+    }
+
+    private static function batchResolveStockLabelDesigns(array $variantIds): array {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn($id) => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $rows = DB::fetchAll(
+            "SELECT si.variant_id, COALESCE(NULLIF(TRIM(pbi.pattern), ''), NULLIF(TRIM(pbi.specification), '')) AS design_val
+             FROM stitching_items si
+             INNER JOIN (
+                 SELECT si2.variant_id, MAX(si2.id) AS max_id
+                 FROM stitching_items si2
+                 JOIN cutting_items ci2 ON ci2.id = si2.cutting_item_id
+                 JOIN program_rolls pr2 ON pr2.id = ci2.program_roll_id
+                 JOIN purchase_bill_items pbi2 ON pbi2.id = pr2.purchase_bill_item_id
+                 WHERE si2.variant_id IN ({$ph})
+                   AND (TRIM(COALESCE(pbi2.pattern, '')) != '' OR TRIM(COALESCE(pbi2.specification, '')) != '')
+                 GROUP BY si2.variant_id
+             ) latest ON latest.max_id = si.id
+             JOIN cutting_items ci ON ci.id = si.cutting_item_id
+             JOIN program_rolls pr ON pr.id = ci.program_roll_id
+             JOIN purchase_bill_items pbi ON pbi.id = pr.purchase_bill_item_id",
+            $ids
+        );
+        $resolved = [];
+        foreach ($rows as $row) {
+            $vid = (int)$row['variant_id'];
+            $val = trim((string)($row['design_val'] ?? ''));
+            if ($val !== '' && !isset($resolved[$vid])) {
+                $resolved[$vid] = $val;
+            }
+        }
+        return $resolved;
+    }
+
     private static function resolveStockLabelDesign(array $stock, array $variantAttributes, int $variantId): string {
         $rollDesign = DB::fetchValue(
             "SELECT COALESCE(NULLIF(TRIM(pbi.pattern), ''), NULLIF(TRIM(pbi.specification), ''))
@@ -488,6 +561,9 @@ class StockController extends Controller {
                 $hsnRates[$scopeId][$code] = $hsnRow['gst_rate'];
             }
         }
+        $allStockVariantIds = array_column($stocks, 'variant_id');
+        $preResolvedColors = self::batchResolveStockLabelColors($allStockVariantIds);
+        $preResolvedDesigns = self::batchResolveStockLabelDesigns($allStockVariantIds);
         foreach ($stocks as &$stock) {
             $variantAttributes = json_decode((string)($stock['variant_attributes'] ?? ''), true);
             $variantAttributes = is_array($variantAttributes) ? $variantAttributes : [];
@@ -539,11 +615,17 @@ class StockController extends Controller {
             $stock['resolved_gst_rate'] = is_numeric($resolvedGstRate) && (float)$resolvedGstRate >= 0 && (float)$resolvedGstRate <= 100
                 ? (float)$resolvedGstRate
                 : '';
-            $stock['resolved_color'] = self::resolveStockLabelColor(
-                $variantAttributes,
-                (int)$stock['variant_id'],
-                (string)$stock['variant_name']
-            );
+            $vidInt = (int)$stock['variant_id'];
+            $attrColor = trim((string)($variantAttributes['color'] ?? ''));
+            if ($attrColor !== '') {
+                $stock['resolved_color'] = $attrColor;
+            } elseif (isset($preResolvedColors[$vidInt])) {
+                $stock['resolved_color'] = $preResolvedColors[$vidInt];
+            } elseif (preg_match('/\(([^)]+)\)/', (string)($stock['variant_name'] ?? ''), $m)) {
+                $stock['resolved_color'] = trim($m[1]);
+            } else {
+                $stock['resolved_color'] = '';
+            }
             $stock['product_name'] = self::resolveStockDisplayName([
                 'variant_name' => $stock['variant_name'] ?? '',
                 'catalog_name' => $stock['catalog_name'] ?? '',
@@ -556,7 +638,21 @@ class StockController extends Controller {
                 'Production Stock Adjustment',
             ], true) || ($stock['stock_source'] ?? '') === 'own');
             $stock['display_name'] = $stock['product_name'];
-            $stock['design_name'] = self::resolveStockLabelDesign($stock, $variantAttributes, (int)$stock['variant_id']);
+            if (isset($preResolvedDesigns[$vidInt])) {
+                $stock['design_name'] = $preResolvedDesigns[$vidInt];
+            } else {
+                $fallbackDesign = '';
+                foreach (array_merge($variantAttributes, (array)($variantAttributes['custom_attributes'] ?? [])) as $attrName => $attrVal) {
+                    if (in_array(strtolower(trim((string)$attrName)), ['design', 'pattern'], true) && is_scalar($attrVal) && trim((string)$attrVal) !== '') {
+                        $fallbackDesign = trim((string)$attrVal);
+                        break;
+                    }
+                }
+                if ($fallbackDesign === '') {
+                    $fallbackDesign = trim((string)($stock['subcategory_name'] ?? '')) ?: (trim((string)($stock['category_name'] ?? '')) ?: '-');
+                }
+                $stock['design_name'] = $fallbackDesign;
+            }
         }
         unset($stock);
         $totalUnits = array_sum(array_column($stocks, 'qty'));
