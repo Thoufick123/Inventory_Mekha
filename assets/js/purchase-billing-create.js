@@ -1682,7 +1682,7 @@ function buildProductAddingFields(id) {
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickSubSubcategory_${id}">Item Name *</label>
-                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
+                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickBrand_${id}">Brand Name</label>
@@ -2019,8 +2019,10 @@ function updateProductAddingQuickFillHierarchy(fgId, changedTier) {
 function applyHierarchyHsn(input, categoryName, subcategoryName, itemName) {
     if (!input) return;
     const categoryId = resolveProductAddingCategoryId(categoryName);
-    const subId = categoryId && resolveProductAddingSubcategoryId(categoryId, subcategoryName);
-    const itemId = subId && resolveProductAddingSubSubcategoryId(subId, itemName);
+    const subId = (categoryId && resolveProductAddingSubcategoryId(categoryId, subcategoryName))
+        || resolveProductAddingSubcategoryId('', subcategoryName);
+    const itemId = (subId && resolveProductAddingSubSubcategoryId(subId, itemName))
+        || resolveProductAddingSubSubcategoryId('', itemName);
     const category = productAddingCategories.find(row => String(row.id) === categoryId);
     const sub = productAddingSubcategories.find(row => String(row.id) === subId);
     const item = productAddingSubSubcategories.find(row => String(row.id) === itemId);
@@ -2029,7 +2031,7 @@ function applyHierarchyHsn(input, categoryName, subcategoryName, itemName) {
     if (!code && !input.dataset.hierarchyHsn) return;
     setHsnInputValue(input, (code && findHsnMasterRow(code)) || {
         hsn_code: code,
-        gst_rate: source && source === category ? category.default_gst_rate : ''
+        gst_rate: source?.default_gst_rate ?? (source === category ? category.default_gst_rate : '')
     });
     input.dataset.hierarchyHsn = code;
 }
