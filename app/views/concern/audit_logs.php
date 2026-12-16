@@ -93,13 +93,170 @@
         </div>
     </div>
 
-    <!-- Audit Logs Table -->
+    <!-- Audit Logs: Profile-wise View (Default) & Flat Table Toggle -->
+    <?php
+    $profileGroups = [];
+    foreach ($logs as $log) {
+        $uid = (int)($log['user_id'] ?? 0);
+        $uName = trim((string)($log['user_name'] ?? '')) ?: 'Guest / System';
+        $groupKey = $uid > 0 ? 'u_' . $uid : 'guest_' . md5($uName);
+        if (!isset($profileGroups[$groupKey])) {
+            $words = preg_split('/\s+/', $uName) ?: ['U'];
+            $initials = strtoupper(substr($words[0], 0, 1) . (isset($words[1]) ? substr($words[1], 0, 1) : ''));
+            $profileGroups[$groupKey] = [
+                'key'         => $groupKey,
+                'user_id'     => $uid,
+                'name'        => $uName,
+                'initials'    => $initials ?: 'U',
+                'role'        => trim((string)($log['role_name'] ?? '')) ?: (trim((string)($log['user_email'] ?? '')) ?: 'System'),
+                'email'       => trim((string)($log['user_email'] ?? '')),
+                'last_active' => $log['created_at'] ?? '',
+                'concerns'    => [],
+                'action_counts' => [],
+                'items'       => [],
+            ];
+        }
+        $conLabel = trim((string)($log['concern_name'] ?? '')) ?: 'Platform';
+        $profileGroups[$groupKey]['concerns'][$conLabel] = true;
+        $actKey = strtoupper((string)($log['action'] ?? 'ACTION'));
+        $profileGroups[$groupKey]['action_counts'][$actKey] = ($profileGroups[$groupKey]['action_counts'][$actKey] ?? 0) + 1;
+        $profileGroups[$groupKey]['items'][] = $log;
+    }
+    ?>
+
     <div class="card border-0 shadow-sm" style="border-radius: 14px;">
-        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text text-primary me-2"></i>Audit Trail Records</h6>
-            <span class="badge bg-light text-dark border"><?= number_format((int)($pagination['total_rows'] ?? 0)) ?> Records</span>
+        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-person-lines-fill text-primary me-2"></i>Audit Trail — Profile View</h6>
+                <span class="badge bg-light text-dark border"><?= count($profileGroups) ?> Profiles</span>
+                <span class="badge bg-light text-dark border"><?= number_format((int)($pagination['total_rows'] ?? 0)) ?> Records</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <?php if (!empty($profileGroups)): ?>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnToggleAllProfiles" onclick="toggleAllAuditProfiles()">
+                        <i class="bi bi-arrows-expand me-1"></i>Expand All
+                    </button>
+                <?php endif; ?>
+                <div class="btn-group btn-group-sm" role="group" aria-label="View Mode">
+                    <button type="button" class="btn btn-primary active" id="btnViewProfile" onclick="switchAuditView('profile')">
+                        <i class="bi bi-person-badge me-1"></i>Profile
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" id="btnViewTable" onclick="switchAuditView('table')">
+                        <i class="bi bi-table me-1"></i>Table
+                    </button>
+                </div>
+            </div>
         </div>
-        <div class="table-responsive">
+
+        <!-- Profile-wise View -->
+        <div id="auditProfileView" class="p-3">
+            <?php if (empty($profileGroups)): ?>
+                <div class="text-center py-5 text-muted">No audit log records found for the current concern and filters.</div>
+            <?php else: ?>
+                <div class="d-flex flex-column gap-3">
+                    <?php $idx = 0; foreach ($profileGroups as $pg): $idx++; $collapseId = 'auditProfile_' . $idx; ?>
+                        <div class="border rounded-3 overflow-hidden bg-white shadow-sm">
+                            <div class="p-3 bg-light bg-opacity-75 d-flex flex-wrap justify-content-between align-items-center gap-2"
+                                 role="button"
+                                 data-bs-toggle="collapse"
+                                 data-bs-target="#<?= $collapseId ?>"
+                                 aria-expanded="<?= $idx === 1 ? 'true' : 'false' ?>"
+                                 style="cursor: pointer;">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle bg-primary text-white fw-bold d-flex align-items-center justify-content-center flex-shrink-0"
+                                         style="width: 42px; height: 42px; font-size: 0.9rem;">
+                                        <?= htmlspecialchars($pg['initials']) ?>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center flex-wrap gap-2">
+                                            <span class="fw-bold text-dark"><?= htmlspecialchars($pg['name']) ?></span>
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border" style="font-size: 0.72rem;"><?= htmlspecialchars($pg['role']) ?></span>
+                                            <?php foreach (array_keys($pg['concerns']) as $cName): ?>
+                                                <span class="badge bg-white text-dark border" style="font-size: 0.72rem;"><?= htmlspecialchars($cName) ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <div class="text-muted small mt-1">
+                                            <i class="bi bi-clock me-1"></i>Last activity: <?= $pg['last_active'] ? date('d M Y, h:i:s A', strtotime((string)$pg['last_active'])) : '-' ?>
+                                            <?php if ($pg['email'] !== ''): ?>
+                                                <span class="ms-2">&middot; <?= htmlspecialchars($pg['email']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center flex-wrap gap-2">
+                                    <?php foreach ($pg['action_counts'] as $aName => $aCnt): ?>
+                                        <span class="badge bg-white text-dark border" style="font-size: 0.72rem;">
+                                            <?= htmlspecialchars($aName) ?> <strong class="text-primary ms-1">&times;<?= (int)$aCnt ?></strong>
+                                        </span>
+                                    <?php endforeach; ?>
+                                    <span class="badge bg-primary rounded-pill px-2 py-1"><?= count($pg['items']) ?> Logs</span>
+                                    <i class="bi bi-chevron-down text-secondary ms-1"></i>
+                                </div>
+                            </div>
+
+                            <div id="<?= $collapseId ?>" class="collapse audit-profile-collapse <?= $idx === 1 ? 'show' : '' ?>">
+                                <div class="table-responsive border-top">
+                                    <table class="table table-sm table-hover align-middle mb-0 small">
+                                        <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem;">
+                                            <tr>
+                                                <th class="ps-3">#</th>
+                                                <th>Date &amp; Time</th>
+                                                <th>Concern</th>
+                                                <th>Action</th>
+                                                <th>Module / Table</th>
+                                                <th>IP Address</th>
+                                                <th class="text-end pe-3">Details</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach ($pg['items'] as $log):
+                                                $act = strtoupper((string)$log['action']);
+                                                $badgeClass = 'bg-secondary';
+                                                if (in_array($act, ['LOGIN', 'CONCERN_SWITCH'], true)) $badgeClass = 'bg-primary';
+                                                elseif ($act === 'LOGOUT') $badgeClass = 'bg-dark';
+                                                elseif (in_array($act, ['LOGIN_FAILED', 'DELETE', 'CANCEL', 'VOID'], true) || str_contains($act, 'DELETE') || str_contains($act, 'CANCEL')) $badgeClass = 'bg-danger';
+                                                elseif (str_contains($act, 'CREATE') || str_contains($act, 'APPROVE') || str_contains($act, 'PASS')) $badgeClass = 'bg-success';
+                                                elseif (str_contains($act, 'UPDATE') || str_contains($act, 'EDIT')) $badgeClass = 'bg-warning text-dark';
+                                            ?>
+                                                <tr>
+                                                    <td class="ps-3 font-monospace text-muted">#<?= (int)$log['id'] ?></td>
+                                                    <td class="text-nowrap">
+                                                        <span class="fw-semibold text-dark"><?= date('d M Y', strtotime((string)$log['created_at'])) ?></span>
+                                                        <span class="text-muted ms-1" style="font-size: 0.74rem;"><?= date('h:i:s A', strtotime((string)$log['created_at'])) ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars($log['concern_name'] ?: 'Platform') ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($act) ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <span class="fw-semibold text-dark"><?= htmlspecialchars($log['module_code'] ?: $log['table_name']) ?></span>
+                                                        <?php if (!empty($log['module_code']) && $log['module_code'] !== $log['table_name']): ?>
+                                                            <span class="text-muted font-monospace ms-1" style="font-size: 0.72rem;">(<?= htmlspecialchars($log['table_name']) ?>)</span>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                    <td class="font-monospace text-muted" style="font-size: 0.75rem;"><?= htmlspecialchars($log['ip_address'] ?: '-') ?></td>
+                                                    <td class="text-end pe-3">
+                                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" onclick='openAuditDetailModal(<?= json_encode($log, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="View Payload">
+                                                            <i class="bi bi-eye"></i>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Flat Table View (Toggleable) -->
+        <div id="auditTableView" class="table-responsive d-none">
             <table class="table table-hover align-middle mb-0 small">
                 <thead class="table-light text-uppercase text-secondary">
                     <tr>
@@ -230,6 +387,48 @@ function formatAuditJson(raw) {
         return JSON.stringify(parsed, null, 2);
     } catch (e) {
         return String(raw);
+    }
+}
+
+function switchAuditView(mode) {
+    const profileView = document.getElementById('auditProfileView');
+    const tableView = document.getElementById('auditTableView');
+    const btnProfile = document.getElementById('btnViewProfile');
+    const btnTable = document.getElementById('btnViewTable');
+    const btnExpand = document.getElementById('btnToggleAllProfiles');
+    if (!profileView || !tableView) return;
+
+    const isProfile = mode !== 'table';
+    profileView.classList.toggle('d-none', !isProfile);
+    tableView.classList.toggle('d-none', isProfile);
+    if (btnProfile) {
+        btnProfile.className = isProfile ? 'btn btn-primary active' : 'btn btn-outline-secondary';
+    }
+    if (btnTable) {
+        btnTable.className = isProfile ? 'btn btn-outline-secondary' : 'btn btn-primary active';
+    }
+    if (btnExpand) {
+        btnExpand.classList.toggle('d-none', !isProfile);
+    }
+}
+
+let allAuditProfilesExpanded = false;
+function toggleAllAuditProfiles() {
+    allAuditProfilesExpanded = !allAuditProfilesExpanded;
+    const panels = document.querySelectorAll('.audit-profile-collapse');
+    panels.forEach(function (el) {
+        const inst = bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
+        if (allAuditProfilesExpanded) {
+            inst.show();
+        } else {
+            inst.hide();
+        }
+    });
+    const btn = document.getElementById('btnToggleAllProfiles');
+    if (btn) {
+        btn.innerHTML = allAuditProfilesExpanded
+            ? '<i class="bi bi-arrows-collapse me-1"></i>Collapse All'
+            : '<i class="bi bi-arrows-expand me-1"></i>Expand All';
     }
 }
 
