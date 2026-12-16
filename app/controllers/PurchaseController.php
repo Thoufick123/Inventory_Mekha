@@ -2473,18 +2473,15 @@ class PurchaseController extends Controller
         }
 
         $category = $categoryId > 0 ? DB::fetch(
-            "SELECT id, name FROM categories
-             WHERE id = ?
-               AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-            [$categoryId, $concernId]
+            "SELECT id, name FROM categories WHERE id = ?",
+            [$categoryId]
         ) : null;
         if (!$category && $categoryNameInput !== '') {
             $category = DB::fetch(
                 "SELECT id, name FROM categories
                  WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
                  ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$categoryNameInput, $concernId, $concernId]
+                [$categoryNameInput, $concernId]
             );
             if ($category) {
                 $categoryId = (int) $category['id'];
@@ -2497,21 +2494,22 @@ class PurchaseController extends Controller
         $subcategory = null;
         if ($subcategoryId) {
             $subcategory = DB::fetch(
-                "SELECT id, name FROM subcategories
-                 WHERE id = ? AND category_id = ?
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)",
-                [$subcategoryId, $categoryId, $concernId]
+                "SELECT s.id, s.name FROM subcategories s
+                 JOIN categories c ON c.id = s.category_id
+                 WHERE s.id = ? AND (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))",
+                [$subcategoryId, $categoryId, $category['name']]
             );
             if (!$subcategory) {
                 throw new Exception('The selected subcategory does not belong to the chosen main category.');
             }
         } elseif ($subcategoryNameInput !== '') {
             $subcategory = DB::fetch(
-                "SELECT id, name FROM subcategories
-                 WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
-                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$categoryId, $subcategoryNameInput, $concernId, $concernId]
+                "SELECT s.id, s.name FROM subcategories s
+                 JOIN categories c ON c.id = s.category_id
+                 WHERE (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))
+                   AND LOWER(TRIM(s.name)) = LOWER(TRIM(?))
+                 ORDER BY s.concern_id = ? DESC, s.id ASC LIMIT 1",
+                [$categoryId, $category['name'], $subcategoryNameInput, $concernId]
             );
             if ($subcategory) {
                 $subcategoryId = (int) $subcategory['id'];
@@ -2526,10 +2524,10 @@ class PurchaseController extends Controller
                 throw new Exception('Choose a subcategory before selecting an Item Name.');
             }
             $subSubcategory = DB::fetch(
-                'SELECT id, name FROM sub_subcategories
-                 WHERE id = ? AND subcategory_id = ?
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)',
-                [$subSubcategoryId, $subcategoryId, $concernId]
+                'SELECT ss.id, ss.name FROM sub_subcategories ss
+                 JOIN subcategories s ON s.id = ss.subcategory_id
+                 WHERE ss.id = ? AND (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))',
+                [$subSubcategoryId, $subcategoryId, $subcategory['name']]
             );
             if (!$subSubcategory) {
                 throw new Exception('The selected Item Name does not belong to the chosen subcategory.');
@@ -2539,11 +2537,12 @@ class PurchaseController extends Controller
                 throw new Exception('Select a subcategory before selecting an Item Name.');
             }
             $subSubcategory = DB::fetch(
-                "SELECT id, name FROM sub_subcategories
-                 WHERE subcategory_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))
-                   AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
-                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$subcategoryId, $subSubcategoryNameInput, $concernId, $concernId]
+                "SELECT ss.id, ss.name FROM sub_subcategories ss
+                 JOIN subcategories s ON s.id = ss.subcategory_id
+                 WHERE (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))
+                   AND LOWER(TRIM(ss.name)) = LOWER(TRIM(?))
+                 ORDER BY ss.concern_id = ? DESC, ss.id ASC LIMIT 1",
+                [$subcategoryId, $subcategory['name'], $subSubcategoryNameInput, $concernId]
             );
             if ($subSubcategory) {
                 $subSubcategoryId = (int) $subSubcategory['id'];
