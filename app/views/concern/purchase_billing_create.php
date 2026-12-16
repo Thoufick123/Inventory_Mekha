@@ -222,6 +222,28 @@ if ($hasPrefill && !empty($existingItems)) {
 .fg-attribute-option .form-check-input {
     margin: 0;
 }
+.fg-attribute-matrix-table {
+    font-size: 0.77rem;
+}
+.fg-attribute-matrix-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 0.34rem 0.5rem;
+    white-space: nowrap;
+}
+.fg-attribute-matrix-table tbody td {
+    padding: 0.4rem 0.5rem;
+    vertical-align: top;
+    background: #fff;
+}
+.fg-attribute-matrix-table .fg-attribute-option {
+    padding: 0.2rem 0.45rem;
+    font-size: 0.76rem;
+    border-radius: 0.35rem;
+}
 .fg-quick-fill-panel {
     background: #f8fafc;
     border-top: 1px solid #e2e8f0;
@@ -932,7 +954,7 @@ if ($hasPrefill && !empty($existingItems)) {
 
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice / Bill No <span class="text-danger">*</span></label>
-                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars($invoiceNumber) ?>" required>
+                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm text-uppercase" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars(mb_strtoupper($invoiceNumber, 'UTF-8')) ?>" oninput="const s=this.selectionStart,e=this.selectionEnd;const u=this.value.toUpperCase();if(this.value!==u){this.value=u;if(s!==null&&e!==null)this.setSelectionRange(s,e);}" required>
                         <div class="invalid-feedback" id="billSupplierInvoiceFeedback" aria-live="polite">Invoice / Bill number is required.</div>
                         <div class="form-text small" id="billSupplierInvoiceStatus" aria-live="polite"></div>
                     </div>
@@ -1074,6 +1096,9 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="IGST" <?= $defaultGlobalGstType === 'IGST' ? 'selected' : '' ?>>IGST</option>
                         </select>
                     </div>
+                    <?php if (!empty($isEdit)): ?>
+                        <input type="hidden" id="globalTaxInputType" name="global_tax_input_type" value="<?= htmlspecialchars($defaultGlobalTaxInputType ?: 'Percentage') ?>">
+                    <?php else: ?>
                     <div class="col-md-1" id="globalTaxInputTypeWrap" style="<?= $defaultGlobalGstType === 'Exempted' ? 'display:none;' : '' ?>">
                         <label class="form-label small fw-semibold mb-1">Mode</label>
                         <select id="globalTaxInputType" name="global_tax_input_type" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
@@ -1081,6 +1106,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="Amount" <?= $defaultGlobalTaxInputType === 'Amount' ? 'selected' : '' ?>>₹</option>
                         </select>
                     </div>
+                    <?php endif; ?>
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
                         <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasHeaderPrefill ? ($bill['notes'] ?? '') : '') ?>">
@@ -2899,15 +2925,15 @@ function saveAndSelectHsn() {
     })
     .then(data => {
         if (data.duplicate) {
+            const dupMsg = data.message || 'This HSN code already exists in HSN Master.';
+            showInlineHsnError(dupMsg);
             if (window.Swal) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Duplicate HSN Code',
-                    text: data.message || 'This HSN code already exists.',
+                    text: dupMsg,
                     confirmButtonColor: '#d97706'
                 });
-            } else {
-                showInlineHsnError(data.message || 'This HSN code already exists.');
             }
             return;
         }
@@ -3496,10 +3522,7 @@ function getProductAddingScopedRows(rows) {
     if (!Array.isArray(rows)) return [];
     const concernId = getProductAddingConcernId();
     if (!concernId) return rows;
-    return rows.filter(row => {
-        const rowConcernId = Number(row.concern_id) || 0;
-        return rowConcernId === concernId || rowConcernId === 1 || rowConcernId === 0;
-    }).sort((a, b) => {
+    return [...rows].sort((a, b) => {
         const aMatchesConcern = Number(a.concern_id) === concernId;
         const bMatchesConcern = Number(b.concern_id) === concernId;
         return Number(bMatchesConcern) - Number(aMatchesConcern);
@@ -3507,11 +3530,7 @@ function getProductAddingScopedRows(rows) {
 }
 
 function getProductAddingScopedAttributeRows() {
-    const concernId = getProductAddingConcernId();
-    return (Array.isArray(productAddingAttributes) ? productAddingAttributes : []).filter(row => {
-        const rowConcernId = parseInt(row.concern_id, 10) || 0;
-        return !concernId || !rowConcernId || rowConcernId === 1 || rowConcernId === concernId;
-    });
+    return Array.isArray(productAddingAttributes) ? productAddingAttributes : [];
 }
 
 function getProductAddingAttributeValues(type, categoryId = '', subcategoryId = '', subSubcategoryId = '') {
@@ -3601,7 +3620,7 @@ function getProductAddingMatrixAttributeTypes() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
@@ -3614,7 +3633,7 @@ function getProductAddingOtherAttributeTypes() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     return [...new Set(getProductAddingScopedAttributeRows()
         .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
@@ -3698,7 +3717,7 @@ async function submitAddProductAttributeModal() {
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
         'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
-        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name'
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
     if (reservedTypes.includes(type)) {
         showErr('That name is reserved for a built-in product field. Use the existing field instead.');
@@ -4164,47 +4183,105 @@ function buildProductAddingAttributeSelectionControls(cardId) {
     const subcategoryId = resolveProductAddingSubcategoryId(categoryId, firstRow?.querySelector('.fg-variant-subcategory')?.value || '');
     const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '');
     const types = getProductAddingMatrixAttributeTypes();
-    return `<div class="row g-2 align-items-end mb-3" id="fgVariantAttributeSelections_${cardId}">
-        ${types.map(type => {
-            const values = getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId);
-            const label = type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase());
-            if (!values.length) {
-                return `<div class="col-md-3">
-                    <label class="form-label small fw-semibold">${escapeHtml(label)} values</label>
-                    <input type="text" class="form-control form-control-sm" data-variant-attribute-selector="${escapeHtml(type)}" placeholder="Comma-separated values">
-                </div>`;
-            }
-            return `<div class="col-md-3">
-                <div class="form-label small fw-semibold mb-1">${escapeHtml(label)} values</div>
-                <div class="fg-attribute-picker" data-variant-attribute-selector="${escapeHtml(type)}">
-                    <div class="fg-attribute-option-list">
-                        ${values.map(value => `<label class="fg-attribute-option">
-                            <input type="checkbox" class="form-check-input" data-variant-attribute-option value="${escapeHtml(value)}" onchange="updateProductAddingAttributeSelectionCount(this)">
-                            <span>${escapeHtml(value)}</span>
-                        </label>`).join('')}
-                    </div>
-                    <div class="small text-muted mt-1"><span data-selection-count>0</span> selected</div>
-                </div>
-            </div>`;
-        }).join('')}
-        <div class="col-md-auto d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-primary" onclick="generateProductAddingVariantRows(${cardId})">
-                <i class="bi bi-grid me-1"></i>Generate combinations
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-primary" onclick="openQuickAddAttributeValueModal(${cardId})">
-                <i class="bi bi-plus-circle me-1"></i>Add Value
-            </button>
-        </div>
+    const typeMeta = types.map(type => ({
+        type,
+        label: type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase()),
+        values: getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId)
+    }));
+
+    return `<div class="table-responsive border rounded-3 mb-3" id="fgVariantAttributeSelections_${cardId}">
+        <table class="table table-sm table-bordered mb-0 fg-attribute-matrix-table">
+            <thead>
+                <tr>
+                    ${typeMeta.map(item => `
+                        <th>
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span>${escapeHtml(item.label)}</span>
+                                ${item.values.length ? `
+                                    <div class="d-inline-flex align-items-center gap-2">
+                                        <span class="badge bg-light text-secondary border fw-semibold" style="font-size: 0.66rem;" data-header-selection-count="${escapeHtml(item.type)}">0/${item.values.length}</span>
+                                        <label class="d-inline-flex align-items-center gap-1 mb-0 text-muted fw-semibold" style="cursor: pointer; font-size: 0.66rem;" title="Select / Clear all ${escapeHtml(item.label)}">
+                                            <input type="checkbox" class="form-check-input m-0" style="width: 13px; height: 13px;" data-header-select-all="${escapeHtml(item.type)}" onchange="toggleAllProductAddingAttributeColumn(this, '${escapeHtml(item.type)}')">
+                                            All
+                                        </label>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </th>
+                    `).join('')}
+                    <th class="text-center" style="width: 185px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    ${typeMeta.map(item => {
+                        if (!item.values.length) {
+                            return `<td>
+                                <input type="text" class="form-control form-control-sm" data-variant-attribute-selector="${escapeHtml(item.type)}" placeholder="Comma-separated values">
+                            </td>`;
+                        }
+                        return `<td>
+                            <div class="fg-attribute-picker" data-variant-attribute-selector="${escapeHtml(item.type)}">
+                                <div class="fg-attribute-option-list">
+                                    ${item.values.map(value => `<label class="fg-attribute-option">
+                                        <input type="checkbox" class="form-check-input" data-variant-attribute-option value="${escapeHtml(value)}" onchange="updateProductAddingAttributeSelectionCount(this)">
+                                        <span>${escapeHtml(value)}</span>
+                                    </label>`).join('')}
+                                </div>
+                                <span class="d-none" data-selection-count>0</span>
+                            </div>
+                        </td>`;
+                    }).join('')}
+                    <td class="align-middle text-center">
+                        <div class="d-grid gap-1">
+                            <button type="button" class="btn btn-sm btn-primary text-nowrap" onclick="generateProductAddingVariantRows(${cardId})">
+                                <i class="bi bi-grid me-1"></i>Generate combinations
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="openQuickAddAttributeValueModal(${cardId})">
+                                <i class="bi bi-plus-circle me-1"></i>Add Value
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>`;
 }
 
 function updateProductAddingAttributeSelectionCount(input) {
     const picker = input.closest('.fg-attribute-picker');
     if (!picker) return;
-    const selected = picker.querySelectorAll('[data-variant-attribute-option]:checked').length;
+    const allOptions = Array.from(picker.querySelectorAll('[data-variant-attribute-option]'));
+    const selected = allOptions.filter(opt => opt.checked).length;
     const count = picker.querySelector('[data-selection-count]');
     if (count) count.textContent = String(selected);
     input.closest('.fg-attribute-option')?.classList.toggle('is-selected', input.checked);
+
+    const type = picker.dataset.variantAttributeSelector;
+    const container = picker.closest('[id^="fgVariantAttributeSelections_"]');
+    if (container && type) {
+        const headerBadge = container.querySelector(`[data-header-selection-count="${type}"]`);
+        if (headerBadge) headerBadge.textContent = `${selected}/${allOptions.length}`;
+        const headerAllCb = container.querySelector(`[data-header-select-all="${type}"]`);
+        if (headerAllCb) {
+            headerAllCb.checked = allOptions.length > 0 && selected === allOptions.length;
+            headerAllCb.indeterminate = selected > 0 && selected < allOptions.length;
+        }
+    }
+}
+
+function toggleAllProductAddingAttributeColumn(checkbox, type) {
+    const container = checkbox.closest('[id^="fgVariantAttributeSelections_"]');
+    const picker = container?.querySelector(`.fg-attribute-picker[data-variant-attribute-selector="${type}"]`);
+    if (!picker) return;
+    const options = Array.from(picker.querySelectorAll('[data-variant-attribute-option]'));
+    options.forEach(opt => {
+        opt.checked = checkbox.checked;
+        opt.closest('.fg-attribute-option')?.classList.toggle('is-selected', opt.checked);
+    });
+    if (options.length) {
+        updateProductAddingAttributeSelectionCount(options[0]);
+    }
 }
 
 function refreshProductAddingAttributeSelectors() {
@@ -5824,32 +5901,46 @@ function syncGlobalTaxControlsToAllRows() {
     const wrap = document.getElementById('globalTaxInputTypeWrap');
     if (wrap) wrap.style.display = gstType === 'Exempted' ? 'none' : '';
 
+    const syncRowTaxGroup = (card, prefix) => {
+        const taxModeEl = card.querySelector(`.${prefix}-input-tax-mode`);
+        const gstEl = card.querySelector(`.${prefix}-input-gst`);
+        const taxTypeEl = card.querySelector(`.${prefix}-input-tax-type`);
+        if (taxModeEl) taxModeEl.value = taxMode;
+        if (taxTypeEl) taxTypeEl.value = taxInputType;
+
+        const hsnEl = card.querySelector(`.${prefix}-input-hsn`);
+        const hsnRate = parseFloat(hsnEl?.dataset?.hsnGstRate ?? '');
+        const hasHsnRate = Number.isFinite(hsnRate) && hsnRate > 0;
+        const currentRowGstType = gstEl?.value || 'Exempted';
+
+        if (gstEl) {
+            if (!(gstType === 'Exempted' && hasHsnRate && currentRowGstType !== 'Exempted')) {
+                gstEl.value = gstType;
+            }
+        }
+        if (taxInputType === 'Percentage' && hasHsnRate && (gstEl?.value || 'Exempted') !== 'Exempted') {
+            applyHsnRateToGstInputs(card, prefix);
+        }
+    };
+
     document.querySelectorAll('.roll-card').forEach(card => {
         const id = card.id.replace('rollCard_', '');
-        if (card.querySelector('.roll-input-tax-mode')) card.querySelector('.roll-input-tax-mode').value = taxMode;
-        if (card.querySelector('.roll-input-gst')) card.querySelector('.roll-input-gst').value = gstType;
-        if (card.querySelector('.roll-input-tax-type')) card.querySelector('.roll-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'roll');
         onRollGstTypeChange(id);
     });
     document.querySelectorAll('.other-card').forEach(card => {
         const id = card.id.replace('otherCard_', '');
-        if (card.querySelector('.other-input-tax-mode')) card.querySelector('.other-input-tax-mode').value = taxMode;
-        if (card.querySelector('.other-input-gst')) card.querySelector('.other-input-gst').value = gstType;
-        if (card.querySelector('.other-input-tax-type')) card.querySelector('.other-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'other');
         onOtherGstTypeChange(id);
     });
     document.querySelectorAll('.finished-card').forEach(card => {
         const id = card.id.replace('finishedCard_', '');
-        if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = taxMode;
-        if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = gstType;
-        if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'fg');
         if (typeof onFinishedGstTypeChange === 'function') onFinishedGstTypeChange(id);
     });
     document.querySelectorAll('.simple-purchase-card').forEach(card => {
         const id = card.id.replace('simpleCard_', '');
-        if (card.querySelector('.simple-input-tax-mode')) card.querySelector('.simple-input-tax-mode').value = taxMode;
-        if (card.querySelector('.simple-input-gst')) card.querySelector('.simple-input-gst').value = gstType;
-        if (card.querySelector('.simple-input-tax-type')) card.querySelector('.simple-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'simple');
         onSimpleGstTypeChange(id);
     });
 }

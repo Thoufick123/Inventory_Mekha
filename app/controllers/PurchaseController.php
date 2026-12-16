@@ -514,12 +514,11 @@ class PurchaseController extends Controller
         if ($cid) {
             $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name, price, size FROM variants WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
-            $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
         } else {
             $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, concern_id, product_code, name, price, size FROM variants WHERE status = 'active' ORDER BY name ASC");
-            $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
         }
+        $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
 
         $allConcerns = [];
         if (Auth::isSuperAdmin()) {
@@ -670,12 +669,11 @@ class PurchaseController extends Controller
         if ($cid) {
             $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, product_code, name, price, size FROM variants WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]);
-            $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' AND (concern_id = ? OR concern_id IS NULL) ORDER BY hsn_code ASC", [$cid]);
         } else {
             $suppliers = DB::fetchAll("SELECT id, concern_id, code, name, company_name, phone, email, gstin, address, district, state FROM suppliers WHERE status = 'active' ORDER BY name ASC");
             $variants = DB::fetchAll("SELECT id, concern_id, product_code, name, price, size FROM variants WHERE status = 'active' ORDER BY name ASC");
-            $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
         }
+        $hsnList = DB::fetchAll("SELECT code_type, hsn_code, description, category, gst_rate, rate_note FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY hsn_code ASC");
 
         $allConcerns = [];
         if (Auth::isSuperAdmin()) {
@@ -696,10 +694,7 @@ class PurchaseController extends Controller
             $subcategories = DB::fetchAll("SELECT sub.*, con.name AS concern_name, con.code AS concern_code FROM subcategories sub LEFT JOIN concerns con ON con.id = sub.concern_id WHERE sub.status = 'active' ORDER BY sub.name ASC");
             $subSubcategories = DB::fetchAll("SELECT ssub.*, con.name AS concern_name, con.code AS concern_code FROM sub_subcategories ssub LEFT JOIN concerns con ON con.id = ssub.concern_id WHERE ssub.status = 'active' ORDER BY ssub.name ASC");
             $productAttributes = DB::fetchAll(
-                $cid
-                    ? 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL ORDER BY attribute_type, sort_order'
-                    : 'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes ORDER BY attribute_type, sort_order',
-                $cid ? [$cid] : []
+                'SELECT concern_id, category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value FROM product_attributes ORDER BY attribute_type, sort_order'
             );
         }
 
@@ -764,9 +759,9 @@ class PurchaseController extends Controller
             $existing = DB::fetch(
                 'SELECT id, concern_id, code_type, hsn_code, description, category, gst_rate, rate_note
                  FROM hsn_masters
-                 WHERE is_active = 1 AND code_type = ? AND hsn_code = ? AND (concern_id = ? OR concern_id IS NULL)
-                 ORDER BY concern_id DESC LIMIT 1',
-                [$codeType, $code, $cid]
+                 WHERE is_active = 1 AND code_type = ? AND hsn_code = ?
+                 ORDER BY concern_id IS NULL DESC, concern_id ASC LIMIT 1',
+                [$codeType, $code]
             );
 
             if ($existing) {
@@ -1463,7 +1458,7 @@ class PurchaseController extends Controller
             'category_name', 'subcategory_name', 'sub_subcategory_name', 'catalog_gst_rate',
             'tax_mode', 'gst', 'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst',
             'mrp', 'selling_price', 'purchase_cost', 'weight', 'catalog_style_name', 'variant_name',
-            'purchase_date', 'expiry_date', 'variants',
+            'purchase_date', 'expiry_date', 'variants', 'brand_name',
         ];
         $customAttributes = [];
         foreach ($f as $key => $value) {
@@ -1532,7 +1527,7 @@ class PurchaseController extends Controller
         }
 
         $billDate = !empty($_POST['bill_date']) ? $_POST['bill_date'] : date('Y-m-d');
-        $supplierInvoiceNo = trim($_POST['supplier_invoice_no'] ?? '');
+        $supplierInvoiceNo = mb_strtoupper(trim((string) ($_POST['supplier_invoice_no'] ?? '')), 'UTF-8');
         if (empty($supplierInvoiceNo)) {
             $this->flash('error', 'Invoice / Bill Number is required.');
             $this->redirect($createRedirect);
@@ -1901,6 +1896,7 @@ class PurchaseController extends Controller
                             'variant_name',
                             'purchase_date',
                             'expiry_date',
+                            'brand_name',
                         ];
                         foreach ($f as $key => $value) {
                             if (in_array((string) $key, $reservedFields, true) || !is_scalar($value)) {
@@ -2880,9 +2876,9 @@ class PurchaseController extends Controller
         $billDate = !empty($_POST['bill_date']) ? $_POST['bill_date'] : $bill['bill_date'];
         $isDirectStockBill = str_starts_with((string) ($bill['bill_no'] ?? ''), 'STK-')
             || stripos((string) ($bill['notes'] ?? ''), 'Direct Purchase Stock Entry') !== false;
-        $supplierInvoiceNo = trim($_POST['supplier_invoice_no'] ?? '');
+        $supplierInvoiceNo = mb_strtoupper(trim((string) ($_POST['supplier_invoice_no'] ?? '')), 'UTF-8');
         if ($supplierInvoiceNo === '' && $isDirectStockBill && !empty($bill['bill_no'])) {
-            $supplierInvoiceNo = trim((string) $bill['bill_no']);
+            $supplierInvoiceNo = mb_strtoupper(trim((string) $bill['bill_no']), 'UTF-8');
         }
         if (empty($supplierInvoiceNo)) {
             $this->flash('error', 'Invoice / Bill Number is required.');

@@ -171,13 +171,36 @@ class CatalogMappingController extends Controller
                 'SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name FROM subcategories s JOIN categories c ON s.category_id = c.id ORDER BY s.name ASC, (s.concern_id = ?) DESC, s.id ASC',
                 [$cid]
             );
-            $attributes = DB::fetchAll(
-                'SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC'
+            $rawAttributes = DB::fetchAll(
+                'SELECT * FROM product_attributes ORDER BY attribute_type ASC, (concern_id = ?) DESC, sort_order ASC, id ASC',
+                [$cid]
             );
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
             $rawSubcategories = DB::fetchAll('SELECT s.*, c.default_hsn AS category_hsn, c.name AS category_name, con.name AS concern_name, con.code AS concern_code FROM subcategories s JOIN categories c ON s.category_id = c.id LEFT JOIN concerns con ON con.id = s.concern_id ORDER BY s.name ASC, con.id ASC');
-            $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
+            $rawAttributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC, id ASC');
+        }
+
+        $attributes = [];
+        $seenAttrValues = [];
+        foreach ($rawAttributes as $attrRow) {
+            $aType = strtolower(trim((string) ($attrRow['attribute_type'] ?? '')));
+            $splitVals = array_values(array_filter(array_map('trim', preg_split('/[,;|]+/', (string) ($attrRow['attribute_value'] ?? '')))));
+            if (empty($splitVals)) {
+                continue;
+            }
+            $uniqueVals = [];
+            foreach ($splitVals as $sv) {
+                $normVal = strtolower($sv);
+                if (!isset($seenAttrValues[$aType][$normVal])) {
+                    $seenAttrValues[$aType][$normVal] = true;
+                    $uniqueVals[] = $sv;
+                }
+            }
+            if (!empty($uniqueVals)) {
+                $attrRow['attribute_value'] = implode(', ', $uniqueVals);
+                $attributes[] = $attrRow;
+            }
         }
 
         $categories = [];
@@ -220,14 +243,18 @@ class CatalogMappingController extends Controller
                           COALESCE(con.name, 'Global') AS concern_name
                    FROM hsn_masters hm
                    LEFT JOIN concerns con ON con.id = hm.concern_id
-                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'";
-        $hsnParams = [];
-        if ($cid) {
-            $hsnSql .= ' AND (hm.concern_id = ? OR hm.concern_id IS NULL)';
-            $hsnParams[] = $cid;
+                   WHERE hm.is_active = 1 AND hm.code_type = 'HSN'
+                   ORDER BY hm.hsn_code ASC" . ($cid ? ', (hm.concern_id = ?) DESC' : '') . ", hm.concern_id IS NULL DESC, hm.concern_id ASC";
+        $rawHsnCodes = DB::fetchAll($hsnSql, $cid ? [$cid] : []);
+        $hsnCodes = [];
+        $seenHsn = [];
+        foreach ($rawHsnCodes as $hsnRow) {
+            $hKey = strtoupper(trim((string) ($hsnRow['hsn_code'] ?? '')));
+            if ($hKey !== '' && !isset($seenHsn[$hKey])) {
+                $seenHsn[$hKey] = true;
+                $hsnCodes[] = $hsnRow;
+            }
         }
-        $hsnSql .= ' ORDER BY hm.hsn_code ASC, hm.concern_id IS NULL DESC, hm.concern_id ASC';
-        $hsnCodes = DB::fetchAll($hsnSql, $hsnParams);
 
         $hsnCategories = array_values(array_filter(array_unique(array_column($hsnCodes, 'category'))));
         sort($hsnCategories);
@@ -936,9 +963,7 @@ class CatalogMappingController extends Controller
     private function syncMappingAttributes(int $concernId, array $valuesByType): void
     {
         $existingRows = DB::fetchAll(
-            'SELECT attribute_type, attribute_value FROM product_attributes
-             WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL',
-            [$concernId]
+            'SELECT attribute_type, attribute_value FROM product_attributes'
         );
         $knownValues = [];
         foreach ($existingRows as $row) {
@@ -1288,8 +1313,8 @@ class CatalogMappingController extends Controller
 
         try {
             $existingAttrs = DB::fetchAll(
-                'SELECT attribute_value FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
-                [$cid, $type]
+                'SELECT attribute_value FROM product_attributes WHERE LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
+                [$type]
             );
             $existingValues = [];
             foreach ($existingAttrs as $existingAttr) {
@@ -1859,14 +1884,14 @@ class CatalogMappingController extends Controller
 
         try {
             // Check duplicate
-            $dupSql = 'SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND '
-                . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
-            $dupParams = $concernId === null ? [$hsnCode, $codeType] : [$hsnCode, $codeType, $concernId];
-            $existing = DB::fetch($dupSql, $dupParams);
+            $existing = DB::fetch(
+                'SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? ORDER BY is_active DESC, id ASC LIMIT 1',
+                [$hsnCode, $codeType]
+            );
 
             if ($existing) {
                 if ((int) $existing['is_active'] === 1) {
-                    throw new Exception("The {$codeType} code '{$hsnCode}' already exists for this scope.");
+                    throw new Exception("The {$codeType} code '{$hsnCode}' already exists in HSN Master.");
                 } else {
                     // Reactivate and update
                     DB::query('UPDATE hsn_masters SET is_active = 1, description = ?, category = ?, gst_rate = ? WHERE id = ?', [

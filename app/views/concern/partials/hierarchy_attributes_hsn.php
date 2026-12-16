@@ -446,6 +446,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         <td>
                                             <div class="d-flex flex-wrap gap-1.5">
                                                 <?php
+                                                $seenTypeChips = [];
                                                 foreach ($typeAttrs as $sa):
                                                     $rowCompVals = json_decode((string) ($sa['complementary_values'] ?? ''), true);
                                                     $rowCompVals = is_array($rowCompVals) ? $rowCompVals : [];
@@ -454,6 +455,11 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                         $sv = trim($sv);
                                                         if ($sv === '')
                                                             continue;
+                                                        $normChip = strtolower($sv);
+                                                        if (isset($seenTypeChips[$normChip])) {
+                                                            continue;
+                                                        }
+                                                        $seenTypeChips[$normChip] = true;
                                                         $isValComp = !empty($sa['is_complementary']);
                                                         if (!$isValComp) {
                                                             foreach ($rowCompVals as $rcv) {

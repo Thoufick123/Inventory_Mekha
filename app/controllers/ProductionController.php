@@ -483,15 +483,8 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $sql = "SELECT id, name, code FROM subcategories WHERE category_id = ? AND status = 'active'";
-        $params = [$catId];
-        if ($cid) {
-            $sql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-            $params[] = $cid;
-        }
-        $sql .= " ORDER BY name ASC";
-
-        $rows = DB::fetchAll($sql, $params);
+        $sql = "SELECT id, name, code FROM subcategories WHERE category_id = ? AND status = 'active' ORDER BY name ASC";
+        $rows = DB::fetchAll($sql, [$catId]);
         echo json_encode(['success' => true, 'data' => $rows]);
         exit;
     }
@@ -507,15 +500,8 @@ class ProductionController extends Controller {
             exit;
         }
 
-        $sql = "SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND status = 'active'";
-        $params = [$subcatId];
-        if ($cid) {
-            $sql .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-            $params[] = $cid;
-        }
-        $sql .= " ORDER BY name ASC";
-
-        $rows = DB::fetchAll($sql, $params);
+        $sql = "SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND status = 'active' ORDER BY name ASC";
+        $rows = DB::fetchAll($sql, [$subcatId]);
         echo json_encode(['success' => true, 'data' => $rows]);
         exit;
     }
@@ -797,11 +783,6 @@ class ProductionController extends Controller {
         $where = "attribute_type = 'size'";
         $params = [];
 
-        if ($concernId) {
-            $where .= " AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)";
-            $params[] = $concernId;
-        }
-
         return DB::fetchAll(
             "SELECT category_id, subcategory_id, sub_sub_category_id, attribute_type, attribute_value
              FROM product_attributes
@@ -934,12 +915,11 @@ class ProductionController extends Controller {
         }
         unset($r);
 
-        // Load Categories for 3-tier hierarchy
+        // Load Categories for 3-tier hierarchy (global across concerns)
+        $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
         if ($cid) {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status = 'active' ORDER BY name ASC", [$cid]);
             $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) AND status != 'inactive' ORDER BY id DESC", [$cid]);
         } else {
-            $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
             $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND status != 'inactive' ORDER BY id DESC");
         }
         $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
@@ -1949,9 +1929,9 @@ class ProductionController extends Controller {
         $catWhere = $cid ? "(concern_id = ? OR concern_id = 1 OR concern_id IS NULL)" : "1=1";
         $catParams = $cid ? [$cid] : [];
 
-        $categories = DB::fetchAll("SELECT * FROM categories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
-        $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
-        $subSubcategories = DB::fetchAll("SELECT * FROM sub_subcategories WHERE {$catWhere} AND status = 'active' ORDER BY name ASC", $catParams);
+        $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
+        $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
+        $subSubcategories = DB::fetchAll("SELECT * FROM sub_subcategories WHERE status = 'active' ORDER BY name ASC");
         $catalogs = DB::fetchAll("SELECT id, style_code, short_code, name, sizes, category_id, subcategory_id, sub_sub_category_id FROM catalogs WHERE source_module = 'production_catalog' AND {$catWhere} AND status != 'inactive' ORDER BY id DESC", $catParams);
         $hierarchyAttributes = $this->getProgramHierarchySizeAttributes($cid);
 
