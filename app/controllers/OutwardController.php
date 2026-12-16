@@ -531,6 +531,11 @@ class OutwardController extends Controller {
         ", [$currentConcernId]);
 
         // Outward dispatch consumes Main Store stock for the variant's concern.
+        $stockVariantsParams = [];
+        $stockConcernCond = $cid ? "s.concern_id = ?" : "s.concern_id = v.concern_id";
+        if ($cid) {
+            $stockVariantsParams[] = $cid;
+        }
         $stockVariantsSql = "
             SELECT v.id, v.concern_id, v.product_code, v.name, v.size, v.price, v.mrp, v.attributes,
                    COALESCE(c_cat.name, '') AS category_name,
@@ -539,7 +544,7 @@ class OutwardController extends Controller {
                    COALESCE((
                        SELECT SUM(s.qty)
                        FROM stocks s
-                       WHERE s.concern_id = v.concern_id
+                       WHERE {$stockConcernCond}
                          AND s.variant_id = v.id
                          AND s.location IN ('Main Store', 'Main Store (WH-01)')
                    ), 0) AS stock_qty
@@ -548,13 +553,7 @@ class OutwardController extends Controller {
             LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
             LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
             LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
-            WHERE v.status = 'active'";
-        $stockVariantsParams = [];
-        if ($cid) {
-            $stockVariantsSql .= " AND v.concern_id = ?";
-            $stockVariantsParams[] = $cid;
-        }
-        $stockVariantsSql .= "
+            WHERE v.status = 'active'
             HAVING stock_qty > 0
             ORDER BY v.name ASC
             LIMIT 500

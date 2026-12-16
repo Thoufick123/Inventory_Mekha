@@ -242,8 +242,8 @@
                                                         <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($act) ?></span>
                                                     </td>
                                                     <td>
-                                                        <span class="fw-semibold text-dark"><?= htmlspecialchars($log['module_code'] ?: $log['table_name']) ?></span>
-                                                        <?php if (!empty($log['module_code']) && $log['module_code'] !== $log['table_name']): ?>
+                                                        <span class="fw-semibold text-dark"><?= htmlspecialchars(($log['module_code'] ?? '') ?: ($log['table_name'] ?? '-')) ?></span>
+                                                        <?php if (!empty($log['module_code']) && $log['module_code'] !== ($log['table_name'] ?? '')): ?>
                                                             <span class="text-muted font-monospace ms-1" style="font-size: 0.72rem;">(<?= htmlspecialchars($log['table_name']) ?>)</span>
                                                         <?php endif; ?>
                                                     </td>
@@ -313,8 +313,8 @@
                                     <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($act) ?></span>
                                 </td>
                                 <td>
-                                    <div class="fw-semibold text-dark"><?= htmlspecialchars($log['module_code'] ?: $log['table_name']) ?></div>
-                                    <?php if (!empty($log['module_code']) && $log['module_code'] !== $log['table_name']): ?>
+                                    <div class="fw-semibold text-dark"><?= htmlspecialchars(($log['module_code'] ?? '') ?: ($log['table_name'] ?? '-')) ?></div>
+                                    <?php if (!empty($log['module_code']) && $log['module_code'] !== ($log['table_name'] ?? '')): ?>
                                         <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($log['table_name']) ?></div>
                                     <?php endif; ?>
                                 </td>
