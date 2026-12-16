@@ -759,9 +759,9 @@ class PurchaseController extends Controller
             $existing = DB::fetch(
                 'SELECT id, concern_id, code_type, hsn_code, description, category, gst_rate, rate_note
                  FROM hsn_masters
-                 WHERE is_active = 1 AND code_type = ? AND hsn_code = ? AND (concern_id = ? OR concern_id IS NULL)
-                 ORDER BY concern_id DESC LIMIT 1',
-                [$codeType, $code, $cid]
+                 WHERE is_active = 1 AND code_type = ? AND hsn_code = ?
+                 ORDER BY concern_id IS NULL DESC, concern_id ASC LIMIT 1',
+                [$codeType, $code]
             );
 
             if ($existing) {

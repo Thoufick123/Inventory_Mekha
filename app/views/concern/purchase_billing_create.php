@@ -2925,15 +2925,15 @@ function saveAndSelectHsn() {
     })
     .then(data => {
         if (data.duplicate) {
+            const dupMsg = data.message || 'This HSN code already exists in HSN Master.';
+            showInlineHsnError(dupMsg);
             if (window.Swal) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Duplicate HSN Code',
-                    text: data.message || 'This HSN code already exists.',
+                    text: dupMsg,
                     confirmButtonColor: '#d97706'
                 });
-            } else {
-                showInlineHsnError(data.message || 'This HSN code already exists.');
             }
             return;
         }

@@ -1884,14 +1884,14 @@ class CatalogMappingController extends Controller
 
         try {
             // Check duplicate
-            $dupSql = 'SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? AND '
-                . ($concernId === null ? 'concern_id IS NULL' : 'concern_id = ?');
-            $dupParams = $concernId === null ? [$hsnCode, $codeType] : [$hsnCode, $codeType, $concernId];
-            $existing = DB::fetch($dupSql, $dupParams);
+            $existing = DB::fetch(
+                'SELECT id, is_active FROM hsn_masters WHERE hsn_code = ? AND code_type = ? ORDER BY is_active DESC, id ASC LIMIT 1',
+                [$hsnCode, $codeType]
+            );
 
             if ($existing) {
                 if ((int) $existing['is_active'] === 1) {
-                    throw new Exception("The {$codeType} code '{$hsnCode}' already exists for this scope.");
+                    throw new Exception("The {$codeType} code '{$hsnCode}' already exists in HSN Master.");
                 } else {
                     // Reactivate and update
                     DB::query('UPDATE hsn_masters SET is_active = 1, description = ?, category = ?, gst_rate = ? WHERE id = ?', [
