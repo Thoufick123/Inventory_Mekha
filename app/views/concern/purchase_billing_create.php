@@ -222,6 +222,28 @@ if ($hasPrefill && !empty($existingItems)) {
 .fg-attribute-option .form-check-input {
     margin: 0;
 }
+.fg-attribute-matrix-table {
+    font-size: 0.77rem;
+}
+.fg-attribute-matrix-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 0.34rem 0.5rem;
+    white-space: nowrap;
+}
+.fg-attribute-matrix-table tbody td {
+    padding: 0.4rem 0.5rem;
+    vertical-align: top;
+    background: #fff;
+}
+.fg-attribute-matrix-table .fg-attribute-option {
+    padding: 0.2rem 0.45rem;
+    font-size: 0.76rem;
+    border-radius: 0.35rem;
+}
 .fg-quick-fill-panel {
     background: #f8fafc;
     border-top: 1px solid #e2e8f0;
@@ -4161,47 +4183,105 @@ function buildProductAddingAttributeSelectionControls(cardId) {
     const subcategoryId = resolveProductAddingSubcategoryId(categoryId, firstRow?.querySelector('.fg-variant-subcategory')?.value || '');
     const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '');
     const types = getProductAddingMatrixAttributeTypes();
-    return `<div class="row g-2 align-items-end mb-3" id="fgVariantAttributeSelections_${cardId}">
-        ${types.map(type => {
-            const values = getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId);
-            const label = type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase());
-            if (!values.length) {
-                return `<div class="col-md-3">
-                    <label class="form-label small fw-semibold">${escapeHtml(label)} values</label>
-                    <input type="text" class="form-control form-control-sm" data-variant-attribute-selector="${escapeHtml(type)}" placeholder="Comma-separated values">
-                </div>`;
-            }
-            return `<div class="col-md-3">
-                <div class="form-label small fw-semibold mb-1">${escapeHtml(label)} values</div>
-                <div class="fg-attribute-picker" data-variant-attribute-selector="${escapeHtml(type)}">
-                    <div class="fg-attribute-option-list">
-                        ${values.map(value => `<label class="fg-attribute-option">
-                            <input type="checkbox" class="form-check-input" data-variant-attribute-option value="${escapeHtml(value)}" onchange="updateProductAddingAttributeSelectionCount(this)">
-                            <span>${escapeHtml(value)}</span>
-                        </label>`).join('')}
-                    </div>
-                    <div class="small text-muted mt-1"><span data-selection-count>0</span> selected</div>
-                </div>
-            </div>`;
-        }).join('')}
-        <div class="col-md-auto d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-primary" onclick="generateProductAddingVariantRows(${cardId})">
-                <i class="bi bi-grid me-1"></i>Generate combinations
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-primary" onclick="openQuickAddAttributeValueModal(${cardId})">
-                <i class="bi bi-plus-circle me-1"></i>Add Value
-            </button>
-        </div>
+    const typeMeta = types.map(type => ({
+        type,
+        label: type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase()),
+        values: getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId)
+    }));
+
+    return `<div class="table-responsive border rounded-3 mb-3" id="fgVariantAttributeSelections_${cardId}">
+        <table class="table table-sm table-bordered mb-0 fg-attribute-matrix-table">
+            <thead>
+                <tr>
+                    ${typeMeta.map(item => `
+                        <th>
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span>${escapeHtml(item.label)}</span>
+                                ${item.values.length ? `
+                                    <div class="d-inline-flex align-items-center gap-2">
+                                        <span class="badge bg-light text-secondary border fw-semibold" style="font-size: 0.66rem;" data-header-selection-count="${escapeHtml(item.type)}">0/${item.values.length}</span>
+                                        <label class="d-inline-flex align-items-center gap-1 mb-0 text-muted fw-semibold" style="cursor: pointer; font-size: 0.66rem;" title="Select / Clear all ${escapeHtml(item.label)}">
+                                            <input type="checkbox" class="form-check-input m-0" style="width: 13px; height: 13px;" data-header-select-all="${escapeHtml(item.type)}" onchange="toggleAllProductAddingAttributeColumn(this, '${escapeHtml(item.type)}')">
+                                            All
+                                        </label>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </th>
+                    `).join('')}
+                    <th class="text-center" style="width: 185px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    ${typeMeta.map(item => {
+                        if (!item.values.length) {
+                            return `<td>
+                                <input type="text" class="form-control form-control-sm" data-variant-attribute-selector="${escapeHtml(item.type)}" placeholder="Comma-separated values">
+                            </td>`;
+                        }
+                        return `<td>
+                            <div class="fg-attribute-picker" data-variant-attribute-selector="${escapeHtml(item.type)}">
+                                <div class="fg-attribute-option-list">
+                                    ${item.values.map(value => `<label class="fg-attribute-option">
+                                        <input type="checkbox" class="form-check-input" data-variant-attribute-option value="${escapeHtml(value)}" onchange="updateProductAddingAttributeSelectionCount(this)">
+                                        <span>${escapeHtml(value)}</span>
+                                    </label>`).join('')}
+                                </div>
+                                <span class="d-none" data-selection-count>0</span>
+                            </div>
+                        </td>`;
+                    }).join('')}
+                    <td class="align-middle text-center">
+                        <div class="d-grid gap-1">
+                            <button type="button" class="btn btn-sm btn-primary text-nowrap" onclick="generateProductAddingVariantRows(${cardId})">
+                                <i class="bi bi-grid me-1"></i>Generate combinations
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="openQuickAddAttributeValueModal(${cardId})">
+                                <i class="bi bi-plus-circle me-1"></i>Add Value
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>`;
 }
 
 function updateProductAddingAttributeSelectionCount(input) {
     const picker = input.closest('.fg-attribute-picker');
     if (!picker) return;
-    const selected = picker.querySelectorAll('[data-variant-attribute-option]:checked').length;
+    const allOptions = Array.from(picker.querySelectorAll('[data-variant-attribute-option]'));
+    const selected = allOptions.filter(opt => opt.checked).length;
     const count = picker.querySelector('[data-selection-count]');
     if (count) count.textContent = String(selected);
     input.closest('.fg-attribute-option')?.classList.toggle('is-selected', input.checked);
+
+    const type = picker.dataset.variantAttributeSelector;
+    const container = picker.closest('[id^="fgVariantAttributeSelections_"]');
+    if (container && type) {
+        const headerBadge = container.querySelector(`[data-header-selection-count="${type}"]`);
+        if (headerBadge) headerBadge.textContent = `${selected}/${allOptions.length}`;
+        const headerAllCb = container.querySelector(`[data-header-select-all="${type}"]`);
+        if (headerAllCb) {
+            headerAllCb.checked = allOptions.length > 0 && selected === allOptions.length;
+            headerAllCb.indeterminate = selected > 0 && selected < allOptions.length;
+        }
+    }
+}
+
+function toggleAllProductAddingAttributeColumn(checkbox, type) {
+    const container = checkbox.closest('[id^="fgVariantAttributeSelections_"]');
+    const picker = container?.querySelector(`.fg-attribute-picker[data-variant-attribute-selector="${type}"]`);
+    if (!picker) return;
+    const options = Array.from(picker.querySelectorAll('[data-variant-attribute-option]'));
+    options.forEach(opt => {
+        opt.checked = checkbox.checked;
+        opt.closest('.fg-attribute-option')?.classList.toggle('is-selected', opt.checked);
+    });
+    if (options.length) {
+        updateProductAddingAttributeSelectionCount(options[0]);
+    }
 }
 
 function refreshProductAddingAttributeSelectors() {
