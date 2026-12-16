@@ -129,8 +129,8 @@ class Auth {
         // Real-time active status check to immediately evict deactivated users
         try {
             $userId = (int)$_SESSION['user']['id'];
-            $userStatus = DB::fetchValue("SELECT status FROM users WHERE id = ?", [$userId]);
-            if ($userStatus !== 'active') {
+            $freshUser = DB::fetch("SELECT role_id, concern_id, status FROM users WHERE id = ?", [$userId]);
+            if (!$freshUser || $freshUser['status'] !== 'active') {
                 self::logout();
                 return false;
             }
@@ -147,16 +147,9 @@ class Auth {
             // Real-time user state & permission refresh so permission/role changes take effect immediately without re-login
             if (!self::isSuperAdmin()) {
                 self::ensurePermissionsSchema();
-                $freshUser = DB::fetch("SELECT role_id, concern_id, status FROM users WHERE id = ?", [$userId]);
-                if ($freshUser) {
-                    if ($freshUser['status'] !== 'active') {
-                        self::logout();
-                        return false;
-                    }
-                    $_SESSION['user']['role_id'] = (int)$freshUser['role_id'];
-                    if (!empty($_SESSION['concern']['id'])) {
-                        $_SESSION['user']['concern_id'] = (int)$_SESSION['concern']['id'];
-                    }
+                $_SESSION['user']['role_id'] = (int)$freshUser['role_id'];
+                if (!empty($_SESSION['concern']['id'])) {
+                    $_SESSION['user']['concern_id'] = (int)$_SESSION['concern']['id'];
                 }
                 self::loadPermissions($userId, (int)($_SESSION['user']['role_id'] ?? 0));
                 self::$permissionsRefreshed = true;
@@ -335,7 +328,11 @@ class Auth {
     }
 
     public static function allConcerns(): array {
-        return DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
+        static $cache = null;
+        if ($cache === null) {
+            $cache = DB::fetchAll("SELECT id, name, code, status FROM concerns WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
+        }
+        return $cache;
     }
 
     /**
@@ -608,7 +605,11 @@ class Auth {
         }
         $selectedId = self::concernId();
         if ($selectedId) {
-            return DB::fetch("SELECT id, name, code, logo FROM concerns WHERE id = ?", [$selectedId]);
+            static $cache = [];
+            if (!array_key_exists($selectedId, $cache)) {
+                $cache[$selectedId] = DB::fetch("SELECT id, name, code, logo FROM concerns WHERE id = ?", [$selectedId]);
+            }
+            return $cache[$selectedId];
         }
         return null;
     }
