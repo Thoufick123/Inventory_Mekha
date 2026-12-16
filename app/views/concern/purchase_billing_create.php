@@ -454,11 +454,16 @@ if ($hasPrefill && !empty($existingItems)) {
         <section class="card border-0 shadow-sm rounded-3 mb-3">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
                 <h6 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Purchase &amp; Supplier Details</h6>
-                <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
-                    <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary pa-btn-xs" title="Edit Product Adding Bill">
-                        <i class="bi bi-pencil-square me-1"></i>Edit bill
+                <div class="d-flex align-items-center gap-2">
+                    <a href="<?= \App\Core\Controller::url('/m/product_adding') ?>" class="btn btn-sm btn-outline-secondary pa-btn-xs" title="Back to Product Adding">
+                        <i class="bi bi-arrow-left me-1"></i>Back
                     </a>
-                <?php endif; ?>
+                    <?php if ($canEditSavedBill && (!$isProductAddingForm || !$savedBillHasStock)): ?>
+                        <a href="<?= \App\Core\Controller::url($savedBillEditUrl . (int) $savedBill['id']) ?>" class="btn btn-sm btn-outline-primary pa-btn-xs" title="Edit Product Adding Bill">
+                            <i class="bi bi-pencil-square me-1"></i>Edit bill
+                        </a>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="card-body p-2">
                 <?php if (!empty($savedBill['exchange_damage_id'])): ?>
@@ -569,7 +574,7 @@ if ($hasPrefill && !empty($existingItems)) {
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                     <input type="hidden" name="bill_id" value="<?= (int) $savedBill['id'] ?>">
                     <input type="hidden" name="inline_preview" value="1">
-                    <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div id="productAddingBillItemsHeader" class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-table text-primary fs-6"></i>
                             <h6 class="mb-0 fw-bold text-dark">Bill Items &amp; Label Generation (<?= count($savedBillItems) ?>)</h6>
@@ -646,6 +651,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-item-brand-name="<?= htmlspecialchars((string) ($savedItem['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>"
                                                 data-generated-label-count="<?= $generatedLabelQty ?>"
@@ -704,6 +710,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                                 data-label-item-category="<?= htmlspecialchars((string) ($savedItem['label_category_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-subcategory="<?= htmlspecialchars((string) ($savedItem['label_subcategory_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-label-name="<?= htmlspecialchars((string) ($savedItem['label_item_name'] ?? $savedItem['item_name'] ?? 'Purchase item'), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-label-item-brand-name="<?= htmlspecialchars((string) ($savedItem['brand_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-label-item-attributes="<?= htmlspecialchars(implode(' · ', $labelAttrParts), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-default-label-count="<?= $defaultLabelQty ?>">
                                                 <i class="bi bi-printer me-1"></i>Print labels
@@ -789,9 +796,14 @@ if ($hasPrefill && !empty($existingItems)) {
                     </form>
                 <?php endforeach; ?>
                 <div class="card-footer bg-light d-none" id="productAddingLabelPreviewPanel">
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <span class="fw-semibold"><i class="bi bi-printer text-primary me-1"></i>Generated labels</span>
-                        <span class="small text-muted">Print from the preview below; it will remain on this Product Adding page.</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small text-muted d-none d-sm-inline">Print from the preview below; it will remain on this Product Adding page.</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary pa-btn-xs" id="btnCloseProductAddingLabelPreview" title="Close preview and go back to Bill Items">
+                                <i class="bi bi-arrow-left me-1"></i>Back
+                            </button>
+                        </div>
                     </div>
                     <iframe
                         id="productAddingLabelPreviewFrame"
@@ -1738,54 +1750,99 @@ if ($hasPrefill && !empty($existingItems)) {
 <?php endif; ?>
 
 <!-- View Supplier Details / Directory Modal -->
+<style>
+    #modalViewSupplier .modal-header { padding: 0.55rem 0.9rem; }
+    #modalViewSupplier .modal-body { padding: 0.65rem 0.9rem; }
+    #modalViewSupplier .modal-footer { padding: 0.5rem 0.9rem; }
+    #viewSupDetailsTable,
+    #viewSupDirectoryTable {
+        font-size: 0.74rem;
+        font-variant-numeric: tabular-nums;
+    }
+    #viewSupDetailsTable > :not(caption) > * > *,
+    #viewSupDirectoryTable > :not(caption) > * > * {
+        padding: 0.22rem 0.4rem;
+        vertical-align: middle;
+        line-height: 1.2;
+    }
+    #viewSupDirectoryTable thead th {
+        font-size: 0.66rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #64748b;
+        white-space: nowrap;
+        padding-top: 0.32rem;
+        padding-bottom: 0.32rem;
+        background-color: #f8fafc;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+    #viewSupDirectoryTable th,
+    #viewSupDirectoryTable td:not([colspan]) {
+        white-space: nowrap;
+    }
+    .sup-dir-truncate {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sup-action-btn {
+        width: 22px;
+        height: 22px;
+        padding: 0 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px !important;
+        font-size: 0.72rem !important;
+    }
+</style>
 <div class="modal fade" id="modalViewSupplier" tabindex="-1" aria-labelledby="modalViewSupplierLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content border-0 shadow-lg rounded-3 overflow-hidden">
-            <div class="modal-header bg-light border-bottom px-4 py-3">
-                <h5 class="modal-title fw-bold text-dark" id="modalViewSupplierLabel">
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" id="modalViewSupplierLabel">
                     <i class="bi bi-person-vcard text-primary me-2"></i>Supplier Details
-                </h5>
+                </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body">
                 <div id="viewSupDetailsPane" style="display: none;">
-                    <div class="row g-3 small">
-                        <div class="col-6">
-                            <div class="text-muted">Supplier Code</div>
-                            <div class="fw-semibold font-monospace" id="viewSupCode">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Contact Name</div>
-                            <div class="fw-semibold" id="viewSupName">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Company / Mill Name</div>
-                            <div class="fw-semibold" id="viewSupCompany">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Phone</div>
-                            <div class="fw-semibold" id="viewSupPhone">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">Email</div>
-                            <div class="fw-semibold" id="viewSupEmail">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">GSTIN</div>
-                            <div class="fw-semibold font-monospace" id="viewSupGstin">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">District</div>
-                            <div class="fw-semibold" id="viewSupDistrict">-</div>
-                        </div>
-                        <div class="col-6">
-                            <div class="text-muted">State</div>
-                            <div class="fw-semibold" id="viewSupState">-</div>
-                        </div>
-                        <div class="col-12">
-                            <div class="text-muted">Address</div>
-                            <div class="fw-semibold" id="viewSupAddress">-</div>
-                        </div>
+                    <div class="table-responsive border rounded-2">
+                        <table class="table table-sm table-bordered align-middle mb-0" id="viewSupDetailsTable">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="width: 15%; font-size: 0.67rem;">Supplier Code</th>
+                                    <td class="fw-semibold font-monospace" style="width: 35%;" id="viewSupCode">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="width: 15%; font-size: 0.67rem;">Contact Name</th>
+                                    <td class="fw-semibold" style="width: 35%;" id="viewSupName">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Company / Mill</th>
+                                    <td class="fw-semibold" id="viewSupCompany">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Phone</th>
+                                    <td class="fw-semibold font-monospace" id="viewSupPhone">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Email</th>
+                                    <td class="fw-semibold" id="viewSupEmail">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">GSTIN</th>
+                                    <td class="fw-semibold font-monospace" id="viewSupGstin">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">District</th>
+                                    <td class="fw-semibold" id="viewSupDistrict">-</td>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">State</th>
+                                    <td class="fw-semibold" id="viewSupState">-</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary text-uppercase" style="font-size: 0.67rem;">Address</th>
+                                    <td class="fw-semibold" colspan="3" id="viewSupAddress">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
                 <div id="viewSupListPane" style="display: none;">
@@ -1797,9 +1854,9 @@ if ($hasPrefill && !empty($existingItems)) {
                     <div class="mb-2">
                         <input type="text" id="viewSupDirectoryFilter" class="form-control form-control-sm" placeholder="Filter suppliers by name, company, phone, or district...">
                     </div>
-                    <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
-                        <table class="table table-sm table-hover table-bordered align-middle mb-0 small">
-                            <thead class="table-light text-nowrap">
+                    <div class="table-responsive border rounded-2" style="max-height: 340px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered table-striped table-hover align-middle mb-0" id="viewSupDirectoryTable">
+                            <thead>
                                 <tr>
                                     <th>Code</th>
                                     <th>Contact Name</th>
@@ -1811,7 +1868,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                     <th>District</th>
                                     <th>State</th>
                                     <?php if ($canEditSupplier || $canDeleteSupplier): ?>
-                                    <th class="text-center" style="min-width: 95px;">Action</th>
+                                    <th class="text-center" style="width: 64px;">Action</th>
                                     <?php endif; ?>
                                 </tr>
                             </thead>
@@ -2007,23 +2064,33 @@ if ($hasPrefill && !empty($existingItems)) {
         }
         rows.forEach(function (sup) {
             const tr = document.createElement('tr');
-            const addCell = function (val, cls = '') {
+            const addCell = function (val, cls = '', maxW = 0) {
                 const td = document.createElement('td');
                 if (cls) td.className = cls;
-                td.textContent = val || '-';
+                const text = val || '-';
+                if (maxW > 0) {
+                    const span = document.createElement('span');
+                    span.className = 'sup-dir-truncate';
+                    span.style.maxWidth = maxW + 'px';
+                    span.textContent = text;
+                    span.title = text;
+                    td.appendChild(span);
+                } else {
+                    td.textContent = text;
+                }
                 return td;
             };
 
             const cells = [
                 addCell(sup.code, 'font-monospace text-nowrap'),
-                addCell(sup.name, 'fw-semibold'),
-                addCell(sup.company_name),
-                addCell(sup.phone, 'text-nowrap'),
-                addCell(sup.email),
+                addCell(sup.name, 'fw-semibold', 120),
+                addCell(sup.company_name, '', 140),
+                addCell(sup.phone, 'font-monospace text-nowrap'),
+                addCell(sup.email, '', 150),
                 addCell(sup.gstin, 'font-monospace text-nowrap'),
-                addCell(sup.address),
-                addCell(sup.district),
-                addCell(sup.state),
+                addCell(sup.address, '', 180),
+                addCell(sup.district, '', 100),
+                addCell(sup.state, '', 100),
             ];
             if (canEditSupplier || canDeleteSupplier) {
                 const tdAction = document.createElement('td');
@@ -2031,7 +2098,7 @@ if ($hasPrefill && !empty($existingItems)) {
                 if (canEditSupplier) {
                     const editBtn = document.createElement('button');
                     editBtn.type = 'button';
-                    editBtn.className = 'btn btn-outline-secondary btn-sm py-0 px-2 me-1';
+                    editBtn.className = 'btn btn-outline-secondary btn-sm sup-action-btn me-1';
                     editBtn.title = 'Edit Supplier';
                     editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
                     editBtn.addEventListener('click', function () {
@@ -2042,7 +2109,7 @@ if ($hasPrefill && !empty($existingItems)) {
                 if (canDeleteSupplier) {
                     const delBtn = document.createElement('button');
                     delBtn.type = 'button';
-                    delBtn.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+                    delBtn.className = 'btn btn-outline-danger btn-sm sup-action-btn';
                     delBtn.title = 'Delete Supplier';
                     delBtn.innerHTML = '<i class="bi bi-trash3"></i>';
                     delBtn.addEventListener('click', function () {
@@ -3822,7 +3889,7 @@ async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, a
 }
 
 function ensureProductAddingHierarchyDatalists() {
-    const ids = ['fgCategoryDatalist', 'fgSubcategoryDatalist', 'fgSubSubcategoryDatalist'];
+    const ids = ['fgCategoryDatalist', 'fgSubcategoryDatalist', 'fgSubSubcategoryDatalist', 'fgBrandDatalist'];
     ids.forEach(id => {
         if (!document.getElementById(id)) {
             const dl = document.createElement('datalist');
@@ -3830,6 +3897,12 @@ function ensureProductAddingHierarchyDatalists() {
             document.body.appendChild(dl);
         }
     });
+    const brandDl = document.getElementById('fgBrandDatalist');
+    if (brandDl && !brandDl.dataset.seeded) {
+        brandDl.dataset.seeded = '1';
+        const initialBrands = <?= json_encode(array_values(array_unique(array_filter(array_map(static fn($b) => trim((string)($b['name'] ?? '')), $brands ?? []))))) ?>;
+        brandDl.innerHTML = initialBrands.map(name => `<option value="${escapeHtml(name)}">`).join('');
+    }
 }
 
 function resolveProductAddingCategoryId(value) {
@@ -3928,6 +4001,7 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
             </td>
             <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="onFinishedVariantSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
             <td data-label="Item Name"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" list="fgSubSubcategoryDatalist" required placeholder="Type Item Name..." autocomplete="off" onfocus="onFinishedVariantSubSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
+            <td data-label="Brand Name"><input type="text" name="${prefix}[brand_name]" class="form-control form-control-sm fg-variant-brand-name" list="fgBrandDatalist" maxlength="100" placeholder="Optional..." autocomplete="off"></td>
             ${dynamicAttributeCells}
             <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
             <td data-label="Quantity">
@@ -4198,6 +4272,10 @@ function buildProductAddingFields(id) {
                         <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
                     </div>
                     <div>
+                        <label class="fg-quick-fill-label" for="fgQuickBrand_${id}">Brand Name</label>
+                        <input id="fgQuickBrand_${id}" type="text" class="form-control form-control-sm" data-quick-fill-field="brand_name" list="fgBrandDatalist" maxlength="100" placeholder="Brand (Optional)..." autocomplete="off">
+                    </div>
+                    <div>
                         <label class="fg-quick-fill-label" for="fgQuickQty_${id}">Qty</label>
                         <input id="fgQuickQty_${id}" type="number" min="1" step="1" class="form-control form-control-sm" data-quick-fill-field="quantity" placeholder="Qty...">
                         <div class="form-check mt-1 d-none">
@@ -4250,6 +4328,7 @@ function buildProductAddingFields(id) {
                             <th>CATEGORY *</th>
                             <th>SUBCATEGORY</th>
                             <th>ITEM NAME *</th>
+                            <th>BRAND NAME</th>
                             ${getProductAddingMatrixAttributeTypes().map(type => `<th data-attribute-type="${escapeHtml(type)}">${escapeHtml(type.toUpperCase())}</th>`).join('')}
                             <th>WEIGHT (kg)</th>
                             <th>QTY *</th>
@@ -4598,6 +4677,7 @@ function applyProductAddingQuickFill(fgId) {
     }
     const field = name => panel.querySelector(`[data-quick-fill-field="${name}"]`)?.value.trim() || '';
     const quickProductName = field('product_name');
+    const brandNameValue = field('brand_name');
     const quantityValue = field('quantity');
     const weightValue = field('weight');
     const hsnValue = field('hsn');
@@ -4701,6 +4781,10 @@ function applyProductAddingQuickFill(fgId) {
             if (nameHidden && subSubcategoryVal !== '') {
                 nameHidden.value = subSubcategoryVal.slice(0, 150);
             }
+        }
+        if (brandNameValue !== '') {
+            const brandInput = row.querySelector('.fg-variant-brand-name');
+            if (brandInput) brandInput.value = brandNameValue.slice(0, 100);
         }
         if (quantities.length) {
             row.querySelector('.fg-variant-qty').value = String(quantities[index]);
@@ -7058,6 +7142,7 @@ function loadInitialData() {
                         if (input) input.value = value ?? '';
                     };
                     setValue('.fg-variant-weight', item.net_weight || item.variant_weight || '');
+                    setValue('.fg-variant-brand-name', item.brand_name || '');
                     setValue('.fg-variant-qty', item.qty);
                     setValue('.fg-variant-hsn', item.hsn_code || '');
                     const hsnInput = row.querySelector('.fg-variant-hsn');
@@ -7891,9 +7976,22 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     const previewFrame = document.getElementById('productAddingLabelPreviewFrame');
     const previewPanel = document.getElementById('productAddingLabelPreviewPanel');
+    const closePreviewBtn = document.getElementById('btnCloseProductAddingLabelPreview');
+    const billItemsHeader = document.getElementById('productAddingBillItemsHeader');
     const bulkLabelFeedback = document.getElementById('productAddingBulkLabelFeedback');
     const bulkStockButton = document.getElementById('productAddingBulkStockButton');
     if (!bulkLabelForm || !countModalElement || !countRows || !previewFrame || !previewPanel) return;
+
+    if (closePreviewBtn) {
+        closePreviewBtn.addEventListener('click', function () {
+            previewPanel.classList.add('d-none');
+            previewFrame.src = 'about:blank';
+            const scrollTarget = billItemsHeader || bulkLabelForm;
+            if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
+                scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
 
     let pendingLabelForm = null;
 
@@ -8107,12 +8205,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const buildBrandOptionsHtml = function (selectedVal = '') {
         const list = Array.isArray(cachedBrands) ? cachedBrands : [];
         let opts = '<option value="">-- Concern Default --</option>';
+        let matched = false;
+        const normalizedSelected = String(selectedVal || '').trim().toLowerCase();
         list.forEach(function (b) {
             const bName = String(b.name || '').trim();
             if (!bName) return;
-            const sel = (selectedVal && selectedVal.toLowerCase() === bName.toLowerCase()) ? ' selected' : '';
-            opts += `<option value="${escapeHtml(bName)}"${sel}>${escapeHtml(bName)}</option>`;
+            const isSel = Boolean(normalizedSelected && normalizedSelected === bName.toLowerCase());
+            if (isSel) matched = true;
+            opts += `<option value="${escapeHtml(bName)}"${isSel ? ' selected' : ''}>${escapeHtml(bName)}</option>`;
         });
+        if (selectedVal && selectedVal.trim() !== '' && !matched) {
+            opts += `<option value="${escapeHtml(selectedVal.trim())}" selected>${escapeHtml(selectedVal.trim())}</option>`;
+        }
         return opts;
     };
 
@@ -8121,6 +8225,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const prev = sel.value;
             sel.innerHTML = buildBrandOptionsHtml(prev);
         });
+        const brandDl = document.getElementById('fgBrandDatalist');
+        if (brandDl && Array.isArray(cachedBrands)) {
+            const names = [...new Set(cachedBrands.map(b => String(b.name || '').trim()).filter(Boolean))];
+            brandDl.innerHTML = names.map(name => `<option value="${escapeHtml(name)}">`).join('');
+        }
     };
 
     const openLabelCountModal = function (targetForm, items) {
@@ -8148,7 +8257,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div class="small text-muted mt-1"><strong>Attributes:</strong> ${escapeHtml(item.attributes)}</div>
                                         <div class="small text-muted mb-1">${escapeHtml(item.section)} · print count / stock quantity ${escapeHtml(item.defaultCount)}</div>
                                         <select class="form-select form-select-sm" data-label-brand-item-id="${item.id}" aria-label="Brand for ${escapeHtml(item.name)}">
-                                            ${buildBrandOptionsHtml(defaultTopBrand)}
+                                            ${buildBrandOptionsHtml(item.brandName || defaultTopBrand)}
                                         </select>
                                     </td>
                                     <td style="width: 110px">
@@ -8180,6 +8289,7 @@ document.addEventListener('DOMContentLoaded', function () {
             subcategory: input.dataset.itemSubcategory || '-',
             attributes: input.dataset.itemAttributes || '-',
             section: input.dataset.itemSection || 'Purchase item',
+            brandName: input.dataset.itemBrandName || '',
             defaultCount: input.dataset.defaultLabelCount || '1'
         };
     };
@@ -8196,6 +8306,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 subcategory: button.dataset.labelItemSubcategory || '-',
                 attributes: button.dataset.labelItemAttributes || '-',
                 section: button.dataset.labelItemSection || 'Purchase item',
+                brandName: button.dataset.labelItemBrandName || '',
                 defaultCount: button.dataset.defaultLabelCount || '1'
             }]);
         });

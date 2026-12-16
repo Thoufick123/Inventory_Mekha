@@ -1999,6 +1999,7 @@ class PurchaseController extends Controller
                         'tax_amount' => $itemTax,
                         'photo_path' => null,
                         'category_name' => $categoryName,
+                        'brand_name' => ($b = trim((string) ($f['brand_name'] ?? ''))) !== '' ? mb_substr($b, 0, 100) : null,
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => $mrp,
                         'selling_price' => $sellingPrice,
@@ -2256,8 +2257,8 @@ class PurchaseController extends Controller
                         concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, product_type, mrp, selling_price, purchase_date, expiry_date
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
@@ -2284,6 +2285,7 @@ class PurchaseController extends Controller
                         $item['tax_amount'],
                         $item['photo_path'],
                         $item['category_name'],
+                        $item['brand_name'] ?? null,
                         $item['product_type'],
                         $item['mrp'],
                         $item['selling_price'],
@@ -3118,6 +3120,7 @@ class PurchaseController extends Controller
                             'gst_type' => (string) ($existingFinishedItem['gst_type'] ?? 'Exempted'),
                             'gst_rate' => $existingFinishedItem['gst_rate'],
                             'category' => (string) ($existingFinishedItem['category_name'] ?? 'Apparel Finished Goods'),
+                            'brand_name' => $existingFinishedItem['brand_name'] ?? null,
                             'product_type' => (string) ($existingFinishedItem['product_type'] ?? 'Individual Piece'),
                             'variant_id' => !empty($existingFinishedItem['variant_id']) ? (int) $existingFinishedItem['variant_id'] : null,
                             'catalog_id' => !empty($existingFinishedItem['resolved_catalog_id']) ? (int) $existingFinishedItem['resolved_catalog_id'] : (!empty($existingFinishedItem['catalog_id']) ? (int) $existingFinishedItem['catalog_id'] : null),
@@ -3249,6 +3252,7 @@ class PurchaseController extends Controller
                         'tax_amount' => $itemTax,
                         'photo_path' => null,
                         'category_name' => trim($f['category'] ?? 'Apparel Finished Goods'),
+                        'brand_name' => ($b = trim((string) ($f['brand_name'] ?? ''))) !== '' ? mb_substr($b, 0, 100) : null,
                         'product_type' => trim($f['product_type'] ?? 'Individual Piece'),
                         'mrp' => $finishedMrp,
                         'selling_price' => $finishedSellingPrice,
@@ -3451,8 +3455,8 @@ class PurchaseController extends Controller
                         concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
                         hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
                         gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, product_type, mrp, selling_price, purchase_date, expiry_date
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $cid,
                         $billId,
@@ -3480,6 +3484,7 @@ class PurchaseController extends Controller
                         $item['tax_amount'],
                         $item['photo_path'],
                         $item['category_name'],
+                        $item['brand_name'] ?? null,
                         $item['product_type'],
                         $item['mrp'],
                         $item['selling_price'],
