@@ -712,7 +712,7 @@ class LabelController extends Controller {
                 return;
             }
             $selectedBrand = trim($selectedBrand);
-            $printBrand = $selectedBrand ?: (trim((string)($item['brand_name'] ?? '')) ?: $concernName);
+            $printBrand = $selectedBrand ?: trim((string)($item['brand_name'] ?? ''));
             $defaultCopies = (int)ceil((float)$item['qty']);
             $rawCopies = $requestedLabelCounts[(int)$item['id']] ?? $defaultCopies;
             if (!is_scalar($rawCopies) || !preg_match('/^\d+$/D', (string)$rawCopies)) {
@@ -1126,7 +1126,7 @@ class LabelController extends Controller {
             'section_badge'  => 'STANDARD',
             'item_title'     => 'Garment Product',
             'item_code'      => 'GAR-S-01',
-            'brand_name'     => $concernName,
+            'brand_name'     => '',
             'category_name'  => 'General',
             'cost_or_ref'    => '',
             'qr_payload'     => 'GAR-S-01',
@@ -1314,7 +1314,7 @@ class LabelController extends Controller {
                     $item['category_id']      = $v['category_id'];
                     $item['subcategory_id']   = $v['subcategory_id'];
                     $item['category_name']    = $v['category_name'] ?? 'Apparel';
-                    $item['brand_name']       = $v['brand_name'] ?? 'GRM';
+                    $item['brand_name']       = $v['brand_name'] ?? '';
                 }
             }
 
@@ -1641,7 +1641,7 @@ class LabelController extends Controller {
                             'log_no'            => $sl['log_no'],
                             'batch_no'          => $sl['log_no'],
                             'program_no'        => $sl['program_no'] ?? 'Standard Program',
-                            'brand_name'        => $sl['brand_name'] ?? $concernName,
+                            'brand_name'        => $sl['brand_name'] ?? '',
                             'category_name'     => $sl['category_name'] ?? 'Apparel',
                             'subcategory_name'  => $sl['subcategory_name'] ?? '',
                             'label_name_mode'   => $sl['label_name_mode'] ?? 'subcategory',
@@ -1771,7 +1771,7 @@ class LabelController extends Controller {
                         'stock_tab'      => 'production',
                         'stitching_date' => $resolvedStitchDate,
                         'purchase_date'  => $resolvedStitchDate,
-                        'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($bItem['brand_name'] ?: $concernName),
+                        'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($bItem['brand_name'] ?? ''),
                         'category_name'      => $bItem['category_name'] ?: 'Apparel',
                         'subcategory_name'   => $bItem['subcategory_name'] ?? '',
                         'catalog_label_name' => trim((string)($bItem['catalog_label_name'] ?? '')),
@@ -1940,7 +1940,7 @@ class LabelController extends Controller {
                             'category_id'         => $v['category_id'],
                             'subcategory_id'      => $v['subcategory_id'],
                             'category_name'       => $v['category_name'] ?? 'In-House Production',
-                            'brand_name'          => $v['brand_name'] ?? 'GRM Apparel',
+                            'brand_name'          => $v['brand_name'] ?? '',
                             'program_no'          => 'In-House Production'
                         ];
                     }
@@ -2049,7 +2049,7 @@ class LabelController extends Controller {
                 'stock_tab'      => 'production',
                 'stitching_date' => $singleStitchDate,
                 'purchase_date'  => $singleStitchDate,
-                'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($item['brand_name'] ?: $concernName),
+                'brand_name'     => $requestedBrandName !== '' ? $requestedBrandName : ($item['brand_name'] ?? ''),
                 'category_name'      => $item['category_name'] ?: 'Apparel',
                 'subcategory_name'   => $item['subcategory_name'] ?? '',
                 'catalog_label_name' => trim((string)($item['catalog_label_name'] ?? '')),
@@ -2145,7 +2145,7 @@ class LabelController extends Controller {
                 'section_badge'  => 'CATALOG VARIANT',
                 'item_title'     => $v['name'],
                 'item_code'      => $tagCode,
-                'brand_name'     => trim((string)($v['brand_name'] ?? '')) ?: $concernName,
+                'brand_name'     => trim((string)($v['brand_name'] ?? '')),
                 'category_name'  => $v['category_name'] ?? 'Apparel',
                 'cost_or_ref'    => 'Catalog',
                 'stock_tab'      => 'finished_goods',

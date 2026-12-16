@@ -703,6 +703,15 @@ if (!empty($multiLabels)) {
                         $paMonthYear = $paMonthLetter . date('y', $paDateTs);
                     }
                 }
+                $paExpiryRaw = trim((string) ($lbl['expiry_date'] ?? $lbl['variant_expiry_date'] ?? ''));
+                $paExpiryMonthYear = '';
+                if ($paExpiryRaw !== '') {
+                    $paExpTs = strtotime($paExpiryRaw);
+                    if ($paExpTs !== false) {
+                        $paExpiryMonthYear = chr(64 + (int) date('n', $paExpTs)) . date('y', $paExpTs);
+                    }
+                }
+                $paDateCode = implode(' - ', array_filter([$paMonthYear, $paExpiryMonthYear], static fn($v) => $v !== ''));
                 if ($isProduction) {
                     $paCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
                     $paSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
@@ -713,7 +722,7 @@ if (!empty($multiLabels)) {
                             : ($paSubcategory ?: ($hTitle ?: 'PRODUCT'))
                     ));
                     $paProdSize = implode(' / ', array_filter(
-                        [$vSize, $paMonthYear],
+                        [$vSize, $paDateCode],
                         static fn($value) => trim((string) $value) !== ''
                     ));
                     $paProdColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? $l2Val);
@@ -731,7 +740,7 @@ if (!empty($multiLabels)) {
                 $paAttrLine = $isProduction
                     ? $paBaseAttrs
                     : implode(' ', array_filter(
-                        [$paBaseAttrs, $paMonthYear],
+                        [$paBaseAttrs, $paDateCode],
                         static fn($value) => trim((string) $value) !== ''
                     ));
                 $paMrpVal = (float) ($isProduction
@@ -757,6 +766,8 @@ if (!empty($multiLabels)) {
                     <div class="pa-label-info-col">
                         <?php if ($paBrandTag !== ''): ?>
                             <div class="pa-label-brand"><?= htmlspecialchars($paBrandTag) ?></div>
+                        <?php else: ?>
+                            <div class="pa-label-brand" aria-hidden="true">&nbsp;</div>
                         <?php endif; ?>
                         <div class="pa-label-product"><?= htmlspecialchars($paProductTitle) ?></div>
                         <?php if ($paAttrLine !== ''): ?>
@@ -941,6 +952,15 @@ if (!empty($multiLabels)) {
                         $singlePaMonthYear = chr(64 + (int) date('n', $singlePaDateTs)) . date('y', $singlePaDateTs);
                     }
                 }
+                $singlePaExpiryRaw = trim((string) ($labelData['expiry_date'] ?? $labelData['variant_expiry_date'] ?? ''));
+                $singlePaExpiryMonthYear = '';
+                if ($singlePaExpiryRaw !== '') {
+                    $singlePaExpTs = strtotime($singlePaExpiryRaw);
+                    if ($singlePaExpTs !== false) {
+                        $singlePaExpiryMonthYear = chr(64 + (int) date('n', $singlePaExpTs)) . date('y', $singlePaExpTs);
+                    }
+                }
+                $singlePaDateCode = implode(' - ', array_filter([$singlePaMonthYear, $singlePaExpiryMonthYear], static fn($v) => $v !== ''));
                 $singlePaProduct = strtoupper(trim((string) ($headerTitle ?: $label1Val ?: 'PRODUCT')));
                 $singlePaAttributes = $isPurchaseFinishedGoods
                     ? [$sSize, $label2Val]
@@ -950,7 +970,7 @@ if (!empty($multiLabels)) {
                     array_filter($singlePaAttributes, static fn($value) => trim((string) $value) !== '')
                 ));
                 $singlePaAttributeLine = implode(' ', array_filter(
-                    [$singlePaBaseAttributes, $singlePaMonthYear],
+                    [$singlePaBaseAttributes, $singlePaDateCode],
                     static fn($value) => trim((string) $value) !== ''
                 ));
                 $singlePaMrp = (float) ($labelData['price_mrp'] ?? $priceVal);
@@ -971,6 +991,8 @@ if (!empty($multiLabels)) {
                         <div class="pa-label-info-col">
                             <?php if ($singlePaBrand !== ''): ?>
                                 <div class="pa-label-brand"><?= htmlspecialchars($singlePaBrand) ?></div>
+                            <?php else: ?>
+                                <div class="pa-label-brand" aria-hidden="true">&nbsp;</div>
                             <?php endif; ?>
                             <div class="pa-label-product"><?= htmlspecialchars($singlePaProduct) ?></div>
                             <?php if ($singlePaAttributeLine !== ''): ?>

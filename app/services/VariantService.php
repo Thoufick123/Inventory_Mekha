@@ -70,6 +70,20 @@ class VariantService
         $categoryId = (int)($data['category_id'] ?? 0);
         $subcategoryId = !empty($data['subcategory_id']) ? (int)$data['subcategory_id'] : null;
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
+        $brandId = !empty($data['brand_id']) ? (int)$data['brand_id'] : null;
+        $brandName = trim((string)($data['brand_name'] ?? ''));
+        if (!$brandId && $brandName !== '') {
+            $existingBrandId = DB::fetchValue(
+                "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active' ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                [$brandName, $concernId]
+            );
+            if ($existingBrandId) {
+                $brandId = (int)$existingBrandId;
+            } else {
+                DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$concernId, $brandName]);
+                $brandId = (int)DB::lastInsertId();
+            }
+        }
         $size = trim((string)($data['size'] ?? '')) ?: 'Free Size';
         $color = trim((string)($data['color'] ?? '')) ?: 'Standard';
         $hsnCode = strtoupper(trim((string)($data['hsn_code'] ?? '')));
@@ -112,15 +126,23 @@ class VariantService
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
+               AND COALESCE(v.brand_id, 0) = ?
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
                AND ROUND(v.price, 2) = ?";
         $params = [
             $categoryId,
             $subcategoryId ?? 0,
             $subSubcategoryId ?? 0,
+            $brandId ?? 0,
             $size,
             $price,
         ];
+        if ($expiryDate !== null) {
+            $sql .= " AND DATE(v.expiry_date) = ?";
+            $params[] = $expiryDate;
+        } else {
+            $sql .= " AND v.expiry_date IS NULL";
+        }
         if ($creationMonth !== null && $creationYear !== null) {
             $sql .= " AND COALESCE(v.creation_month, MONTH(v.creation_date)) = ?
                       AND COALESCE(v.creation_year, YEAR(v.creation_date)) = ?";
@@ -186,10 +208,10 @@ class VariantService
         $tempCode = 'TMP-' . bin2hex(random_bytes(6));
         DB::query(
             "INSERT INTO variants (
-                concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, size,
+                concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, brand_id, size,
                 weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
                 creation_date, expiry_date, creation_month, creation_year, status, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
             [
                 $concernId,
                 $catalogId,
@@ -198,6 +220,7 @@ class VariantService
                 $categoryId,
                 $subcategoryId,
                 $subSubcategoryId,
+                $brandId,
                 $size,
                 $weight,
                 $weightUnit,
