@@ -172,8 +172,7 @@ class CatalogMappingController extends Controller
                 [$cid]
             );
             $attributes = DB::fetchAll(
-                'SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC',
-                [$cid]
+                'SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC'
             );
         } else {
             $rawCategories = DB::fetchAll('SELECT c.*, con.name AS concern_name, con.code AS concern_code FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id ORDER BY c.name ASC, con.id ASC');
@@ -388,10 +387,10 @@ class CatalogMappingController extends Controller
         $suggestedStyleCode = sprintf('%s-STY-%04d', $conCode, $styleCount);
 
         // Fetch Categories & Attributes
-        $categories = $cid ? DB::fetchAll("SELECT * FROM categories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
-        $subcategories = $cid ? DB::fetchAll("SELECT * FROM subcategories WHERE concern_id = ? AND status = 'active' ORDER BY name ASC", [$cid]) : DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
-        $subSubcategories = $cid ? DB::fetchAll('SELECT * FROM sub_subcategories WHERE concern_id = ? ORDER BY name ASC', [$cid]) : DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
-        $attributes = $cid ? DB::fetchAll('SELECT * FROM product_attributes WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL) ORDER BY attribute_type ASC, sort_order ASC', [$cid]) : DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
+        $categories = DB::fetchAll("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
+        $subcategories = DB::fetchAll("SELECT * FROM subcategories WHERE status = 'active' ORDER BY name ASC");
+        $subSubcategories = DB::fetchAll('SELECT * FROM sub_subcategories ORDER BY name ASC');
+        $attributes = DB::fetchAll('SELECT * FROM product_attributes ORDER BY attribute_type ASC, sort_order ASC');
         $allSizes = [];
         foreach ($attributes as $attribute) {
             if (strtolower(trim($attribute['attribute_type'] ?? '')) !== 'size') {

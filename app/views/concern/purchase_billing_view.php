@@ -243,7 +243,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             <th>Name</th>
                             <th>HSN</th>
                             <th class="text-end">Qty</th>
-                            <th class="text-end">Price (₹)</th>
+                            <th class="text-end">Line Price (₹)</th>
                             <th class="text-center">Tax Mode</th>
                             <th class="text-center">GST</th>
                             <th class="text-end">Tax</th>
@@ -260,7 +260,8 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 $gstType = (string)($item['gst_type'] ?? 'Exempted');
                                 $gstRate = (float)($item['gst_rate'] ?? 0);
                                 $taxVal = (float)($item['tax_amount'] ?? 0);
-                                $totalVal = (float)($item['total_price'] ?? 0);
+                                $linePrice = (float)($item['total_price'] ?? 0);
+                                $totalVal = $linePrice + $taxVal;
                                 ?>
                                 <tr>
                                     <td class="text-center text-muted fw-semibold"><?= $idx++ ?></td>
@@ -268,7 +269,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                     <td class="fw-semibold text-dark"><?= htmlspecialchars($item['item_name'] ?? '-') ?></td>
                                     <td class="font-monospace"><?= htmlspecialchars($item['hsn_code'] ?: '-') ?></td>
                                     <td class="text-end"><?= number_format((float)($item['qty'] ?? 0), 2) ?></td>
-                                    <td class="text-end">₹<?= number_format((float)($item['unit_price'] ?? 0), 2) ?></td>
+                                    <td class="text-end">₹<?= number_format($linePrice, 2) ?></td>
                                     <td class="text-center"><?= htmlspecialchars($item['tax_mode'] ?? 'Exclude GST') ?></td>
                                     <td class="text-center">
                                         <span class="badge bg-light text-dark border"><?= htmlspecialchars($gstType) ?></span>
