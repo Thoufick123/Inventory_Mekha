@@ -438,6 +438,7 @@ CREATE TABLE `cutting_items` (
   KEY `idx_ci_cutting` (`cutting_id`),
   KEY `idx_ci_roll` (`program_roll_id`),
   KEY `idx_ci_variant` (`variant_id`),
+  KEY `idx_ci_variant_id` (`variant_id`,`id`),
   CONSTRAINT `fk_ci_cutting` FOREIGN KEY (`cutting_id`) REFERENCES `cutting_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1777,6 +1778,8 @@ CREATE TABLE `stitching_items` (
   PRIMARY KEY (`id`),
   KEY `idx_si_stitching` (`stitching_id`),
   KEY `idx_si_variant` (`variant_id`),
+  KEY `idx_si_variant_id` (`variant_id`,`id`),
+  KEY `idx_si_variant_cat_id` (`variant_id`,`catalog_id`,`id`),
   CONSTRAINT `fk_si_stitching` FOREIGN KEY (`stitching_id`) REFERENCES `stitching_logs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
