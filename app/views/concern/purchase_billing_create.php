@@ -1074,6 +1074,9 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="IGST" <?= $defaultGlobalGstType === 'IGST' ? 'selected' : '' ?>>IGST</option>
                         </select>
                     </div>
+                    <?php if (!$isProductAddingForm && !empty($isEditMode)): ?>
+                        <input type="hidden" id="globalTaxInputType" name="global_tax_input_type" value="<?= htmlspecialchars($defaultGlobalTaxInputType ?: 'Percentage') ?>">
+                    <?php else: ?>
                     <div class="col-md-1" id="globalTaxInputTypeWrap" style="<?= $defaultGlobalGstType === 'Exempted' ? 'display:none;' : '' ?>">
                         <label class="form-label small fw-semibold mb-1">Mode</label>
                         <select id="globalTaxInputType" name="global_tax_input_type" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
@@ -1081,6 +1084,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="Amount" <?= $defaultGlobalTaxInputType === 'Amount' ? 'selected' : '' ?>>₹</option>
                         </select>
                     </div>
+                    <?php endif; ?>
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
                         <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasHeaderPrefill ? ($bill['notes'] ?? '') : '') ?>">
