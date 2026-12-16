@@ -1,0 +1,404 @@
+.product-adding-bulk-checkbox {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    cursor: pointer;
+    border: 2px solid #64748b;
+    flex-shrink: 0;
+}
+.product-adding-bulk-checkbox:checked {
+    border-color: var(--primary);
+}
+.fg-variant-matrix-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+}
+.fg-variant-matrix {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    border-color: #cbd5e1;
+}
+.fg-variant-matrix .fg-variant-purchase-date,
+.fg-variant-matrix .fg-variant-expiry-date {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.2rem;
+}
+.fg-variant-matrix thead th {
+    min-width: 0;
+    padding: .45rem .3rem;
+    background: #eaf0f8;
+    color: #334155;
+    font-size: .62rem;
+    font-weight: 800;
+    letter-spacing: .035em;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+.fg-variant-matrix tbody td {
+    min-width: 0;
+    padding: .35rem .25rem;
+    background: #fff;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+.fg-variant-matrix tbody tr:hover td {
+    background: #f8fbff;
+}
+.fg-variant-matrix .fg-variant-name {
+    min-width: 0;
+}
+.fg-variant-matrix .fg-variant-category,
+.fg-variant-matrix .fg-variant-subcategory,
+.fg-variant-matrix .fg-variant-sub-subcategory {
+    min-width: 0;
+}
+.fg-variant-hierarchy-control {
+    display: flex;
+    align-items: center;
+    gap: .2rem;
+    min-width: 0;
+    width: 100%;
+}
+.fg-variant-hierarchy-control select {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 auto;
+}
+.fg-variant-hierarchy-control .btn {
+    flex: 0 0 25px;
+    width: 25px;
+    padding: .15rem;
+}
+.fg-variant-attribute-control {
+    display: flex;
+    align-items: center;
+    gap: .2rem;
+    min-width: 0;
+    width: 100%;
+}
+.fg-variant-attribute-control input,
+.fg-variant-attribute-control select {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 auto;
+}
+.fg-variant-attribute-control .btn {
+    flex: 0 0 25px;
+    width: 25px;
+    padding: .15rem;
+}
+.fg-variant-matrix .fg-variant-hsn {
+    min-width: 0;
+}
+.fg-variant-matrix .fg-variant-gst-rate {
+    min-width: 0;
+    background: #f1f5f9;
+    font-weight: 700;
+    text-align: right;
+}
+.fg-variant-matrix .form-control,
+.fg-variant-matrix .form-select {
+    min-width: 0;
+    width: 100%;
+}
+.fg-attribute-option-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    max-height: 5.5rem;
+    overflow-y: auto;
+    padding: .15rem;
+}
+.fg-attribute-option {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem .55rem;
+    margin: 0;
+    border: 1px solid #d5deea;
+    border-radius: .45rem;
+    background: #fff;
+    cursor: pointer;
+    font-size: .82rem;
+    line-height: 1.2;
+}
+.fg-attribute-option.is-selected {
+    background: #eef2ff;
+    border-color: #818cf8;
+    color: #3730a3;
+}
+.fg-attribute-option .form-check-input {
+    margin: 0;
+}
+.fg-attribute-matrix-table {
+    font-size: 0.77rem;
+}
+.fg-attribute-matrix-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 0.34rem 0.5rem;
+    white-space: nowrap;
+}
+.fg-attribute-matrix-table tbody td {
+    padding: 0.4rem 0.5rem;
+    vertical-align: top;
+    background: #fff;
+}
+.fg-attribute-matrix-table .fg-attribute-option {
+    padding: 0.2rem 0.45rem;
+    font-size: 0.76rem;
+    border-radius: 0.35rem;
+}
+.fg-quick-fill-panel {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+}
+.fg-quick-fill-panel .form-control,
+.fg-quick-fill-panel .form-select {
+    min-width: 0;
+}
+.fg-quick-fill-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    overflow: visible;
+}
+.fg-quick-fill-grid > div:not(.d-none) {
+    flex: 1 1 96px;
+    min-width: 96px;
+}
+.fg-quick-fill-label {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    min-height: 1.65rem;
+    margin-bottom: .25rem;
+    color: #475569;
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.15;
+    text-transform: uppercase;
+    white-space: normal;
+}
+@media (max-width: 767.98px) {
+    .fg-variant-matrix,
+    .fg-variant-matrix tbody {
+        display: block;
+        width: 100%;
+    }
+    .fg-variant-matrix thead {
+        display: none;
+    }
+    .fg-variant-matrix tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .45rem;
+        padding: .6rem;
+        border-bottom: 1px solid #dee2e6;
+    }
+    .fg-variant-matrix tbody td {
+        display: flex;
+        flex-direction: column;
+        gap: .2rem;
+        border: 0;
+        padding: .1rem;
+    }
+    .fg-variant-matrix tbody td::before {
+        content: attr(data-label);
+        color: #475569;
+        font-size: .62rem;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+    .fg-variant-matrix tbody td:last-child {
+        grid-column: 1 / -1;
+        align-items: flex-start;
+    }
+}
+#rollsEntryTable td.roll-photo-td {
+    overflow: hidden;
+    max-width: 0;
+}
+.roll-photo-upload-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: 100%;
+    max-width: 100%;
+    height: 38px;
+    padding: 0 0.35rem;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    margin: 0;
+}
+.roll-photo-upload-btn:hover {
+    border-color: var(--primary);
+    background: #eef2ff;
+    color: var(--primary);
+}
+.roll-photo-preview-inline {
+    width: 100%;
+    max-width: 100%;
+}
+.roll-photo-preview-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    max-width: 100%;
+    height: 38px;
+    padding: 2px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    overflow: hidden;
+}
+@media (max-width: 1150px) {
+    .roll-photo-upload-btn span {
+        display: none;
+    }
+}
+.roll-photo-thumb-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+}
+.roll-photo-thumb-link img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.roll-photo-action-btn {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    margin: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    font-size: 0.7rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.roll-photo-change-btn {
+    background: #ffffff;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+.roll-photo-change-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: #eef2ff;
+}
+.roll-photo-clear-btn {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+.roll-photo-clear-btn:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+    color: #b91c1c;
+}
+.roll-delete-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+}
+
+            #simplePurchaseEntryTable > :not(caption) > * > * {
+                padding: 0.28rem 0.35rem !important;
+                vertical-align: middle;
+            }
+            #simplePurchaseEntryTable .form-control-sm,
+            #simplePurchaseEntryTable .form-select-sm {
+                padding: 0.2rem 0.45rem;
+                font-size: 0.82rem;
+                height: 28px;
+                min-height: 28px;
+            }
+            #simplePurchaseEntryTable .input-group-sm > .btn {
+                padding: 0.15rem 0.45rem;
+                height: 28px;
+            }
+
+    #modalViewSupplier .modal-header { padding: 0.55rem 0.9rem; }
+    #modalViewSupplier .modal-body { padding: 0.65rem 0.9rem; }
+    #modalViewSupplier .modal-footer { padding: 0.5rem 0.9rem; }
+    #viewSupDetailsTable,
+    #viewSupDirectoryTable {
+        font-size: 0.74rem;
+        font-variant-numeric: tabular-nums;
+    }
+    #viewSupDetailsTable > :not(caption) > * > *,
+    #viewSupDirectoryTable > :not(caption) > * > * {
+        padding: 0.22rem 0.4rem;
+        vertical-align: middle;
+        line-height: 1.2;
+    }
+    #viewSupDirectoryTable thead th {
+        font-size: 0.66rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #64748b;
+        white-space: nowrap;
+        padding-top: 0.32rem;
+        padding-bottom: 0.32rem;
+        background-color: #f8fafc;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+    #viewSupDirectoryTable th,
+    #viewSupDirectoryTable td:not([colspan]) {
+        white-space: nowrap;
+    }
+    .sup-dir-truncate {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sup-action-btn {
+        width: 22px;
+        height: 22px;
+        padding: 0 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px !important;
+        font-size: 0.72rem !important;
+    }
