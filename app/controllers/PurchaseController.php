@@ -1453,7 +1453,7 @@ class PurchaseController extends Controller
             'category_name', 'subcategory_name', 'sub_subcategory_name', 'catalog_gst_rate',
             'tax_mode', 'gst', 'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst',
             'mrp', 'selling_price', 'purchase_cost', 'weight', 'catalog_style_name', 'variant_name',
-            'purchase_date', 'expiry_date', 'variants', 'brand_name',
+            'purchase_date', 'expiry_date', 'variants', 'brand_name', 'brand_id',
         ];
         $customAttributes = [];
         foreach ($f as $key => $value) {
@@ -1478,6 +1478,8 @@ class PurchaseController extends Controller
             'category_name' => $categoryTypedName,
             'subcategory_name' => $subcategoryTypedName,
             'sub_subcategory_name' => $subSubcategoryTypedName,
+            'brand_id' => !empty($f['brand_id']) ? (int) $f['brand_id'] : null,
+            'brand_name' => trim((string) ($f['brand_name'] ?? '')),
             'size' => $size,
             'color' => $color,
             'hsn_code' => $hsnCode,
@@ -1916,6 +1918,8 @@ class PurchaseController extends Controller
                             'category_name' => $categoryTypedName,
                             'subcategory_name' => $subcategoryTypedName,
                             'sub_subcategory_name' => $subSubcategoryTypedName,
+                            'brand_id' => !empty($f['brand_id']) ? (int) $f['brand_id'] : null,
+                            'brand_name' => trim((string) ($f['brand_name'] ?? '')),
                             'size' => $size,
                             'color' => $color,
                             'hsn_code' => $hsnCode,
@@ -2687,6 +2691,8 @@ class PurchaseController extends Controller
             'category_id' => $categoryId,
             'subcategory_id' => $subcategoryId,
             'sub_sub_category_id' => $subSubcategoryId,
+            'brand_id' => $draft['brand_id'] ?? null,
+            'brand_name' => $draft['brand_name'] ?? '',
             'size' => $size,
             'color' => $color,
             'hsn_code' => $hsnCode,

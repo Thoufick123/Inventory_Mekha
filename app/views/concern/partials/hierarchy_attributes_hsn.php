@@ -628,11 +628,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                 <tr>
                                     <th class="ps-3 text-nowrap">Variant ID &amp; QR</th>
                                     <th>Product Name</th>
+                                    <th class="text-nowrap">Brand</th>
                                     <th>3-Tier Hierarchy</th>
                                     <th>Size &amp; Attributes</th>
                                     <th class="text-end text-nowrap">Selling Price</th>
                                     <th class="text-end text-nowrap">Stock Qty</th>
                                     <th class="text-nowrap">Purchase Date</th>
+                                    <th class="text-nowrap">Expiry Date</th>
                                     <th class="pe-3 text-center">Status</th>
                                 </tr>
                             </thead>
@@ -655,12 +657,22 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             ? date('d M Y', $vdPurchaseTs)
                                             : date('M Y', $vdPurchaseTs);
                                     }
+                                    $vdBrandName = trim((string) ($vd['brand_name'] ?? ''));
+                                    $vdRawExpiryDate = trim((string) ($vd['expiry_date'] ?? ''));
+                                    $vdExpiryTs = $vdRawExpiryDate !== '' ? strtotime($vdRawExpiryDate) : false;
+                                    $vdExpiryCode = '';
+                                    $vdExpiryLabel = '—';
+                                    if ($vdExpiryTs !== false) {
+                                        $vdExpiryCode = chr(64 + (int) date('n', $vdExpiryTs)) . date('y', $vdExpiryTs);
+                                        $vdExpiryLabel = date('d M Y', $vdExpiryTs);
+                                    }
                                     $attrSearch = implode(' ', array_map(fn($k, $v) => "$k $v", array_keys($vd['custom_attributes'] ?? []), $vd['custom_attributes'] ?? []));
                                     $searchHay = strtolower(implode(' ', [
                                         $vd['variant_id'] ?? '',
                                         $vdQrCode,
                                         $vd['product_code'] ?? '',
                                         $vd['name'] ?? '',
+                                        $vdBrandName,
                                         $vd['hierarchy_path'] ?? '',
                                         $vd['size'] ?? '',
                                         $vd['color'] ?? '',
@@ -668,6 +680,8 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         $vd['concern_name'] ?? '',
                                         $vdPurchaseCode,
                                         $vdPurchaseLabel,
+                                        $vdExpiryCode,
+                                        $vdExpiryLabel,
                                         $attrSearch,
                                     ]));
                                     ?>
@@ -707,6 +721,13 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 <div class="small text-muted font-monospace">HSN: <?= htmlspecialchars($vd['hsn_code']) ?></div>
                                             <?php endif; ?>
                                         </td>
+                                        <td class="text-nowrap">
+                                            <?php if ($vdBrandName !== ''): ?>
+                                                <span class="badge bg-light text-dark border fw-semibold"><?= htmlspecialchars($vdBrandName) ?></span>
+                                            <?php else: ?>
+                                                <small class="text-muted">—</small>
+                                            <?php endif; ?>
+                                        </td>
                                         <td>
                                             <?php if (!empty($vd['hierarchy_path'])): ?>
                                                 <span class="small text-dark"><?= htmlspecialchars($vd['hierarchy_path']) ?></span>
@@ -739,6 +760,14 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                             <?php if ($vdPurchaseTs !== false): ?>
                                                 <span class="small fw-semibold text-dark"><?= htmlspecialchars($vdPurchaseLabel) ?></span>
                                                 <span class="badge bg-light text-secondary border font-monospace ms-1" style="font-size: 0.66rem;"><?= htmlspecialchars($vdPurchaseCode) ?></span>
+                                            <?php else: ?>
+                                                <small class="text-muted">—</small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-nowrap">
+                                            <?php if ($vdExpiryTs !== false): ?>
+                                                <span class="small fw-semibold text-dark"><?= htmlspecialchars($vdExpiryLabel) ?></span>
+                                                <span class="badge bg-light text-secondary border font-monospace ms-1" style="font-size: 0.66rem;"><?= htmlspecialchars($vdExpiryCode) ?></span>
                                             <?php else: ?>
                                                 <small class="text-muted">—</small>
                                             <?php endif; ?>

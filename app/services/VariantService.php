@@ -72,10 +72,13 @@ class VariantService
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
         $brandId = !empty($data['brand_id']) ? (int)$data['brand_id'] : null;
         $brandName = trim((string)($data['brand_name'] ?? ''));
+        if ($brandId && $brandName === '') {
+            $brandName = trim((string)(DB::fetchValue("SELECT name FROM brands WHERE id = ?", [$brandId]) ?? ''));
+        }
         if (!$brandId && $brandName !== '') {
             $existingBrandId = DB::fetchValue(
-                "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active' ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$brandName, $concernId]
+                "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active' ORDER BY id ASC LIMIT 1",
+                [$brandName]
             );
             if ($existingBrandId) {
                 $brandId = (int)$existingBrandId;
@@ -122,18 +125,19 @@ class VariantService
         $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
+             LEFT JOIN brands br ON br.id = v.brand_id
              WHERE v.status = 'active'
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
-               AND COALESCE(v.brand_id, 0) = ?
+               AND LOWER(TRIM(COALESCE(br.name, ''))) = LOWER(TRIM(?))
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
                AND ROUND(v.price, 2) = ?";
         $params = [
             $categoryId,
             $subcategoryId ?? 0,
             $subSubcategoryId ?? 0,
-            $brandId ?? 0,
+            $brandName,
             $size,
             $price,
         ];
@@ -286,12 +290,13 @@ class VariantService
     public static function getVariantDetailsList(?int $cid): array
     {
         self::ensureSchema();
-        $sql = "SELECT v.id AS variant_id, v.concern_id, v.product_code, v.name, v.size,
+        $sql = "SELECT v.id AS variant_id, v.concern_id, v.brand_id, v.product_code, v.name, v.size,
                        v.weight, v.weight_unit, v.attributes, v.cost_price, v.price, v.mrp,
                        v.creation_date, v.expiry_date, v.creation_month, v.creation_year, v.status, v.created_at,
                        cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
                        cat.code AS main_category_code, sub.code AS sub_category_code, ssc.code AS sub_sub_category_code,
                        c.style_code, c.hsn_code AS catalog_hsn, c.gst_rate AS catalog_gst_rate, c.hierarchy_path,
+                       br.name AS brand_name,
                        con.name AS concern_name,
                        COALESCE(stk.total_qty, 0) AS stock_qty
                 FROM variants v
@@ -299,6 +304,7 @@ class VariantService
                 LEFT JOIN subcategories sub ON sub.id = v.subcategory_id
                 LEFT JOIN catalogs c ON c.id = v.catalog_id
                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
+                LEFT JOIN brands br ON br.id = v.brand_id
                 LEFT JOIN concerns con ON con.id = v.concern_id
                 LEFT JOIN (
                     SELECT variant_id, SUM(qty) AS total_qty
