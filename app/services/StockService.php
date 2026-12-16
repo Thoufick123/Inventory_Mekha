@@ -47,7 +47,7 @@ class StockService {
         $done = true;
 
         try {
-            $whStocks = DB::fetchAll("SELECT * FROM stocks WHERE location = 'Main Store (WH-01)'");
+            $whStocks = DB::fetchAll("SELECT concern_id, variant_id, qty FROM stocks WHERE location = 'Main Store (WH-01)'");
             foreach ($whStocks as $ws) {
                 $mainStock = DB::fetch(
                     "SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store'",
