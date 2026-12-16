@@ -1,0 +1,133 @@
+/* POS Billing View Styles (extracted from billing.php) */
+#pos_billing_form { margin-top: -0.75rem; }
+#pos_billing_form .card { padding: 0.65rem 0.85rem !important; margin-bottom: 0.5rem !important; }
+#pos_billing_form .form-control,
+#pos_billing_form .form-select { padding-top: 0.28rem; padding-bottom: 0.28rem; font-size: 0.84rem; }
+#pos_billing_form .form-label { margin-bottom: 0.15rem !important; font-size: 0.72rem !important; }
+
+#cart_table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 0.78rem;
+}
+
+#cart_table th,
+#cart_table td {
+    padding: 0.3rem 0.2rem;
+    overflow-wrap: anywhere;
+}
+
+#cart_table th:nth-child(1), #cart_table td:nth-child(1) { width: 4%; }
+#cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 31%; }
+#cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 9%; }
+#cart_table th:nth-child(4), #cart_table td:nth-child(4) { width: 12%; }
+#cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 7%; }
+#cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 10%; }
+#cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 23%; }
+#cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 4%; }
+
+@media (max-width: 1199.98px) {
+    #cart_table th:nth-child(4), #cart_table td:nth-child(4) {
+        display: none;
+    }
+
+    #cart_table th:nth-child(1), #cart_table td:nth-child(1) { width: 4%; }
+    #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 39%; }
+    #cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 9%; }
+    #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 8%; }
+    #cart_table th:nth-child(6), #cart_table td:nth-child(6) { width: 12%; }
+    #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 23%; }
+    #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 5%; }
+}
+
+@media (max-width: 575.98px) {
+    #cart_table th:nth-child(6), #cart_table td:nth-child(6) {
+        display: none;
+    }
+
+    #cart_table th:nth-child(2), #cart_table td:nth-child(2) { width: 42%; }
+    #cart_table th:nth-child(3), #cart_table td:nth-child(3) { width: 10%; }
+    #cart_table th:nth-child(5), #cart_table td:nth-child(5) { width: 12%; }
+    #cart_table th:nth-child(7), #cart_table td:nth-child(7) { width: 27%; }
+    #cart_table th:nth-child(8), #cart_table td:nth-child(8) { width: 5%; }
+}
+
+.pay-method-btn {
+    background: #ffffff;
+    border-color: #e2e8f0 !important;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.pay-method-btn:hover {
+    border-color: #86efac !important;
+    background: #f0fdf4;
+}
+.pay-method-btn[data-method="cash"] i {
+    color: #059669;
+}
+.pay-method-btn[data-method="upi"] i {
+    color: #7c3aed;
+}
+.pay-method-btn[data-method="card"] i {
+    color: #f59e0b;
+}
+.pay-method-btn[data-method="split"] i {
+    color: #06b6d4;
+}
+.pay-method-btn.active {
+    border: 1.5px solid #16a34a !important;
+    background: #f0fdf4 !important;
+    color: #15803d !important;
+    box-shadow: 0 0 0 1px #16a34a;
+}
+.pay-method-btn:focus-visible,
+#split_auto_balance:focus-visible {
+    outline: 2px solid #16a34a;
+    outline-offset: 2px;
+}
+.split-payment-panel {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+}
+.payment-detail-card {
+    padding: 0.65rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.65rem;
+    background: #ffffff;
+}
+.payment-detail-card .form-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.02em;
+}
+.scanner-opt-card {
+    transition: all 0.2s;
+    border-radius: 12px;
+    background: #ffffff;
+    cursor: pointer;
+}
+.scanner-opt-card:hover {
+    border-color: var(--primary) !important;
+    background: #f8fafc;
+}
+.scanner-opt-card.active {
+    border-color: var(--primary) !important;
+    background: var(--primary-light) !important;
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.25);
+}
+@keyframes laserScan {
+    0% { top: 5%; opacity: 0.9; }
+    50% { top: 90%; opacity: 1; }
+    100% { top: 5%; opacity: 0.9; }
+}
+.scanner-laser-line {
+    position: absolute;
+    left: 8%;
+    width: 84%;
+    height: 2px;
+    background: #22c55e;
+    box-shadow: 0 0 10px 2px #22c55e;
+    animation: laserScan 2.4s infinite ease-in-out;
+    pointer-events: none;
+    z-index: 10;
+}
