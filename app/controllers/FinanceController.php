@@ -161,9 +161,35 @@ class FinanceController extends Controller {
         ModuleGuard::enforce('expense', $action);
     }
 
+    private function ensureExpenseSchema(): void {
+        if (\App\Core\SchemaGuard::isReady('finance_expense_schema')) {
+            return;
+        }
+        try {
+            DB::query("CREATE TABLE IF NOT EXISTS `expense_categories` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `concern_id` INT NOT NULL,
+                `name` VARCHAR(100) NOT NULL,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'active',
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )");
+            $cols = array_column(DB::fetchAll("SHOW COLUMNS FROM `expenses`"), 'Field');
+            if (!in_array('expense_category_id', $cols, true)) {
+                DB::query("ALTER TABLE `expenses` ADD COLUMN `expense_category_id` INT NULL AFTER `category`");
+            }
+            if (!in_array('item_particulars', $cols, true)) {
+                DB::query("ALTER TABLE `expenses` ADD COLUMN `item_particulars` VARCHAR(255) NULL AFTER `paid_to`");
+            }
+            \App\Core\SchemaGuard::markReady('finance_expense_schema');
+        } catch (\Throwable $e) {
+            // Non-fatal: allow query to surface any permission/DB error
+        }
+    }
+
     public function storeExpense(): void {
         $this->enforceExpensePermission('add');
         $this->validateCsrf();
+        $this->ensureExpenseSchema();
         $cid = Auth::concernId() ?: (int)($_POST['concern_id'] ?? 0);
         if (!$cid && Auth::isSuperAdmin()) {
             $cid = (int)DB::fetchValue("SELECT id FROM concerns WHERE status = 'active' ORDER BY id ASC LIMIT 1") ?: 1;
@@ -275,6 +301,7 @@ class FinanceController extends Controller {
     public function updateExpense(): void {
         $this->enforceExpensePermission('edit');
         $this->validateCsrf();
+        $this->ensureExpenseSchema();
         $id = (int)($_POST['id'] ?? 0);
         $cid = Auth::concernId();
 

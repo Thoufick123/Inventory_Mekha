@@ -1928,9 +1928,36 @@ class StockController extends Controller {
 
         $sql = "SELECT sl.*, v.name AS variant_name, v.product_code, v.weight_unit, u.name AS user_name,
                        con.name AS concern_name, con.code AS concern_code,
+                       cat.name AS catalog_name,
+                       ssc.name AS sub_subcategory_name,
+                       sub.name AS subcategory_name,
+                       COALESCE(
+                           NULLIF(TRIM(cat.name), ''),
+                           NULLIF(TRIM(ssc.name), ''),
+                           NULLIF(TRIM((SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1)), ''),
+                           NULLIF(TRIM(sub.name), ''),
+                           v.name
+                       ) AS resolved_item_name,
                        COALESCE(stk.current_stock, 0) AS current_stock
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
+                LEFT JOIN catalogs cat ON cat.id = COALESCE(
+                    NULLIF(v.catalog_id, 0),
+                    (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
+                    (SELECT NULLIF(pr_cat.catalog_id, 0) FROM stitching_items si_pr JOIN cutting_items ci_pr ON ci_pr.id = si_pr.cutting_item_id JOIN program_rolls pr_cat ON pr_cat.id = ci_pr.program_roll_id WHERE si_pr.variant_id = v.id AND pr_cat.catalog_id IS NOT NULL AND pr_cat.catalog_id > 0 ORDER BY si_pr.id DESC LIMIT 1),
+                    (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1),
+                    (SELECT NULLIF(b_cat.catalog_id, 0) FROM batches b_src JOIN qc_inspections qi_src ON qi_src.id = b_src.qc_batch_id JOIN stitching_logs sl_b ON sl_b.id = qi_src.stitching_batch_id JOIN production_programs b_cat ON b_cat.id = sl_b.program_id WHERE b_src.variant_id = v.id AND b_cat.catalog_id IS NOT NULL AND b_cat.catalog_id > 0 ORDER BY b_src.id DESC LIMIT 1)
+                )
+                LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(
+                    NULLIF(v.sub_sub_category_id, 0),
+                    NULLIF(cat.sub_sub_category_id, 0),
+                    (SELECT NULLIF(pr_ssc.sub_sub_category_id, 0) FROM stitching_items si_ssc JOIN cutting_items ci_ssc ON ci_ssc.id = si_ssc.cutting_item_id JOIN program_rolls pr_ssc ON pr_ssc.id = ci_ssc.program_roll_id WHERE si_ssc.variant_id = v.id AND pr_ssc.sub_sub_category_id IS NOT NULL AND pr_ssc.sub_sub_category_id > 0 ORDER BY si_ssc.id DESC LIMIT 1)
+                )
+                LEFT JOIN subcategories sub ON sub.id = COALESCE(
+                    NULLIF(v.subcategory_id, 0),
+                    NULLIF(cat.subcategory_id, 0),
+                    NULLIF(ssc.subcategory_id, 0)
+                )
                 LEFT JOIN concerns con ON sl.concern_id = con.id
                 LEFT JOIN users u ON sl.created_by = u.id
                 LEFT JOIN (
@@ -1964,6 +1991,12 @@ class StockController extends Controller {
                 $unifiedCodes[$variantId] = \App\Services\QrService::formatBrandVariantCode($variantId) ?: ($entry['product_code'] ?? '');
             }
             $entry['product_code'] = $unifiedCodes[$variantId];
+            $entry['variant_name'] = trim((string)($entry['resolved_item_name'] ?? '')) ?: self::resolveStockDisplayName([
+                'variant_name' => $entry['variant_name'] ?? '',
+                'catalog_name' => $entry['catalog_name'] ?? '',
+                'sub_subcategory_name' => $entry['sub_subcategory_name'] ?? '',
+                'subcategory_name' => $entry['subcategory_name'] ?? '',
+            ], true);
         }
         unset($entry);
 
@@ -2390,9 +2423,36 @@ class StockController extends Controller {
 
         $sql = "SELECT sl.id, sl.variant_id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note, sl.created_at,
                        v.name AS variant_name, v.product_code, v.weight_unit, u.name AS user_name,
-                       con.name AS concern_name, con.code AS concern_code
+                       con.name AS concern_name, con.code AS concern_code,
+                       cat.name AS catalog_name,
+                       ssc.name AS sub_subcategory_name,
+                       sub.name AS subcategory_name,
+                       COALESCE(
+                           NULLIF(TRIM(cat.name), ''),
+                           NULLIF(TRIM(ssc.name), ''),
+                           NULLIF(TRIM((SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1)), ''),
+                           NULLIF(TRIM(sub.name), ''),
+                           v.name
+                       ) AS resolved_item_name
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
+                LEFT JOIN catalogs cat ON cat.id = COALESCE(
+                    NULLIF(v.catalog_id, 0),
+                    (SELECT NULLIF(si_cat.catalog_id, 0) FROM stitching_items si_cat WHERE si_cat.variant_id = v.id AND si_cat.catalog_id IS NOT NULL AND si_cat.catalog_id > 0 ORDER BY si_cat.id DESC LIMIT 1),
+                    (SELECT NULLIF(pr_cat.catalog_id, 0) FROM stitching_items si_pr JOIN cutting_items ci_pr ON ci_pr.id = si_pr.cutting_item_id JOIN program_rolls pr_cat ON pr_cat.id = ci_pr.program_roll_id WHERE si_pr.variant_id = v.id AND pr_cat.catalog_id IS NOT NULL AND pr_cat.catalog_id > 0 ORDER BY si_pr.id DESC LIMIT 1),
+                    (SELECT NULLIF(pp_cat.catalog_id, 0) FROM stitching_items si_pp JOIN stitching_logs sl_pp ON sl_pp.id = si_pp.stitching_id JOIN production_programs pp_cat ON pp_cat.id = sl_pp.program_id WHERE si_pp.variant_id = v.id AND pp_cat.catalog_id IS NOT NULL AND pp_cat.catalog_id > 0 ORDER BY si_pp.id DESC LIMIT 1),
+                    (SELECT NULLIF(b_cat.catalog_id, 0) FROM batches b_src JOIN qc_inspections qi_src ON qi_src.id = b_src.qc_batch_id JOIN stitching_logs sl_b ON sl_b.id = qi_src.stitching_batch_id JOIN production_programs b_cat ON b_cat.id = sl_b.program_id WHERE b_src.variant_id = v.id AND b_cat.catalog_id IS NOT NULL AND b_cat.catalog_id > 0 ORDER BY b_src.id DESC LIMIT 1)
+                )
+                LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(
+                    NULLIF(v.sub_sub_category_id, 0),
+                    NULLIF(cat.sub_sub_category_id, 0),
+                    (SELECT NULLIF(pr_ssc.sub_sub_category_id, 0) FROM stitching_items si_ssc JOIN cutting_items ci_ssc ON ci_ssc.id = si_ssc.cutting_item_id JOIN program_rolls pr_ssc ON pr_ssc.id = ci_ssc.program_roll_id WHERE si_ssc.variant_id = v.id AND pr_ssc.sub_sub_category_id IS NOT NULL AND pr_ssc.sub_sub_category_id > 0 ORDER BY si_ssc.id DESC LIMIT 1)
+                )
+                LEFT JOIN subcategories sub ON sub.id = COALESCE(
+                    NULLIF(v.subcategory_id, 0),
+                    NULLIF(cat.subcategory_id, 0),
+                    NULLIF(ssc.subcategory_id, 0)
+                )
                 LEFT JOIN concerns con ON sl.concern_id = con.id
                 LEFT JOIN users u ON sl.created_by = u.id";
 
@@ -2437,7 +2497,12 @@ class StockController extends Controller {
                 '#' . $l['id'],
                 date('d M Y, h:i A', strtotime($l['created_at'])),
                 $unifiedCodes[$variantId],
-                $l['variant_name'],
+                trim((string)($l['resolved_item_name'] ?? '')) ?: self::resolveStockDisplayName([
+                    'variant_name' => $l['variant_name'] ?? '',
+                    'catalog_name' => $l['catalog_name'] ?? '',
+                    'sub_subcategory_name' => $l['sub_subcategory_name'] ?? '',
+                    'subcategory_name' => $l['subcategory_name'] ?? '',
+                ], true),
                 $l['ref_module'] ?: 'Movement',
                 $in,
                 $out,

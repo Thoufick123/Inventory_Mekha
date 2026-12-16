@@ -579,12 +579,12 @@ function applyHsnRateToGstInputs(card, prefix) {
     if (gstRate === null || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) return;
 
     const gstSelect = card.querySelector(`.${prefix}-input-gst`);
+    const globalGstType = document.getElementById('globalGstType')?.value || 'Exempted';
     let gstType = gstSelect?.value || 'Exempted';
 
-    // Auto-switch to 'Both (CGST and SGST)' if currently Exempted and HSN has rate > 0
-    if (gstType === 'Exempted' && gstRate > 0 && gstSelect) {
-        gstSelect.value = 'Both (CGST and SGST)';
-        gstType = 'Both (CGST and SGST)';
+    if (globalGstType === 'Exempted' || gstType === 'Exempted') {
+        if (gstSelect) gstSelect.value = 'Exempted';
+        return;
     }
 
     const halfRate = (gstRate / 2).toFixed(2);
@@ -3238,11 +3238,14 @@ function syncGlobalTaxControlsToAllRows() {
         const currentRowGstType = gstEl?.value || 'Exempted';
 
         if (gstEl) {
-            if (!(gstType === 'Exempted' && hasHsnRate && currentRowGstType !== 'Exempted')) {
-                gstEl.value = gstType;
-            }
+            gstEl.value = gstType;
         }
-        if (taxInputType === 'Percentage' && hasHsnRate && (gstEl?.value || 'Exempted') !== 'Exempted') {
+        if (gstType === 'Exempted') {
+            [`.${prefix}-input-sgst`, `.${prefix}-input-cgst`, `.${prefix}-input-igst`].forEach(sel => {
+                const inp = card.querySelector(sel);
+                if (inp) inp.value = '';
+            });
+        } else if (taxInputType === 'Percentage' && hasHsnRate) {
             applyHsnRateToGstInputs(card, prefix);
         }
     };
@@ -3374,15 +3377,19 @@ function calculateItemTax(card, prefix, qty, price, hsnRateOverride) {
     let igstVal = parseFloat(card.querySelector(`.${prefix}-input-igst`)?.value) || 0;
     const hsnRateText = hsnRateOverride === undefined ? '' : hsnRateOverride;
     const hsnRate = hsnRateText !== '' ? parseFloat(hsnRateText) : null;
-    const usesVariantGstRate = prefix === 'fg' &&
+    const globalGstType = document.getElementById('globalGstType')?.value || 'Exempted';
+    const rowGstType = card.querySelector(`.${prefix}-input-gst`)?.value || 'Exempted';
+    const isExempted = globalGstType === 'Exempted' || rowGstType === 'Exempted';
+    const usesVariantGstRate = !isExempted &&
+        prefix === 'fg' &&
         isProductAddingForm &&
         hsnRate !== null &&
         Number.isFinite(hsnRate) &&
         hsnRate > 0;
     const isPct = usesVariantGstRate || taxType === 'Percentage';
-    const gstType = usesVariantGstRate
-        ? 'Both (CGST and SGST)'
-        : (card.querySelector(`.${prefix}-input-gst`)?.value || 'Exempted');
+    const gstType = isExempted
+        ? 'Exempted'
+        : (usesVariantGstRate ? 'Both (CGST and SGST)' : rowGstType);
     if (prefix === 'fg' && isPct && hsnRate !== null && Number.isFinite(hsnRate)) {
         if (gstType === 'Both (CGST and SGST)') {
             sgstVal = hsnRate / 2;

@@ -755,17 +755,7 @@ if ($hasPrefill && !empty($existingItems)) {
                             <option value="IGST" <?= $defaultGlobalGstType === 'IGST' ? 'selected' : '' ?>>IGST</option>
                         </select>
                     </div>
-                    <?php if (!empty($isEdit)): ?>
-                        <input type="hidden" id="globalTaxInputType" name="global_tax_input_type" value="<?= htmlspecialchars($defaultGlobalTaxInputType ?: 'Percentage') ?>">
-                    <?php else: ?>
-                    <div class="col-md-1" id="globalTaxInputTypeWrap" style="<?= $defaultGlobalGstType === 'Exempted' ? 'display:none;' : '' ?>">
-                        <label class="form-label small fw-semibold mb-1">Mode</label>
-                        <select id="globalTaxInputType" name="global_tax_input_type" class="form-select form-select-sm" onchange="syncGlobalTaxControlsToAllRows()">
-                            <option value="Percentage" <?= $defaultGlobalTaxInputType === 'Percentage' ? 'selected' : '' ?>>%</option>
-                            <option value="Amount" <?= $defaultGlobalTaxInputType === 'Amount' ? 'selected' : '' ?>>₹</option>
-                        </select>
-                    </div>
-                    <?php endif; ?>
+                    <input type="hidden" id="globalTaxInputType" name="global_tax_input_type" value="<?= htmlspecialchars($defaultGlobalTaxInputType ?: 'Percentage') ?>">
                     <div class="col-md">
                         <label class="form-label small fw-semibold mb-1">Purchase Notes</label>
                         <input type="text" name="notes" class="form-control form-control-sm" placeholder="Gate pass / vehicle / notes" value="<?= htmlspecialchars($hasHeaderPrefill ? ($bill['notes'] ?? '') : '') ?>">
@@ -1277,7 +1267,7 @@ if ($hasPrefill && !empty($existingItems)) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Phone <span class="text-danger">*</span></label>
-                            <input type="tel" name="phone" class="form-control" required pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric">
+                            <input type="tel" name="phone" class="form-control" required pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" inputmode="numeric" placeholder="10-digit mobile number" title="Enter a valid 10-digit mobile number starting with 6-9" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">GSTIN</label>
