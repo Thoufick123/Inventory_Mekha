@@ -932,7 +932,7 @@ if ($hasPrefill && !empty($existingItems)) {
 
                     <div class="<?= empty($selectedCid) ? 'col-md-2' : 'col-md-3' ?>">
                         <label class="form-label small fw-semibold mb-1">Invoice / Bill No <span class="text-danger">*</span></label>
-                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars($invoiceNumber) ?>" required>
+                        <input type="text" name="supplier_invoice_no" id="billSupplierInvoiceNo" class="form-control form-control-sm text-uppercase" placeholder="e.g. INV-2026-8891" value="<?= htmlspecialchars(mb_strtoupper($invoiceNumber, 'UTF-8')) ?>" oninput="const s=this.selectionStart,e=this.selectionEnd;const u=this.value.toUpperCase();if(this.value!==u){this.value=u;if(s!==null&&e!==null)this.setSelectionRange(s,e);}" required>
                         <div class="invalid-feedback" id="billSupplierInvoiceFeedback" aria-live="polite">Invoice / Bill number is required.</div>
                         <div class="form-text small" id="billSupplierInvoiceStatus" aria-live="polite"></div>
                     </div>
@@ -5824,32 +5824,46 @@ function syncGlobalTaxControlsToAllRows() {
     const wrap = document.getElementById('globalTaxInputTypeWrap');
     if (wrap) wrap.style.display = gstType === 'Exempted' ? 'none' : '';
 
+    const syncRowTaxGroup = (card, prefix) => {
+        const taxModeEl = card.querySelector(`.${prefix}-input-tax-mode`);
+        const gstEl = card.querySelector(`.${prefix}-input-gst`);
+        const taxTypeEl = card.querySelector(`.${prefix}-input-tax-type`);
+        if (taxModeEl) taxModeEl.value = taxMode;
+        if (taxTypeEl) taxTypeEl.value = taxInputType;
+
+        const hsnEl = card.querySelector(`.${prefix}-input-hsn`);
+        const hsnRate = parseFloat(hsnEl?.dataset?.hsnGstRate ?? '');
+        const hasHsnRate = Number.isFinite(hsnRate) && hsnRate > 0;
+        const currentRowGstType = gstEl?.value || 'Exempted';
+
+        if (gstEl) {
+            if (!(gstType === 'Exempted' && hasHsnRate && currentRowGstType !== 'Exempted')) {
+                gstEl.value = gstType;
+            }
+        }
+        if (taxInputType === 'Percentage' && hasHsnRate && (gstEl?.value || 'Exempted') !== 'Exempted') {
+            applyHsnRateToGstInputs(card, prefix);
+        }
+    };
+
     document.querySelectorAll('.roll-card').forEach(card => {
         const id = card.id.replace('rollCard_', '');
-        if (card.querySelector('.roll-input-tax-mode')) card.querySelector('.roll-input-tax-mode').value = taxMode;
-        if (card.querySelector('.roll-input-gst')) card.querySelector('.roll-input-gst').value = gstType;
-        if (card.querySelector('.roll-input-tax-type')) card.querySelector('.roll-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'roll');
         onRollGstTypeChange(id);
     });
     document.querySelectorAll('.other-card').forEach(card => {
         const id = card.id.replace('otherCard_', '');
-        if (card.querySelector('.other-input-tax-mode')) card.querySelector('.other-input-tax-mode').value = taxMode;
-        if (card.querySelector('.other-input-gst')) card.querySelector('.other-input-gst').value = gstType;
-        if (card.querySelector('.other-input-tax-type')) card.querySelector('.other-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'other');
         onOtherGstTypeChange(id);
     });
     document.querySelectorAll('.finished-card').forEach(card => {
         const id = card.id.replace('finishedCard_', '');
-        if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = taxMode;
-        if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = gstType;
-        if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'fg');
         if (typeof onFinishedGstTypeChange === 'function') onFinishedGstTypeChange(id);
     });
     document.querySelectorAll('.simple-purchase-card').forEach(card => {
         const id = card.id.replace('simpleCard_', '');
-        if (card.querySelector('.simple-input-tax-mode')) card.querySelector('.simple-input-tax-mode').value = taxMode;
-        if (card.querySelector('.simple-input-gst')) card.querySelector('.simple-input-gst').value = gstType;
-        if (card.querySelector('.simple-input-tax-type')) card.querySelector('.simple-input-tax-type').value = taxInputType;
+        syncRowTaxGroup(card, 'simple');
         onSimpleGstTypeChange(id);
     });
 }
