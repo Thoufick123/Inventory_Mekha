@@ -2541,4 +2541,49 @@ INSERT IGNORE INTO `settings` (`setting_group`, `setting_key`, `setting_value`) 
 ('theme', 'sidebar_active', '#2563eb'),
 ('theme', 'page_bg', '#f8fafc');
 
+-- 38 Districts of Tamil Nadu (used in POS Billing State/District selector)
+CREATE TABLE IF NOT EXISTS `tamilnadu_districts` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(100) NOT NULL UNIQUE
+);
+INSERT IGNORE INTO `tamilnadu_districts` (`name`) VALUES
+('Ariyalur'),
+('Chengalpattu'),
+('Chennai'),
+('Coimbatore'),
+('Cuddalore'),
+('Dharmapuri'),
+('Dindigul'),
+('Erode'),
+('Kallakurichi'),
+('Kancheepuram'),
+('Kanniyakumari'),
+('Karur'),
+('Krishnagiri'),
+('Madurai'),
+('Mayiladuthurai'),
+('Nagapattinam'),
+('Namakkal'),
+('Nilgiris (The Nilgiris)'),
+('Perambalur'),
+('Pudukkottai'),
+('Ramanathapuram'),
+('Ranipet'),
+('Salem'),
+('Sivaganga'),
+('Tenkasi'),
+('Thanjavur'),
+('Theni'),
+('Thoothukudi'),
+('Tiruchirappalli'),
+('Tirunelveli'),
+('Tirupathur'),
+('Tiruppur'),
+('Tiruvallur'),
+('Tiruvannamalai'),
+('Tiruvarur'),
+('Vellore'),
+('Viluppuram'),
+('Virudhunagar');
+
 SET FOREIGN_KEY_CHECKS = 1;
