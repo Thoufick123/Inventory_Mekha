@@ -237,8 +237,17 @@ $printerConfigUrl = \App\Core\Controller::url(\App\Core\Auth::isSuperAdmin() ? '
             text-align: right !important;
             flex-shrink: 0 !important;
         }
+        <?= $profileSelector ?> .pa-label-expiry {
+            <?php if (empty($profileCfg['show_expiry_date'])): ?>display: none !important;<?php endif; ?>
+            position: relative !important;
+            left: <?= (float) $profileCfg['expiry_offset_x_mm'] ?>mm !important;
+            top: <?= (float) $profileCfg['expiry_offset_y_mm'] ?>mm !important;
+            font-weight: 600;
+            color: #475569;
+        }
         <?= $profileSelector ?> .pa-label-product,
         <?= $profileSelector ?> .pa-label-attrs,
+        <?= $profileSelector ?> .pa-label-expiry,
         <?= $profileSelector ?> .pa-label-disc,
         <?= $profileSelector ?> .pa-label-mrp,
         <?= $profileSelector ?> .detail-label,
@@ -705,10 +714,14 @@ if (!empty($multiLabels)) {
                 }
                 $paExpiryRaw = trim((string) ($lbl['expiry_date'] ?? $lbl['variant_expiry_date'] ?? ''));
                 $paExpiryMonthYear = '';
+                $paExpiryDisplay = '';
                 if ($paExpiryRaw !== '') {
                     $paExpTs = strtotime($paExpiryRaw);
                     if ($paExpTs !== false) {
                         $paExpiryMonthYear = chr(64 + (int) date('n', $paExpTs)) . date('y', $paExpTs);
+                        $paExpiryDisplay = $paExpiryMonthYear;
+                    } else {
+                        $paExpiryDisplay = $paExpiryRaw;
                     }
                 }
                 $paDateCode = implode(' - ', array_filter([$paMonthYear, $paExpiryMonthYear], static fn($v) => $v !== ''));
@@ -772,6 +785,9 @@ if (!empty($multiLabels)) {
                         <div class="pa-label-product"><?= htmlspecialchars($paProductTitle) ?></div>
                         <?php if ($paAttrLine !== ''): ?>
                             <div class="pa-label-attrs"><?= htmlspecialchars($paAttrLine) ?></div>
+                        <?php endif; ?>
+                        <?php if ($paExpiryDisplay !== ''): ?>
+                            <div class="pa-label-expiry"><?= htmlspecialchars($paExpiryDisplay) ?></div>
                         <?php endif; ?>
                         <div class="pa-label-price-row">
                         <?php if (($isPurchaseFinishedGoodsLabel || $isProduction) && $paHasDiscount): ?>
@@ -954,10 +970,14 @@ if (!empty($multiLabels)) {
                 }
                 $singlePaExpiryRaw = trim((string) ($labelData['expiry_date'] ?? $labelData['variant_expiry_date'] ?? ''));
                 $singlePaExpiryMonthYear = '';
+                $singlePaExpiryDisplay = '';
                 if ($singlePaExpiryRaw !== '') {
                     $singlePaExpTs = strtotime($singlePaExpiryRaw);
                     if ($singlePaExpTs !== false) {
                         $singlePaExpiryMonthYear = chr(64 + (int) date('n', $singlePaExpTs)) . date('y', $singlePaExpTs);
+                        $singlePaExpiryDisplay = $singlePaExpiryMonthYear;
+                    } else {
+                        $singlePaExpiryDisplay = $singlePaExpiryRaw;
                     }
                 }
                 $singlePaDateCode = implode(' - ', array_filter([$singlePaMonthYear, $singlePaExpiryMonthYear], static fn($v) => $v !== ''));
@@ -997,6 +1017,9 @@ if (!empty($multiLabels)) {
                             <div class="pa-label-product"><?= htmlspecialchars($singlePaProduct) ?></div>
                             <?php if ($singlePaAttributeLine !== ''): ?>
                                 <div class="pa-label-attrs"><?= htmlspecialchars($singlePaAttributeLine) ?></div>
+                            <?php endif; ?>
+                            <?php if ($singlePaExpiryDisplay !== ''): ?>
+                                <div class="pa-label-expiry"><?= htmlspecialchars($singlePaExpiryDisplay) ?></div>
                             <?php endif; ?>
                             <div class="pa-label-price-row">
                                 <?php if ($isPurchaseFinishedGoods && $singlePaHasDiscount): ?>

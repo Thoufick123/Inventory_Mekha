@@ -2223,7 +2223,7 @@ class ExportCenterService {
                     DATE(b.created_at) AS batch_date,
                     COALESCE(bi.variant_id, b.variant_id) AS variant_id,
                     COALESCE(NULLIF(bi.product_code, ''), v.product_code, '-') AS product_code,
-                    COALESCE(NULLIF(v.name, ''), NULLIF(bi.variant_name, ''), '-') AS variant_name,
+                    COALESCE(NULLIF(v.name, ''), '-') AS variant_name,
                     COALESCE(NULLIF(bi.size, ''), v.size, '-') AS size,
                     COALESCE(NULLIF(bi.color, ''), '-') AS color,
                     COALESCE(br.name, '') AS brand_name,
@@ -2242,7 +2242,7 @@ class ExportCenterService {
              FROM batches b
              LEFT JOIN (
                  SELECT batch_id, variant_id, SUM(qty) AS generated_qty,
-                        MAX(product_code) AS product_code, MAX(variant_name) AS variant_name,
+                        MAX(product_code) AS product_code,
                         MAX(size) AS size, MAX(color) AS color
                  FROM batch_items
                  GROUP BY batch_id, variant_id

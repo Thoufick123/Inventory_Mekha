@@ -58,6 +58,8 @@ class StickerPrinterConfigService
             'price_offset_y_mm' => 0.0,
             'discount_offset_x_mm' => 0.0,
             'discount_offset_y_mm' => 0.0,
+            'expiry_offset_x_mm' => 0.0,
+            'expiry_offset_y_mm' => 0.0,
             'qr_text_gap_px' => 4,
             'heading_font_px' => 8.0,
             'body_font_px' => 8.0,
@@ -74,6 +76,7 @@ class StickerPrinterConfigService
             'show_attributes' => 1,
             'show_mrp' => 1,
             'show_discount_price' => 1,
+            'show_expiry_date' => 1,
             'row_break_per_row' => 1,
             'feed_after_print' => 0,
             'show_border' => 0,
@@ -201,6 +204,7 @@ class StickerPrinterConfigService
             'show_attributes' => !empty($input['show_attributes']) ? 1 : 0,
             'show_mrp' => !empty($input['show_mrp']) ? 1 : 0,
             'show_discount_price' => !empty($input['show_discount_price']) ? 1 : 0,
+            'show_expiry_date' => !empty($input['show_expiry_date']) ? 1 : 0,
             'row_break_per_row' => !empty($input['row_break_per_row']) ? 1 : 0,
             'feed_after_print' => !empty($input['feed_after_print']) ? 1 : 0,
             'show_border' => !empty($input['show_border']) ? 1 : 0,
@@ -221,6 +225,8 @@ class StickerPrinterConfigService
             'mrp_offset_y_mm' => $clampFloat($input['mrp_offset_y_mm'] ?? $d['mrp_offset_y_mm'], -15.0, 15.0, $d['mrp_offset_y_mm']),
             'discount_offset_x_mm' => $clampFloat($input['discount_offset_x_mm'] ?? $input['price_offset_x_mm'] ?? ($d['discount_offset_x_mm'] ?? 0.0), -15.0, 15.0, (float)($d['discount_offset_x_mm'] ?? 0.0)),
             'discount_offset_y_mm' => $clampFloat($input['discount_offset_y_mm'] ?? $input['price_offset_y_mm'] ?? ($d['discount_offset_y_mm'] ?? 0.0), -15.0, 15.0, (float)($d['discount_offset_y_mm'] ?? 0.0)),
+            'expiry_offset_x_mm' => $clampFloat($input['expiry_offset_x_mm'] ?? $d['expiry_offset_x_mm'], -15.0, 15.0, $d['expiry_offset_x_mm']),
+            'expiry_offset_y_mm' => $clampFloat($input['expiry_offset_y_mm'] ?? $d['expiry_offset_y_mm'], -15.0, 15.0, $d['expiry_offset_y_mm']),
         ];
     }
 

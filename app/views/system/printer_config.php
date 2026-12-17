@@ -319,6 +319,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                             'show_attributes' => 'Size / Color / Attrs',
                             'show_mrp' => 'MRP Price',
                             'show_discount_price' => 'Discount / Sale Price',
+                            'show_expiry_date' => 'Expiry Date',
                             'wrap_long_text' => 'Wrap Long Text (No ...)',
                         ];
                         foreach ($visToggles as $vKey => $vLabel):
@@ -347,6 +348,7 @@ $editingMeta = $versionsList[$editingVersion] ?? ['label' => strtoupper($editing
                             'attrs' => 'Size / Color / Attrs',
                             'mrp' => 'MRP Price',
                             'discount' => 'Discount / Sale Price',
+                            'expiry' => 'Expiry Date',
                         ];
                         foreach ($elemOffsets as $eKey => $eLabel):
                             $xName = $eKey . '_offset_x_mm';
@@ -430,6 +432,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const showAttrs = document.getElementById('vis_show_attributes')?.checked ?? true;
         const showMrp = document.getElementById('vis_show_mrp')?.checked ?? true;
         const showDisc = document.getElementById('vis_show_discount_price')?.checked ?? true;
+        const showExpiry = document.getElementById('vis_show_expiry_date')?.checked ?? true;
         const wrapText = document.getElementById('vis_wrap_long_text')?.checked ?? true;
         const elPos = (key) => {
             const x = parseFloat(document.getElementById(`elOff_${key}_x`)?.value) || 0;
@@ -487,6 +490,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             ${showBrand ? `<div style="font-weight:800; color:#881337; font-size:${scaledHead}px; ${wrapCss} ${elPos('brand')}">GRM MATERNITY</div>` : ''}
                             ${showProd ? `<div style="font-weight:600; ${wrapCss} ${elPos('product')}">COTTON ROLL</div>` : ''}
                             ${showAttrs ? `<div style="font-weight:700; ${wrapCss} ${elPos('attrs')}">PINK / M</div>` : ''}
+                            ${showExpiry ? `<div style="font-weight:600; color:#475569; ${wrapCss} ${elPos('expiry')}">L26</div>` : ''}
                             <div style="display:flex; align-items:baseline; justify-content:space-between; gap:4px; width:100%; margin-top:auto;">
                                 ${showMrp ? `<div style="color:#64748b; text-decoration:line-through; white-space:nowrap; ${elPos('mrp')}">MRP: ₹700</div>` : '<div style="visibility:hidden;"></div>'}
                                 ${showDisc ? `<div style="font-weight:800; color:#15803d; margin-left:auto; text-align:right; white-space:nowrap; flex-shrink:0; ${elPos('discount')}">${showMrp ? '₹599' : 'MRP: ₹599'}</div>` : ''}

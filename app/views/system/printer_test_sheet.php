@@ -28,6 +28,7 @@ $showProd = !isset($cfg['show_product_name']) || !empty($cfg['show_product_name'
 $showAttrs = !isset($cfg['show_attributes']) || !empty($cfg['show_attributes']);
 $showMrp = !isset($cfg['show_mrp']) || !empty($cfg['show_mrp']);
 $showDisc = !isset($cfg['show_discount_price']) || !empty($cfg['show_discount_price']);
+$showExpiry = !isset($cfg['show_expiry_date']) || !empty($cfg['show_expiry_date']);
 $vAlign = (string)($cfg['vertical_align'] ?? 'top');
 $justifyCss = $vAlign === 'center' ? 'center' : ($vAlign === 'bottom' ? 'flex-end' : 'flex-start');
 $rot = (int)($cfg['content_rotation'] ?? 0);
@@ -178,6 +179,9 @@ $rowBreak = !empty($cfg['row_break_per_row']) && (($cfg['paper_mode'] ?? 'roll')
                                     <?php endif; ?>
                                     <?php if ($showAttrs): ?>
                                         <div class="info-line" style="position:relative; left:<?= (float)($cfg['attrs_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['attrs_offset_y_mm'] ?? 0) ?>mm; font-weight:700;">LAVENDER / FOX L26</div>
+                                    <?php endif; ?>
+                                    <?php if ($showExpiry): ?>
+                                        <div class="info-line" style="position:relative; left:<?= (float)($cfg['expiry_offset_x_mm'] ?? 0) ?>mm; top:<?= (float)($cfg['expiry_offset_y_mm'] ?? 0) ?>mm; font-weight:600; color:#475569;">L26</div>
                                     <?php endif; ?>
                                     <div class="price-row">
                                     <?php if ($showMrp): ?>
