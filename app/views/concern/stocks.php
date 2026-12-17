@@ -115,7 +115,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
     <?php
     $effectiveCanDelete = isset($canDeleteStock) ? !empty($canDeleteStock) : !empty($canEditStock);
     $showConcernColumn = $isSuperAdmin && empty($selectedCid);
-    $stockColumnCount = ($showConcernColumn ? 8 : 7) + 1;
+    $stockColumnCount = ($showConcernColumn ? 9 : 8) + 1;
     $stockFilterConcerns = [];
     $stockFilterCategories = [];
     foreach ($stocks as $stock) {
@@ -169,6 +169,8 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                     <datalist id="stockSubSubcategoryOptions"></datalist>
                     <input type="search" id="stockAttributeFilter" name="attribute" class="form-control form-control-sm" list="stockAttributeOptions" style="width: auto; min-width: 155px;" placeholder="All Attributes" aria-label="Filter by attribute" autocomplete="off">
                     <datalist id="stockAttributeOptions"></datalist>
+                    <input type="search" id="stockHsnFilter" name="hsn" class="form-control form-control-sm" list="stockHsnOptions" style="width: auto; min-width: 130px;" placeholder="All HSN" aria-label="Filter by HSN" autocomplete="off">
+                    <datalist id="stockHsnOptions"></datalist>
                     <input type="search" id="stockStatusFilter" name="stock_status" class="form-control form-control-sm" list="stockStatusOptions" style="width: auto; min-width: 140px;" placeholder="All Stock" aria-label="Filter by stock status" autocomplete="off">
                     <datalist id="stockStatusOptions"></datalist>
                     <button type="button" id="stockFilterReset" class="btn btn-sm btn-outline-secondary d-none" title="Clear filters">
@@ -189,6 +191,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                         <?php endif; ?>
                         <th>Variant Description</th>
                         <th>Category / Specs</th>
+                        <th class="text-center">HSN</th>
                         <th class="text-center">Expiry</th>
                         <th class="text-center">Qty</th>
                         <th class="text-end">Selling Price</th>
@@ -307,6 +310,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                         $subcatDisplay,
                                         $s['concern_name'] ?? '',
                                         $s['style_code'] ?? '',
+                                        $hsn,
                                     ]))));
                                     $rowConcernKey = strtolower(trim((string)($s['concern_name'] ?? '')));
                                     $rowCategoryKey = strtolower(trim((string)($s['category_name'] ?? 'General')));
@@ -323,6 +327,8 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                         data-sub-subcategory="<?= htmlspecialchars(strtolower($subSubcategoryFilterLabel), ENT_QUOTES, 'UTF-8') ?>"
                                         data-sub-subcategory-label="<?= htmlspecialchars($subSubcategoryFilterLabel, ENT_QUOTES, 'UTF-8') ?>"
                                         data-attributes="<?= htmlspecialchars(implode('||', $stockFilterAttributes), ENT_QUOTES, 'UTF-8') ?>"
+                                        data-hsn="<?= htmlspecialchars(strtolower($hsn), ENT_QUOTES, 'UTF-8') ?>"
+                                        data-hsn-label="<?= htmlspecialchars($hsn, ENT_QUOTES, 'UTF-8') ?>"
                                         data-qty="<?= (float)$s['qty'] ?>"
                                         data-low-stock-threshold="<?= $rowLowStockThreshold ?>"
                                         data-complementary="<?= !empty($s['is_complementary']) ? '1' : '0' ?>">
@@ -367,6 +373,13 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                                 <span class="fw-semibold text-dark"><?= htmlspecialchars($s['category_name'] ?? 'General') ?></span>
                                                 <span class="text-muted ms-1">/ <?= htmlspecialchars($subcatDisplay) ?></span>
                                             </div>
+                                        </td>
+                                        <td class="text-center text-nowrap">
+                                            <?php if ($hsn !== ''): ?>
+                                                <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($hsn) ?></span>
+                                            <?php else: ?>
+                                                <span class="text-muted">—</span>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="text-center">
                                             <?php if ($expiryAlert): ?>

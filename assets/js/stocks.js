@@ -9,6 +9,8 @@ const stockSubSubcategoryFilter = document.getElementById('stockSubSubcategoryFi
 const stockSubSubcategoryOptions = document.getElementById('stockSubSubcategoryOptions');
 const stockAttributeFilter = document.getElementById('stockAttributeFilter');
 const stockAttributeOptions = document.getElementById('stockAttributeOptions');
+const stockHsnFilter = document.getElementById('stockHsnFilter');
+const stockHsnOptions = document.getElementById('stockHsnOptions');
 const stockStatusFilter = document.getElementById('stockStatusFilter');
 const stockStatusOptions = document.getElementById('stockStatusOptions');
 const stockFilterReset = document.getElementById('stockFilterReset');
@@ -62,6 +64,7 @@ const stockCategoryOptionValues = collectStockFilterOptions('category', 'categor
 const stockSubcategoryOptionValues = collectStockFilterOptions('subcategory', 'subcategoryLabel');
 const stockSubSubcategoryOptionValues = collectStockFilterOptions('subSubcategory', 'subSubcategoryLabel');
 const stockAttributeOptionValues = collectStockAttributeOptions();
+const stockHsnOptionValues = collectStockFilterOptions('hsn', 'hsnLabel');
 const stockStatusOptionValues = [
     {value: 'in_stock', label: 'In Stock (> 0)'},
     {value: 'low_stock', label: 'Low Stock (concern threshold)'},
@@ -72,6 +75,7 @@ renderStockFilterOptions(stockCategoryOptions, stockCategoryOptionValues);
 renderStockFilterOptions(stockSubcategoryOptions, stockSubcategoryOptionValues);
 renderStockFilterOptions(stockSubSubcategoryOptions, stockSubSubcategoryOptionValues);
 renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues);
+renderStockFilterOptions(stockHsnOptions, stockHsnOptionValues);
 renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues);
 
 function matchesStockAttributeOption(label, query) {
@@ -129,8 +133,9 @@ function applyStockFilters() {
     const subcategoryVal = (stockSubcategoryFilter?.value || '').trim().toLowerCase();
     const subSubcategoryVal = (stockSubSubcategoryFilter?.value || '').trim().toLowerCase();
     const attributeVal = (stockAttributeFilter?.value || '').trim().toLowerCase();
+    const hsnVal = (stockHsnFilter?.value || '').trim().toLowerCase();
     const statusVal = (stockStatusFilter?.value || '').trim().toLowerCase();
-    const hasFilter = Boolean(query || concernVal || categoryVal || subcategoryVal || subSubcategoryVal || attributeVal || statusVal);
+    const hasFilter = Boolean(query || concernVal || categoryVal || subcategoryVal || subSubcategoryVal || attributeVal || hsnVal || statusVal);
     if (stockFilterReset) stockFilterReset.classList.toggle('d-none', !hasFilter);
 
     const rows = document.querySelectorAll('tr[data-stock-source]');
@@ -143,6 +148,7 @@ function applyStockFilters() {
         const matchesSubcategory = matchesStockFilter((row.dataset.subcategory || '').toLowerCase(), subcategoryVal);
         const matchesSubSubcategory = matchesStockFilter((row.dataset.subSubcategory || '').toLowerCase(), subSubcategoryVal);
         const matchesAttribute = matchesStockAttribute(row.dataset.attributes || '', attributeVal);
+        const matchesHsn = matchesStockFilter((row.dataset.hsn || '').toLowerCase(), hsnVal);
         const rowQty = parseFloat(row.dataset.qty || '0') || 0;
         const rowLowStockThreshold = parseInt(row.dataset.lowStockThreshold || '5', 10);
         const isComp = row.dataset.complementary === '1';
@@ -152,7 +158,7 @@ function applyStockFilters() {
             || ('complementary'.includes(statusVal) && isComp);
 
         const matchesFilters = matchesSearch && matchesConcern && matchesCategory && matchesSubcategory
-            && matchesSubSubcategory && matchesAttribute && matchesStatus;
+            && matchesSubSubcategory && matchesAttribute && matchesHsn && matchesStatus;
         row.classList.toggle('d-none', !matchesFilters);
         if (matchesFilters) visibleCount++;
     });
@@ -191,6 +197,10 @@ if (stockAttributeFilter) stockAttributeFilter.addEventListener('input', () => {
     renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues, stockAttributeFilter.value, matchesStockAttributeOption);
     applyStockFilters();
 });
+if (stockHsnFilter) stockHsnFilter.addEventListener('input', () => {
+    renderStockFilterOptions(stockHsnOptions, stockHsnOptionValues, stockHsnFilter.value);
+    applyStockFilters();
+});
 if (stockStatusFilter) stockStatusFilter.addEventListener('input', () => {
     renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues, stockStatusFilter.value);
     applyStockFilters();
@@ -198,7 +208,7 @@ if (stockStatusFilter) stockStatusFilter.addEventListener('input', () => {
 if (stockFilterReset) {
     stockFilterReset.addEventListener('click', () => {
         if (stockSearchInput) stockSearchInput.value = '';
-        [stockConcernFilter, stockCategoryFilter, stockSubcategoryFilter, stockSubSubcategoryFilter, stockAttributeFilter, stockStatusFilter]
+        [stockConcernFilter, stockCategoryFilter, stockSubcategoryFilter, stockSubSubcategoryFilter, stockAttributeFilter, stockHsnFilter, stockStatusFilter]
             .filter(Boolean)
             .forEach(input => { input.value = ''; });
         renderStockFilterOptions(stockConcernOptions, stockConcernOptionValues);
@@ -206,6 +216,7 @@ if (stockFilterReset) {
         renderStockFilterOptions(stockSubcategoryOptions, stockSubcategoryOptionValues);
         renderStockFilterOptions(stockSubSubcategoryOptions, stockSubSubcategoryOptionValues);
         renderStockFilterOptions(stockAttributeOptions, stockAttributeOptionValues, '', matchesStockAttributeOption);
+        renderStockFilterOptions(stockHsnOptions, stockHsnOptionValues);
         renderStockFilterOptions(stockStatusOptions, stockStatusOptionValues);
         applyStockFilters();
     });
