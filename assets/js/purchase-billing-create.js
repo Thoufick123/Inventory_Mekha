@@ -736,6 +736,10 @@ function onOtherHsnInput(otherId) {
 }
 
 function onFinishedGstTypeChange(fgId) {
+    if (isProductAddingForm) {
+        syncFinishedTable();
+        return;
+    }
     const card = document.getElementById('finishedCard_' + fgId);
     if (!card) return;
 
@@ -749,7 +753,7 @@ function onFinishedGstTypeChange(fgId) {
     const hsnInput = card.querySelector('.fg-input-hsn');
     const hsnGst = parseFloat(hsnInput?.dataset?.hsnGstRate) || 0;
 
-    const exemptBadge = document.getElementById('otherExemptBadge_' + otherId);
+    const exemptBadge = document.getElementById('fgExemptBadge_' + fgId);
     if (gstType === 'Exempted') {
         if (dynamicContainer) dynamicContainer.classList.add('d-none');
         if (exemptBadge) exemptBadge.classList.remove('d-none');
@@ -1350,12 +1354,13 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
         .map(type => buildProductAddingVariantAttributeCell(type, cardId, rowIndex))
         .join('');
     const prefix = `finished_goods[${cardId}][variants][${rowIndex}]`;
+    const globalTax = getGlobalTaxSettings();
     return `
         <tr id="fgVariantRow_${cardId}_${rowIndex}" class="fg-variant-row">
             <td data-label="Category">
                 <input type="hidden" name="${prefix}[bill_item_id]" class="fg-variant-bill-item-id">
-                <input type="hidden" name="${prefix}[tax_mode]" class="fg-variant-tax-mode" value="Exclude GST">
-                <input type="hidden" name="${prefix}[gst_type]" class="fg-variant-gst-type" value="Exempted">
+                <input type="hidden" name="${prefix}[tax_mode]" class="fg-variant-tax-mode" value="${escapeHtml(globalTax.taxMode)}">
+                <input type="hidden" name="${prefix}[gst_type]" class="fg-variant-gst-type" value="${escapeHtml(globalTax.gstType)}">
                 <input type="hidden" name="${prefix}[gst_rate]" class="fg-variant-gst-rate-saved">
                 <input type="hidden" name="${prefix}[variant_name]" class="fg-variant-name">
                 <input type="text" name="${prefix}[category_name]" class="form-control form-control-sm fg-variant-category" list="fgCategoryDatalist" required placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, true)">
@@ -3251,7 +3256,7 @@ function showToastNotice(msg) {
 
 function getGlobalTaxSettings() {
     return {
-        taxMode: document.getElementById('globalTaxMode')?.value || 'Exclude GST',
+        taxMode: document.getElementById('globalTaxMode')?.value || 'Include GST',
         gstType: document.getElementById('globalGstType')?.value || 'Exempted',
         taxInputType: document.getElementById('globalTaxInputType')?.value || 'Percentage',
     };
@@ -3300,6 +3305,12 @@ function syncGlobalTaxControlsToAllRows() {
     document.querySelectorAll('.finished-card').forEach(card => {
         const id = card.id.replace('finishedCard_', '');
         syncRowTaxGroup(card, 'fg');
+        card.querySelectorAll('.fg-variant-row').forEach(row => {
+            const vTaxMode = row.querySelector('.fg-variant-tax-mode');
+            const vGstType = row.querySelector('.fg-variant-gst-type');
+            if (vTaxMode) vTaxMode.value = taxMode;
+            if (vGstType) vGstType.value = gstType;
+        });
         if (typeof onFinishedGstTypeChange === 'function') onFinishedGstTypeChange(id);
     });
     document.querySelectorAll('.simple-purchase-card').forEach(card => {
@@ -3405,17 +3416,24 @@ function removeRollRow(id) {
     }
 }
 
-function calculateItemTax(card, prefix, qty, price, hsnRateOverride) {
-    const taxMode = card.querySelector(`.${prefix}-input-tax-mode`)?.value || 'Exclude GST';
-    const taxType = card.querySelector(`.${prefix}-input-tax-type`)?.value || 'Percentage';
+function calculateItemTax(card, prefix, qty, price, hsnRateOverride, variantRow = null) {
+    const globalTaxMode = document.getElementById('globalTaxMode')?.value || 'Include GST';
+    const globalGstType = document.getElementById('globalGstType')?.value || 'Exempted';
+    const taxMode = variantRow?.querySelector('.fg-variant-tax-mode')?.value
+        || card.querySelector(`.${prefix}-input-tax-mode`)?.value
+        || globalTaxMode;
+    const taxType = card.querySelector(`.${prefix}-input-tax-type`)?.value
+        || document.getElementById('globalTaxInputType')?.value
+        || 'Percentage';
 
     let sgstVal = parseFloat(card.querySelector(`.${prefix}-input-sgst`)?.value) || 0;
     let cgstVal = parseFloat(card.querySelector(`.${prefix}-input-cgst`)?.value) || 0;
     let igstVal = parseFloat(card.querySelector(`.${prefix}-input-igst`)?.value) || 0;
     const hsnRateText = hsnRateOverride === undefined ? '' : hsnRateOverride;
     const hsnRate = hsnRateText !== '' ? parseFloat(hsnRateText) : null;
-    const globalGstType = document.getElementById('globalGstType')?.value || 'Exempted';
-    const rowGstType = card.querySelector(`.${prefix}-input-gst`)?.value || 'Exempted';
+    const rowGstType = variantRow?.querySelector('.fg-variant-gst-type')?.value
+        || card.querySelector(`.${prefix}-input-gst`)?.value
+        || (isProductAddingForm && prefix === 'fg' ? globalGstType : 'Exempted');
     const isExempted = globalGstType === 'Exempted' || rowGstType === 'Exempted';
     const usesVariantGstRate = !isExempted &&
         prefix === 'fg' &&
@@ -3898,8 +3916,8 @@ function addFinishedRow() {
                 <div class="col-md-2">
                     <label class="form-label small fw-semibold mb-1">Tax Mode</label>
                     <select name="finished_goods[${finishedCounter}][tax_mode]" class="form-select form-select-sm fg-input-tax-mode" onchange="syncFinishedTable()">
-                        <option value="Exclude GST" selected>Exclude GST</option>
-                        <option value="Include GST">Include GST</option>
+                        <option value="Exclude GST">Exclude GST</option>
+                        <option value="Include GST" selected>Include GST</option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -4014,7 +4032,8 @@ function syncFinishedTable() {
                 qty: parseInt(row.querySelector('.fg-variant-qty')?.value, 10) || 0,
                 weight: parseFloat(row.querySelector('.fg-variant-weight')?.value) || 0,
                 cost: parseFloat(row.querySelector('.fg-variant-selling')?.value) || 0,
-                gstRateField: row.querySelector('.fg-variant-gst-rate')
+                gstRateField: row.querySelector('.fg-variant-gst-rate'),
+                rowEl: row
             }))
             : [{
                 product: card.querySelector('.fg-input-product')?.value || '-',
@@ -4022,7 +4041,8 @@ function syncFinishedTable() {
                 qty: parseInt(card.querySelector('.fg-input-qty')?.value, 10) || 0,
                 weight: 0,
                 cost: parseFloat(card.querySelector('.fg-input-cost')?.value) || 0,
-                gstRateField: null
+                gstRateField: null,
+                rowEl: null
             }];
 
         lines.forEach(line => {
@@ -4031,7 +4051,8 @@ function syncFinishedTable() {
                 'fg',
                 line.qty,
                 line.cost,
-                line.gstRateField ? line.gstRateField.value : undefined
+                line.gstRateField ? line.gstRateField.value : undefined,
+                line.rowEl
             );
             totalFinishedQty += line.qty;
             totalFinishedWeight += (line.qty * (line.weight || 0));
@@ -4116,7 +4137,7 @@ function recalcOverallSummary() {
                 const qty = parseInt(row.querySelector('.fg-variant-qty')?.value, 10) || 0;
                 const cost = parseFloat(row.querySelector('.fg-variant-selling')?.value) || 0;
                 const rate = row.querySelector('.fg-variant-gst-rate')?.value ?? '';
-                const taxInfo = calculateItemTax(card, 'fg', qty, cost, rate);
+                const taxInfo = calculateItemTax(card, 'fg', qty, cost, rate, row);
                 grandBase += taxInfo.base;
                 grandTax += taxInfo.tax;
             });
@@ -4385,7 +4406,7 @@ function loadInitialData() {
                     qty: parseFloat(r.qty) || 1,
                     price: getSavedSimpleLinePrice(r),
                     hsn: r.hsn_code || '',
-                    tax_mode: r.tax_mode || 'Exclude GST',
+                    tax_mode: r.tax_mode || 'Include GST',
                     gst_type: r.gst_type || 'Exempted',
                     tax_input_type: 'Percentage',
                     ...taxComponents
@@ -4401,7 +4422,7 @@ function loadInitialData() {
                     qty: parseFloat(g.qty) || 1,
                     price: getSavedSimpleLinePrice(g),
                     hsn: g.hsn_code || '',
-                    tax_mode: g.tax_mode || 'Exclude GST',
+                    tax_mode: g.tax_mode || 'Include GST',
                     gst_type: g.gst_type || 'Exempted',
                     tax_input_type: 'Percentage',
                     ...taxComponents
@@ -4417,7 +4438,7 @@ function loadInitialData() {
                     qty: parseFloat(f.qty) || 1,
                     price: getSavedSimpleLinePrice(f),
                     hsn: f.hsn_code || '',
-                    tax_mode: f.tax_mode || 'Exclude GST',
+                    tax_mode: f.tax_mode || 'Include GST',
                     gst_type: f.gst_type || 'Exempted',
                     tax_input_type: 'Percentage',
                     ...taxComponents
@@ -4464,7 +4485,7 @@ function loadInitialData() {
                 hsnInput.value = r.hsn_code || '';
                 setHsnInputMetadata(hsnInput, hsnInput.value);
             }
-            if (row.querySelector('.roll-input-tax-mode')) row.querySelector('.roll-input-tax-mode').value = r.tax_mode || 'Exclude GST';
+            if (row.querySelector('.roll-input-tax-mode')) row.querySelector('.roll-input-tax-mode').value = r.tax_mode || 'Include GST';
             const gstType = r.gst_type || 'Exempted';
             const gstRate = parseFloat(r.gst_rate) || 0;
             const halfRate = (gstRate / 2).toFixed(2);
@@ -4493,7 +4514,7 @@ function loadInitialData() {
                 if (card.querySelector('.other-input-qty')) card.querySelector('.other-input-qty').value = parseFloat(g.qty) || 1;
                 if (card.querySelector('.other-input-unit')) card.querySelector('.other-input-unit').value = g.unit || 'Pieces';
                 if (card.querySelector('.other-input-price')) card.querySelector('.other-input-price').value = parseFloat(g.unit_price) || 0;
-                if (card.querySelector('.other-input-tax-mode')) card.querySelector('.other-input-tax-mode').value = g.tax_mode || 'Exclude GST';
+                if (card.querySelector('.other-input-tax-mode')) card.querySelector('.other-input-tax-mode').value = g.tax_mode || 'Include GST';
                 if (card.querySelector('.other-input-gst')) card.querySelector('.other-input-gst').value = g.gst_type || 'Exempted';
                 if (card.querySelector('.other-input-tax-type')) card.querySelector('.other-input-tax-type').value = g.tax_input_type || 'Percentage';
                 if (card.querySelector('.other-input-sgst')) card.querySelector('.other-input-sgst').value = parseFloat(g.sgst) || 0;
@@ -4613,7 +4634,7 @@ function loadInitialData() {
                     setValue('.fg-variant-purchase-date', item.purchase_date ? String(item.purchase_date).slice(0, 10) : (item.variant_creation_date ? String(item.variant_creation_date).slice(0, 10) : ''));
                     setValue('.fg-variant-expiry-date', item.expiry_date ? String(item.expiry_date).slice(0, 10) : (item.variant_expiry_date ? String(item.variant_expiry_date).slice(0, 10) : ''));
                     setValue('.fg-variant-bill-item-id', item.id);
-                    setValue('.fg-variant-tax-mode', item.tax_mode || 'Exclude GST');
+                    setValue('.fg-variant-tax-mode', item.tax_mode || 'Include GST');
                     setValue('.fg-variant-gst-type', item.gst_type || 'Exempted');
                     setValue('.fg-variant-gst-rate-saved', item.gst_rate || '');
                     updateProductAddingVariantRow(cardId, rowIndex);
@@ -4665,7 +4686,7 @@ function loadInitialData() {
                     if (card.querySelector('.fg-input-cost')) card.querySelector('.fg-input-cost').value = parseFloat(f.unit_price) || 0;
                     if (card.querySelector('.fg-input-mrp')) card.querySelector('.fg-input-mrp').value = parseFloat(f.mrp) || '';
                     if (card.querySelector('.fg-input-selling')) card.querySelector('.fg-input-selling').value = parseFloat(f.selling_price) || '';
-                    if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = f.tax_mode || 'Exclude GST';
+                    if (card.querySelector('.fg-input-tax-mode')) card.querySelector('.fg-input-tax-mode').value = f.tax_mode || 'Include GST';
                     if (card.querySelector('.fg-input-gst')) card.querySelector('.fg-input-gst').value = f.gst_type || 'Exempted';
                     if (card.querySelector('.fg-input-tax-type')) card.querySelector('.fg-input-tax-type').value = f.tax_input_type || 'Percentage';
                     if (card.querySelector('.fg-input-sgst')) card.querySelector('.fg-input-sgst').value = parseFloat(f.sgst) || 0;

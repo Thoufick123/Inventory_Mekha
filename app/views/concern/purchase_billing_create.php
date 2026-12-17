@@ -765,12 +765,12 @@ if ($hasPrefill && !empty($existingItems)) {
                 </div>
 
                 <?php
-                $defaultGlobalTaxMode = $bill['tax_mode'] ?? 'Exclude GST';
+                $defaultGlobalTaxMode = $bill['tax_mode'] ?? 'Include GST';
                 $defaultGlobalGstType = $bill['gst_type'] ?? 'Exempted';
                 $defaultGlobalTaxInputType = $bill['tax_input_type'] ?? 'Percentage';
                 if ($hasHeaderPrefill && !empty($existingItems)) {
                     $firstItem = $existingItems[0];
-                    $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Exclude GST';
+                    $defaultGlobalTaxMode = $firstItem['tax_mode'] ?? 'Include GST';
                     $defaultGlobalGstType = $firstItem['gst_type'] ?? 'Exempted';
                     $defaultGlobalTaxInputType = $firstItem['tax_input_type'] ?? 'Percentage';
                 }

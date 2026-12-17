@@ -1619,7 +1619,7 @@ class PurchaseController extends Controller
                 $rq = max(1, (int) ($r['rq'] ?? 1));
 
                 if ($rq > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
-                    $taxMode = trim($r['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($r['tax_mode'] ?? 'Include GST');
                     $gstType = trim($r['gst'] ?? ($r['gst_type'] ?? 'Exempted'));
                     $taxType = trim($r['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($r['sgst'] ?? 0);
@@ -1697,7 +1697,7 @@ class PurchaseController extends Controller
                 $price = (float) ($g['unit_price'] ?? ($g['rate'] ?? 0));
 
                 if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
-                    $taxMode = trim($g['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($g['tax_mode'] ?? 'Include GST');
                     $gstType = trim($g['gst'] ?? ($g['gst_type'] ?? 'Exempted'));
                     $taxType = trim($g['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($g['sgst'] ?? 0);
@@ -1934,7 +1934,7 @@ class PurchaseController extends Controller
                         $categoryName = '';
                     }
 
-                    $taxMode = trim($f['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($f['tax_mode'] ?? 'Include GST');
                     $gstType = trim($f['gst'] ?? ($f['gst_type'] ?? 'Exempted'));
                     $taxType = trim($f['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($f['sgst'] ?? 0);
@@ -2134,7 +2134,7 @@ class PurchaseController extends Controller
                     'attachment_paths' => empty($attachmentPaths)
                         ? null
                         : json_encode($attachmentPaths, JSON_UNESCAPED_SLASHES),
-                    'tax_mode' => $_POST['global_tax_mode'] ?? $rawTaxRow['tax_mode'] ?? 'Exclude GST',
+                    'tax_mode' => $_POST['global_tax_mode'] ?? $rawTaxRow['tax_mode'] ?? 'Include GST',
                     'gst_type' => $_POST['global_gst_type'] ?? $rawTaxRow['gst'] ?? $rawTaxRow['gst_type'] ?? 'Exempted',
                     'tax_input_type' => $_POST['global_tax_input_type'] ?? $rawTaxRow['tax_input_type'] ?? 'Percentage',
                 ],
@@ -2775,7 +2775,7 @@ class PurchaseController extends Controller
             }
 
             $hsnCode = trim((string) ($row['hsn'] ?? ($row['hsn_code'] ?? '')));
-            $taxMode = trim((string) ($row['tax_mode'] ?? 'Exclude GST'));
+            $taxMode = trim((string) ($row['tax_mode'] ?? 'Include GST'));
             $gstType = trim((string) ($row['gst'] ?? ($row['gst_type'] ?? 'Exempted')));
             $taxType = trim((string) ($row['tax_input_type'] ?? 'Percentage'));
             $sgstVal = (float) ($row['sgst'] ?? 0);
@@ -2924,7 +2924,7 @@ class PurchaseController extends Controller
                 $rq = max(1, (int) ($r['rq'] ?? 1));
 
                 if ($rq > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
-                    $taxMode = trim($r['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($r['tax_mode'] ?? 'Include GST');
                     $gstType = trim($r['gst'] ?? ($r['gst_type'] ?? 'Exempted'));
                     $taxType = trim($r['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($r['sgst'] ?? 0);
@@ -3002,7 +3002,7 @@ class PurchaseController extends Controller
                 $price = (float) ($g['unit_price'] ?? ($g['rate'] ?? 0));
 
                 if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
-                    $taxMode = trim($g['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($g['tax_mode'] ?? 'Include GST');
                     $gstType = trim($g['gst'] ?? ($g['gst_type'] ?? 'Exempted'));
                     $taxType = trim($g['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($g['sgst'] ?? 0);
@@ -3112,7 +3112,7 @@ class PurchaseController extends Controller
                             'quantity' => (float) ($existingFinishedItem['qty'] ?? 0),
                             'selling_price' => (float) ($existingFinishedItem['selling_price'] ?? $existingFinishedItem['unit_price'] ?? 0),
                             'mrp' => (float) ($existingFinishedItem['mrp'] ?? 0),
-                            'tax_mode' => (string) ($existingFinishedItem['tax_mode'] ?? 'Exclude GST'),
+                            'tax_mode' => (string) ($existingFinishedItem['tax_mode'] ?? 'Include GST'),
                             'gst_type' => (string) ($existingFinishedItem['gst_type'] ?? 'Exempted'),
                             'gst_rate' => $existingFinishedItem['gst_rate'],
                             'category' => (string) ($existingFinishedItem['category_name'] ?? 'Apparel Finished Goods'),
@@ -3174,7 +3174,7 @@ class PurchaseController extends Controller
                 }
 
                 if ($qty > 0 && ($price > 0 || ($isExchangeBill && $price >= 0))) {
-                    $taxMode = trim($f['tax_mode'] ?? 'Exclude GST');
+                    $taxMode = trim($f['tax_mode'] ?? 'Include GST');
                     $gstType = trim($f['gst'] ?? ($f['gst_type'] ?? 'Exempted'));
                     $taxType = trim($f['tax_input_type'] ?? 'Percentage');
                     $sgstVal = (float) ($f['sgst'] ?? 0);
