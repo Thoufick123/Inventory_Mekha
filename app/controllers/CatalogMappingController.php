@@ -2168,6 +2168,88 @@ class CatalogMappingController extends Controller
         $this->redirect($returnUrl);
     }
 
+    public function deleteVariant(): void
+    {
+        $this->ensureSchema();
+        $this->validateCsrf();
+        $returnUrl = $_POST['return_url'] ?? '/production/catalog-mapping?tab=hierarchy';
+        if (!Auth::can('catalog_mapping', 'delete') && !Auth::can('product_adding', 'delete') && !Auth::isSuperAdmin()) {
+            $this->flash('error', 'Unauthorized to delete Variant IDs.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            $this->flash('error', 'Invalid Variant ID.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        $variant = DB::fetch('SELECT id, concern_id, product_code, name FROM variants WHERE id = ?', [$id]);
+        if (!$variant) {
+            $this->flash('error', 'Variant ID not found.');
+            $this->redirect($returnUrl);
+            return;
+        }
+
+        if (!Auth::isSuperAdmin()) {
+            $userCid = (int) Auth::concernId();
+            if ((int) ($variant['concern_id'] ?? 0) !== $userCid) {
+                $this->flash('error', 'Unauthorized to delete a Variant ID belonging to another concern.');
+                $this->redirect($returnUrl);
+                return;
+            }
+        }
+
+        $code = trim((string) ($variant['product_code'] ?? ''));
+        $label = $code !== '' ? "#{$id} ({$code})" : "#{$id}";
+
+        try {
+            $stockQty = (float) DB::fetchValue('SELECT COALESCE(SUM(qty), 0) FROM stocks WHERE variant_id = ?', [$id]);
+            if ($stockQty > 0) {
+                $this->flash('error', "Variant ID {$label} cannot be deleted because it has live stock (" . number_format($stockQty, 0) . ' pcs).');
+                $this->redirect($returnUrl);
+                return;
+            }
+
+            $refChecks = [
+                'purchase bills' => ['SELECT COUNT(*) FROM purchase_bill_items WHERE variant_id = ?', [$id]],
+                'sales invoices' => ['SELECT COUNT(*) FROM sales_invoice_items WHERE variant_id = ?', [$id]],
+                'production batches' => ['SELECT COUNT(*) FROM batches WHERE variant_id = ?', [$id]],
+                'batch items' => ['SELECT COUNT(*) FROM batch_items WHERE variant_id = ?', [$id]],
+                'inward records' => ['SELECT COUNT(*) FROM inward_items WHERE variant_id = ?', [$id]],
+                'outward records' => ['SELECT COUNT(*) FROM outward_items WHERE variant_id = ?', [$id]],
+                'damages' => ['SELECT COUNT(*) FROM damages WHERE variant_id = ? OR replacement_variant_id = ?', [$id, $id]],
+                'purchase damages' => ['SELECT COUNT(*) FROM purchase_damages WHERE variant_id = ?', [$id]],
+                'QC inspections' => ['SELECT COUNT(*) FROM qc_inspections WHERE variant_id = ?', [$id]],
+                'returns & exchanges' => ['SELECT COUNT(*) FROM returns_exchanges WHERE returned_variant_id = ? OR exchange_variant_id = ?', [$id, $id]],
+                'production returns' => ['SELECT COUNT(*) FROM production_return_items WHERE variant_id = ?', [$id]],
+                'production return exchanges' => ['SELECT COUNT(*) FROM production_return_exchange_items WHERE variant_id = ?', [$id]],
+                'stock requests' => ['SELECT COUNT(*) FROM production_stock_request_items WHERE variant_id = ?', [$id]],
+                'customer requests' => ['SELECT COUNT(*) FROM customer_requests WHERE variant_id = ?', [$id]],
+            ];
+            $usedIn = [];
+            foreach ($refChecks as $refLabel => [$sql, $params]) {
+                if ((int) DB::fetchValue($sql, $params) > 0) {
+                    $usedIn[] = $refLabel;
+                }
+            }
+            if (!empty($usedIn)) {
+                $this->flash('error', "Variant ID {$label} cannot be deleted because it is referenced in: " . implode(', ', $usedIn) . '.');
+                $this->redirect($returnUrl);
+                return;
+            }
+
+            DB::query('DELETE FROM variants WHERE id = ?', [$id]);
+            $this->flash('success', "Variant ID {$label} deleted successfully.");
+        } catch (Exception $e) {
+            $this->flash('error', "Unable to delete Variant ID {$label}: " . $e->getMessage());
+        }
+
+        $this->redirect($returnUrl);
+    }
+
     public function updateLowStockAlertThreshold(): void
     {
         \App\Core\ModuleGuard::enforce('catalog_mapping', 'edit');

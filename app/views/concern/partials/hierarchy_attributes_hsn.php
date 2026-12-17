@@ -635,7 +635,10 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                     <th class="text-end text-nowrap">Stock Qty</th>
                                     <th class="text-nowrap">Purchase Date</th>
                                     <th class="text-nowrap">Expiry Date</th>
-                                    <th class="pe-3 text-center">Status</th>
+                                    <th class="<?= $canDeleteHierarchy ? '' : 'pe-3 ' ?>text-center">Status</th>
+                                    <?php if ($canDeleteHierarchy): ?>
+                                        <th class="pe-3 text-center text-nowrap">Action</th>
+                                    <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody id="catalogVariantTableBody">
@@ -772,13 +775,24 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 <small class="text-muted">—</small>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="pe-3 text-center">
+                                        <td class="<?= $canDeleteHierarchy ? '' : 'pe-3 ' ?>text-center">
                                             <?php if (($vd['status'] ?? 'active') === 'active'): ?>
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
                                             <?php else: ?>
                                                 <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
                                             <?php endif; ?>
                                         </td>
+                                        <?php if ($canDeleteHierarchy): ?>
+                                            <td class="pe-3 text-center text-nowrap">
+                                                <button type="button"
+                                                        class="btn btn-outline-danger btn-sm py-0 px-1"
+                                                        title="Delete Variant ID #<?= (int) $vd['variant_id'] ?>"
+                                                        aria-label="Delete Variant ID #<?= (int) $vd['variant_id'] ?>"
+                                                        onclick="confirmDeleteVariant(<?= (int) $vd['variant_id'] ?>, '<?= htmlspecialchars('#' . (int) $vd['variant_id'] . ' (' . $vdQrCode . ')', ENT_QUOTES, 'UTF-8') ?>')">
+                                                    <i class="bi bi-trash" style="font-size: 0.72rem;"></i>
+                                                </button>
+                                            </td>
+                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -1139,6 +1153,34 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
 </div>
 <?php endif; ?>
 
+<?php if ($canDeleteHierarchy): ?>
+<!-- CONFIRM DELETE VARIANT ID MODAL -->
+<div class="modal fade" id="modalConfirmDeleteVariant" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url($hierarchyPrefix . '/delete-variant') ?>" method="POST" class="modal-content border-0 shadow">
+            <input type="hidden" name="csrf_token" value="<?= $csrfVal ?>">
+            <input type="hidden" name="id" id="deleteVariantId" value="">
+            <input type="hidden" name="return_url" value="<?= htmlspecialchars($hierarchyReturn) ?>">
+            <div class="modal-header bg-danger text-white">
+                <h6 class="modal-title fw-bold"><i class="bi bi-trash-fill me-2"></i> Delete Variant ID</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <i class="bi bi-exclamation-triangle-fill text-danger fs-1 mb-2 d-block"></i>
+                <h5 class="fw-bold text-dark mb-2">Delete Variant <span id="deleteVariantLabelDisplay"></span>?</h5>
+                <p class="text-secondary small mb-0">
+                    Are you sure you want to delete this Variant ID? Variants with live stock or linked to bills, batches, or sales cannot be deleted.
+                </p>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger btn-sm px-3 fw-bold"><i class="bi bi-trash me-1"></i> Yes, Delete Variant</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <form id="hierarchyComplementaryForm" action="<?= \App\Core\Controller::url($hierarchyPrefix . '/toggle-hierarchy-complementary') ?>" method="POST" class="d-none">
     <input type="hidden" name="csrf_token" value="<?= $csrfVal ?>">
     <input type="hidden" name="return_url" value="<?= htmlspecialchars($hierarchyReturn) ?>">
@@ -1282,6 +1324,12 @@ function confirmDeleteHsn(id, code, desc) {
     document.getElementById('deleteHsnId').value = id;
     document.getElementById('deleteHsnCodeDisplay').textContent = code + (desc ? ' (' + desc + ')' : '');
     new bootstrap.Modal(document.getElementById('modalConfirmDeleteHsn')).show();
+}
+
+function confirmDeleteVariant(id, label) {
+    document.getElementById('deleteVariantId').value = id;
+    document.getElementById('deleteVariantLabelDisplay').textContent = label;
+    new bootstrap.Modal(document.getElementById('modalConfirmDeleteVariant')).show();
 }
 
 function confirmDeleteHierarchy(type, id, name, value = '') {

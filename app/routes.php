@@ -139,6 +139,7 @@ $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [Cat
 $router->post('/production/catalog-mapping/create-hsn', [CatalogMappingController::class, 'createHsn'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/update-hsn', [CatalogMappingController::class, 'updateHsn'], 'catalog_mapping', 'edit');
 $router->post('/production/catalog-mapping/delete-hsn', [CatalogMappingController::class, 'deleteHsn'], 'catalog_mapping', 'delete');
+$router->post('/production/catalog-mapping/delete-variant', [CatalogMappingController::class, 'deleteVariant'], 'catalog_mapping', 'delete');
 $router->post('/m/product_adding/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'product_adding', 'add');
 $router->post('/m/product_adding/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'product_adding', 'add');
 $router->post('/m/product_adding/update-hierarchy', [CatalogMappingController::class, 'updateHierarchy'], 'product_adding', 'edit');
@@ -148,6 +149,7 @@ $router->post('/production/catalog-mapping/toggle-hierarchy-complementary', [Cat
 $router->post('/m/product_adding/create-hsn', [CatalogMappingController::class, 'createHsn'], 'product_adding', 'add');
 $router->post('/m/product_adding/update-hsn', [CatalogMappingController::class, 'updateHsn'], 'product_adding', 'edit');
 $router->post('/m/product_adding/delete-hsn', [CatalogMappingController::class, 'deleteHsn'], 'product_adding', 'delete');
+$router->post('/m/product_adding/delete-variant', [CatalogMappingController::class, 'deleteVariant'], 'product_adding', 'delete');
 $router->get('/api/product-adding/subcategories', [ProductAddingController::class, 'subcategories'], 'product_adding', 'view', true);
 $router->get('/api/product-adding/sub-subcategories', [ProductAddingController::class, 'subSubcategories'], 'product_adding', 'view', true);
 
