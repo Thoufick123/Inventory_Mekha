@@ -3439,8 +3439,8 @@ class PurchaseController extends Controller
                         $item['item_code'] = (string) $resolvedVar['product_code'];
                     } else {
                         DB::query(
-                            'UPDATE variants SET creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
-                            [$itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
+                            'UPDATE variants SET name = ?, creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
+                            [(string) ($item['item_name'] ?? 'Finished Garment'), $itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
                         );
                     }
                 }
