@@ -576,7 +576,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                                 <?php endif; ?>
                                                 <?php if ($canDeleteHsn): ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sm px-2 py-1" title="Delete HSN Code"
-                                                        onclick="confirmDeleteHsn(<?= (int) $hsn['id'] ?>, '<?= htmlspecialchars($hsn['hsn_code'], ENT_QUOTES) ?>', '<?= htmlspecialchars($hsn['description'] ?? '', ENT_QUOTES) ?>')">
+                                                        onclick='confirmDeleteHsn(<?= (int) $hsn['id'] ?>, <?= json_encode((string) ($hsn['hsn_code'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, <?= json_encode((string) ($hsn['description'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                     <i class="bi bi-trash3"></i>
                                                 </button>
                                                 <?php endif; ?>
