@@ -1688,11 +1688,11 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 2));
                 }
                 $dup = DB::fetch(
-                    'SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
-                    [$subcatId, $id, $name, $code]
+                    'SELECT id, name FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
+                    [$subcatId, $id, $name]
                 );
                 if ($dup) {
-                    throw new Exception("Duplicate Item Name: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
+                    throw new Exception("Duplicate Item Name: '{$dup['name']}' already exists under this subcategory.");
                 }
                 DB::query(
                     'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ?, default_hsn = ? WHERE id = ?',
@@ -1725,47 +1725,112 @@ class CatalogMappingController extends Controller
 
         try {
             if ($type === 'category') {
-                $used = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE category_id = ?', [$id]);
-                if ($used > 0) {
-                    throw new Exception("Cannot delete category: It is currently linked to {$used} catalog style(s). Unmap or change their category first.");
+                $subCount = (int) DB::fetchValue('SELECT COUNT(*) FROM subcategories WHERE category_id = ?', [$id]);
+                if ($subCount > 0) {
+                    throw new Exception("Cannot delete Main Category: It is currently associated with {$subCount} subcategory(ies). Delete or reassign them first.");
                 }
-                $subIds = DB::fetchAll('SELECT id FROM subcategories WHERE category_id = ?', [$id]);
-                foreach ($subIds as $s) {
-                    DB::query('DELETE FROM sub_subcategories WHERE subcategory_id = ?', [$s['id']]);
+                $usedCatalogs = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE category_id = ?', [$id]);
+                $usedVariants = (int) DB::fetchValue('SELECT COUNT(*) FROM variants WHERE category_id = ?', [$id]);
+                $usedRolls = (int) DB::fetchValue('SELECT COUNT(*) FROM program_rolls WHERE category_id = ?', [$id]);
+                if ($usedCatalogs > 0 || $usedVariants > 0 || $usedRolls > 0) {
+                    throw new Exception('Cannot delete Main Category: It is currently linked to existing products, variants, or production rolls.');
                 }
-                DB::query('DELETE FROM subcategories WHERE category_id = ?', [$id]);
                 DB::query('DELETE FROM categories WHERE id = ?', [$id]);
-                $this->flash('success', 'Main Category and its subcategories were deleted successfully.');
+                $this->flash('success', 'Main Category was deleted successfully.');
             } elseif ($type === 'subcategory') {
-                $used = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE subcategory_id = ?', [$id]);
-                if ($used > 0) {
-                    throw new Exception("Cannot delete subcategory: It is currently linked to {$used} catalog style(s).");
+                $itemCount = (int) DB::fetchValue('SELECT COUNT(*) FROM sub_subcategories WHERE subcategory_id = ?', [$id]);
+                if ($itemCount > 0) {
+                    throw new Exception("Cannot delete Subcategory: It is currently associated with {$itemCount} item name(s). Delete or reassign them first.");
                 }
-                DB::query('DELETE FROM sub_subcategories WHERE subcategory_id = ?', [$id]);
+                $usedCatalogs = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE subcategory_id = ?', [$id]);
+                $usedVariants = (int) DB::fetchValue('SELECT COUNT(*) FROM variants WHERE subcategory_id = ?', [$id]);
+                $usedRolls = (int) DB::fetchValue('SELECT COUNT(*) FROM program_rolls WHERE subcategory_id = ?', [$id]);
+                if ($usedCatalogs > 0 || $usedVariants > 0 || $usedRolls > 0) {
+                    throw new Exception('Cannot delete Subcategory: It is currently linked to existing products, variants, or production rolls.');
+                }
                 DB::query('DELETE FROM subcategories WHERE id = ?', [$id]);
                 $this->flash('success', 'Subcategory was deleted successfully.');
             } elseif ($type === 'subsubcategory') {
-                $used = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE sub_sub_category_id = ?', [$id]);
-                if ($used > 0) {
-                    throw new Exception("Cannot delete Item Name: It is currently linked to {$used} catalog style(s).");
+                $usedCatalogs = (int) DB::fetchValue('SELECT COUNT(*) FROM catalogs WHERE sub_sub_category_id = ?', [$id]);
+                $usedVariants = (int) DB::fetchValue('SELECT COUNT(*) FROM variants WHERE sub_sub_category_id = ?', [$id]);
+                $usedRolls = (int) DB::fetchValue('SELECT COUNT(*) FROM program_rolls WHERE sub_sub_category_id = ?', [$id]);
+                if ($usedCatalogs > 0 || $usedVariants > 0 || $usedRolls > 0) {
+                    throw new Exception('Cannot delete Item Name: It is currently linked to existing products, variants, or production rolls.');
                 }
                 DB::query('DELETE FROM sub_subcategories WHERE id = ?', [$id]);
                 $this->flash('success', 'Item Name was deleted successfully.');
             } elseif ($type === 'attribute') {
                 $subVal = trim($_POST['value'] ?? '');
                 $attr = DB::fetch('SELECT * FROM product_attributes WHERE id = ?', [$id]);
-                if ($attr) {
-                    if ($subVal !== '' && (str_contains($attr['attribute_value'], ',') || str_contains($attr['attribute_value'], ';'))) {
-                        $parts = preg_split('/[,;|]+/', (string) $attr['attribute_value']);
-                        $remaining = array_values(array_filter($parts, fn($p) => strtolower(trim($p)) !== strtolower($subVal)));
-                        if (empty($remaining)) {
-                            DB::query('DELETE FROM product_attributes WHERE id = ?', [$id]);
-                        } else {
-                            DB::query('UPDATE product_attributes SET attribute_value = ? WHERE id = ?', [implode(',', $remaining), $id]);
+                if (!$attr) {
+                    throw new Exception('Attribute not found.');
+                }
+                $attrType = trim((string) ($attr['attribute_type'] ?? ''));
+                $targetVal = $subVal !== '' ? $subVal : trim((string) ($attr['attribute_value'] ?? ''));
+
+                if ($targetVal !== '') {
+                    $attrTypeLower = strtolower($attrType);
+                    $targetLower = strtolower($targetVal);
+                    $isUsed = false;
+
+                    try {
+                        $vaUsed = (int) DB::fetchValue(
+                            'SELECT COUNT(*) FROM variant_attributes WHERE LOWER(TRIM(attribute_type)) = ? AND LOWER(TRIM(attribute_value)) = ?',
+                            [$attrTypeLower, $targetLower]
+                        );
+                        if ($vaUsed > 0) {
+                            $isUsed = true;
                         }
-                    } else {
-                        DB::query('DELETE FROM product_attributes WHERE id = ?', [$id]);
+                    } catch (\Throwable $e) {}
+
+                    if (!$isUsed && $attrTypeLower === 'size') {
+                        if ((int) DB::fetchValue('SELECT COUNT(*) FROM variants WHERE LOWER(TRIM(COALESCE(size, ""))) = ?', [$targetLower]) > 0) {
+                            $isUsed = true;
+                        }
                     }
+                    if (!$isUsed && $attrTypeLower === 'color') {
+                        $variantsWithColor = DB::fetchAll("SELECT attributes FROM variants WHERE attributes IS NOT NULL AND attributes != ''");
+                        foreach ($variantsWithColor as $vw) {
+                            $dec = json_decode((string) ($vw['attributes'] ?? ''), true);
+                            if (is_array($dec) && strtolower(trim((string) ($dec['color'] ?? ''))) === $targetLower) {
+                                $isUsed = true;
+                                break;
+                            }
+                        }
+                        if (!$isUsed && (int) DB::fetchValue('SELECT COUNT(*) FROM purchase_bill_items WHERE LOWER(TRIM(COALESCE(color, ""))) = ?', [$targetLower]) > 0) {
+                            $isUsed = true;
+                        }
+                    }
+                    if (!$isUsed && !in_array($attrTypeLower, ['size', 'color'], true)) {
+                        $variantsWithAttr = DB::fetchAll("SELECT attributes FROM variants WHERE attributes IS NOT NULL AND attributes != ''");
+                        foreach ($variantsWithAttr as $vw) {
+                            $dec = json_decode((string) ($vw['attributes'] ?? ''), true);
+                            if (!is_array($dec)) continue;
+                            $custom = is_array($dec['custom_attributes'] ?? null) ? $dec['custom_attributes'] : [];
+                            foreach (array_merge($dec, $custom) as $ak => $av) {
+                                if (strtolower(trim((string) $ak)) === $attrTypeLower && is_scalar($av) && strtolower(trim((string) $av)) === $targetLower) {
+                                    $isUsed = true;
+                                    break 2;
+                                }
+                            }
+                        }
+                    }
+
+                    if ($isUsed) {
+                        throw new Exception("Cannot delete attribute '{$targetVal}': It is currently used by existing product variants or items.");
+                    }
+                }
+
+                if ($subVal !== '' && (str_contains($attr['attribute_value'], ',') || str_contains($attr['attribute_value'], ';'))) {
+                    $parts = preg_split('/[,;|]+/', (string) $attr['attribute_value']);
+                    $remaining = array_values(array_filter($parts, fn($p) => strtolower(trim($p)) !== strtolower($subVal)));
+                    if (empty($remaining)) {
+                        DB::query('DELETE FROM product_attributes WHERE id = ?', [$id]);
+                    } else {
+                        DB::query('UPDATE product_attributes SET attribute_value = ? WHERE id = ?', [implode(',', $remaining), $id]);
+                    }
+                } else {
+                    DB::query('DELETE FROM product_attributes WHERE id = ?', [$id]);
                 }
                 $this->flash('success', 'Attribute was deleted successfully.');
             } elseif ($type === 'hsn') {

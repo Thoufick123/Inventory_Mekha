@@ -429,7 +429,47 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div class="col-12 col-md-3">
                         <label for="pos_bill_district" class="visually-hidden">District</label>
-                        <input type="search" id="pos_bill_district" name="district" class="form-control" value="<?= htmlspecialchars((string)($_GET['district'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Filter by District (e.g. Karur)">
+                        <?php
+                        $selDistrict = trim((string)($_GET['district'] ?? ''));
+                        $districtOptions = [];
+                        try {
+                            $tnRows = \App\Core\DB::fetchAll("SELECT name FROM tamilnadu_districts ORDER BY name ASC");
+                            foreach ($tnRows as $tr) {
+                                $dName = trim((string)($tr['name'] ?? ''));
+                                if ($dName !== '') $districtOptions[strtolower($dName)] = $dName;
+                            }
+                        } catch (\Throwable $e) {}
+                        if (empty($districtOptions)) {
+                            foreach ([
+                                'Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode',
+                                'Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai',
+                                'Nagapattinam','Namakkal','Nilgiris (The Nilgiris)','Perambalur','Pudukkottai','Ramanathapuram',
+                                'Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli',
+                                'Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore',
+                                'Viluppuram','Virudhunagar'
+                            ] as $dName) {
+                                $districtOptions[strtolower($dName)] = $dName;
+                            }
+                        }
+                        try {
+                            $invDistRows = \App\Core\DB::fetchAll("SELECT DISTINCT TRIM(billing_district) AS d FROM sales_invoices WHERE billing_district IS NOT NULL AND TRIM(billing_district) != '' ORDER BY d ASC");
+                            foreach ($invDistRows as $idr) {
+                                $dName = trim((string)($idr['d'] ?? ''));
+                                if ($dName !== '' && !isset($districtOptions[strtolower($dName)])) {
+                                    $districtOptions[strtolower($dName)] = $dName;
+                                }
+                            }
+                        } catch (\Throwable $e) {}
+                        natcasesort($districtOptions);
+                        ?>
+                        <select id="pos_bill_district" name="district" class="form-select" aria-label="District" onchange="this.form.submit()">
+                            <option value="" <?= $selDistrict === '' ? 'selected' : '' ?>>All Districts</option>
+                            <?php foreach ($districtOptions as $dOpt): ?>
+                                <option value="<?= htmlspecialchars($dOpt, ENT_QUOTES, 'UTF-8') ?>" <?= strcasecmp($selDistrict, $dOpt) === 0 ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($dOpt, ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="col-12 col-md-6 d-flex justify-content-end align-items-center">
                         <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>

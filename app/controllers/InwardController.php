@@ -3,22 +3,24 @@
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\DB;
-use App\Core\Auth;
-use App\Services\StockService;
+use App\Models\Inward;
+use App\Services\AssetTransferSchema;
 use App\Services\DamageService;
-use App\Services\WarehouseService;
 use App\Services\NumberSeries;
 use App\Services\QrService;
-use App\Services\AssetTransferSchema;
-use App\Models\Inward;
+use App\Services\StockService;
+use App\Services\WarehouseService;
 use Exception;
 
-class InwardController extends Controller {
+class InwardController extends Controller
+{
     private static bool $schemaEnsured = false;
 
-    protected function ensureSchema(): void {
+    protected function ensureSchema(): void
+    {
         if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('inward_v2')) {
             self::$schemaEnsured = true;
             AssetTransferSchema::ensure();
@@ -28,7 +30,7 @@ class InwardController extends Controller {
         try {
             AssetTransferSchema::ensure();
             // Ensure production_units exists
-            DB::query("
+            DB::query('
                 CREATE TABLE IF NOT EXISTS `production_units` (
                     `id` INT AUTO_INCREMENT PRIMARY KEY,
                     `concern_id` INT NOT NULL DEFAULT 1,
@@ -42,10 +44,10 @@ class InwardController extends Controller {
                     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
                     INDEX `idx_pu_concern` (`concern_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-            ");
+            ');
 
             // Seed default unit if empty
-            $unitCount = (int)DB::fetchValue("SELECT COUNT(*) FROM `production_units`");
+            $unitCount = (int) DB::fetchValue('SELECT COUNT(*) FROM `production_units`');
             if ($unitCount === 0) {
                 $concerns = DB::fetchAll("SELECT id, name, code FROM `concerns` WHERE status = 'active'");
                 foreach ($concerns as $c) {
@@ -55,7 +57,7 @@ class InwardController extends Controller {
             }
 
             // Ensure production_outward_batches exists
-            DB::query("
+            DB::query('
                 CREATE TABLE IF NOT EXISTS `production_outward_batches` (
                     `id` INT AUTO_INCREMENT PRIMARY KEY,
                     `concern_id` INT NOT NULL DEFAULT 1,
@@ -68,94 +70,94 @@ class InwardController extends Controller {
                     INDEX `idx_pob_outward` (`outward_id`),
                     INDEX `idx_pob_batch` (`batch_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-            ");
+            ');
 
-            $inCols = array_column(DB::fetchAll("DESCRIBE `inwards`"), 'Field');
+            $inCols = array_column(DB::fetchAll('DESCRIBE `inwards`'), 'Field');
             if (!in_array('production_unit_id', $inCols)) {
-                DB::query("ALTER TABLE `inwards` ADD COLUMN `production_unit_id` INT NULL AFTER `concern_id`");
+                DB::query('ALTER TABLE `inwards` ADD COLUMN `production_unit_id` INT NULL AFTER `concern_id`');
             }
             if (!in_array('grn_number', $inCols)) {
-                DB::query("ALTER TABLE `inwards` ADD COLUMN `grn_number` VARCHAR(50) NULL AFTER `inward_no`");
+                DB::query('ALTER TABLE `inwards` ADD COLUMN `grn_number` VARCHAR(50) NULL AFTER `inward_no`');
             }
             if (!in_array('vehicle_number', $inCols)) {
-                DB::query("ALTER TABLE `inwards` ADD COLUMN `vehicle_number` VARCHAR(50) NULL AFTER `location`");
+                DB::query('ALTER TABLE `inwards` ADD COLUMN `vehicle_number` VARCHAR(50) NULL AFTER `location`');
             }
             if (!in_array('status', $inCols)) {
                 DB::query("ALTER TABLE `inwards` ADD COLUMN `status` VARCHAR(50) DEFAULT 'VERIFIED' AFTER `remarks`");
             }
             if (!in_array('outward_id', $inCols)) {
-                DB::query("ALTER TABLE `inwards` ADD COLUMN `outward_id` INT NULL AFTER `purchase_bill_id`");
+                DB::query('ALTER TABLE `inwards` ADD COLUMN `outward_id` INT NULL AFTER `purchase_bill_id`');
             }
             if (!in_array('from_concern_id', $inCols)) {
-                DB::query("ALTER TABLE `inwards` ADD COLUMN `from_concern_id` INT NULL AFTER `outward_id`");
+                DB::query('ALTER TABLE `inwards` ADD COLUMN `from_concern_id` INT NULL AFTER `outward_id`');
             }
             if (!in_array('inward_type', $inCols)) {
                 DB::query("ALTER TABLE `inwards` ADD COLUMN `inward_type` ENUM('purchase', 'transfer') NOT NULL DEFAULT 'purchase' AFTER `from_concern_id`");
             }
 
-            $inItemCols = array_column(DB::fetchAll("DESCRIBE `inward_items`"), 'Field');
+            $inItemCols = array_column(DB::fetchAll('DESCRIBE `inward_items`'), 'Field');
             if (!in_array('inward_id', $inItemCols, true)) {
-                DB::query("ALTER TABLE `inward_items` ADD COLUMN `inward_id` INT NULL AFTER `concern_id`");
-                DB::query("ALTER TABLE `inward_items` ADD INDEX `idx_ini_inward` (`inward_id`)");
+                DB::query('ALTER TABLE `inward_items` ADD COLUMN `inward_id` INT NULL AFTER `concern_id`');
+                DB::query('ALTER TABLE `inward_items` ADD INDEX `idx_ini_inward` (`inward_id`)');
             }
             if (!in_array('accepted_qty', $inItemCols)) {
-                DB::query("ALTER TABLE `inward_items` ADD COLUMN `accepted_qty` DECIMAL(12,2) DEFAULT 0.00 AFTER `qty`");
+                DB::query('ALTER TABLE `inward_items` ADD COLUMN `accepted_qty` DECIMAL(12,2) DEFAULT 0.00 AFTER `qty`');
             }
             if (!in_array('rejected_qty', $inItemCols)) {
-                DB::query("ALTER TABLE `inward_items` ADD COLUMN `rejected_qty` DECIMAL(12,2) DEFAULT 0.00 AFTER `accepted_qty`");
+                DB::query('ALTER TABLE `inward_items` ADD COLUMN `rejected_qty` DECIMAL(12,2) DEFAULT 0.00 AFTER `accepted_qty`');
             }
             if (!in_array('rejection_reason', $inItemCols)) {
-                DB::query("ALTER TABLE `inward_items` ADD COLUMN `rejection_reason` VARCHAR(255) NULL AFTER `rejected_qty`");
+                DB::query('ALTER TABLE `inward_items` ADD COLUMN `rejection_reason` VARCHAR(255) NULL AFTER `rejected_qty`');
             }
 
-            $outCols = array_column(DB::fetchAll("DESCRIBE `outwards`"), 'Field');
+            $outCols = array_column(DB::fetchAll('DESCRIBE `outwards`'), 'Field');
             if (!in_array('transfer_type', $outCols)) {
                 DB::query("ALTER TABLE `outwards` ADD COLUMN `transfer_type` ENUM('customer', 'concern') NOT NULL DEFAULT 'customer' AFTER `customer_id`");
             }
             if (!in_array('destination_concern_id', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `destination_concern_id` INT NULL AFTER `transfer_type`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `destination_concern_id` INT NULL AFTER `transfer_type`');
             }
             if (!in_array('damage_transfer', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_transfer` TINYINT(1) NOT NULL DEFAULT 0 AFTER `destination_concern_id`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `damage_transfer` TINYINT(1) NOT NULL DEFAULT 0 AFTER `destination_concern_id`');
             }
             if (!in_array('damage_photo_url', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `damage_transfer`');
             }
-            $outwardItemCols = array_column(DB::fetchAll("DESCRIBE `outward_items`"), 'Field');
+            $outwardItemCols = array_column(DB::fetchAll('DESCRIBE `outward_items`'), 'Field');
             if (!in_array('damage_photo_url', $outwardItemCols, true)) {
-                DB::query("ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`");
+                DB::query('ALTER TABLE `outward_items` ADD COLUMN `damage_photo_url` VARCHAR(1000) NULL AFTER `qty`');
             }
             if (!in_array('gate_pass_no', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `gate_pass_no` VARCHAR(50) NULL AFTER `lr_number`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `gate_pass_no` VARCHAR(50) NULL AFTER `lr_number`');
             }
             if (!in_array('vehicle_number', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `vehicle_number` VARCHAR(100) NULL AFTER `warehouse_id`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `vehicle_number` VARCHAR(100) NULL AFTER `warehouse_id`');
             }
             if (!in_array('driver_name', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `driver_name` VARCHAR(150) NULL AFTER `vehicle_number`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `driver_name` VARCHAR(150) NULL AFTER `vehicle_number`');
             }
             if (!in_array('transporter_name', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `transporter_name` VARCHAR(150) NULL AFTER `driver_contact`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `transporter_name` VARCHAR(150) NULL AFTER `driver_contact`');
             }
             if (!in_array('lr_number', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `lr_number` VARCHAR(100) NULL AFTER `transporter_name`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `lr_number` VARCHAR(100) NULL AFTER `transporter_name`');
             }
             if (!in_array('dispatched_at', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `dispatched_at` DATETIME NULL AFTER `status`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `dispatched_at` DATETIME NULL AFTER `status`');
             }
             if (!in_array('received_at', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `received_at` DATETIME NULL AFTER `dispatched_at`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `received_at` DATETIME NULL AFTER `dispatched_at`');
             }
             if (!in_array('cutting_id', $outCols)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `cutting_id` INT NULL AFTER `destination_concern_id`");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `cutting_id` INT NULL AFTER `destination_concern_id`');
             }
             if (!in_array('inward_authorized_path', $outCols, true)) {
-                DB::query("ALTER TABLE `outwards` ADD COLUMN `inward_authorized_path` VARCHAR(255) NULL");
+                DB::query('ALTER TABLE `outwards` ADD COLUMN `inward_authorized_path` VARCHAR(255) NULL');
             }
 
-            $cutCols = array_column(DB::fetchAll("DESCRIBE `cutting_logs`"), 'Field');
+            $cutCols = array_column(DB::fetchAll('DESCRIBE `cutting_logs`'), 'Field');
             if (!in_array('inward_source_outward_id', $cutCols)) {
-                DB::query("ALTER TABLE `cutting_logs` ADD COLUMN `inward_source_outward_id` INT NULL");
+                DB::query('ALTER TABLE `cutting_logs` ADD COLUMN `inward_source_outward_id` INT NULL');
             }
 
             self::$schemaEnsured = true;
@@ -165,29 +167,30 @@ class InwardController extends Controller {
         }
     }
 
-    public function index(): void {
+    public function index(): void
+    {
         $this->ensureSchema();
         $cid = Auth::concernId();
-        $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : $cid;
+        $selectedCid = !empty($_GET['concern_id']) ? (int) $_GET['concern_id'] : $cid;
         $activeScopeCid = $cid ?: $selectedCid;
 
         $currentConcern = null;
         if ($activeScopeCid) {
-            $currentConcern = DB::fetch("SELECT id, name, code FROM concerns WHERE id = ?", [$activeScopeCid]);
+            $currentConcern = DB::fetch('SELECT id, name, code FROM concerns WHERE id = ?', [$activeScopeCid]);
         }
 
         // 1. Fetch only Outward Dispatches sent to this concern (STRICT RESTRICTION: destination_concern_id)
-        $scopeWhere = "";
+        $scopeWhere = '';
         $batchParams = [];
         if ($activeScopeCid) {
             // Cross-concern handshake: dispatches sent explicitly to this concern OR matching warehouse destination
-            $scopeWhere = "WHERE (o.destination_concern_id = ? OR (o.destination_concern_id IS NULL AND (b.warehouse_id = ? OR o.warehouse_id = ?)))";
+            $scopeWhere = 'WHERE (o.destination_concern_id = ? OR (o.destination_concern_id IS NULL AND (b.warehouse_id = ? OR o.warehouse_id = ?)))';
             $batchParams[] = $activeScopeCid;
             $batchParams[] = $activeScopeCid;
             $batchParams[] = $activeScopeCid;
         } else {
             // Super Admin consolidated view: show concern transfers
-            $scopeWhere = "WHERE (o.destination_concern_id IS NOT NULL OR b.warehouse_id IS NOT NULL)";
+            $scopeWhere = 'WHERE (o.destination_concern_id IS NOT NULL OR b.warehouse_id IS NOT NULL)';
         }
 
         $batchSql = "
@@ -278,8 +281,8 @@ class InwardController extends Controller {
 
         $assetOutwardIds = [];
         foreach ($inwardBatches as $batch) {
-            if ((int)$batch['asset_count'] > 0) {
-                $assetOutwardIds[] = (int)$batch['outward_id'];
+            if ((int) $batch['asset_count'] > 0) {
+                $assetOutwardIds[] = (int) $batch['outward_id'];
             }
         }
         $assetItemsByOutward = [];
@@ -298,19 +301,19 @@ class InwardController extends Controller {
                 $assetOutwardIds
             );
             foreach ($assetItems as $assetItem) {
-                $decodedUnits = json_decode((string)($assetItem['unit_codes'] ?? ''), true);
+                $decodedUnits = json_decode((string) ($assetItem['unit_codes'] ?? ''), true);
                 if (is_array($decodedUnits) && !empty($decodedUnits)) {
                     foreach ($decodedUnits as $uCode) {
                         $rowItem = $assetItem;
-                        $rowItem['unit_label_code'] = (string)$uCode;
-                        $assetItemsByOutward[(int)$assetItem['outward_id']][] = $rowItem;
+                        $rowItem['unit_label_code'] = (string) $uCode;
+                        $assetItemsByOutward[(int) $assetItem['outward_id']][] = $rowItem;
                     }
                 } else {
-                    $q = max(1, (int)($assetItem['qty'] ?? 1));
+                    $q = max(1, (int) ($assetItem['qty'] ?? 1));
                     for ($u = 1; $u <= $q; $u++) {
                         $rowItem = $assetItem;
-                        $rowItem['unit_label_code'] = (string)$assetItem['asset_code'] . " - {$u}/{$q}";
-                        $assetItemsByOutward[(int)$assetItem['outward_id']][] = $rowItem;
+                        $rowItem['unit_label_code'] = (string) $assetItem['asset_code'] . " - {$u}/{$q}";
+                        $assetItemsByOutward[(int) $assetItem['outward_id']][] = $rowItem;
                     }
                 }
             }
@@ -325,12 +328,12 @@ class InwardController extends Controller {
         $totalDispatchedPcsSum = 0;
 
         foreach ($inwardBatches as &$batch) {
-            $batch['asset_items'] = $assetItemsByOutward[(int)$batch['outward_id']] ?? [];
-            $dispQty = (float)$batch['total_qty'];
-            $credQty = (float)$batch['credited_qty'];
-            $receivedQty = (float)$batch['received_qty'];
-            $damagedQty = (float)$batch['damaged_qty'];
-            $batch['asset_transfer'] = (int)$batch['asset_count'] > 0;
+            $batch['asset_items'] = $assetItemsByOutward[(int) $batch['outward_id']] ?? [];
+            $dispQty = (float) $batch['total_qty'];
+            $credQty = (float) $batch['credited_qty'];
+            $receivedQty = (float) $batch['received_qty'];
+            $damagedQty = (float) $batch['damaged_qty'];
+            $batch['asset_transfer'] = (int) $batch['asset_count'] > 0;
 
             $totalDispatchedPcsSum += $dispQty;
 
@@ -396,13 +399,13 @@ class InwardController extends Controller {
 
         $allConcerns = DB::fetchAll("SELECT id, name, code FROM concerns WHERE status = 'active' ORDER BY name ASC");
 
-        $unitSql = "SELECT id, name, code FROM production_units WHERE is_active = 1";
+        $unitSql = 'SELECT id, name, code FROM production_units WHERE is_active = 1';
         $unitParams = [];
         if ($activeScopeCid) {
-            $unitSql .= " AND concern_id = ?";
+            $unitSql .= ' AND concern_id = ?';
             $unitParams[] = $activeScopeCid;
         }
-        $unitSql .= " ORDER BY name ASC";
+        $unitSql .= ' ORDER BY name ASC';
         $productionUnits = DB::fetchAll($unitSql, $unitParams);
 
         $forceDeleteConfirm = $_SESSION['_inward_force_delete_confirm'] ?? null;
@@ -427,33 +430,34 @@ class InwardController extends Controller {
 
         $this->render('concern/inward', [
             'docHistoryMap' => $docHistoryMap,
-            'pageTitle'              => 'Inward',
-            'currentModule'          => 'inward',
-            'inwardBatches'          => $inwardBatches,
-            'awaitingBatchesCount'   => $awaitingBatchesCount,
-            'pendingPcsSum'          => $pendingPcsSum,
-            'receivedBatchesCount'   => $receivedBatchesCount,
-            'warehouseStockPcsSum'   => $warehouseStockPcsSum,
-            'totalDispatchesCount'   => $totalDispatchesCount,
-            'totalDispatchedPcsSum'  => $totalDispatchedPcsSum,
-            'pendingTransfers'       => $inwardBatches,
-            'allConcerns'            => $allConcerns,
-            'productionUnits'        => $productionUnits,
-            'selectedCid'            => $activeScopeCid,
-            'currentConcern'         => $currentConcern,
-            'forceDeleteConfirm'     => $forceDeleteConfirm,
+            'pageTitle' => 'Inward',
+            'currentModule' => 'inward',
+            'inwardBatches' => $inwardBatches,
+            'awaitingBatchesCount' => $awaitingBatchesCount,
+            'pendingPcsSum' => $pendingPcsSum,
+            'receivedBatchesCount' => $receivedBatchesCount,
+            'warehouseStockPcsSum' => $warehouseStockPcsSum,
+            'totalDispatchesCount' => $totalDispatchesCount,
+            'totalDispatchedPcsSum' => $totalDispatchedPcsSum,
+            'pendingTransfers' => $inwardBatches,
+            'allConcerns' => $allConcerns,
+            'productionUnits' => $productionUnits,
+            'selectedCid' => $activeScopeCid,
+            'currentConcern' => $currentConcern,
+            'forceDeleteConfirm' => $forceDeleteConfirm,
         ]);
     }
 
-    public function receiveAssetTransfer(): void {
+    public function receiveAssetTransfer(): void
+    {
         $this->validateCsrf();
         $this->ensureSchema();
-        $outwardId = (int)($_POST['outward_id'] ?? 0);
+        $outwardId = (int) ($_POST['outward_id'] ?? 0);
         $authConcernId = Auth::concernId();
-        $postedConcernId = (int)($_POST['destination_concern_id'] ?? 0);
+        $postedConcernId = (int) ($_POST['destination_concern_id'] ?? 0);
         $destinationConcernId = Auth::isSuperAdmin()
-            ? ($postedConcernId ?: (int)($authConcernId ?? 0))
-            : (int)($authConcernId ?? 0);
+            ? ($postedConcernId ?: (int) ($authConcernId ?? 0))
+            : (int) ($authConcernId ?? 0);
         if ($outwardId <= 0 || !$destinationConcernId) {
             $this->flash('error', 'Select a destination concern and a valid outward transfer.');
             $this->redirect('/m/inward');
@@ -474,12 +478,12 @@ class InwardController extends Controller {
                  FOR UPDATE",
                 [$outwardId]
             );
-            if (!$outward || (int)$outward['destination_concern_id'] !== $destinationConcernId) {
+            if (!$outward || (int) $outward['destination_concern_id'] !== $destinationConcernId) {
                 throw new Exception('This asset outward is not assigned to the active destination concern.');
             }
 
             $items = DB::fetchAll(
-                "SELECT oai.id AS outward_asset_item_id, oai.asset_id, oai.asset_source_concern_id,
+                'SELECT oai.id AS outward_asset_item_id, oai.asset_id, oai.asset_source_concern_id,
                         COALESCE(oai.qty, 1) AS qty, oai.unit_codes, COALESCE(oai.is_partial, 0) AS is_partial,
                         a.asset_code, a.label_concern_name, a.name, a.category, a.purchase_date, a.purchase_cost, a.current_value,
                         a.location, a.notes, a.quantity AS source_qty, a.concern_id AS current_concern_id,
@@ -489,7 +493,7 @@ class InwardController extends Controller {
                  LEFT JOIN inward_asset_items iai ON iai.outward_asset_item_id = oai.id
                  WHERE oai.outward_id = ?
                  ORDER BY oai.id
-                 FOR UPDATE",
+                 FOR UPDATE',
                 [$outwardId]
             );
             $pendingItems = array_values(array_filter(
@@ -501,8 +505,8 @@ class InwardController extends Controller {
             }
 
             foreach ($pendingItems as $item) {
-                $previousConcernId = $item['asset_source_concern_id'] === null ? null : (int)$item['asset_source_concern_id'];
-                $currentConcernId = $item['current_concern_id'] === null ? null : (int)$item['current_concern_id'];
+                $previousConcernId = $item['asset_source_concern_id'] === null ? null : (int) $item['asset_source_concern_id'];
+                $currentConcernId = $item['current_concern_id'] === null ? null : (int) $item['current_concern_id'];
                 if ($currentConcernId !== $previousConcernId) {
                     throw new Exception("Asset {$item['asset_code']} assignment changed after dispatch; verify the transfer before receiving.");
                 }
@@ -523,26 +527,26 @@ class InwardController extends Controller {
                     $outwardId,
                 ]
             );
-            $inwardId = (int)DB::lastInsertId();
+            $inwardId = (int) DB::lastInsertId();
 
-            $hasUnitTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_unit_assignments'");
-            $hasLedgerTable = (bool)DB::fetchValue("SHOW TABLES LIKE 'asset_ledger'");
+            $hasUnitTable = (bool) DB::fetchValue("SHOW TABLES LIKE 'asset_unit_assignments'");
+            $hasLedgerTable = (bool) DB::fetchValue("SHOW TABLES LIKE 'asset_ledger'");
             $receivedUnitsTotal = 0;
 
             foreach ($pendingItems as $item) {
-                $recvQty = max(1, (int)($item['qty'] ?? 1));
+                $recvQty = max(1, (int) ($item['qty'] ?? 1));
                 $unitCodesJson = $item['unit_codes'] ?: null;
                 $isPartial = !empty($item['is_partial']);
                 $receivedUnitsTotal += $recvQty;
 
                 if ($isPartial) {
-                    $newCode = (string)$item['asset_code'];
-                    $srcTotalUnits = max(1, (int)($item['source_qty'] ?? 1) + $recvQty);
-                    $unitCost = round(((float)$item['purchase_cost'] / $srcTotalUnits) * $recvQty, 2);
-                    $unitVal = round(((float)$item['current_value'] / $srcTotalUnits) * $recvQty, 2);
-                    $frozenLabelConcern = trim((string)($item['label_concern_name'] ?? ''));
+                    $newCode = (string) $item['asset_code'];
+                    $srcTotalUnits = max(1, (int) ($item['source_qty'] ?? 1) + $recvQty);
+                    $unitCost = round(((float) $item['purchase_cost'] / $srcTotalUnits) * $recvQty, 2);
+                    $unitVal = round(((float) $item['current_value'] / $srcTotalUnits) * $recvQty, 2);
+                    $frozenLabelConcern = trim((string) ($item['label_concern_name'] ?? ''));
                     if ($frozenLabelConcern === '' && !empty($item['asset_source_concern_id'])) {
-                        $frozenLabelConcern = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ?", [(int)$item['asset_source_concern_id']]);
+                        $frozenLabelConcern = (string) DB::fetchValue('SELECT name FROM concerns WHERE id = ?', [(int) $item['asset_source_concern_id']]);
                     }
 
                     DB::query(
@@ -551,9 +555,9 @@ class InwardController extends Controller {
                         [
                             $destinationConcernId,
                             $frozenLabelConcern !== '' ? $frozenLabelConcern : null,
-                            (int)$item['asset_id'],
+                            (int) $item['asset_id'],
                             $newCode,
-                            (string)$item['name'],
+                            (string) $item['name'],
                             $recvQty,
                             $item['category'],
                             $item['purchase_date'],
@@ -563,20 +567,20 @@ class InwardController extends Controller {
                             $item['notes'],
                         ]
                     );
-                    $destAssetId = (int)DB::lastInsertId();
-                    DB::query("UPDATE outward_asset_items SET destination_asset_id = ? WHERE id = ?", [$destAssetId, (int)$item['outward_asset_item_id']]);
+                    $destAssetId = (int) DB::lastInsertId();
+                    DB::query('UPDATE outward_asset_items SET destination_asset_id = ? WHERE id = ?', [$destAssetId, (int) $item['outward_asset_item_id']]);
                     DB::query(
-                        "INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
-                         VALUES (?, ?, ?, ?, ?, ?)",
-                        [$destinationConcernId, $inwardId, (int)$item['outward_asset_item_id'], $destAssetId, $recvQty, $unitCodesJson]
+                        'INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
+                         VALUES (?, ?, ?, ?, ?, ?)',
+                        [$destinationConcernId, $inwardId, (int) $item['outward_asset_item_id'], $destAssetId, $recvQty, $unitCodesJson]
                     );
-                    $decodedUnitCodes = json_decode((string)$unitCodesJson, true);
+                    $decodedUnitCodes = json_decode((string) $unitCodesJson, true);
                     $decodedUnitCodes = is_array($decodedUnitCodes) ? array_values($decodedUnitCodes) : [];
                     if ($hasUnitTable) {
                         for ($u = 1; $u <= $recvQty; $u++) {
-                            $immLabel = trim((string)($decodedUnitCodes[$u - 1] ?? '')) ?: "{$newCode} - {$u}/{$recvQty}";
+                            $immLabel = trim((string) ($decodedUnitCodes[$u - 1] ?? '')) ?: "{$newCode} - {$u}/{$recvQty}";
                             DB::query(
-                                "INSERT INTO asset_unit_assignments (asset_id, unit_no, label_code, staff_user_id, staff_name) VALUES (?, ?, ?, NULL, NULL)",
+                                'INSERT INTO asset_unit_assignments (asset_id, unit_no, label_code, staff_user_id, staff_name) VALUES (?, ?, ?, NULL, NULL)',
                                 [$destAssetId, $u, $immLabel]
                             );
                         }
@@ -591,7 +595,7 @@ class InwardController extends Controller {
                                     $destAssetId,
                                     $destinationConcernId,
                                     $newCode,
-                                    (string)$item['name'],
+                                    (string) $item['name'],
                                     $recvQty,
                                     "{$lu}: Received via Outward #{$outward['outward_no']}",
                                     "Inward #{$inwardNo}",
@@ -602,27 +606,27 @@ class InwardController extends Controller {
                     }
                 } else {
                     DB::query(
-                        "INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
-                         VALUES (?, ?, ?, ?, ?, ?)",
-                        [$destinationConcernId, $inwardId, (int)$item['outward_asset_item_id'], (int)$item['asset_id'], $recvQty, $unitCodesJson]
+                        'INSERT INTO inward_asset_items (concern_id, inward_id, outward_asset_item_id, asset_id, qty, unit_codes)
+                         VALUES (?, ?, ?, ?, ?, ?)',
+                        [$destinationConcernId, $inwardId, (int) $item['outward_asset_item_id'], (int) $item['asset_id'], $recvQty, $unitCodesJson]
                     );
-                    $frozenLabelConcern = trim((string)($item['label_concern_name'] ?? ''));
+                    $frozenLabelConcern = trim((string) ($item['label_concern_name'] ?? ''));
                     if ($frozenLabelConcern === '' && !empty($item['asset_source_concern_id'])) {
-                        $frozenLabelConcern = (string)DB::fetchValue("SELECT name FROM concerns WHERE id = ?", [(int)$item['asset_source_concern_id']]);
+                        $frozenLabelConcern = (string) DB::fetchValue('SELECT name FROM concerns WHERE id = ?', [(int) $item['asset_source_concern_id']]);
                     }
                     DB::query(
                         "UPDATE assets SET concern_id = ?, label_concern_name = COALESCE(NULLIF(label_concern_name, ''), ?) WHERE id = ?",
-                        [$destinationConcernId, $frozenLabelConcern !== '' ? $frozenLabelConcern : null, (int)$item['asset_id']]
+                        [$destinationConcernId, $frozenLabelConcern !== '' ? $frozenLabelConcern : null, (int) $item['asset_id']]
                     );
                     if ($hasLedgerTable) {
                         DB::query(
                             "INSERT INTO asset_ledger (asset_id, concern_id, event_type, asset_code, asset_name, quantity, details, reason, performed_by)
                              VALUES (?, ?, 'INWARD RECEIVED', ?, ?, ?, ?, ?, ?)",
                             [
-                                (int)$item['asset_id'],
+                                (int) $item['asset_id'],
                                 $destinationConcernId,
-                                (string)$item['asset_code'],
-                                (string)$item['name'],
+                                (string) $item['asset_code'],
+                                (string) $item['name'],
                                 $recvQty,
                                 "Received {$recvQty} unit(s) via Outward #{$outward['outward_no']}",
                                 "Inward #{$inwardNo}",
@@ -646,10 +650,11 @@ class InwardController extends Controller {
         $this->redirect('/m/inward');
     }
 
-    public function scanView(string|int $id): void {
+    public function scanView(string|int $id): void
+    {
         $this->ensureSchema();
         $cid = Auth::concernId();
-        $outwardId = (int)$id;
+        $outwardId = (int) $id;
 
         // Fetch outward dispatch
         $outward = DB::fetch("
@@ -690,7 +695,7 @@ class InwardController extends Controller {
             return;
         }
 
-        if ($cid && (int)$outward['destination_concern_id'] !== (int)$cid) {
+        if ($cid && (int) $outward['destination_concern_id'] !== (int) $cid) {
             $destName = $outward['dest_warehouse_name'] ?: "Concern #{$outward['destination_concern_id']}";
             $this->flash('error', "Access Denied: Outward consignment #{$outwardId} was dispatched to {$destName} and cannot be viewed or received by this concern.");
             $this->redirect('/m/inward');
@@ -698,7 +703,7 @@ class InwardController extends Controller {
         }
 
         // Fetch the exact dispatched variants, aggregated by variant ID.
-        $items = DB::fetchAll("
+        $items = DB::fetchAll('
             SELECT oi.variant_id, SUM(oi.qty) AS qty,
                    NULL AS outward_qr_codes,
                    v.name AS variant_name, v.product_code, v.size, v.price,
@@ -725,11 +730,11 @@ class InwardController extends Controller {
             LEFT JOIN categories c ON v.category_id = c.id
             WHERE oi.outward_id = ?
             GROUP BY oi.outward_id, oi.variant_id, v.name, v.product_code, v.size, v.price, v.mrp, v.attributes, c.name
-        ", [$outwardId]);
+        ', [$outwardId]);
 
         if (empty($items)) {
             // Legacy batch outward records may have no outward_items row; use only the batch explicitly linked to this outward.
-            $batchRow = DB::fetch("
+            $batchRow = DB::fetch('
                 SELECT b.variant_id, b.batch_qty AS qty,
                        NULL AS outward_qr_codes,
                        v.name AS variant_name, v.product_code, v.size, v.price,
@@ -762,14 +767,14 @@ class InwardController extends Controller {
                 WHERE pob.outward_id = ?
                 ORDER BY pob.id ASC
                 LIMIT 1
-            ", [$outwardId]);
+            ', [$outwardId]);
             if ($batchRow) {
                 $items = [$batchRow];
             }
         }
 
         if (empty($items) && !empty($outward['cutting_id'])) {
-            $cuttingId = (int)$outward['cutting_id'];
+            $cuttingId = (int) $outward['cutting_id'];
             $items = DB::fetchAll("
                 SELECT COALESCE(ci.variant_id, 0) AS variant_id,
                        ci.cut_pieces AS qty,
@@ -837,65 +842,67 @@ class InwardController extends Controller {
         $totalDamaged = 0;
 
         foreach ($items as &$item) {
-            $disp = (float)$item['qty'];
-            $cred = (float)$item['credited_qty'];
-            $damaged = (float)($item['damaged_qty'] ?? 0);
+            $disp = (float) $item['qty'];
+            $cred = (float) $item['credited_qty'];
+            $damaged = (float) ($item['damaged_qty'] ?? 0);
             $rem = max(0, $disp - $cred - $damaged);
             $item['dispatched_qty'] = $disp;
-            $item['credited_qty']   = $cred;
-            $item['damaged_qty']    = $damaged;
-            $item['remaining_qty']  = $rem;
+            $item['credited_qty'] = $cred;
+            $item['damaged_qty'] = $damaged;
+            $item['remaining_qty'] = $rem;
 
             $totalDispatched += $disp;
-            $totalCredited   += $cred;
-            $totalDamaged    += $damaged;
+            $totalCredited += $cred;
+            $totalDamaged += $damaged;
 
-            $attributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
+            $attributes = json_decode((string) ($item['variant_attributes'] ?? ''), true);
             $attributes = is_array($attributes) ? $attributes : [];
-            $item['color'] = trim((string)($attributes['color'] ?? ($attributes['Color'] ?? ($item['color'] ?? ''))));
+            $item['color'] = trim((string) ($attributes['color'] ?? ($attributes['Color'] ?? ($item['color'] ?? ''))));
             $extraAttrs = [];
             foreach ($attributes as $ak => $av) {
-                $akNorm = strtolower(trim((string)$ak));
-                if (in_array($akNorm, ['size', 'color'], true)) continue;
-                $avStr = is_array($av) ? implode(', ', $av) : trim((string)$av);
+                $akNorm = strtolower(trim((string) $ak));
+                if (in_array($akNorm, ['size', 'color'], true))
+                    continue;
+                $avStr = is_array($av) ? implode(', ', $av) : trim((string) $av);
                 if ($avStr !== '') {
-                    $extraAttrs[ucwords(str_replace('_', ' ', (string)$ak))] = $avStr;
+                    $extraAttrs[ucwords(str_replace('_', ' ', (string) $ak))] = $avStr;
                 }
             }
             $item['extra_attributes'] = $extraAttrs;
-            $outwardQr = trim((string)($item['outward_qr_codes'] ?? ''));
-            $variantBrandCode = (int)$item['variant_id'] > 0 ? QrService::formatBrandVariantCode((int)$item['variant_id']) : '';
-            $item['tag_code'] = $outwardQr !== '' ? $outwardQr : ($variantBrandCode ?: (string)($item['product_code'] ?? ''));
+            $outwardQr = trim((string) ($item['outward_qr_codes'] ?? ''));
+            $variantBrandCode = (int) $item['variant_id'] > 0 ? QrService::formatBrandVariantCode((int) $item['variant_id']) : '';
+            $item['tag_code'] = $outwardQr !== '' ? $outwardQr : ($variantBrandCode ?: (string) ($item['product_code'] ?? ''));
         }
         unset($item);
 
         $pendingMissing = max(0, $totalDispatched - $totalCredited - $totalDamaged);
-        $isDamageTransfer = (int)($outward['damage_transfer'] ?? 0) === 1;
+        $isDamageTransfer = (int) ($outward['damage_transfer'] ?? 0) === 1;
         $receivedQtyForMatch = $isDamageTransfer ? $totalDamaged : $totalCredited;
         $verificationMatch = $totalDispatched > 0 ? round(($receivedQtyForMatch / $totalDispatched) * 100) : 0;
 
         $this->render('concern/inward_scan', [
-            'pageTitle'          => "Cross-Check Outward #{$outward['outward_no']}",
-            'currentModule'      => 'inward',
-            'outward'            => $outward,
-            'items'              => $items,
-            'totalDispatched'    => $totalDispatched,
-            'totalCredited'      => $totalCredited,
-            'totalDamaged'       => $totalDamaged,
-            'pendingMissing'     => $pendingMissing,
-            'verificationMatch'  => $verificationMatch,
+            'pageTitle' => "Cross-Check Outward #{$outward['outward_no']}",
+            'currentModule' => 'inward',
+            'outward' => $outward,
+            'items' => $items,
+            'totalDispatched' => $totalDispatched,
+            'totalCredited' => $totalCredited,
+            'totalDamaged' => $totalDamaged,
+            'pendingMissing' => $pendingMissing,
+            'verificationMatch' => $verificationMatch,
         ]);
     }
 
-    public function piecesJson(string|int $id): void {
+    public function piecesJson(string|int $id): void
+    {
         if (!headers_sent()) {
             header('Content-Type: application/json');
         }
         try {
             $this->ensureSchema();
             $cid = Auth::concernId();
-            $outwardId = (int)$id;
-            $variantId = (int)($_GET['variant_id'] ?? 0);
+            $outwardId = (int) $id;
+            $variantId = (int) ($_GET['variant_id'] ?? 0);
 
             if ($outwardId <= 0 || $variantId <= 0) {
                 http_response_code(400);
@@ -903,7 +910,7 @@ class InwardController extends Controller {
                 return;
             }
 
-            $outward = DB::fetch("SELECT * FROM outwards WHERE id = ?", [$outwardId]);
+            $outward = DB::fetch('SELECT * FROM outwards WHERE id = ?', [$outwardId]);
             if (!$outward) {
                 http_response_code(404);
                 echo json_encode(['success' => false, 'error' => 'Outward dispatch not found']);
@@ -911,13 +918,13 @@ class InwardController extends Controller {
             }
 
             // STRICT TENANT ISOLATION: Consignment must belong to this destination concern
-            if (empty($outward['destination_concern_id']) || ($cid && (int)$outward['destination_concern_id'] !== (int)$cid)) {
+            if (empty($outward['destination_concern_id']) || ($cid && (int) $outward['destination_concern_id'] !== (int) $cid)) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'Access Denied: Consignment belongs to a different destination concern']);
                 return;
             }
 
-            $item = DB::fetch("
+            $item = DB::fetch('
                 SELECT oi.variant_id, SUM(oi.qty) AS qty,
                        v.name AS variant_name, v.product_code, v.size, v.price, v.mrp,
                        v.attributes AS variant_attributes,
@@ -945,11 +952,11 @@ class InwardController extends Controller {
                 JOIN variants v ON oi.variant_id = v.id
                 WHERE oi.outward_id = ? AND oi.variant_id = ?
                 GROUP BY oi.outward_id, oi.variant_id, v.name, v.product_code, v.size, v.price, v.mrp, v.attributes
-            ", [$outwardId, $variantId]);
+            ', [$outwardId, $variantId]);
 
             // Legacy batch records may lack outward_items; only use the exact linked batch variant.
             if (!$item) {
-                $batchRow = DB::fetch("
+                $batchRow = DB::fetch('
                     SELECT b.variant_id, b.batch_qty AS qty,
                            v.name AS variant_name, v.product_code, v.size, v.price, v.mrp,
                            v.attributes AS variant_attributes,
@@ -979,7 +986,7 @@ class InwardController extends Controller {
                     WHERE pob.outward_id = ? AND b.variant_id = ?
                     ORDER BY pob.id ASC
                     LIMIT 1
-                ", [$outwardId, $variantId]);
+                ', [$outwardId, $variantId]);
                 $item = $batchRow ?: null;
             }
 
@@ -989,22 +996,22 @@ class InwardController extends Controller {
                 return;
             }
 
-            $totalPieces = (int)floor((float)$item['qty']);
+            $totalPieces = (int) floor((float) $item['qty']);
             if ($totalPieces <= 0) {
                 http_response_code(422);
                 echo json_encode(['success' => false, 'error' => 'The selected outward item has no dispatched quantity']);
                 return;
             }
-            $creditedCount = max(0, min($totalPieces, (int)$item['credited_qty']));
-            $damagedCount = max(0, min($totalPieces - $creditedCount, (int)$item['damaged_qty']));
-            $productName = (string)$item['variant_name'];
-            $productCode = (string)$item['product_code'];
-            $size = (string)($item['size'] ?? '');
-            $attributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
+            $creditedCount = max(0, min($totalPieces, (int) $item['credited_qty']));
+            $damagedCount = max(0, min($totalPieces - $creditedCount, (int) $item['damaged_qty']));
+            $productName = (string) $item['variant_name'];
+            $productCode = (string) $item['product_code'];
+            $size = (string) ($item['size'] ?? '');
+            $attributes = json_decode((string) ($item['variant_attributes'] ?? ''), true);
             $attributes = is_array($attributes) ? $attributes : [];
-            $color = trim((string)($attributes['color'] ?? ''));
-            $price = (float)$item['price'];
-            $mrp = (float)$item['mrp'];
+            $color = trim((string) ($attributes['color'] ?? ''));
+            $price = (float) $item['price'];
+            $mrp = (float) $item['mrp'];
             $tagCode = QrService::formatBrandVariantCode($variantId);
             if (!$tagCode) {
                 http_response_code(422);
@@ -1015,44 +1022,44 @@ class InwardController extends Controller {
             $pieces = [];
             for ($i = 1; $i <= $totalPieces; $i++) {
                 $pieces[] = [
-                    'index'          => $i,
-                    'tag_code'       => $tagCode,
-                    'variant_id'     => $variantId,
-                    'product_name'   => $productName,
-                    'product_code'       => $productCode,
-                    'size'           => $size,
-                    'color'          => $color,
-                    'mrp'            => $mrp,
+                    'index' => $i,
+                    'tag_code' => $tagCode,
+                    'variant_id' => $variantId,
+                    'product_name' => $productName,
+                    'product_code' => $productCode,
+                    'size' => $size,
+                    'color' => $color,
+                    'mrp' => $mrp,
                     'discount_price' => $price,
-                    'status'         => $i <= $creditedCount
+                    'status' => $i <= $creditedCount
                         ? 'verified'
                         : ($i <= $creditedCount + $damagedCount ? 'damaged' : 'unverified'),
                 ];
             }
 
             echo json_encode([
-                'success'       => true,
-                'product_name'  => $productName,
-                'product_code'      => $productCode,
-                'size'          => $size,
-                'color'         => $color,
-                'mrp'           => $mrp,
-                'discount_price'=> $price,
-                'variant_id'    => $variantId,
-                'tag_code'      => $tagCode,
-                'total_pieces'  => $totalPieces,
-                'credited_count'=> $creditedCount,
+                'success' => true,
+                'product_name' => $productName,
+                'product_code' => $productCode,
+                'size' => $size,
+                'color' => $color,
+                'mrp' => $mrp,
+                'discount_price' => $price,
+                'variant_id' => $variantId,
+                'tag_code' => $tagCode,
+                'total_pieces' => $totalPieces,
+                'credited_count' => $creditedCount,
                 'damaged_count' => $damagedCount,
                 'pending_count' => max(0, $totalPieces - $creditedCount - $damagedCount),
-                'next_tag'      => $tagCode,
-                'pieces'        => $pieces,
+                'next_tag' => $tagCode,
+                'pieces' => $pieces,
             ]);
             return;
         } catch (\Throwable $e) {
             http_response_code(500);
             echo json_encode([
                 'success' => false,
-                'error'   => 'Database error: ' . $e->getMessage()
+                'error' => 'Database error: ' . $e->getMessage()
             ]);
             return;
         }
@@ -1062,21 +1069,23 @@ class InwardController extends Controller {
      * Preserve the original product variant ID across concerns so QR/Variant codes
      * (e.g. GRMV037) stay identical between outward and inwarded stock.
      */
-    protected function resolveVariantForConcern(int $destConcernId, int $sourceVariantId): int {
-        $exists = DB::fetchValue("SELECT id FROM variants WHERE id = ? LIMIT 1", [$sourceVariantId]);
+    protected function resolveVariantForConcern(int $destConcernId, int $sourceVariantId): int
+    {
+        $exists = DB::fetchValue('SELECT id FROM variants WHERE id = ? LIMIT 1', [$sourceVariantId]);
         if (!$exists) {
             throw new Exception("Variant #{$sourceVariantId} not found.");
         }
         return $sourceVariantId;
     }
 
-    public function receiveCuttingInward(): void {
+    public function receiveCuttingInward(): void
+    {
         \App\Core\ModuleGuard::enforce('inward', 'add');
         $this->ensureSchema();
         $this->validateCsrf();
 
         $cid = Auth::concernId();
-        $outwardId = (int)($_POST['outward_id'] ?? 0);
+        $outwardId = (int) ($_POST['outward_id'] ?? 0);
         if ($outwardId <= 0) {
             $this->flash('error', 'Invalid cutting outward ID.');
             $this->redirect('/m/inward');
@@ -1084,7 +1093,7 @@ class InwardController extends Controller {
         }
 
         $outward = DB::fetch(
-            "SELECT * FROM outwards WHERE id = ?" . ($cid ? " AND destination_concern_id = ?" : ""),
+            'SELECT * FROM outwards WHERE id = ?' . ($cid ? ' AND destination_concern_id = ?' : ''),
             $cid ? [$outwardId, $cid] : [$outwardId]
         );
         if (!$outward || empty($outward['cutting_id'])) {
@@ -1093,27 +1102,27 @@ class InwardController extends Controller {
             return;
         }
 
-        $destCid = $cid ?: (int)$outward['destination_concern_id'];
-        $existingDest = DB::fetch("SELECT id FROM cutting_logs WHERE inward_source_outward_id = ? LIMIT 1", [$outwardId]);
+        $destCid = $cid ?: (int) $outward['destination_concern_id'];
+        $existingDest = DB::fetch('SELECT id FROM cutting_logs WHERE inward_source_outward_id = ? LIMIT 1', [$outwardId]);
         if ($existingDest) {
             $this->flash('info', 'This cutting batch has already been added to the Cutting module.');
             $this->redirect('/production/cutting');
             return;
         }
 
-        $srcCutting = DB::fetch("SELECT * FROM cutting_logs WHERE id = ?", [(int)$outward['cutting_id']]);
+        $srcCutting = DB::fetch('SELECT * FROM cutting_logs WHERE id = ?', [(int) $outward['cutting_id']]);
         if (!$srcCutting) {
             $this->flash('error', 'Source cutting batch record not found.');
             $this->redirect('/m/inward');
             return;
         }
-        $srcItems = DB::fetchAll("SELECT * FROM cutting_items WHERE cutting_id = ? ORDER BY id ASC", [(int)$srcCutting['id']]);
+        $srcItems = DB::fetchAll('SELECT * FROM cutting_items WHERE cutting_id = ? ORDER BY id ASC', [(int) $srcCutting['id']]);
 
         DB::beginTransaction();
         try {
             $newLogNo = \App\Services\DocumentNumberService::generate('CUT_INWARD', $destCid, 'CUT-IN');
             $newBatchNo = $srcCutting['batch_no'] ?: $newLogNo;
-            $dupBatch = DB::fetch("SELECT id FROM cutting_logs WHERE concern_id = ? AND batch_no = ? LIMIT 1", [$destCid, $newBatchNo]);
+            $dupBatch = DB::fetch('SELECT id FROM cutting_logs WHERE concern_id = ? AND batch_no = ? LIMIT 1', [$destCid, $newBatchNo]);
             if ($dupBatch) {
                 $newBatchNo = $newBatchNo . '-IN';
             }
@@ -1135,28 +1144,28 @@ class InwardController extends Controller {
                     $srcCutting['lot_no'] ?? null,
                     $srcCutting['cutting_name'] ?? ('Inward Cutting ' . $newBatchNo),
                     $srcCutting['cutting_master_id'] ?? null,
-                    (float)($srcCutting['consumed_qty'] ?? 0),
-                    (float)($srcCutting['total_roll_weight'] ?? 0),
-                    (float)($srcCutting['total_roll_price'] ?? 0),
-                    (float)($srcCutting['fabric_rate_per_kg'] ?? 0),
-                    (int)($srcCutting['cut_pieces'] ?? 0),
-                    (float)($srcCutting['wastage_qty'] ?? 0),
-                    (float)($srcCutting['wastage_cost'] ?? 0),
-                    (float)($srcCutting['wastage_percent'] ?? 0),
-                    (float)($srcCutting['used_weight'] ?? 0),
-                    (float)($srcCutting['fabric_cost_per_piece'] ?? 0),
+                    (float) ($srcCutting['consumed_qty'] ?? 0),
+                    (float) ($srcCutting['total_roll_weight'] ?? 0),
+                    (float) ($srcCutting['total_roll_price'] ?? 0),
+                    (float) ($srcCutting['fabric_rate_per_kg'] ?? 0),
+                    (int) ($srcCutting['cut_pieces'] ?? 0),
+                    (float) ($srcCutting['wastage_qty'] ?? 0),
+                    (float) ($srcCutting['wastage_cost'] ?? 0),
+                    (float) ($srcCutting['wastage_percent'] ?? 0),
+                    (float) ($srcCutting['used_weight'] ?? 0),
+                    (float) ($srcCutting['fabric_cost_per_piece'] ?? 0),
                     $srcCutting['wastage_unit'] ?? 'kg',
                     $outwardId,
                     $srcCutting['notes'] ?? ("Received from outward {$outward['outward_no']}"),
                     Auth::id(),
                 ]
             );
-            $newCuttingId = (int)DB::lastInsertId();
+            $newCuttingId = (int) DB::lastInsertId();
 
             foreach ($srcItems as $si) {
                 DB::query(
-                    "INSERT INTO cutting_items (cutting_id, program_roll_id, variant_id, size, product_code, variant_name, cut_pieces, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
+                    'INSERT INTO cutting_items (cutting_id, program_roll_id, variant_id, size, product_code, variant_name, cut_pieces, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
                     [
                         $newCuttingId,
                         $si['program_roll_id'] ?? null,
@@ -1164,7 +1173,7 @@ class InwardController extends Controller {
                         $si['size'] ?? null,
                         $si['product_code'] ?? null,
                         $si['variant_name'] ?? null,
-                        (int)($si['cut_pieces'] ?? 0),
+                        (int) ($si['cut_pieces'] ?? 0),
                     ]
                 );
             }
@@ -1176,7 +1185,7 @@ class InwardController extends Controller {
                 [
                     $destCid,
                     $outwardId,
-                    (int)$outward['concern_id'],
+                    (int) $outward['concern_id'],
                     $inwardNo,
                     "Cutting inward transferred to Cutting module ({$newBatchNo})",
                     Auth::id(),
@@ -1184,7 +1193,7 @@ class InwardController extends Controller {
             );
 
             DB::query("UPDATE outwards SET status = 'received', received_at = NOW() WHERE id = ?", [$outwardId]);
-            DB::query("UPDATE cutting_logs SET outward_status = 'RECEIVED' WHERE id = ?", [(int)$srcCutting['id']]);
+            DB::query("UPDATE cutting_logs SET outward_status = 'RECEIVED' WHERE id = ?", [(int) $srcCutting['id']]);
 
             DB::commit();
             $this->flash('success', "Cutting batch {$newBatchNo} accepted and moved directly to your Cutting module.");
@@ -1198,7 +1207,8 @@ class InwardController extends Controller {
         }
     }
 
-    public function creditStock(): void {
+    public function creditStock(): void
+    {
         if (!Auth::can('inward', 'add|edit')) {
             $this->flash('error', 'View-only access: you do not have permission to receive or modify inward quantities.');
             $this->redirect('/m/inward');
@@ -1207,12 +1217,12 @@ class InwardController extends Controller {
         $this->validateCsrf();
         $this->ensureSchema();
         $cid = Auth::concernId();
-        $outwardId = (int)($_POST['outward_id'] ?? 0);
-        $damageReason     = trim($_POST['damage_reason'] ?? 'Damaged during transit / handling');
+        $outwardId = (int) ($_POST['outward_id'] ?? 0);
+        $damageReason = trim($_POST['damage_reason'] ?? 'Damaged during transit / handling');
         $requestedItems = [];
 
         if (array_key_exists('items_json', $_POST)) {
-            $decodedItems = json_decode((string)$_POST['items_json'], true);
+            $decodedItems = json_decode((string) $_POST['items_json'], true);
             if (!is_array($decodedItems)) {
                 $this->flash('error', 'The inward item quantities are invalid. Please refresh and try again.');
                 $this->redirect($outwardId > 0 ? "/m/inward/scan/{$outwardId}" : '/m/inward');
@@ -1224,33 +1234,33 @@ class InwardController extends Controller {
                     $this->redirect($outwardId > 0 ? "/m/inward/scan/{$outwardId}" : '/m/inward');
                     return;
                 }
-                $variantId = (int)($entry['variant_id'] ?? 0);
+                $variantId = (int) ($entry['variant_id'] ?? 0);
                 $rawVerifiedQty = $entry['verified_qty'] ?? 0;
                 $rawDamagedQty = $entry['damaged_qty'] ?? 0;
                 if (
                     $variantId <= 0 ||
                     !is_numeric($rawVerifiedQty) ||
                     !is_numeric($rawDamagedQty) ||
-                    !is_finite((float)$rawVerifiedQty) ||
-                    !is_finite((float)$rawDamagedQty) ||
-                    (float)$rawVerifiedQty < 0 ||
-                    (float)$rawDamagedQty < 0
+                    !is_finite((float) $rawVerifiedQty) ||
+                    !is_finite((float) $rawDamagedQty) ||
+                    (float) $rawVerifiedQty < 0 ||
+                    (float) $rawDamagedQty < 0
                 ) {
                     $this->flash('error', 'The inward item quantities are invalid. Please refresh and try again.');
                     $this->redirect($outwardId > 0 ? "/m/inward/scan/{$outwardId}" : '/m/inward');
                     return;
                 }
                 $requestedItems[$variantId] = [
-                    'verified_qty' => ($requestedItems[$variantId]['verified_qty'] ?? 0) + (float)$rawVerifiedQty,
-                    'damaged_qty' => ($requestedItems[$variantId]['damaged_qty'] ?? 0) + (float)$rawDamagedQty,
+                    'verified_qty' => ($requestedItems[$variantId]['verified_qty'] ?? 0) + (float) $rawVerifiedQty,
+                    'damaged_qty' => ($requestedItems[$variantId]['damaged_qty'] ?? 0) + (float) $rawDamagedQty,
                 ];
             }
         } else {
-            $variantId = (int)($_POST['variant_id'] ?? 0);
+            $variantId = (int) ($_POST['variant_id'] ?? 0);
             if ($variantId > 0) {
                 $requestedItems[$variantId] = [
-                    'verified_qty' => max(0, (float)($_POST['verified_qty'] ?? 0)),
-                    'damaged_qty' => max(0, (float)($_POST['damaged_qty'] ?? 0)),
+                    'verified_qty' => max(0, (float) ($_POST['verified_qty'] ?? 0)),
+                    'damaged_qty' => max(0, (float) ($_POST['damaged_qty'] ?? 0)),
                 ];
             }
         }
@@ -1270,7 +1280,7 @@ class InwardController extends Controller {
             return;
         }
 
-        $outward = DB::fetch("SELECT * FROM outwards WHERE id = ?", [$outwardId]);
+        $outward = DB::fetch('SELECT * FROM outwards WHERE id = ?', [$outwardId]);
         if (!$outward) {
             $this->flash('error', "Outward consignment #{$outwardId} not found.");
             $this->redirect('/m/inward');
@@ -1284,7 +1294,7 @@ class InwardController extends Controller {
             return;
         }
 
-        if ((int)$outward['destination_concern_id'] !== (int)$cid) {
+        if ((int) $outward['destination_concern_id'] !== (int) $cid) {
             $this->flash('error', "Access Denied: Outward consignment #{$outwardId} was dispatched to a different concern and cannot be received by your concern.");
             $this->redirect('/m/inward');
             return;
@@ -1296,40 +1306,40 @@ class InwardController extends Controller {
             return;
         }
 
-        $destConcernId = (int)$outward['destination_concern_id'];
+        $destConcernId = (int) $outward['destination_concern_id'];
 
         DB::beginTransaction();
         try {
-            $outward = DB::fetch("SELECT * FROM outwards WHERE id = ? FOR UPDATE", [$outwardId]);
+            $outward = DB::fetch('SELECT * FROM outwards WHERE id = ? FOR UPDATE', [$outwardId]);
             if (
                 !$outward ||
                 empty($outward['destination_concern_id']) ||
-                (int)$outward['destination_concern_id'] !== (int)$cid
+                (int) $outward['destination_concern_id'] !== (int) $cid
             ) {
                 throw new Exception('This outward shipment is not assigned to the active destination concern.');
             }
-            if (!in_array(strtolower((string)$outward['status']), ['dispatched', 'partial'], true)) {
+            if (!in_array(strtolower((string) $outward['status']), ['dispatched', 'partial'], true)) {
                 throw new Exception('Only dispatched or partially received outward shipments can be inwarded.');
             }
-            $destConcernId = (int)$outward['destination_concern_id'];
+            $destConcernId = (int) $outward['destination_concern_id'];
 
             $dispatchedItems = DB::fetchAll(
-                "SELECT oi.variant_id, SUM(oi.qty) AS qty, v.product_code
+                'SELECT oi.variant_id, SUM(oi.qty) AS qty, v.product_code
                  FROM outward_items oi
                  JOIN variants v ON v.id = oi.variant_id
                  WHERE oi.outward_id = ?
-                 GROUP BY oi.variant_id, v.product_code",
+                 GROUP BY oi.variant_id, v.product_code',
                 [$outwardId]
             );
             if (!$dispatchedItems) {
                 $batchItem = DB::fetch(
-                    "SELECT b.variant_id, b.batch_qty AS qty, v.product_code
+                    'SELECT b.variant_id, b.batch_qty AS qty, v.product_code
                      FROM production_outward_batches pob
                      JOIN batches b ON b.id = pob.batch_id
                      JOIN variants v ON v.id = b.variant_id
                      WHERE pob.outward_id = ?
                      ORDER BY pob.id ASC
-                     LIMIT 1",
+                     LIMIT 1',
                     [$outwardId]
                 );
                 $dispatchedItems = $batchItem ? [$batchItem] : [];
@@ -1341,19 +1351,19 @@ class InwardController extends Controller {
             $dispatchedByVariant = [];
             $totalDispatched = 0.0;
             foreach ($dispatchedItems as $dispatchedItem) {
-                $sourceVariantId = (int)$dispatchedItem['variant_id'];
+                $sourceVariantId = (int) $dispatchedItem['variant_id'];
                 $dispatchedByVariant[$sourceVariantId] = [
-                    'qty' => (float)$dispatchedItem['qty'],
-                    'product_code' => (string)$dispatchedItem['product_code'],
+                    'qty' => (float) $dispatchedItem['qty'],
+                    'product_code' => (string) $dispatchedItem['product_code'],
                 ];
-                $totalDispatched += (float)$dispatchedItem['qty'];
+                $totalDispatched += (float) $dispatchedItem['qty'];
             }
 
             $itemsToInward = [];
             foreach ($requestedItems as $sourceVariantId => $quantities) {
-                $sourceVariantId = (int)$sourceVariantId;
-                $verifiedQty = (float)$quantities['verified_qty'];
-                $damagedQty = (float)$quantities['damaged_qty'];
+                $sourceVariantId = (int) $sourceVariantId;
+                $verifiedQty = (float) $quantities['verified_qty'];
+                $damagedQty = (float) $quantities['damaged_qty'];
                 if ($verifiedQty <= 0 && $damagedQty <= 0) {
                     continue;
                 }
@@ -1363,20 +1373,20 @@ class InwardController extends Controller {
 
                 $dispatchedItem = $dispatchedByVariant[$sourceVariantId];
                 $previousInward = DB::fetch(
-                    "SELECT COALESCE(SUM(ii.accepted_qty), 0) AS accepted_qty,
+                    'SELECT COALESCE(SUM(ii.accepted_qty), 0) AS accepted_qty,
                             COALESCE(SUM(ii.rejected_qty), 0) AS damaged_qty
                      FROM inwards inw
                      JOIN inward_items ii ON ii.inward_id = inw.id
                      JOIN variants iv ON iv.id = ii.variant_id
                      WHERE inw.outward_id = ? AND inw.concern_id = ?
-                       AND (ii.variant_id = ? OR iv.product_code = ?)",
+                       AND (ii.variant_id = ? OR iv.product_code = ?)',
                     [$outwardId, $destConcernId, $sourceVariantId, $dispatchedItem['product_code']]
                 );
                 $remainingQty = max(
                     0.0,
-                    $dispatchedItem['qty'] -
-                        (float)($previousInward['accepted_qty'] ?? 0) -
-                        (float)($previousInward['damaged_qty'] ?? 0)
+                    $dispatchedItem['qty']
+                        - (float) ($previousInward['accepted_qty'] ?? 0)
+                        - (float) ($previousInward['damaged_qty'] ?? 0)
                 );
                 if ($verifiedQty + $damagedQty > $remainingQty + 0.0001) {
                     throw new Exception(
@@ -1399,17 +1409,17 @@ class InwardController extends Controller {
                 throw new Exception('Please verify or record at least 1 dispatched item.');
             }
 
-            $totalPreviouslyInwarded = (float)(DB::fetchValue(
-                "SELECT COALESCE(SUM(ii.accepted_qty + ii.rejected_qty), 0)
+            $totalPreviouslyInwarded = (float) (DB::fetchValue(
+                'SELECT COALESCE(SUM(ii.accepted_qty + ii.rejected_qty), 0)
                  FROM inwards inw
                  JOIN inward_items ii ON ii.inward_id = inw.id
-                 WHERE inw.outward_id = ? AND inw.concern_id = ?",
+                 WHERE inw.outward_id = ? AND inw.concern_id = ?',
                 [$outwardId, $destConcernId]
             ) ?: 0);
             $shipmentRemaining = max(0.0, $totalDispatched - $totalPreviouslyInwarded);
             $requestedTotal = array_reduce(
                 $itemsToInward,
-                static fn(float $carry, array $it): float => $carry + (float)$it['verified_qty'] + (float)$it['damaged_qty'],
+                static fn(float $carry, array $it): float => $carry + (float) $it['verified_qty'] + (float) $it['damaged_qty'],
                 0.0
             );
             if ($requestedTotal > $shipmentRemaining + 0.0001) {
@@ -1444,14 +1454,15 @@ class InwardController extends Controller {
         }
     }
 
-    public function update(): void {
+    public function update(): void
+    {
         $this->validateCsrf();
         $cid = Auth::concernId();
-        $outwardId = (int)($_POST['outward_id'] ?? $_POST['id'] ?? 0);
-        $outward = $outwardId > 0 ? DB::fetch("SELECT * FROM outwards WHERE id = ?", [$outwardId]) : null;
+        $outwardId = (int) ($_POST['outward_id'] ?? $_POST['id'] ?? 0);
+        $outward = $outwardId > 0 ? DB::fetch('SELECT * FROM outwards WHERE id = ?', [$outwardId]) : null;
         $inward = $outward
-            ? DB::fetch("SELECT * FROM inwards WHERE outward_id = ? ORDER BY id DESC LIMIT 1", [$outwardId])
-            : DB::fetch("SELECT * FROM inwards WHERE id = ?", [$outwardId]);
+            ? DB::fetch('SELECT * FROM inwards WHERE outward_id = ? ORDER BY id DESC LIMIT 1', [$outwardId])
+            : DB::fetch('SELECT * FROM inwards WHERE id = ?', [$outwardId]);
 
         if (!$outward && !$inward) {
             $this->flash('error', 'Inward consignment record not found.');
@@ -1462,10 +1473,10 @@ class InwardController extends Controller {
         $allowedConcern = true;
         if ($cid) {
             if ($outward) {
-                $allowedConcern = ((int)$outward['concern_id'] === (int)$cid)
-                    || ((int)($outward['destination_concern_id'] ?? 0) === (int)$cid);
+                $allowedConcern = ((int) $outward['concern_id'] === (int) $cid) ||
+                    ((int) ($outward['destination_concern_id'] ?? 0) === (int) $cid);
             } elseif ($inward) {
-                $allowedConcern = ((int)$inward['concern_id'] === (int)$cid);
+                $allowedConcern = ((int) $inward['concern_id'] === (int) $cid);
             }
         }
         if (!$allowedConcern) {
@@ -1474,11 +1485,11 @@ class InwardController extends Controller {
             return;
         }
 
-        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ($outward['vehicle_number'] ?? '')));
-        $location      = trim((string)($_POST['location'] ?? ($inward['location'] ?? $outward['location'] ?? '')));
+        $vehicleNumber = trim((string) ($_POST['vehicle_number'] ?? ($outward['vehicle_number'] ?? '')));
+        $location = trim((string) ($_POST['location'] ?? ($inward['location'] ?? $outward['location'] ?? '')));
         $locationSubmitted = array_key_exists('location', $_POST);
-        $remarks       = trim((string)($_POST['remarks'] ?? $_POST['notes'] ?? ($inward['remarks'] ?? $outward['notes'] ?? '')));
-        $inwardDate    = trim((string)($_POST['inward_date'] ?? $_POST['outward_date'] ?? ''));
+        $remarks = trim((string) ($_POST['remarks'] ?? $_POST['notes'] ?? ($inward['remarks'] ?? $outward['notes'] ?? '')));
+        $inwardDate = trim((string) ($_POST['inward_date'] ?? $_POST['outward_date'] ?? ''));
 
         DB::beginTransaction();
         try {
@@ -1488,19 +1499,19 @@ class InwardController extends Controller {
                     ? ($location !== '' ? $location : $outward['location'])
                     : $outward['location'];
                 DB::query(
-                    "UPDATE outwards SET vehicle_number = ?, location = ?, notes = ?, outward_date = ? WHERE id = ?",
-                    [$vehicleNumber !== '' ? $vehicleNumber : null, $outwardLocation, $remarks !== '' ? $remarks : null, $updDate, (int)$outward['id']]
+                    'UPDATE outwards SET vehicle_number = ?, location = ?, notes = ?, outward_date = ? WHERE id = ?',
+                    [$vehicleNumber !== '' ? $vehicleNumber : null, $outwardLocation, $remarks !== '' ? $remarks : null, $updDate, (int) $outward['id']]
                 );
             }
             if ($inward) {
-                $supplierId = !empty($_POST['supplier_id']) ? (int)$_POST['supplier_id'] : $inward['supplier_id'];
+                $supplierId = !empty($_POST['supplier_id']) ? (int) $_POST['supplier_id'] : $inward['supplier_id'];
                 $updInwDate = $inwardDate !== '' ? $inwardDate : $inward['inward_date'];
                 $inwardLocation = $locationSubmitted
                     ? ($location !== '' ? $location : $inward['location'])
                     : $inward['location'];
                 DB::query(
-                    "UPDATE inwards SET supplier_id = ?, location = ?, remarks = ?, inward_date = ? WHERE id = ?",
-                    [$supplierId, $inwardLocation, $remarks !== '' ? $remarks : null, $updInwDate, (int)$inward['id']]
+                    'UPDATE inwards SET supplier_id = ?, location = ?, remarks = ?, inward_date = ? WHERE id = ?',
+                    [$supplierId, $inwardLocation, $remarks !== '' ? $remarks : null, $updInwDate, (int) $inward['id']]
                 );
             }
             DB::commit();
@@ -1514,20 +1525,21 @@ class InwardController extends Controller {
         $this->redirect('/m/inward');
     }
 
-    public function delete(): void {
+    public function delete(): void
+    {
         $this->validateCsrf();
         AssetTransferSchema::ensure();
         $cid = Auth::concernId();
-        $id = (int)($_POST['id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
         $forceDelete = ($_POST['force_delete'] ?? '') === '1';
-        $inward = $id > 0 ? DB::fetch("SELECT * FROM inwards WHERE id = ?", [$id]) : null;
+        $inward = $id > 0 ? DB::fetch('SELECT * FROM inwards WHERE id = ?', [$id]) : null;
         if (!$inward) {
             $this->flash('error', 'Inward record not found.');
             $this->redirect('/m/inward');
             return;
         }
 
-        if ($cid && (int)$inward['concern_id'] !== (int)$cid) {
+        if ($cid && (int) $inward['concern_id'] !== (int) $cid) {
             $this->flash('error', 'Access Denied: You cannot delete inward consignments of another concern.');
             $this->redirect('/m/inward');
             return;
@@ -1535,16 +1547,16 @@ class InwardController extends Controller {
 
         DB::beginTransaction();
         try {
-            $inward = DB::fetch("SELECT * FROM inwards WHERE id = ? FOR UPDATE", [$id]);
+            $inward = DB::fetch('SELECT * FROM inwards WHERE id = ? FOR UPDATE', [$id]);
             if (!$inward) {
                 throw new Exception('Inward record not found.');
             }
-            if ($cid && (int)$inward['concern_id'] !== (int)$cid) {
+            if ($cid && (int) $inward['concern_id'] !== (int) $cid) {
                 throw new Exception('Access Denied: You cannot delete inward consignments of another concern.');
             }
 
             $assetItems = DB::fetchAll(
-                "SELECT iai.outward_asset_item_id, iai.asset_id, iai.concern_id AS received_concern_id,
+                'SELECT iai.outward_asset_item_id, iai.asset_id, iai.concern_id AS received_concern_id,
                         a.asset_code, a.concern_id AS current_concern_id,
                         COALESCE(oai.asset_source_concern_id, inw.from_concern_id) AS source_concern_id
                  FROM inward_asset_items iai
@@ -1552,19 +1564,19 @@ class InwardController extends Controller {
                  JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
                  JOIN inwards inw ON inw.id = iai.inward_id
                  WHERE iai.inward_id = ?
-                 FOR UPDATE",
+                 FOR UPDATE',
                 [$id]
             );
             foreach ($assetItems as $assetItem) {
-                if ((int)$assetItem['current_concern_id'] !== (int)$assetItem['received_concern_id']) {
+                if ((int) $assetItem['current_concern_id'] !== (int) $assetItem['received_concern_id']) {
                     throw new Exception("Asset {$assetItem['asset_code']} has changed concern since receipt; its inward record cannot be deleted.");
                 }
                 if ($assetItem['source_concern_id'] === null) {
                     throw new Exception("Asset {$assetItem['asset_code']} has no recorded source concern and cannot be safely returned.");
                 }
                 $laterTransfer = DB::fetchValue(
-                    "SELECT id FROM outward_asset_items WHERE asset_id = ? AND id > ? LIMIT 1",
-                    [(int)$assetItem['asset_id'], (int)$assetItem['outward_asset_item_id']]
+                    'SELECT id FROM outward_asset_items WHERE asset_id = ? AND id > ? LIMIT 1',
+                    [(int) $assetItem['asset_id'], (int) $assetItem['outward_asset_item_id']]
                 );
                 if ($laterTransfer) {
                     throw new Exception("Asset {$assetItem['asset_code']} has a later transfer; its earlier inward record cannot be deleted.");
@@ -1573,18 +1585,18 @@ class InwardController extends Controller {
 
             foreach ($assetItems as $assetItem) {
                 DB::query(
-                    "UPDATE assets SET concern_id = ? WHERE id = ?",
-                    [(int)$assetItem['source_concern_id'], (int)$assetItem['asset_id']]
+                    'UPDATE assets SET concern_id = ? WHERE id = ?',
+                    [(int) $assetItem['source_concern_id'], (int) $assetItem['asset_id']]
                 );
             }
 
-            $items = DB::fetchAll("SELECT * FROM inward_items WHERE inward_id = ? FOR UPDATE", [$id]);
+            $items = DB::fetchAll('SELECT * FROM inward_items WHERE inward_id = ? FOR UPDATE', [$id]);
             foreach ($items as $item) {
-                $qtyToReverse = (float)$item['qty'];
+                $qtyToReverse = (float) $item['qty'];
                 if ($forceDelete) {
-                    $availQty = (float)(DB::fetchValue(
-                        "SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ?",
-                        [(int)$inward['concern_id'], (int)$item['variant_id'], (string)$inward['location']]
+                    $availQty = (float) (DB::fetchValue(
+                        'SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ?',
+                        [(int) $inward['concern_id'], (int) $item['variant_id'], (string) $inward['location']]
                     ) ?: 0);
                     $qtyToReverse = min($availQty, $qtyToReverse);
                 }
@@ -1593,7 +1605,7 @@ class InwardController extends Controller {
                         $inward['concern_id'],
                         $item['variant_id'],
                         $inward['location'],
-                        0.00,
+                        0.0,
                         $qtyToReverse,
                         'Inward',
                         $id,
@@ -1604,21 +1616,21 @@ class InwardController extends Controller {
             }
 
             $linkedDamages = DB::fetchAll(
-                "SELECT id, concern_id, variant_id, qty, damage_no, status FROM damages WHERE inward_id = ? FOR UPDATE",
+                'SELECT id, concern_id, variant_id, qty, damage_no, status FROM damages WHERE inward_id = ? FOR UPDATE',
                 [$id]
             );
             foreach ($linkedDamages as $dmg) {
-                $dmgAvail = (float)(DB::fetchValue(
+                $dmgAvail = (float) (DB::fetchValue(
                     "SELECT COALESCE(qty, 0) FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = 'Main Store:DAMAGED'",
-                    [(int)$dmg['concern_id'], (int)$dmg['variant_id']]
+                    [(int) $dmg['concern_id'], (int) $dmg['variant_id']]
                 ) ?: 0);
-                $dmgReverse = min($dmgAvail, (float)$dmg['qty']);
+                $dmgReverse = min($dmgAvail, (float) $dmg['qty']);
                 if ($dmgReverse > 0) {
                     StockService::move(
-                        (int)$dmg['concern_id'],
-                        (int)$dmg['variant_id'],
+                        (int) $dmg['concern_id'],
+                        (int) $dmg['variant_id'],
                         'Main Store:DAMAGED',
-                        0.00,
+                        0.0,
                         $dmgReverse,
                         'Inward',
                         $id,
@@ -1626,24 +1638,24 @@ class InwardController extends Controller {
                         Auth::id()
                     );
                 }
-                DB::query("DELETE FROM damages WHERE id = ?", [(int)$dmg['id']]);
+                DB::query('DELETE FROM damages WHERE id = ?', [(int) $dmg['id']]);
             }
 
-            DB::query("DELETE FROM inward_items WHERE inward_id = ?", [$id]);
-            DB::query("DELETE FROM inwards WHERE id = ?", [$id]);
+            DB::query('DELETE FROM inward_items WHERE inward_id = ?', [$id]);
+            DB::query('DELETE FROM inwards WHERE id = ?', [$id]);
 
             if (!empty($inward['outward_id'])) {
-                $outwardId = (int)$inward['outward_id'];
+                $outwardId = (int) $inward['outward_id'];
                 if ($assetItems) {
-                    $totalAssets = (int)DB::fetchValue(
-                        "SELECT COUNT(*) FROM outward_asset_items WHERE outward_id = ?",
+                    $totalAssets = (int) DB::fetchValue(
+                        'SELECT COUNT(*) FROM outward_asset_items WHERE outward_id = ?',
                         [$outwardId]
                     );
-                    $receivedAssets = (int)DB::fetchValue(
-                        "SELECT COUNT(*)
+                    $receivedAssets = (int) DB::fetchValue(
+                        'SELECT COUNT(*)
                          FROM inward_asset_items iai
                          JOIN outward_asset_items oai ON oai.id = iai.outward_asset_item_id
-                         WHERE oai.outward_id = ?",
+                         WHERE oai.outward_id = ?',
                         [$outwardId]
                     );
                     $outwardStatus = $totalAssets > 0 && $receivedAssets >= $totalAssets ? 'received' : 'dispatched';
@@ -1654,17 +1666,17 @@ class InwardController extends Controller {
                         [$outwardStatus, $outwardStatus, $outwardId]
                     );
                 } else {
-                    $remainingInwardCount = (int)DB::fetchValue("SELECT COUNT(*) FROM inwards WHERE outward_id = ?", [$outwardId]);
+                    $remainingInwardCount = (int) DB::fetchValue('SELECT COUNT(*) FROM inwards WHERE outward_id = ?', [$outwardId]);
                     if ($remainingInwardCount === 0) {
                         DB::query("UPDATE outwards SET status = 'dispatched', received_at = NULL WHERE id = ?", [$outwardId]);
                     } else {
-                        $totalDispatched = (float)(DB::fetchValue("SELECT COALESCE(SUM(qty), 0) FROM outward_items WHERE outward_id = ?", [$outwardId]) ?: 0);
-                        $totalCredited = (float)(DB::fetchValue(
-                            "SELECT COALESCE(SUM(ii.qty), 0) FROM inward_items ii JOIN inwards i ON i.id = ii.inward_id WHERE i.outward_id = ?",
+                        $totalDispatched = (float) (DB::fetchValue('SELECT COALESCE(SUM(qty), 0) FROM outward_items WHERE outward_id = ?', [$outwardId]) ?: 0);
+                        $totalCredited = (float) (DB::fetchValue(
+                            'SELECT COALESCE(SUM(ii.qty), 0) FROM inward_items ii JOIN inwards i ON i.id = ii.inward_id WHERE i.outward_id = ?',
                             [$outwardId]
                         ) ?: 0);
-                        $totalDamaged = (float)(DB::fetchValue(
-                            "SELECT COALESCE(SUM(d.qty), 0) FROM damages d JOIN inwards i ON i.id = d.inward_id WHERE i.outward_id = ?",
+                        $totalDamaged = (float) (DB::fetchValue(
+                            'SELECT COALESCE(SUM(d.qty), 0) FROM damages d JOIN inwards i ON i.id = d.inward_id WHERE i.outward_id = ?',
                             [$outwardId]
                         ) ?: 0);
                         $nextStatus = ($totalDispatched > 0 && ($totalCredited + $totalDamaged) >= $totalDispatched) ? 'received' : 'partial';
@@ -1695,10 +1707,11 @@ class InwardController extends Controller {
         $this->redirect('/m/inward');
     }
 
-    public function exportInward(): void {
+    public function exportInward(): void
+    {
         $this->ensureSchema();
         $cid = Auth::concernId();
-        $selectedCid = !empty($_GET['concern_id']) ? (int)$_GET['concern_id'] : $cid;
+        $selectedCid = !empty($_GET['concern_id']) ? (int) $_GET['concern_id'] : $cid;
         $activeScopeCid = $cid ?: $selectedCid;
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
@@ -1711,15 +1724,15 @@ class InwardController extends Controller {
         $where = [];
         $params = [];
         if ($activeScopeCid) {
-            $where[] = "(o.destination_concern_id = ? OR (o.destination_concern_id IS NULL AND (b.warehouse_id = ? OR o.warehouse_id = ?)))";
+            $where[] = '(o.destination_concern_id = ? OR (o.destination_concern_id IS NULL AND (b.warehouse_id = ? OR o.warehouse_id = ?)))';
             $params[] = $activeScopeCid;
             $params[] = $activeScopeCid;
             $params[] = $activeScopeCid;
         } else {
-            $where[] = "(o.destination_concern_id IS NOT NULL OR b.warehouse_id IS NOT NULL)";
+            $where[] = '(o.destination_concern_id IS NOT NULL OR b.warehouse_id IS NOT NULL)';
         }
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(o.outward_date) BETWEEN ? AND ?";
+            $where[] = 'DATE(o.outward_date) BETWEEN ? AND ?';
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
@@ -1834,10 +1847,10 @@ class InwardController extends Controller {
         $totDamaged = 0.0;
         $totPending = 0.0;
         foreach ($dispatches as $d) {
-            $dispatched = (float)($d['total_qty'] ?? 0);
-            $credited = (float)($d['credited_qty'] ?? 0);
-            $damaged = (float)($d['damaged_qty'] ?? 0);
-            $received = (float)($d['received_qty'] ?? 0);
+            $dispatched = (float) ($d['total_qty'] ?? 0);
+            $credited = (float) ($d['credited_qty'] ?? 0);
+            $damaged = (float) ($d['damaged_qty'] ?? 0);
+            $received = (float) ($d['received_qty'] ?? 0);
             $pending = max(0.0, $dispatched - $received);
             $totDispatched += $dispatched;
             $totCredited += $credited;
@@ -1853,9 +1866,9 @@ class InwardController extends Controller {
             }
 
             $refParts = array_filter([
-                trim((string)($d['gate_pass_no'] ?? '')),
-                trim((string)($d['vehicle_number'] ?? '')),
-                trim((string)($d['transporter_name'] ?? '')),
+                trim((string) ($d['gate_pass_no'] ?? '')),
+                trim((string) ($d['vehicle_number'] ?? '')),
+                trim((string) ($d['transporter_name'] ?? '')),
             ]);
 
             $rows[] = [
@@ -1912,7 +1925,7 @@ class InwardController extends Controller {
         }
 
         if (!DB::fetchValue("SHOW COLUMNS FROM outwards LIKE 'inward_authorized_path'")) {
-            DB::query("ALTER TABLE outwards ADD COLUMN inward_authorized_path VARCHAR(255) NULL");
+            DB::query('ALTER TABLE outwards ADD COLUMN inward_authorized_path VARCHAR(255) NULL');
         }
         DB::query("CREATE TABLE IF NOT EXISTS dispatch_doc_history (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1932,7 +1945,7 @@ class InwardController extends Controller {
             return;
         }
 
-        $oldUrl = (string) (DB::fetchValue("SELECT inward_authorized_path FROM outwards WHERE id = ?", [$outwardId]) ?: '');
+        $oldUrl = (string) (DB::fetchValue('SELECT inward_authorized_path FROM outwards WHERE id = ?', [$outwardId]) ?: '');
         $reason = trim((string) ($_POST['change_reason'] ?? ''));
         if ($oldUrl !== '' && $reason === '') {
             $this->flash('error', 'Please enter a reason for changing the existing inward authorized content.');
@@ -1945,7 +1958,7 @@ class InwardController extends Controller {
             if (!$savedUrl) {
                 throw new Exception('Failed to upload file to Cloudinary.');
             }
-            DB::query("UPDATE outwards SET inward_authorized_path = ? WHERE id = ?", [$savedUrl, $outwardId]);
+            DB::query('UPDATE outwards SET inward_authorized_path = ? WHERE id = ?', [$savedUrl, $outwardId]);
             DB::query(
                 "INSERT INTO dispatch_doc_history (outward_id, doc_type, old_url, new_url, reason, changed_by) VALUES (?, 'inward_authorized', ?, ?, ?, ?)",
                 [$outwardId, $oldUrl !== '' ? $oldUrl : null, $savedUrl, $reason !== '' ? $reason : 'Initial upload', Auth::id()]
