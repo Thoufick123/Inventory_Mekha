@@ -1688,11 +1688,11 @@ class CatalogMappingController extends Controller
                     $code = strtoupper(substr($name, 0, 2));
                 }
                 $dup = DB::fetch(
-                    'SELECT id, name, code FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR (code != "" AND LOWER(code) = LOWER(?))) LIMIT 1',
-                    [$subcatId, $id, $name, $code]
+                    'SELECT id, name FROM sub_subcategories WHERE subcategory_id = ? AND id != ? AND LOWER(name) = LOWER(?) LIMIT 1',
+                    [$subcatId, $id, $name]
                 );
                 if ($dup) {
-                    throw new Exception("Duplicate Item Name: '{$dup['name']}' [{$dup['code']}] already exists under this subcategory.");
+                    throw new Exception("Duplicate Item Name: '{$dup['name']}' already exists under this subcategory.");
                 }
                 DB::query(
                     'UPDATE sub_subcategories SET subcategory_id = ?, name = ?, code = ?, default_hsn = ? WHERE id = ?',
