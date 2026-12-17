@@ -1847,7 +1847,9 @@ class PurchaseController extends Controller
                         }
                         $styleCode = strtoupper(trim((string) ($f['style_code'] ?? '')));
                         $styleName = trim((string) ($f['catalog_style_name'] ?? $productName));
-                        $variantName = trim((string) ($f['variant_name'] ?? $productName));
+                        $variantName = $subSubcategoryTypedName !== ''
+                            ? $subSubcategoryTypedName
+                            : trim((string) ($f['variant_name'] ?? $productName));
                         if ($variantName === '') {
                             $variantName = $styleName;
                         }
@@ -3124,7 +3126,8 @@ class PurchaseController extends Controller
                         $expandedFinishedItems[] = $expandedItem;
                         continue;
                     }
-                    $variantName = trim((string) ($variantRow['variant_name'] ?? ''));
+                    $subSubTyped = trim((string) ($variantRow['sub_subcategory_name'] ?? ''));
+                    $variantName = $subSubTyped !== '' ? $subSubTyped : trim((string) ($variantRow['variant_name'] ?? ''));
                     $expandedItem = array_merge($finishedItem, $variantRow);
                     $expandedItem['bill_item_id'] = $purchaseItemId > 0 ? $purchaseItemId : null;
                     $expandedItem['product'] = $variantName !== '' ? $variantName : trim((string) ($finishedItem['catalog_style_name'] ?? 'Finished Garment'));
