@@ -3788,9 +3788,6 @@ class PurchaseController extends Controller
                 'SELECT qty FROM stocks WHERE concern_id = ? AND variant_id = ? AND location = ? FOR UPDATE',
                 [$concernId, $variantId, $location]
             );
-            if (!$stock || (float) $stock['qty'] + 0.0001 < $qty) {
-                throw new \RuntimeException('Some bill stock is no longer available at its original location, so it cannot be safely reversed.');
-            }
 
             $outflowSql = "SELECT id FROM stock_ledger
                            WHERE concern_id = ? AND variant_id = ? AND location = ?
@@ -3799,6 +3796,7 @@ class PurchaseController extends Controller
                                  (ref_module = 'Purchase Inward' AND ref_id = ?)
                                  {$sourceItemRefs}
                              )
+                             AND ref_module <> 'Purchase Stock Adjustment'
                            ORDER BY id ASC LIMIT 1 FOR UPDATE";
             $outflowParams = [$concernId, $variantId, $location, (int) $movement['first_ledger_id'], $billId];
             if ($itemIds) {
@@ -3808,17 +3806,33 @@ class PurchaseController extends Controller
                 throw new \RuntimeException('Finished-goods stock from this bill has been used. The entire bill must remain unchanged.');
             }
 
-            StockService::move(
-                $concernId,
-                $variantId,
-                $location,
-                0.0,
-                $qty,
-                'Purchase Bill Reversal',
-                $billId,
-                "Unused stock reversed while deleting Purchase Bill #{$billId}",
-                Auth::id()
+            $availableQty = $stock ? max(0.0, (float) $stock['qty']) : 0.0;
+            $hasStockAdjustmentOut = (bool) DB::fetch(
+                "SELECT id FROM stock_ledger
+                 WHERE concern_id = ? AND variant_id = ? AND location = ?
+                   AND id > ? AND qty_out > 0
+                   AND ref_module = 'Purchase Stock Adjustment'
+                 LIMIT 1 FOR UPDATE",
+                [$concernId, $variantId, $location, (int) $movement['first_ledger_id']]
             );
+            if ($availableQty + 0.0001 < $qty && !$hasStockAdjustmentOut) {
+                throw new \RuntimeException('Some bill stock is no longer available at its original location, so it cannot be safely reversed.');
+            }
+
+            $reverseQty = min($qty, $availableQty);
+            if ($reverseQty > 0.0001) {
+                StockService::move(
+                    $concernId,
+                    $variantId,
+                    $location,
+                    0.0,
+                    $reverseQty,
+                    'Purchase Bill Reversal',
+                    $billId,
+                    "Unused stock reversed while deleting Purchase Bill #{$billId}",
+                    Auth::id()
+                );
+            }
         }
     }
 
