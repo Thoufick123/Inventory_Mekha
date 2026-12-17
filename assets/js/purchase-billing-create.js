@@ -2223,6 +2223,7 @@ function applyProductAddingQuickFill(fgId) {
             const nameHidden = row.querySelector('.fg-variant-name');
             if (nameHidden && subSubcategoryVal !== '') {
                 nameHidden.value = subSubcategoryVal.slice(0, 150);
+                nameHidden.dataset.userEdited = '1';
             }
         }
         if (brandNameValue !== '') {
@@ -2279,7 +2280,8 @@ function updateProductAddingVariantRow(fgId, rowIndex, showFeedback = false) {
     const row = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     if (!card || !row) return;
     const variantName = row.querySelector('.fg-variant-name');
-    const productName = card.querySelector('.fg-input-product')?.value.trim() || '';
+    const subSubName = row.querySelector('.fg-variant-sub-subcategory')?.value.trim() || '';
+    const productName = subSubName || (card.querySelector('.fg-input-product')?.value.trim() || '');
     if (variantName && !variantName.dataset.userEdited) {
         variantName.value = productName.slice(0, 150);
     }
@@ -2406,6 +2408,11 @@ function onFinishedVariantSubSubcategoryChange(fgId, rowIndex, showPopup = false
     const nameHidden = sourceRow.querySelector('.fg-variant-name');
     if (nameHidden) {
         nameHidden.value = (subSubInput?.value || '').trim().slice(0, 150);
+        if (nameHidden.value !== '') {
+            nameHidden.dataset.userEdited = '1';
+        } else {
+            delete nameHidden.dataset.userEdited;
+        }
     }
     applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
