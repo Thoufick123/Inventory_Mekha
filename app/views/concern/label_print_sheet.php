@@ -724,7 +724,7 @@ if (!empty($multiLabels)) {
                         $paExpiryDisplay = $paExpiryRaw;
                     }
                 }
-                $paDateCode = implode(' - ', array_filter([$paMonthYear, $paExpiryMonthYear], static fn($v) => $v !== ''));
+                $paDateCode = $paMonthYear;
                 if ($isProduction) {
                     $paCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
                     $paSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
@@ -980,7 +980,7 @@ if (!empty($multiLabels)) {
                         $singlePaExpiryDisplay = $singlePaExpiryRaw;
                     }
                 }
-                $singlePaDateCode = implode(' - ', array_filter([$singlePaMonthYear, $singlePaExpiryMonthYear], static fn($v) => $v !== ''));
+                $singlePaDateCode = $singlePaMonthYear;
                 $singlePaProduct = strtoupper(trim((string) ($headerTitle ?: $label1Val ?: 'PRODUCT')));
                 $singlePaAttributes = $isPurchaseFinishedGoods
                     ? [$sSize, $label2Val]
