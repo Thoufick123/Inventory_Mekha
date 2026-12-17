@@ -48,7 +48,7 @@ class ProductAddingController extends Controller
                                 COUNT(*) AS item_count,
                                 COALESCE(SUM(pbi.qty), 0) AS total_qty,
                                 SUM(CASE
-                                    WHEN COALESCE(NULLIF(pbi.inward_status, ''), status_bill.inward_status, 'pending') = 'completed'
+                                    WHEN COALESCE(NULLIF(pbi.inward_status, ''), status_bill.inward_status, 'pending') COLLATE utf8mb4_unicode_ci = 'completed'
                                     THEN 1 ELSE 0
                                 END) AS stocked_count
                          FROM purchase_bill_items pbi
@@ -379,7 +379,7 @@ class ProductAddingController extends Controller
                                 COUNT(*) AS item_count,
                                 COALESCE(SUM(pbi.qty), 0) AS total_qty,
                                 SUM(CASE
-                                    WHEN COALESCE(NULLIF(pbi.inward_status, ''), status_bill.inward_status, 'pending') = 'completed'
+                                    WHEN COALESCE(NULLIF(pbi.inward_status, ''), status_bill.inward_status, 'pending') COLLATE utf8mb4_unicode_ci = 'completed'
                                     THEN 1 ELSE 0
                                 END) AS stocked_count
                          FROM purchase_bill_items pbi
@@ -390,7 +390,7 @@ class ProductAddingController extends Controller
         $summarySql = "SELECT COUNT(*) AS total_bills,
                               COALESCE(SUM(pb.net_amount), 0) AS total_net,
                               COALESCE(SUM(pb.tax_amount), 0) AS total_tax,
-                              COALESCE(SUM(CASE WHEN COALESCE(pb.inward_status, 'pending') != 'completed' THEN 1 ELSE 0 END), 0) AS pending_bills,
+                              COALESCE(SUM(CASE WHEN COALESCE(pb.inward_status, 'pending') COLLATE utf8mb4_unicode_ci != 'completed' THEN 1 ELSE 0 END), 0) AS pending_bills,
                               COALESCE(SUM(item_stats.item_count), 0) AS total_items
                         FROM purchase_bills pb
                         LEFT JOIN ({$itemStatsSql}) item_stats ON item_stats.purchase_bill_id = pb.id
@@ -404,7 +404,7 @@ class ProductAddingController extends Controller
 
         PurchaseBillSourceService::ensureSchema();
         $listBillsSql = "(pb.source_module = 'product_adding'
-            OR (COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') = 'purchase_billing'
+            OR (COALESCE(NULLIF(pb.source_module, ''), 'purchase_billing') COLLATE utf8mb4_unicode_ci = 'purchase_billing'
                 AND NOT EXISTS (
                     SELECT 1 FROM purchase_bills pb2
                     WHERE pb2.concern_id = pb.concern_id

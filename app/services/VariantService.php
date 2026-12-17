@@ -209,38 +209,51 @@ class VariantService
             $customAttrs
         );
 
-        $tempCode = 'TMP-' . bin2hex(random_bytes(6));
-        DB::query(
-            "INSERT INTO variants (
-                concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, brand_id, size,
-                weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
-                creation_date, expiry_date, creation_month, creation_year, status, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
-            [
-                $concernId,
-                $catalogId,
-                $tempCode,
-                $name,
-                $categoryId,
-                $subcategoryId,
-                $subSubcategoryId,
-                $brandId,
-                $size,
-                $weight,
-                $weightUnit,
-                json_encode($variantAttributes),
-                $costPrice,
-                $price,
-                $mrp,
-                $creationDate,
-                $expiryDate,
-                $creationMonth,
-                $creationYear,
-            ]
-        );
-        $variantId = (int)DB::lastInsertId();
-        $productCode = (string)$variantId;
-        DB::query("UPDATE variants SET product_code = ? WHERE id = ?", [$productCode, $variantId]);
+        $variantId = 0;
+        $productCode = '';
+        $maxAttempts = 3;
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $candidateId = self::findLowestAvailableVariantId();
+            $productCode = (string)$candidateId;
+            try {
+                DB::query(
+                    "INSERT INTO variants (
+                        id, concern_id, catalog_id, product_code, name, category_id, subcategory_id, sub_sub_category_id, brand_id, size,
+                        weight, weight_unit, attributes, cost_price, price, mrp, is_complementary,
+                        creation_date, expiry_date, creation_month, creation_year, status, created_at
+                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', NOW())",
+                    [
+                        $candidateId,
+                        $concernId,
+                        $catalogId,
+                        $productCode,
+                        $name,
+                        $categoryId,
+                        $subcategoryId,
+                        $subSubcategoryId,
+                        $brandId,
+                        $size,
+                        $weight,
+                        $weightUnit,
+                        json_encode($variantAttributes),
+                        $costPrice,
+                        $price,
+                        $mrp,
+                        $creationDate,
+                        $expiryDate,
+                        $creationMonth,
+                        $creationYear,
+                    ]
+                );
+                $variantId = $candidateId;
+                break;
+            } catch (\PDOException $e) {
+                $isDuplicate = (string)$e->getCode() === '23000' || str_contains($e->getMessage(), '1062');
+                if (!$isDuplicate || $attempt === $maxAttempts) {
+                    throw $e;
+                }
+            }
+        }
         VariantAttributeService::syncFromAttributes($variantId, $variantAttributes);
 
         return [
@@ -253,6 +266,27 @@ class VariantService
             'expiry_date' => $expiryDate,
             'reused' => false,
         ];
+    }
+
+    /**
+     * Find the lowest missing positive integer ID in `variants` (e.g. 6 if 1..5, 7..10 exist),
+     * or MAX(id) + 1 when there are no gaps.
+     */
+    private static function findLowestAvailableVariantId(): int
+    {
+        $rows = DB::fetchAll("SELECT id FROM variants ORDER BY id ASC");
+        $expected = 1;
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            if ($id <= 0) {
+                continue;
+            }
+            if ($id > $expected) {
+                return $expected;
+            }
+            $expected = $id + 1;
+        }
+        return $expected;
     }
 
     private static function normalizeCustomAttributes(array $attrs): array
