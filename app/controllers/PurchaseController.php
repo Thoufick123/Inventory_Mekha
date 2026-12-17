@@ -3484,8 +3484,23 @@ class PurchaseController extends Controller
                         $item['expiry_date'] ?? null,
                     ]
                 );
+                $newBillItemId = (int) DB::lastInsertId();
+                if ($itemBillItemId > 0 && $newBillItemId > 0 && $newBillItemId !== $itemBillItemId) {
+                    DB::query(
+                        "UPDATE label_jobs SET ref_id = ? WHERE ref_id = ? AND concern_id = ? AND source_module = 'product_adding'",
+                        [$newBillItemId, $itemBillItemId, $cid]
+                    );
+                    DB::query(
+                        "UPDATE purchase_stock_item_overrides SET purchase_bill_item_id = ? WHERE purchase_bill_item_id = ? AND concern_id = ?",
+                        [$newBillItemId, $itemBillItemId, $cid]
+                    );
+                    DB::query(
+                        "UPDATE stock_ledger SET ref_id = ? WHERE ref_id = ? AND concern_id = ? AND ref_module IN ('Purchase Inward Item', 'Product Adding Stock Correction')",
+                        [$newBillItemId, $itemBillItemId, $cid]
+                    );
+                }
                 $insertedReplacementItems[] = [
-                    'id' => (int) DB::lastInsertId(),
+                    'id' => $newBillItemId,
                     'item_name' => (string) ($item['item_name'] ?? ''),
                     'item_code' => (string) ($item['item_code'] ?? ''),
                     'qty' => (float) ($item['qty'] ?? 0),
