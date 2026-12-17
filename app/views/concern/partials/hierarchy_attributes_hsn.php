@@ -1297,9 +1297,7 @@ function confirmDeleteHierarchy(type, id, name, value = '') {
     const titleLabel = typeTitles[type] || 'Item';
     document.getElementById('deleteHierarchyModalTitle').innerHTML = `<i class="bi bi-trash-fill me-2"></i> Delete ${titleLabel}`;
     document.getElementById('deleteHierarchyName').textContent = `Delete "${name}"?`;
-    document.getElementById('deleteHierarchyWarning').textContent = type === 'category'
-        ? `Are you sure you want to delete category "${name}"? All associated subcategories will also be removed.`
-        : `Are you sure you want to delete ${titleLabel.toLowerCase()} "${name}"? This action cannot be undone.`;
+    document.getElementById('deleteHierarchyWarning').textContent = `Are you sure you want to delete ${titleLabel.toLowerCase()} "${name}"? This action cannot be undone.`;
     new bootstrap.Modal(document.getElementById('modalConfirmDeleteHierarchy')).show();
 }
 
