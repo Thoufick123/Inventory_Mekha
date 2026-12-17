@@ -1776,9 +1776,9 @@ class PurchaseController extends Controller
                             $quantity <= 0 ||
                             $purchaseCost < 0 ||
                             $sellingPrice <= 0 ||
-                            ($mrp > 0 && $mrp <= $sellingPrice) ||
-                            ($purchaseCost > 0 && ($purchaseCost >= $sellingPrice || ($mrp > 0 && $purchaseCost >= $mrp)))) {
-                        $this->flash('error', 'Every finished-goods variant must have Quantity > 0 and satisfy Purchase Cost < Selling Price < MRP.');
+                            ($mrp > 0 && $mrp < $sellingPrice) ||
+                            ($purchaseCost > 0 && ($purchaseCost > $sellingPrice || ($mrp > 0 && $purchaseCost > $mrp)))) {
+                        $this->flash('error', 'Every finished-goods variant must have Quantity > 0 and satisfy Purchase Cost <= Selling Price <= MRP.');
                         $this->redirect($createRedirect);
                         return;
                     }
@@ -1800,10 +1800,10 @@ class PurchaseController extends Controller
                 $editSellingPrice = (float) ($f['selling_price'] ?? 0);
                 $editMrp = (float) ($f['mrp'] ?? 0);
                 if ($qty > 0 && $editSellingPrice > 0 && (
-                    ($editMrp > 0 && $editMrp <= $editSellingPrice) ||
-                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost >= $editSellingPrice || ($editMrp > 0 && $editPurchaseCost >= $editMrp))))
+                    ($editMrp > 0 && $editMrp < $editSellingPrice) ||
+                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost > $editSellingPrice || ($editMrp > 0 && $editPurchaseCost > $editMrp))))
                 )) {
-                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost < Selling Price < MRP.');
+                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost <= Selling Price <= MRP.');
                     $this->redirect($editBillUrl);
                     return;
                 }
@@ -2456,8 +2456,8 @@ class PurchaseController extends Controller
         if (strlen($styleCode) > 50) {
             $styleCode = substr($styleCode, 0, 50);
         }
-        if ($sellingPrice <= 0 || ($mrp > 0 && $mrp <= $sellingPrice)) {
-            throw new Exception('New catalog pricing must have Selling Price > 0 and MRP > Selling Price.');
+        if ($sellingPrice <= 0 || ($mrp > 0 && $mrp < $sellingPrice)) {
+            throw new Exception('New catalog pricing must have Selling Price > 0 and MRP >= Selling Price.');
         }
         if ($size === '') {
             $size = 'Free Size';
@@ -3166,10 +3166,10 @@ class PurchaseController extends Controller
                 $editSellingPrice = (float) ($f['selling_price'] ?? 0);
                 $editMrp = (float) ($f['mrp'] ?? 0);
                 if ($qty > 0 && $editSellingPrice > 0 && (
-                    ($editMrp > 0 && $editMrp <= $editSellingPrice) ||
-                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost >= $editSellingPrice || ($editMrp > 0 && $editPurchaseCost >= $editMrp))))
+                    ($editMrp > 0 && $editMrp < $editSellingPrice) ||
+                    ($editPurchaseCost < 0 || ($editPurchaseCost > 0 && ($editPurchaseCost > $editSellingPrice || ($editMrp > 0 && $editPurchaseCost > $editMrp))))
                 )) {
-                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost < Selling Price < MRP.');
+                    $this->flash('error', 'Every finished-goods variant must satisfy Purchase Cost <= Selling Price <= MRP.');
                     $this->redirect($editBillUrl);
                     return;
                 }

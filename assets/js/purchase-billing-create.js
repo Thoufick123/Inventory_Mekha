@@ -2165,11 +2165,11 @@ function applyProductAddingQuickFill(fgId) {
             const selling = Number(sellingValue || row.querySelector('.fg-variant-selling')?.value || 0);
             const mrp = Number(mrpValue || row.querySelector('.fg-variant-mrp')?.value || 0);
             return !Number.isFinite(purchaseCost) || !Number.isFinite(selling) || !Number.isFinite(mrp)
-                || purchaseCost < 0 || selling <= 0 || mrp <= selling
-                || (purchaseCost > 0 && (purchaseCost >= selling || purchaseCost >= mrp));
+                || purchaseCost < 0 || selling <= 0 || mrp < selling
+                || (purchaseCost > 0 && (purchaseCost > selling || purchaseCost > mrp));
         });
         if (invalidPricing) {
-            setQuickFillInlineError(fgId, 'Every variant must satisfy Purchase Cost < Selling Price < MRP.', [
+            setQuickFillInlineError(fgId, 'Every variant must satisfy Purchase Cost <= Selling Price <= MRP.', [
                 '[data-quick-fill-field="purchase_cost"]',
                 '[data-quick-fill-field="selling"]',
                 '[data-quick-fill-field="mrp"]'
@@ -2294,18 +2294,18 @@ function updateProductAddingVariantRow(fgId, rowIndex, showFeedback = false) {
 
     const costMsg = purchaseCost < 0
         ? 'Purchase cost cannot be negative.'
-        : (purchaseCost > 0 && ((selling > 0 && purchaseCost >= selling) || (mrp > 0 && purchaseCost >= mrp))
-            ? 'Purchase Cost must be < Selling Price and < MRP.'
+        : (purchaseCost > 0 && ((selling > 0 && purchaseCost > selling) || (mrp > 0 && purchaseCost > mrp))
+            ? 'Purchase Cost must be <= Selling Price and <= MRP.'
             : '');
-    const sellingMsg = (mrp > 0 && selling > 0 && selling >= mrp)
-        ? 'Selling Price must be < MRP.'
-        : (purchaseCost > 0 && selling > 0 && purchaseCost >= selling
-            ? 'Selling Price must be > Purchase Cost.'
+    const sellingMsg = (mrp > 0 && selling > 0 && selling > mrp)
+        ? 'Selling Price must be <= MRP.'
+        : (purchaseCost > 0 && selling > 0 && purchaseCost > selling
+            ? 'Selling Price must be >= Purchase Cost.'
             : '');
-    const mrpMsg = (selling > 0 && mrp > 0 && mrp <= selling)
-        ? 'MRP must be > Selling Price.'
-        : (purchaseCost > 0 && mrp > 0 && mrp <= purchaseCost
-            ? 'MRP must be > Purchase Cost.'
+    const mrpMsg = (selling > 0 && mrp > 0 && mrp < selling)
+        ? 'MRP must be >= Selling Price.'
+        : (purchaseCost > 0 && mrp > 0 && mrp < purchaseCost
+            ? 'MRP must be >= Purchase Cost.'
             : '');
 
     purchaseCostInput?.setCustomValidity(costMsg);

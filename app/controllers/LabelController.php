@@ -3328,7 +3328,7 @@ class LabelController extends Controller {
                  LIMIT 1",
                 [$concernId, $variantId, (int)$item['id']]
             );
-            if ($alreadyLedger) {
+            if ($alreadyLedger && (string)($item['inward_status'] ?? 'pending') === 'completed') {
                 continue;
             }
 
@@ -3359,7 +3359,7 @@ class LabelController extends Controller {
              LIMIT 1",
             [$concernId, $variantId, (int)$item['id']]
         );
-        if ($alreadyLedger) {
+        if ($alreadyLedger && (string)($item['inward_status'] ?? 'pending') === 'completed') {
             return;
         }
 

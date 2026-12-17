@@ -102,9 +102,9 @@ class StockExpiryAlertService
                          OR (
                              exp_variant.catalog_id IS NOT NULL
                              AND pbi_expiry.catalog_id = exp_variant.catalog_id
-                             AND LOWER(TRIM(COALESCE(pbi_expiry.specification, ''))) = LOWER(TRIM(COALESCE(exp_variant.size, '')))
+                             AND LOWER(TRIM(COALESCE(pbi_expiry.specification, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(exp_variant.size, ''))) COLLATE utf8mb4_unicode_ci
                          )
-                         OR pbi_expiry.item_code = exp_variant.product_code
+                         OR pbi_expiry.item_code COLLATE utf8mb4_unicode_ci = exp_variant.product_code COLLATE utf8mb4_unicode_ci
                      )
                     GROUP BY exp_variant.concern_id, exp_variant.id, exp_variant.expiry_date
                 ) expiry

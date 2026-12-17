@@ -280,7 +280,7 @@ class StockController extends Controller {
                                      OR (
                                          v.catalog_id IS NOT NULL
                                          AND si_mrp.catalog_id = v.catalog_id
-                                         AND LOWER(TRIM(COALESCE(si_mrp.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
+                                         AND LOWER(TRIM(COALESCE(si_mrp.size, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(v.size, ''))) COLLATE utf8mb4_unicode_ci
                                      )
                                  )
                                  AND si_mrp.base_price > 0
@@ -354,7 +354,7 @@ class StockController extends Controller {
                                SELECT 1 FROM batches b_chk
                                JOIN variants v_bat ON v_bat.id = b_chk.variant_id
                                WHERE b_chk.variant_id = s.variant_id
-                                  OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_bat.product_code = v.product_code
+                                  OR (v.product_code IS NOT NULL AND v.product_code != '' AND v_bat.product_code COLLATE utf8mb4_unicode_ci = v.product_code COLLATE utf8mb4_unicode_ci
                                       AND EXISTS (
                                           SELECT 1 FROM inward_items ii_tr
                                           JOIN inwards inw_tr ON ii_tr.inward_id = inw_tr.id
@@ -362,7 +362,7 @@ class StockController extends Controller {
                                             AND (inw_tr.outward_id IS NOT NULL OR inw_tr.from_concern_id IS NOT NULL)
                                       ))
                            ) THEN 'own'
-                           ELSE CASE COALESCE(latest_inbound.ref_module, latest_variant_source.ref_module)
+                           ELSE CASE COALESCE(latest_inbound.ref_module, latest_variant_source.ref_module) COLLATE utf8mb4_unicode_ci
                                WHEN 'Production Inward' THEN 'own'
                                WHEN 'Production Stock Adjustment' THEN 'own'
                                WHEN 'Production QC' THEN 'own'
@@ -375,23 +375,23 @@ class StockController extends Controller {
                                    WHEN v.product_code LIKE 'FG-%'
                                      OR cat.style_code LIKE 'FG-%'
                                      OR cat.code LIKE 'FG-%'
-                                     OR cat.source_module = 'product_adding'
+                                     OR cat.source_module COLLATE utf8mb4_unicode_ci = 'product_adding'
                                      OR EXISTS (
                                          SELECT 1 FROM purchase_bill_items pbi_fg
                                          WHERE ((pbi_fg.concern_id = s.concern_id AND pbi_fg.variant_id = v.id)
                                                 OR pbi_fg.variant_id = v.id
-                                                OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_fg.item_code = v.product_code))
+                                                OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_fg.item_code COLLATE utf8mb4_unicode_ci = v.product_code COLLATE utf8mb4_unicode_ci))
                                            AND pbi_fg.section_type = 'finished_goods'
                                      )
                                      OR EXISTS (
                                          SELECT 1 FROM inward_items inwi
                                          JOIN inwards inw ON inwi.inward_id = inw.id
-                                         WHERE inwi.variant_id = v.id AND inw.inward_type = 'purchase'
+                                         WHERE inwi.variant_id = v.id AND inw.inward_type COLLATE utf8mb4_unicode_ci = 'purchase'
                                      )
                                      OR EXISTS (
                                          SELECT 1 FROM purchase_bill_items pbi_chk
                                          WHERE pbi_chk.variant_id = v.id
-                                            OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_chk.item_code = v.product_code)
+                                            OR (v.product_code IS NOT NULL AND v.product_code != '' AND pbi_chk.item_code COLLATE utf8mb4_unicode_ci = v.product_code COLLATE utf8mb4_unicode_ci)
                                      ) THEN 'purchase'
                                    ELSE 'other'
                                END
@@ -427,7 +427,7 @@ class StockController extends Controller {
                 ) latest_inbound
                   ON latest_inbound.concern_id = s.concern_id
                  AND latest_inbound.variant_id = s.variant_id
-                 AND latest_inbound.location = s.location
+                 AND latest_inbound.location COLLATE utf8mb4_unicode_ci = s.location COLLATE utf8mb4_unicode_ci
                 LEFT JOIN (
                     SELECT inbound.concern_id, inbound.variant_id, inbound.ref_module, inbound.ref_id
                     FROM stock_ledger inbound
@@ -456,7 +456,7 @@ class StockController extends Controller {
                 ) latest_purchase
                   ON latest_purchase.concern_id = s.concern_id
                  AND latest_purchase.variant_id = s.variant_id
-                 AND latest_purchase.location = s.location
+                 AND latest_purchase.location COLLATE utf8mb4_unicode_ci = s.location COLLATE utf8mb4_unicode_ci
                 LEFT JOIN purchase_bill_items pbi_selected
                   ON pbi_selected.id = (
                       SELECT pbi.id
@@ -468,17 +468,17 @@ class StockController extends Controller {
                             OR (pbi.concern_id = s.concern_id
                                 AND v.catalog_id IS NOT NULL
                                 AND pbi.catalog_id = v.catalog_id
-                                AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))))
-                            OR (pbi.concern_id = s.concern_id AND pbi.item_code = v.product_code)
+                                AND LOWER(TRIM(COALESCE(pbi.specification, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(v.size, ''))) COLLATE utf8mb4_unicode_ci)
+                            OR (pbi.concern_id = s.concern_id AND pbi.item_code COLLATE utf8mb4_unicode_ci = v.product_code COLLATE utf8mb4_unicode_ci)
                         )
                         AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward Item' OR pbi.id = latest_purchase.ref_id)
                         AND (latest_purchase.ref_module IS NULL OR latest_purchase.ref_module <> 'Purchase Inward' OR pbi.purchase_bill_id = latest_purchase.ref_id)
                       ORDER BY CASE
                                  WHEN latest_purchase.ref_module = 'Purchase Inward Item' AND pbi.id = latest_purchase.ref_id THEN 0
                                  WHEN pbi.variant_id = v.id THEN 1
-                                 WHEN pbi.item_code = v.product_code THEN 2
+                                 WHEN pbi.item_code COLLATE utf8mb4_unicode_ci = v.product_code COLLATE utf8mb4_unicode_ci THEN 2
                                  WHEN pbi.catalog_id = v.catalog_id
-                                   AND LOWER(TRIM(COALESCE(pbi.specification, ''))) = LOWER(TRIM(COALESCE(v.size, ''))) THEN 3
+                                   AND LOWER(TRIM(COALESCE(pbi.specification, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(v.size, ''))) COLLATE utf8mb4_unicode_ci THEN 3
                                  ELSE 4
                                END,
                                pbi.id DESC
@@ -1772,6 +1772,54 @@ class StockController extends Controller {
                         : "Live stock quantity adjusted from {$currentQuantity} to {$targetQuantity}.",
                     Auth::id()
                 );
+            }
+
+            if ($remove) {
+                $remainingStock = (float)(DB::fetchValue(
+                    'SELECT COALESCE(SUM(qty), 0) FROM stocks WHERE concern_id = ? AND variant_id = ?',
+                    [$concernId, $variantId]
+                ) ?? 0);
+                if ($remainingStock <= 0.0001) {
+                    $affectedItems = DB::fetchAll(
+                        "SELECT id, purchase_bill_id
+                         FROM purchase_bill_items
+                         WHERE concern_id = ? AND variant_id = ? AND inward_status = 'completed'",
+                        [$concernId, $variantId]
+                    );
+                    if (!empty($affectedItems)) {
+                        DB::query(
+                            "UPDATE purchase_bill_items
+                             SET inward_status = 'pending'
+                             WHERE concern_id = ? AND variant_id = ? AND inward_status = 'completed'",
+                            [$concernId, $variantId]
+                        );
+                        $billIds = array_values(array_unique(array_map(
+                            static fn(array $row): int => (int)($row['purchase_bill_id'] ?? 0),
+                            $affectedItems
+                        )));
+                        foreach ($billIds as $affectedBillId) {
+                            if ($affectedBillId <= 0) {
+                                continue;
+                            }
+                            $counts = DB::fetch(
+                                "SELECT COUNT(*) AS total_cnt,
+                                        SUM(CASE WHEN inward_status = 'completed' THEN 1 ELSE 0 END) AS completed_cnt
+                                 FROM purchase_bill_items
+                                 WHERE purchase_bill_id = ?",
+                                [$affectedBillId]
+                            );
+                            $totalCnt = (int)($counts['total_cnt'] ?? 0);
+                            $completedCnt = (int)($counts['completed_cnt'] ?? 0);
+                            $newBillStatus = $totalCnt > 0 && $completedCnt >= $totalCnt
+                                ? 'completed'
+                                : ($completedCnt > 0 ? 'partial' : 'pending');
+                            DB::query(
+                                'UPDATE purchase_bills SET inward_status = ? WHERE id = ?',
+                                [$newBillStatus, $affectedBillId]
+                            );
+                        }
+                    }
+                }
             }
 
             DB::commit();
