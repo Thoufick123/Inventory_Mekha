@@ -4628,7 +4628,10 @@ function loadInitialData() {
                     const hsnInput = row.querySelector('.fg-variant-hsn');
                     if (hsnInput) setHsnInputMetadata(hsnInput, hsnInput.value);
                     setValue('.fg-variant-gst-rate', item.gst_rate || '');
-                    setValue('.fg-variant-purchase-cost', item.purchase_cost || item.variant_cost_price || item.cost_price || '');
+                    const savedPurchaseCost = (item.purchase_cost !== undefined && item.purchase_cost !== null && item.purchase_cost !== '')
+                        ? item.purchase_cost
+                        : (item.variant_cost_price ?? item.cost_price ?? '');
+                    setValue('.fg-variant-purchase-cost', savedPurchaseCost);
                     setValue('.fg-variant-mrp', item.mrp || item.variant_mrp || '');
                     setValue('.fg-variant-selling', item.selling_price || item.variant_selling_price || item.unit_price || '');
                     setValue('.fg-variant-purchase-date', item.purchase_date ? String(item.purchase_date).slice(0, 10) : (item.variant_creation_date ? String(item.variant_creation_date).slice(0, 10) : ''));

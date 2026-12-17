@@ -2218,9 +2218,7 @@ class PurchaseController extends Controller
                     $mappedProduct = $this->createProductAddingCatalogVariant(
                         $cid,
                         $item['catalog_draft'],
-                        (!empty($item['purchase_cost']) && (float) $item['purchase_cost'] > 0)
-                            ? (float) $item['purchase_cost']
-                            : (float) $item['unit_price'],
+                        max(0.0, (float) ($item['purchase_cost'] ?? 0)),
                         $catalogCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
@@ -3386,9 +3384,7 @@ class PurchaseController extends Controller
                     $mappedProduct = $this->createProductAddingCatalogVariant(
                         $cid,
                         $item['catalog_draft'],
-                        (!empty($item['purchase_cost']) && (float) $item['purchase_cost'] > 0)
-                            ? (float) $item['purchase_cost']
-                            : (float) $item['unit_price'],
+                        max(0.0, (float) ($item['purchase_cost'] ?? 0)),
                         $editCatalogCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
@@ -3399,7 +3395,7 @@ class PurchaseController extends Controller
                 }
 
                 $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
-                if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] > 0) {
+                if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] >= 0) {
                     DB::query(
                         'UPDATE variants SET cost_price = ? WHERE id = ? AND concern_id = ?',
                         [(float) $item['purchase_cost'], $variantIdForCost, $cid]
