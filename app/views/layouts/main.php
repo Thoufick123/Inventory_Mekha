@@ -201,6 +201,41 @@
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            transition: margin-left 0.25s ease;
+        }
+        body.sidebar-collapsed #sidebar {
+            transform: translateX(-100%);
+        }
+        body.sidebar-collapsed #main-content {
+            margin-left: 0;
+        }
+        .grm-resizable-th {
+            position: relative;
+        }
+        .grm-col-resizer {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 6px;
+            height: 100%;
+            cursor: col-resize;
+            user-select: none;
+            z-index: 3;
+        }
+        .grm-col-resizer::after {
+            content: '';
+            position: absolute;
+            top: 22%;
+            bottom: 22%;
+            right: 1px;
+            width: 2px;
+            border-radius: 2px;
+            background: rgba(100, 116, 139, 0.28);
+            transition: background 0.15s ease;
+        }
+        .grm-col-resizer:hover::after,
+        .grm-col-resizer.is-resizing::after {
+            background: var(--primary, #2563eb);
         }
         .top-navbar {
             height: 60px;
@@ -578,6 +613,9 @@
         <!-- TOP NAVBAR -->
         <header class="top-navbar">
             <div class="navbar-left">
+                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0" id="btnSidebarToggle" title="Toggle Sidebar" aria-label="Toggle Sidebar" aria-expanded="true" style="width: 32px; height: 32px; padding: 0;">
+                    <i class="bi bi-layout-sidebar-inset"></i>
+                </button>
                 <span class="navbar-page-title" title="<?= htmlspecialchars($pageTitle ?? 'Inventory') ?>"><?= htmlspecialchars($pageTitle ?? 'Inventory') ?></span>
                 
                 <?php if ($isSuperAdmin): ?>
@@ -981,5 +1019,175 @@
     </script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qr-finder.js') ?>" defer></script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/money-formatter.js') ?>" defer></script>
+    <script>
+        (function () {
+            const STORAGE_KEY = 'grm_sidebar_collapsed';
+            const toggleBtn = document.getElementById('btnSidebarToggle');
+            function applySidebarState(collapsed) {
+                document.body.classList.toggle('sidebar-collapsed', collapsed);
+                if (toggleBtn) {
+                    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                    toggleBtn.title = collapsed ? 'Open Sidebar' : 'Close Sidebar';
+                    const icon = toggleBtn.querySelector('i');
+                    if (icon) {
+                        icon.className = collapsed ? 'bi bi-layout-sidebar' : 'bi bi-layout-sidebar-inset';
+                    }
+                }
+            }
+            try {
+                if (localStorage.getItem(STORAGE_KEY) === '1') {
+                    applySidebarState(true);
+                }
+            } catch (e) {}
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    const nextCollapsed = !document.body.classList.contains('sidebar-collapsed');
+                    applySidebarState(nextCollapsed);
+                    try {
+                        localStorage.setItem(STORAGE_KEY, nextCollapsed ? '1' : '0');
+                    } catch (e) {}
+                });
+            }
+
+            function measureCellTextWidth(cell) {
+                const canvas = measureCellTextWidth._canvas || (measureCellTextWidth._canvas = document.createElement('canvas'));
+                const ctx = canvas.getContext('2d');
+                let maxPx = 48;
+                const elements = cell.querySelectorAll('input, select, textarea');
+                if (elements.length > 0) {
+                    elements.forEach(el => {
+                        let text = '';
+                        if (el.tagName === 'SELECT') {
+                            const opt = el.options[el.selectedIndex];
+                            text = opt ? opt.text : (el.value || '');
+                        } else {
+                            text = el.value || el.placeholder || '';
+                        }
+                        if (!text) return;
+                        const style = window.getComputedStyle(el);
+                        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+                        const w = ctx.measureText(text).width + 38;
+                        if (w > maxPx) maxPx = w;
+                    });
+                } else {
+                    const text = (cell.textContent || '').trim();
+                    if (text) {
+                        const style = window.getComputedStyle(cell);
+                        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+                        maxPx = Math.max(maxPx, ctx.measureText(text).width + 24);
+                    }
+                }
+                return Math.min(340, Math.max(64, Math.ceil(maxPx)));
+            }
+
+            function attachColumnResizers(table) {
+                if (!table || table.dataset.grmResizableInit === '1') return;
+                const headerRow = table.querySelector('thead tr');
+                if (!headerRow) return;
+                const ths = Array.from(headerRow.children).filter(el => el.tagName === 'TH');
+                if (ths.length < 2) return;
+                table.dataset.grmResizableInit = '1';
+
+                const scrollContainer = table.closest('.fg-variant-matrix-scroll, .table-responsive');
+
+                function lockColumnWidths() {
+                    if (table.dataset.grmWidthsLocked === '1') return;
+                    const currentWidths = ths.map(th => Math.max(44, Math.round(th.getBoundingClientRect().width)));
+                    ths.forEach((th, idx) => {
+                        th.dataset.grmOrigWidth = String(currentWidths[idx]);
+                        th.style.width = currentWidths[idx] + 'px';
+                        th.style.minWidth = currentWidths[idx] + 'px';
+                    });
+                    table.style.tableLayout = 'fixed';
+                    table.style.width = currentWidths.reduce((a, b) => a + b, 0) + 'px';
+                    table.style.minWidth = '100%';
+                    if (scrollContainer) {
+                        scrollContainer.style.overflowX = 'auto';
+                    }
+                    table.dataset.grmWidthsLocked = '1';
+                }
+
+                function setColumnWidth(colIndex, newWidth) {
+                    lockColumnWidths();
+                    const clamped = Math.max(44, Math.round(newWidth));
+                    const th = ths[colIndex];
+                    if (!th) return;
+                    th.style.width = clamped + 'px';
+                    th.style.minWidth = clamped + 'px';
+                    const total = ths.reduce((sum, h) => sum + parseFloat(h.style.width || h.getBoundingClientRect().width), 0);
+                    table.style.width = Math.round(total) + 'px';
+                }
+
+                ths.forEach((th, colIndex) => {
+                    th.classList.add('grm-resizable-th');
+                    const handle = document.createElement('span');
+                    handle.className = 'grm-col-resizer';
+                    handle.title = 'Drag to resize column, or double-click to expand/reset';
+                    th.appendChild(handle);
+
+                    handle.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        lockColumnWidths();
+                        const startX = e.clientX;
+                        const startWidth = parseFloat(th.style.width) || th.getBoundingClientRect().width;
+                        handle.classList.add('is-resizing');
+
+                        function onMouseMove(moveEvent) {
+                            const delta = moveEvent.clientX - startX;
+                            setColumnWidth(colIndex, startWidth + delta);
+                        }
+                        function onMouseUp() {
+                            handle.classList.remove('is-resizing');
+                            document.removeEventListener('mousemove', onMouseMove);
+                            document.removeEventListener('mouseup', onMouseUp);
+                        }
+                        document.addEventListener('mousemove', onMouseMove);
+                        document.addEventListener('mouseup', onMouseUp);
+                    });
+
+                    function toggleExpandColumn(e) {
+                        if (e.target.closest('input, select, button, a')) return;
+                        lockColumnWidths();
+                        const isExpanded = th.dataset.grmExpanded === '1';
+                        if (isExpanded) {
+                            const orig = parseFloat(th.dataset.grmOrigWidth || '80');
+                            setColumnWidth(colIndex, orig);
+                            th.dataset.grmExpanded = '0';
+                        } else {
+                            let targetWidth = measureCellTextWidth(th);
+                            table.querySelectorAll('tbody tr').forEach(tr => {
+                                const td = tr.children[colIndex];
+                                if (td) {
+                                    targetWidth = Math.max(targetWidth, measureCellTextWidth(td));
+                                }
+                            });
+                            setColumnWidth(colIndex, targetWidth);
+                            th.dataset.grmExpanded = '1';
+                        }
+                    }
+
+                    handle.addEventListener('dblclick', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleExpandColumn(e);
+                    });
+                    th.addEventListener('dblclick', toggleExpandColumn);
+                });
+            }
+
+            function scanResizableTables() {
+                document.querySelectorAll('.fg-variant-matrix, .table-responsive > table.table').forEach(attachColumnResizers);
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                scanResizableTables();
+                const observer = new MutationObserver(function () {
+                    scanResizableTables();
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            });
+        })();
+    </script>
 </body>
 </html>

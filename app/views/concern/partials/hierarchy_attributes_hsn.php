@@ -83,18 +83,18 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-folder-fill text-primary me-1.5"></i> 1. Main Categories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-1 Department Level</small>
                 </div>
-                <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
-                    <i class="bi bi-plus-circle me-1"></i> Add Tier-1
-                </button>
-                <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <div class="p-2 border-bottom bg-light-subtle">
-                    <div class="input-group input-group-sm">
+                <div class="p-2 border-bottom bg-light-subtle d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm flex-grow-1">
                         <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                         <input type="search" class="form-control catalog-tier-search" id="catalogCategorySearch" data-target-table="catalogCategoryTable" placeholder="Search main categories...">
                     </div>
+                    <?php if ($canAddHierarchy): ?>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold flex-shrink-0 text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAddCategory">
+                        <i class="bi bi-plus-circle me-1"></i> Add Tier-1
+                    </button>
+                    <?php endif; ?>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogCategoryTable">
@@ -175,18 +175,18 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-2 text-info me-1.5"></i> 2. Subcategories</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-2 Product Group</small>
                 </div>
-                <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
-                    <i class="bi bi-plus-circle me-1"></i> Add Tier-2
-                </button>
-                <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <div class="p-2 border-bottom bg-light-subtle">
-                    <div class="input-group input-group-sm">
+                <div class="p-2 border-bottom bg-light-subtle d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm flex-grow-1">
                         <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                         <input type="search" class="form-control catalog-tier-search" id="catalogSubcategorySearch" data-target-table="catalogSubcategoryTable" placeholder="Search subcategories...">
                     </div>
+                    <?php if ($canAddHierarchy): ?>
+                    <button type="button" class="btn btn-sm btn-outline-info rounded-2 fw-semibold flex-shrink-0 text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAddSubcategory">
+                        <i class="bi bi-plus-circle me-1"></i> Add Tier-2
+                    </button>
+                    <?php endif; ?>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogSubcategoryTable">
@@ -264,18 +264,18 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                     <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-diagram-3 text-success me-1.5"></i> 3. Item Names</h6>
                     <small class="text-muted" style="font-size: 0.72rem;">Tier-3 Product Item Specification</small>
                 </div>
-                <?php if ($canAddHierarchy): ?>
-                <button type="button" class="btn btn-sm btn-outline-success rounded-2 fw-semibold px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalAddSubSubcategory">
-                    <i class="bi bi-plus-circle me-1"></i> Add Item Name
-                </button>
-                <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <div class="p-2 border-bottom bg-light-subtle">
-                    <div class="input-group input-group-sm">
+                <div class="p-2 border-bottom bg-light-subtle d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm flex-grow-1">
                         <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                         <input type="search" class="form-control catalog-tier-search" id="catalogItemNameSearch" data-target-table="catalogItemNameTable" placeholder="Search item names...">
                     </div>
+                    <?php if ($canAddHierarchy): ?>
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-2 fw-semibold px-2 py-1 flex-shrink-0 text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAddSubSubcategory">
+                        <i class="bi bi-plus-circle me-1"></i> Add Item Name
+                    </button>
+                    <?php endif; ?>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogItemNameTable">

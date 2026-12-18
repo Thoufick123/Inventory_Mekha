@@ -22,25 +22,25 @@
 }
 .fg-variant-matrix .fg-variant-purchase-date,
 .fg-variant-matrix .fg-variant-expiry-date {
-    font-size: 0.7rem;
-    padding: 0.2rem 0.2rem;
+    font-size: 0.68rem;
+    padding: 0.18rem 0.2rem;
 }
 .fg-variant-matrix thead th {
     min-width: 0;
-    padding: .45rem .3rem;
+    padding: .35rem .2rem;
     background: #eaf0f8;
     color: #334155;
-    font-size: .62rem;
+    font-size: .6rem;
     font-weight: 800;
-    letter-spacing: .035em;
-    line-height: 1.25;
+    letter-spacing: .02em;
+    line-height: 1.2;
     white-space: normal;
     overflow-wrap: anywhere;
     vertical-align: middle;
 }
 .fg-variant-matrix tbody td {
     min-width: 0;
-    padding: .35rem .25rem;
+    padding: .25rem .18rem;
     background: #fff;
     overflow-wrap: anywhere;
     vertical-align: middle;
@@ -87,9 +87,9 @@
     flex: 1 1 auto;
 }
 .fg-variant-attribute-control .btn {
-    flex: 0 0 25px;
-    width: 25px;
-    padding: .15rem;
+    flex: 0 0 22px;
+    width: 22px;
+    padding: .1rem;
 }
 .fg-variant-matrix .fg-variant-hsn {
     min-width: 0;
@@ -104,6 +104,8 @@
 .fg-variant-matrix .form-select {
     min-width: 0;
     width: 100%;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.25rem;
 }
 .fg-attribute-option-list {
     display: flex;
