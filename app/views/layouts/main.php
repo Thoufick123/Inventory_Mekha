@@ -708,6 +708,13 @@
                     <div><?= nl2br(htmlspecialchars($flashSuccess)) ?></div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
+                <?php if (in_array(($currentModule ?? ''), ['product_adding', 'purchase_billing'], true)): ?>
+                    <script>
+                        try {
+                            localStorage.removeItem(<?= json_encode('pb_create_draft_' . ($currentModule ?? '')) ?>);
+                        } catch (e) {}
+                    </script>
+                <?php endif; ?>
             <?php endif; ?>
 
             <?php if (!empty($flashWarning)): ?>

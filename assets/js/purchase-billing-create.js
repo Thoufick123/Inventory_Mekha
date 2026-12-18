@@ -4709,6 +4709,432 @@ function loadInitialData() {
     }
 }
 
+function getPurchaseDraftStorageKey() {
+    return isProductAddingForm ? 'pb_create_draft_product_adding' : 'pb_create_draft_purchase_billing';
+}
+
+function collectPurchaseDraft(form) {
+    if (!form) return null;
+    const header = {};
+    const excludedNames = new Set(['csrf_token', 'product_adding_redirect', 'bill_id', 'existing_attachment_paths[]']);
+    Array.from(form.elements).forEach(function (el) {
+        if (!el.name || excludedNames.has(el.name)) return;
+        if (el.closest('#rollsContainer, #otherContainer, #finishedGoodsContainer, #simplePurchaseContainer')) return;
+        if (el.type === 'file' || el.type === 'submit' || el.type === 'button' || el.type === 'reset') return;
+        if (el.type === 'checkbox' || el.type === 'radio') {
+            if (!header[el.name]) header[el.name] = [];
+            if (el.checked) header[el.name].push(el.value);
+        } else {
+            header[el.name] = el.value;
+        }
+    });
+    const supplierSearch = document.getElementById('supplierSearchInput');
+    const supplierSearchValue = supplierSearch ? supplierSearch.value : '';
+
+    const draft = {
+        savedAt: Date.now(),
+        header: header,
+        supplierSearchValue: supplierSearchValue,
+        activeTab: '',
+        rolls: [],
+        other: [],
+        finished: [],
+        simpleRows: []
+    };
+
+    if (!isProductAddingForm) {
+        form.querySelectorAll('#simplePurchaseContainer .simple-purchase-card').forEach(function (card) {
+            const val = function (sel) {
+                const el = card.querySelector(sel);
+                return el ? el.value : '';
+            };
+            draft.simpleRows.push({
+                product_type: val('.simple-input-type') || 'rolls',
+                name: val('.simple-input-name'),
+                qty: val('.simple-input-qty'),
+                price: val('.simple-input-price'),
+                hsn: val('.simple-input-hsn'),
+                tax_mode: val('.simple-input-tax-mode') || 'Include GST',
+                gst_type: val('.simple-input-gst') || 'Exempted',
+                tax_input_type: val('.simple-input-tax-type') || 'Percentage',
+                sgst: val('.simple-input-sgst') || 0,
+                cgst: val('.simple-input-cgst') || 0,
+                igst: val('.simple-input-igst') || 0
+            });
+        });
+        return draft;
+    }
+
+    if (document.getElementById('tabFinishedBtn')?.classList.contains('active')) draft.activeTab = 'finished';
+    else if (document.getElementById('tabOtherBtn')?.classList.contains('active')) draft.activeTab = 'other';
+    else if (document.getElementById('tabRollsBtn')?.classList.contains('active')) draft.activeTab = 'rolls';
+
+    form.querySelectorAll('#rollsContainer .roll-card').forEach(function (row) {
+        const val = function (sel) {
+            const el = row.querySelector(sel);
+            return el ? el.value : '';
+        };
+        draft.rolls.push({
+            code: val('.roll-input-code'),
+            color: val('.roll-input-color'),
+            pattern: val('.roll-input-pattern'),
+            rq: val('.roll-input-rq'),
+            weight: val('.roll-input-weight'),
+            price: val('.roll-input-price'),
+            hsn: val('.roll-input-hsn'),
+            taxMode: val('.roll-input-tax-mode') || 'Include GST',
+            gst: val('.roll-input-gst') || 'Exempted',
+            sgst: val('.roll-input-sgst') || 0,
+            cgst: val('.roll-input-cgst') || 0,
+            igst: val('.roll-input-igst') || 0,
+            purchaseDate: val('.roll-input-purchase-date'),
+            expiryDate: val('.roll-input-expiry-date')
+        });
+    });
+
+    form.querySelectorAll('#otherContainer .other-card').forEach(function (card) {
+        const val = function (sel) {
+            const el = card.querySelector(sel);
+            return el ? el.value : '';
+        };
+        draft.other.push({
+            code: val('.other-input-code'),
+            name: val('.other-input-name'),
+            hsn: val('.other-input-hsn'),
+            qty: val('.other-input-qty'),
+            unit: val('.other-input-unit') || 'Pieces',
+            price: val('.other-input-price'),
+            taxMode: val('.other-input-tax-mode') || 'Include GST',
+            gst: val('.other-input-gst') || 'Exempted',
+            taxType: val('.other-input-tax-type') || 'Percentage',
+            sgst: val('.other-input-sgst') || 0,
+            cgst: val('.other-input-cgst') || 0,
+            igst: val('.other-input-igst') || 0,
+            purchaseDate: val('.other-input-purchase-date'),
+            expiryDate: val('.other-input-expiry-date')
+        });
+    });
+
+    form.querySelectorAll('#finishedGoodsContainer .finished-card').forEach(function (card) {
+        const styleName = card.querySelector('.fg-input-product')?.value || '';
+        const variants = [];
+        card.querySelectorAll('.fg-variant-row').forEach(function (row) {
+            const val = function (sel) {
+                const el = row.querySelector(sel);
+                return el ? el.value : '';
+            };
+            const attrs = {};
+            row.querySelectorAll('.fg-variant-attribute').forEach(function (control) {
+                const type = String(control.dataset.attributeType || '').toLowerCase();
+                if (type) attrs[type] = control.value || '';
+            });
+            const vNameEl = row.querySelector('.fg-variant-name');
+            variants.push({
+                variantName: vNameEl ? vNameEl.value : '',
+                userEdited: Boolean(vNameEl && vNameEl.dataset.userEdited === '1'),
+                category: val('.fg-variant-category'),
+                subcategory: val('.fg-variant-subcategory'),
+                subSubcategory: val('.fg-variant-sub-subcategory'),
+                attributes: attrs,
+                weight: val('.fg-variant-weight'),
+                brandName: val('.fg-variant-brand-name'),
+                qty: val('.fg-variant-qty'),
+                hsn: val('.fg-variant-hsn'),
+                gstRate: val('.fg-variant-gst-rate'),
+                purchaseCost: val('.fg-variant-purchase-cost'),
+                mrp: val('.fg-variant-mrp'),
+                selling: val('.fg-variant-selling'),
+                purchaseDate: val('.fg-variant-purchase-date'),
+                expiryDate: val('.fg-variant-expiry-date'),
+                taxMode: val('.fg-variant-tax-mode') || 'Include GST',
+                gstType: val('.fg-variant-gst-type') || 'Exempted',
+                gstRateSaved: val('.fg-variant-gst-rate-saved')
+            });
+        });
+        draft.finished.push({ styleName: styleName, variants: variants });
+    });
+
+    return draft;
+}
+
+function hasMeaningfulPurchaseDraft(draft) {
+    if (!draft || typeof draft !== 'object') return false;
+    if (draft.rolls.length > 0 || draft.other.length > 0 || draft.finished.length > 0) return true;
+    if (draft.simpleRows.some(r => String(r.name || '').trim() !== '' || String(r.hsn || '').trim() !== '' || parseFloat(r.price) > 0)) {
+        return true;
+    }
+    const header = draft.header || {};
+    return ['supplier_id', 'supplier_invoice_no', 'notes', 'invoice_total_qty'].some(
+        key => String(header[key] ?? '').trim() !== ''
+    );
+}
+
+function restorePurchaseDraft(form) {
+    if (!form) return false;
+    let raw = null;
+    try {
+        raw = localStorage.getItem(getPurchaseDraftStorageKey());
+    } catch (e) {
+        return false;
+    }
+    if (!raw) return false;
+
+    let draft = null;
+    try {
+        draft = JSON.parse(raw);
+    } catch (e) {
+        return false;
+    }
+    if (!draft || typeof draft !== 'object') return false;
+
+    const header = draft.header || {};
+    if (header.concern_id !== undefined) {
+        const concernEl = form.querySelector('[name="concern_id"]');
+        if (concernEl && !concernEl.closest('#rollsContainer, #otherContainer, #finishedGoodsContainer, #simplePurchaseContainer')) {
+            concernEl.value = String(header.concern_id);
+            concernEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    Object.entries(header).forEach(function ([name, val]) {
+        if (name === 'concern_id') return;
+        const controls = Array.from(form.elements).filter(function (el) {
+            return el.name === name && !el.closest('#rollsContainer, #otherContainer, #finishedGoodsContainer, #simplePurchaseContainer');
+        });
+        controls.forEach(function (el) {
+            if (el.type === 'file' || el.type === 'submit' || el.type === 'button' || el.type === 'reset') return;
+            if (el.type === 'checkbox' || el.type === 'radio') {
+                el.checked = Array.isArray(val) && val.includes(el.value);
+            } else {
+                el.value = String(val ?? '');
+            }
+        });
+    });
+
+    const supplierEl = form.querySelector('[name="supplier_id"]');
+    if (supplierEl && header.supplier_id) {
+        supplierEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const supplierSearch = document.getElementById('supplierSearchInput');
+    if (supplierSearch && draft.supplierSearchValue) {
+        supplierSearch.value = draft.supplierSearchValue;
+    }
+
+    if (!isProductAddingForm) {
+        const simpleContainer = document.getElementById('simplePurchaseContainer');
+        if (simpleContainer && Array.isArray(draft.simpleRows) && draft.simpleRows.length > 0) {
+            simpleContainer.innerHTML = '';
+            simplePurchaseCounter = 0;
+            draft.simpleRows.forEach(function (item) {
+                addSimplePurchaseRow(item);
+            });
+            syncSimplePurchaseTable();
+        }
+    } else {
+        if (Array.isArray(draft.rolls) && draft.rolls.length > 0) {
+            const rollsContainer = document.getElementById('rollsContainer');
+            if (rollsContainer) {
+                rollsContainer.innerHTML = '';
+                rollCounter = 0;
+                draft.rolls.forEach(function (r) {
+                    addRollRow();
+                    const row = document.getElementById('rollCard_' + rollCounter);
+                    if (!row) return;
+                    const setVal = function (sel, v) { const el = row.querySelector(sel); if (el) el.value = v ?? ''; };
+                    setVal('.roll-input-code', r.code);
+                    setVal('.roll-input-color', r.color);
+                    setVal('.roll-input-pattern', r.pattern);
+                    setVal('.roll-input-rq', r.rq);
+                    setVal('.roll-input-weight', r.weight);
+                    setVal('.roll-input-price', r.price);
+                    const hsnInput = row.querySelector('.roll-input-hsn');
+                    if (hsnInput) {
+                        hsnInput.value = r.hsn || '';
+                        setHsnInputMetadata(hsnInput, hsnInput.value);
+                    }
+                    setVal('.roll-input-tax-mode', r.taxMode || 'Include GST');
+                    setVal('.roll-input-gst', r.gst || 'Exempted');
+                    setVal('.roll-input-sgst', r.sgst || 0);
+                    setVal('.roll-input-cgst', r.cgst || 0);
+                    setVal('.roll-input-igst', r.igst || 0);
+                    setVal('.roll-input-purchase-date', r.purchaseDate);
+                    setVal('.roll-input-expiry-date', r.expiryDate);
+                    onRollHsnChange(rollCounter);
+                });
+            }
+        }
+
+        if (Array.isArray(draft.other) && draft.other.length > 0) {
+            const otherContainer = document.getElementById('otherContainer');
+            if (otherContainer) {
+                otherContainer.innerHTML = '';
+                otherCounter = 0;
+                draft.other.forEach(function (g) {
+                    addOtherRow();
+                    const card = document.getElementById('otherCard_' + otherCounter);
+                    if (!card) return;
+                    const setVal = function (sel, v) { const el = card.querySelector(sel); if (el) el.value = v ?? ''; };
+                    setVal('.other-input-code', g.code);
+                    setVal('.other-input-name', g.name);
+                    const hsnInput = card.querySelector('.other-input-hsn');
+                    if (hsnInput) {
+                        hsnInput.value = g.hsn || '';
+                        setHsnInputMetadata(hsnInput, hsnInput.value);
+                    }
+                    setVal('.other-input-qty', g.qty);
+                    setVal('.other-input-unit', g.unit || 'Pieces');
+                    setVal('.other-input-price', g.price);
+                    setVal('.other-input-tax-mode', g.taxMode || 'Include GST');
+                    setVal('.other-input-gst', g.gst || 'Exempted');
+                    setVal('.other-input-tax-type', g.taxType || 'Percentage');
+                    setVal('.other-input-sgst', g.sgst || 0);
+                    setVal('.other-input-cgst', g.cgst || 0);
+                    setVal('.other-input-igst', g.igst || 0);
+                    setVal('.other-input-purchase-date', g.purchaseDate);
+                    setVal('.other-input-expiry-date', g.expiryDate);
+                    onOtherHsnChange(otherCounter);
+                });
+            }
+        }
+
+        if (Array.isArray(draft.finished) && draft.finished.length > 0) {
+            const fgContainer = document.getElementById('finishedGoodsContainer');
+            if (fgContainer) {
+                fgContainer.innerHTML = '';
+                finishedCounter = 0;
+                draft.finished.forEach(function (fg) {
+                    addFinishedRow();
+                    const cardId = finishedCounter;
+                    const card = document.getElementById('finishedCard_' + cardId);
+                    if (!card) return;
+                    const productInput = card.querySelector('.fg-input-product');
+                    if (productInput) productInput.value = fg.styleName || '';
+                    const tbody = card.querySelector(`#fgVariantTableBody_${cardId}`);
+                    if (!tbody) return;
+                    tbody.innerHTML = '';
+                    card.dataset.nextVariantRow = '0';
+
+                    (fg.variants || []).forEach(function (v) {
+                        const rowIndex = addFinishedVariantRow(cardId, v.attributes || {});
+                        const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
+                        if (!row) return;
+                        const setVal = function (sel, val) { const el = row.querySelector(sel); if (el) el.value = val ?? ''; };
+                        const vNameEl = row.querySelector('.fg-variant-name');
+                        if (vNameEl) {
+                            vNameEl.value = v.variantName || '';
+                            if (v.userEdited) vNameEl.dataset.userEdited = '1';
+                        }
+                        setVal('.fg-variant-category', v.category);
+                        setVal('.fg-variant-subcategory', v.subcategory);
+                        setVal('.fg-variant-sub-subcategory', v.subSubcategory);
+                        row.querySelectorAll('.fg-variant-attribute').forEach(function (control) {
+                            const type = String(control.dataset.attributeType || '').toLowerCase();
+                            const val = (v.attributes || {})[type] || '';
+                            if (!val) return;
+                            if (control.tagName === 'SELECT' && ![...control.options].some(option => option.value === val)) {
+                                control.add(new Option(val, val));
+                            }
+                            control.value = val;
+                            if (control.tagName === 'SELECT') control.dataset.previousValue = val;
+                        });
+                        setVal('.fg-variant-weight', v.weight);
+                        setVal('.fg-variant-brand-name', v.brandName);
+                        setVal('.fg-variant-qty', v.qty);
+                        setVal('.fg-variant-hsn', v.hsn);
+                        const hsnInput = row.querySelector('.fg-variant-hsn');
+                        if (hsnInput) setHsnInputMetadata(hsnInput, hsnInput.value);
+                        setVal('.fg-variant-gst-rate', v.gstRate);
+                        setVal('.fg-variant-purchase-cost', v.purchaseCost);
+                        setVal('.fg-variant-mrp', v.mrp);
+                        setVal('.fg-variant-selling', v.selling);
+                        setVal('.fg-variant-purchase-date', v.purchaseDate);
+                        setVal('.fg-variant-expiry-date', v.expiryDate);
+                        setVal('.fg-variant-tax-mode', v.taxMode || 'Include GST');
+                        setVal('.fg-variant-gst-type', v.gstType || 'Exempted');
+                        setVal('.fg-variant-gst-rate-saved', v.gstRateSaved);
+                        updateProductAddingVariantRow(cardId, rowIndex);
+                    });
+                });
+            }
+        }
+
+        syncRollsTable();
+        syncOtherTable();
+        syncFinishedTable();
+
+        if (draft.activeTab === 'finished') document.getElementById('tabFinishedBtn')?.click();
+        else if (draft.activeTab === 'other') document.getElementById('tabOtherBtn')?.click();
+        else if (draft.activeTab === 'rolls') document.getElementById('tabRollsBtn')?.click();
+    }
+
+    const banner = document.getElementById('purchaseDraftRestoredBanner');
+    if (banner) banner.classList.remove('d-none');
+    return true;
+}
+
+function initPurchaseDraftPersistence() {
+    if (isEditMode || hasPrefillData) return;
+    const form = document.getElementById('formPurchaseBill');
+    if (!form || form.classList.contains('d-none')) return;
+
+    restorePurchaseDraft(form);
+
+    let saveTimer = null;
+    let isClearingDraft = false;
+    const saveNow = function () {
+        if (isClearingDraft) return;
+        if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+        }
+        try {
+            const draft = collectPurchaseDraft(form);
+            if (draft && hasMeaningfulPurchaseDraft(draft)) {
+                localStorage.setItem(getPurchaseDraftStorageKey(), JSON.stringify(draft));
+            } else {
+                localStorage.removeItem(getPurchaseDraftStorageKey());
+            }
+        } catch (e) {
+            // Ignore storage quota / private mode errors
+        }
+    };
+    const scheduleSave = function () {
+        if (isClearingDraft) return;
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveNow, 250);
+    };
+
+    form.addEventListener('input', scheduleSave);
+    form.addEventListener('change', scheduleSave);
+    form.addEventListener('click', function (event) {
+        if (event.target.closest('#btnClearPurchaseDraft')) return;
+        if (event.target.closest('button')) {
+            setTimeout(saveNow, 50);
+        }
+    });
+    window.addEventListener('offline', saveNow);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('beforeunload', saveNow);
+
+    const clearBtn = document.getElementById('btnClearPurchaseDraft');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            isClearingDraft = true;
+            if (saveTimer) {
+                clearTimeout(saveTimer);
+                saveTimer = null;
+            }
+            window.removeEventListener('offline', saveNow);
+            window.removeEventListener('pagehide', saveNow);
+            window.removeEventListener('beforeunload', saveNow);
+            try {
+                localStorage.removeItem(getPurchaseDraftStorageKey());
+            } catch (e) {}
+            window.location.reload();
+        });
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     if (isProductAddingForm) {
         if (hasPrefillData) {
@@ -4725,6 +5151,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         syncSimplePurchaseTable();
     }
+    initPurchaseDraftPersistence();
 
     const wholeNumberQtySelector = '.fg-variant-qty, [data-quick-fill-field="quantity"], .fg-input-qty, .other-input-qty, .simple-input-qty';
     document.addEventListener('keydown', function (event) {

@@ -547,6 +547,19 @@ if ($hasPrefill && !empty($existingItems)) {
             <?php endforeach; ?>
         <?php endif; ?>
 
+        <div id="purchaseDraftRestoredBanner" class="alert alert-info d-none d-flex align-items-center justify-content-between flex-wrap gap-2 shadow-sm mb-3" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-cloud-check fs-5"></i>
+                <div>
+                    <strong>Unsaved draft restored</strong>
+                    <span class="small text-muted ms-1">Your previously entered details were automatically recovered after refresh.</span>
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearPurchaseDraft">
+                <i class="bi bi-trash3 me-1"></i>Clear Draft
+            </button>
+        </div>
+
         <!-- Section 1: Purchase & Supplier Details -->
         <div class="card border-0 shadow-sm rounded-3 mb-3" id="purchaseSupplierDetailsCard">
             <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center">

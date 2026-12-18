@@ -790,7 +790,7 @@ if (!empty($multiLabels)) {
                             <div class="pa-label-expiry"><?= htmlspecialchars($paExpiryDisplay) ?></div>
                         <?php endif; ?>
                         <div class="pa-label-price-row">
-                        <?php if (($isPurchaseFinishedGoodsLabel || $isProduction) && $paHasDiscount): ?>
+                        <?php if (($isPurchaseFinishedGoodsLabel || $isProduction) && ($paHasDiscount || $paSellVal > 0)): ?>
                             <div class="pa-label-mrp">MRP: ₹<?= number_format($paMrpVal, 0) ?></div>
                             <div class="pa-label-disc">₹<?= number_format($paSellVal, 0) ?></div>
                         <?php else: ?>
@@ -1022,7 +1022,7 @@ if (!empty($multiLabels)) {
                                 <div class="pa-label-expiry"><?= htmlspecialchars($singlePaExpiryDisplay) ?></div>
                             <?php endif; ?>
                             <div class="pa-label-price-row">
-                                <?php if ($isPurchaseFinishedGoods && $singlePaHasDiscount): ?>
+                                <?php if ($isPurchaseFinishedGoods && ($singlePaHasDiscount || $priceVal > 0)): ?>
                                     <div class="pa-label-mrp">MRP: ₹<?= number_format($singlePaMrp, 0) ?></div>
                                     <div class="pa-label-disc">₹<?= number_format($priceVal, 0) ?></div>
                                 <?php else: ?>

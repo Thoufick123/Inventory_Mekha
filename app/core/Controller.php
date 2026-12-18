@@ -477,7 +477,11 @@ abstract class Controller {
         static $versions = [];
         $cleanPath = '/' . ltrim(explode('?', $path, 2)[0], '/');
         if (!array_key_exists($cleanPath, $versions)) {
-            $fullPath = dirname(__DIR__, 2) . '/public' . $cleanPath;
+            $baseDir = dirname(__DIR__, 2);
+            $fullPath = $baseDir . '/public' . $cleanPath;
+            if (!is_file($fullPath)) {
+                $fullPath = $baseDir . $cleanPath;
+            }
             $mtime = is_file($fullPath) ? @filemtime($fullPath) : false;
             $versions[$cleanPath] = $mtime ? (string)$mtime : '1';
         }
