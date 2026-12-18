@@ -90,8 +90,14 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="p-2 border-bottom bg-light-subtle">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" class="form-control catalog-tier-search" id="catalogCategorySearch" data-target-table="catalogCategoryTable" placeholder="Search main categories...">
+                    </div>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogCategoryTable">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
                                 <th>Category</th>
@@ -106,7 +112,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php else: ?>
                                 <?php foreach ($categories as $c): ?>
                                     <?php $isCatComp = !empty($c['is_complementary']); ?>
-                                    <tr>
+                                    <tr class="catalog-tier-row" data-search="<?= htmlspecialchars(strtolower(trim($c['name'] . ' ' . ($c['default_hsn'] ?? ''))), ENT_QUOTES, 'UTF-8') ?>">
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($c['name']) ?></strong>
                                             <div class="text-muted font-monospace" style="font-size: 0.72rem;">HSN <?= htmlspecialchars($c['default_hsn'] ?: 'Not set') ?></div>
@@ -176,8 +182,14 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="p-2 border-bottom bg-light-subtle">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" class="form-control catalog-tier-search" id="catalogSubcategorySearch" data-target-table="catalogSubcategoryTable" placeholder="Search subcategories...">
+                    </div>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogSubcategoryTable">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.66rem;">
                             <tr>
                                 <th>Subcategory</th>
@@ -191,7 +203,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php else: ?>
                                 <?php foreach ($subcategories as $sc): ?>
                                     <?php $isSubComp = !empty($sc['is_complementary']); ?>
-                                    <tr>
+                                    <tr class="catalog-tier-row" data-search="<?= htmlspecialchars(strtolower(trim($sc['name'] . ' ' . ($sc['category_name'] ?? '') . ' ' . ($sc['default_hsn'] ?? '') . ' ' . ($sc['category_hsn'] ?? ''))), ENT_QUOTES, 'UTF-8') ?>">
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($sc['name']) ?></strong>
                                             <?php $effectiveHsn = trim((string)($sc['default_hsn'] ?? '')) ?: trim((string)($sc['category_hsn'] ?? '')); if ($effectiveHsn !== ''): ?>
@@ -259,8 +271,14 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <div class="p-2 border-bottom bg-light-subtle">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" class="form-control catalog-tier-search" id="catalogItemNameSearch" data-target-table="catalogItemNameTable" placeholder="Search item names...">
+                    </div>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small compact-hierarchy-table" id="catalogItemNameTable">
                         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.64rem;">
                             <tr>
                                 <th>Item Name</th>
@@ -274,7 +292,7 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                             <?php else: ?>
                                 <?php foreach ($subSubcategories as $ssc): ?>
                                     <?php $isSscComp = !empty($ssc['is_complementary']); ?>
-                                    <tr>
+                                    <tr class="catalog-tier-row" data-search="<?= htmlspecialchars(strtolower(trim($ssc['name'] . ' ' . ($ssc['category_name'] ?? '') . ' ' . ($ssc['subcategory_name'] ?? '') . ' ' . ($ssc['default_hsn'] ?? '') . ' ' . ($ssc['subcategory_hsn'] ?? '') . ' ' . ($ssc['category_hsn'] ?? ''))), ENT_QUOTES, 'UTF-8') ?>">
                                         <td>
                                             <strong class="text-dark"><?= htmlspecialchars($ssc['name']) ?></strong>
                                             <?php $effectiveHsn = trim((string)($ssc['default_hsn'] ?? '')) ?: trim((string)($ssc['subcategory_hsn'] ?? '')) ?: trim((string)($ssc['category_hsn'] ?? '')); if ($effectiveHsn !== ''): ?>
@@ -896,20 +914,6 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <?php if (\App\Core\Auth::isSuperAdmin() && empty($selectedCid)): ?>
-                    <div class="mb-3">
-                        <label for="attributeConcernId" class="form-label small fw-semibold">Concern <span class="text-danger">*</span></label>
-                        <select name="concern_id" id="attributeConcernId" class="form-select" required>
-                            <option value="">-- Choose Concern --</option>
-                            <?php foreach (($allConcerns ?? []) as $concern): ?>
-                                <option value="<?= (int) $concern['id'] ?>">
-                                    <?= htmlspecialchars($concern['name']) ?> (<?= htmlspecialchars($concern['code']) ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <small class="form-text text-muted">Choose which concern will own this attribute.</small>
-                    </div>
-                <?php endif; ?>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Attribute Type <span class="text-danger">*</span></label>
                     <select name="attribute_type" id="selectAttributeType" class="form-select" required onchange="handleAttributeTypeChange(this.value)">
@@ -1193,15 +1197,38 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
 
 <script src="<?= \App\Core\Controller::url('/assets/js/pagination.js') ?>"></script>
 <script>
+    const catalogTierPagers = new Map();
     document.querySelectorAll('.catalog-tables [data-catalog-pager]').forEach(footer => {
-        const body = footer.previousElementSibling.querySelector('tbody');
-        window.initClientPagination({
+        const table = footer.previousElementSibling.querySelector('table');
+        const body = table ? table.querySelector('tbody') : null;
+        if (!body) return;
+        const pager = window.initClientPagination({
             container: body,
-            itemSelector: 'tr',
+            itemSelector: 'tr.catalog-tier-row',
             footer: footer,
             pageSize: 5
         });
+        if (table && table.id && pager) {
+            catalogTierPagers.set(table.id, pager);
+        }
         footer.hidden = false;
+    });
+
+    document.querySelectorAll('.catalog-tier-search').forEach(input => {
+        input.addEventListener('input', function () {
+            const tableId = input.dataset.targetTable || '';
+            const table = tableId ? document.getElementById(tableId) : null;
+            if (!table) return;
+            const query = input.value.trim().toLowerCase();
+            const pager = catalogTierPagers.get(tableId);
+            if (pager && typeof pager.filter === 'function') {
+                pager.filter(query === '' ? null : row => (row.dataset.search || '').includes(query));
+            } else {
+                table.querySelectorAll('tbody tr.catalog-tier-row').forEach(row => {
+                    row.style.display = (query === '' || (row.dataset.search || '').includes(query)) ? '' : 'none';
+                });
+            }
+        });
     });
 </script>
 <script>

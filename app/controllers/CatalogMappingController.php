@@ -1256,6 +1256,9 @@ class CatalogMappingController extends Controller
                 $cid = (int) $mappingItem['concern_id'];
             }
         }
+        if (!$cid) {
+            $cid = (int) (DB::fetchValue("SELECT id FROM concerns ORDER BY id ASC LIMIT 1") ?: 0);
+        }
         $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
             (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) ||
             (isset($_POST['is_ajax']) && $_POST['is_ajax'] == '1');
