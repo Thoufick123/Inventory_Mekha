@@ -1743,7 +1743,7 @@ function buildProductAddingFields(id) {
                 <div class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none fg-quick-fill-error" id="fgQuickFillError_${id}" role="alert"></div>
             </div>
             <div class="d-flex justify-content-end align-items-center px-3 py-2 bg-white border-top">
-                <button type="button" class="btn btn-primary btn-sm px-3 ${isEditMode ? 'd-none' : ''}" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
+                <button type="button" class="btn btn-primary btn-sm px-3" onclick="addFinishedVariantRow(${id})"><i class="bi bi-plus-circle me-1"></i>Add Row</button>
             </div>
             <div class="fg-variant-matrix-scroll">
                 <table class="table table-sm table-bordered table-hover align-middle mb-0 fg-variant-matrix">
