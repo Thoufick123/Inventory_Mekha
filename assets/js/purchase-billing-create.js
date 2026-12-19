@@ -4649,6 +4649,10 @@ function loadInitialData() {
                     setValue('.fg-variant-gst-rate-saved', item.gst_rate || '');
                     updateProductAddingVariantRow(cardId, rowIndex);
 
+                    if (isProductAddingForm && isEditMode && String(item.inward_status || '').toLowerCase() !== 'completed' && Number(item.variant_id || 0) > 0) {
+                        initVariantIdentityTracking(row, item);
+                    }
+
                     if (String(item.inward_status || '').toLowerCase() === 'completed') {
                         row.dataset.isStocked = '1';
                         row.classList.add('table-light', 'opacity-75');
@@ -5553,6 +5557,24 @@ document.addEventListener('DOMContentLoaded', function() {
                     invoiceInput.focus();
                     return;
                 }
+                if (isProductAddingForm && isEditMode && typeof openVariantRegenerateFlowModal === 'function') {
+                    const changedVariantRows = getChangedVariantRowsForEdit();
+                    if (changedVariantRows.length > 0) {
+                        openVariantRegenerateFlowModal(changedVariantRows, function (deleteOldVariants) {
+                            const delInput = document.getElementById('deleteOldVariantsOnEditInput');
+                            const idsInput = document.getElementById('regenerateVariantItemIdsInput');
+                            if (delInput) delInput.value = deleteOldVariants ? '1' : '0';
+                            if (idsInput) idsInput.value = changedVariantRows.map(r => r.billItemId).join(',');
+                            allowSubmitAfterInvoiceCheck = true;
+                            if (event.submitter) {
+                                form.requestSubmit(event.submitter);
+                            } else {
+                                form.requestSubmit();
+                            }
+                        });
+                        return;
+                    }
+                }
                 allowSubmitAfterInvoiceCheck = true;
                 if (event.submitter) {
                     form.requestSubmit(event.submitter);
@@ -5864,4 +5886,184 @@ document.addEventListener('DOMContentLoaded', function() {
             clearFieldError(input);
         }
     });
+});
+
+function captureVariantIdentitySnapshot(row) {
+    if (!row) return '';
+    const norm = (val) => String(val ?? '').trim().toLowerCase();
+    const numNorm = (val) => {
+        const n = parseFloat(val);
+        return Number.isFinite(n) ? n.toFixed(2) : '0.00';
+    };
+    const attrs = {};
+    row.querySelectorAll('.fg-variant-attribute').forEach((control) => {
+        const type = norm(control.dataset.attributeType);
+        if (!type) return;
+        let val = norm(control.value);
+        if (type === 'size' && !val) val = 'free size';
+        if (type === 'color' && !val) val = 'standard';
+        attrs[type] = val;
+    });
+    const sortedAttrs = {};
+    Object.keys(attrs).sort().forEach((k) => {
+        if (attrs[k] !== '') sortedAttrs[k] = attrs[k];
+    });
+    return JSON.stringify({
+        category: norm(row.querySelector('.fg-variant-category')?.value),
+        subcategory: norm(row.querySelector('.fg-variant-subcategory')?.value),
+        subSubcategory: norm(row.querySelector('.fg-variant-sub-subcategory')?.value),
+        brand: norm(row.querySelector('.fg-variant-brand-name')?.value),
+        sellingPrice: numNorm(row.querySelector('.fg-variant-selling')?.value),
+        purchaseDate: String(row.querySelector('.fg-variant-purchase-date')?.value || '').trim().slice(0, 10),
+        expiryDate: String(row.querySelector('.fg-variant-expiry-date')?.value || '').trim().slice(0, 10),
+        attrs: sortedAttrs,
+    });
+}
+
+function initVariantIdentityTracking(row, item) {
+    if (!row || !item || !item.variant_id) return;
+    row.dataset.originalVariantId = String(item.variant_id);
+    row.dataset.originalVariantCode = String(item.variant_product_code || item.item_code || item.variant_id);
+    row.dataset.originalVariantSnapshot = captureVariantIdentitySnapshot(row);
+    row.dataset.variantIdentityChanged = '0';
+
+    const actionCell = row.querySelector('td[data-label="Actions"]');
+    if (actionCell && !actionCell.querySelector('.fg-variant-id-status-wrap')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'fg-variant-id-status-wrap mt-1 d-flex flex-column align-items-center gap-1';
+        wrap.innerHTML = `<span class="badge bg-secondary-subtle text-secondary border fg-variant-id-pill" style="font-size:0.65rem;">ID #${escapeHtml(String(item.variant_id))}</span>`;
+        actionCell.appendChild(wrap);
+    }
+}
+
+function updateRowVariantChangeBadge(row) {
+    if (!row || !row.dataset.originalVariantSnapshot || row.dataset.isStocked === '1') return;
+    const currentSnapshot = captureVariantIdentitySnapshot(row);
+    const changed = currentSnapshot !== row.dataset.originalVariantSnapshot;
+    row.dataset.variantIdentityChanged = changed ? '1' : '0';
+
+    const wrap = row.querySelector('.fg-variant-id-status-wrap');
+    const origId = row.dataset.originalVariantId || '';
+    if (changed) {
+        row.classList.add('table-warning');
+        if (wrap) {
+            wrap.innerHTML = `
+                <span class="badge bg-light text-muted border text-decoration-line-through" style="font-size:0.62rem;" title="Old Variant ID will be replaced">ID #${escapeHtml(origId)}</span>
+                <span class="badge bg-warning text-dark fg-variant-changed-badge" style="font-size:0.62rem;"><i class="bi bi-arrow-repeat me-1"></i>New ID on save</span>
+            `;
+        }
+    } else {
+        row.classList.remove('table-warning');
+        if (wrap) {
+            wrap.innerHTML = `<span class="badge bg-secondary-subtle text-secondary border fg-variant-id-pill" style="font-size:0.65rem;">ID #${escapeHtml(origId)}</span>`;
+        }
+    }
+}
+
+function getChangedVariantRowsForEdit() {
+    const changed = [];
+    document.querySelectorAll('#finishedGoodsContainer .fg-variant-row').forEach((row) => {
+        if (row.dataset.isStocked === '1') return;
+        const billItemId = row.querySelector('.fg-variant-bill-item-id')?.value || '';
+        const origVariantId = row.dataset.originalVariantId || '';
+        if (!billItemId || !origVariantId) return;
+        updateRowVariantChangeBadge(row);
+        if (row.dataset.variantIdentityChanged === '1') {
+            const itemName = row.querySelector('.fg-variant-sub-subcategory')?.value?.trim()
+                || row.querySelector('.fg-variant-name')?.value?.trim()
+                || 'Finished Garment';
+            const size = row.querySelector('.fg-variant-attribute[data-attribute-type="size"]')?.value?.trim() || '';
+            const color = row.querySelector('.fg-variant-attribute[data-attribute-type="color"]')?.value?.trim() || '';
+            changed.push({
+                billItemId,
+                variantId: origVariantId,
+                variantCode: row.dataset.originalVariantCode || origVariantId,
+                itemName,
+                summary: [itemName, size, color].filter(Boolean).join(' · '),
+            });
+        }
+    });
+    return changed;
+}
+
+function openVariantRegenerateFlowModal(changedRows, onProceed) {
+    const modalEl = document.getElementById('variantRegenerateFlowModal');
+    if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) {
+        if (confirm('Variant-based data changed. Generate new Variant ID(s)?')) {
+            const delOld = confirm('Auto-delete old Variant ID(s) from Catalog Variant ID list?');
+            onProceed(delOld);
+        }
+        return;
+    }
+
+    const step1El = document.getElementById('variantFlowStep1');
+    const step2El = document.getElementById('variantFlowStep2');
+    const listEl = document.getElementById('variantFlowStep1List');
+    const badgesEl = document.getElementById('variantFlowStep2Badges');
+
+    if (listEl) {
+        listEl.innerHTML = changedRows.map((r) => `
+            <li class="d-flex align-items-center justify-content-between gap-2 py-1 border-bottom border-light-subtle">
+                <span class="text-truncate fw-medium text-dark">${escapeHtml(r.summary)}</span>
+                <span class="badge bg-secondary-subtle text-secondary border flex-shrink-0">Old ID #${escapeHtml(r.variantId)}</span>
+            </li>
+        `).join('');
+    }
+    if (badgesEl) {
+        const uniqueIds = [...new Set(changedRows.map((r) => r.variantId))];
+        badgesEl.innerHTML = uniqueIds.map((id) => `
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Variant ID #${escapeHtml(id)}</span>
+        `).join('');
+    }
+
+    step1El?.classList.remove('d-none');
+    step2El?.classList.add('d-none');
+
+    const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    const btnStep1Confirm = document.getElementById('btnVariantFlowConfirmStep1');
+    const btnStep2Back = document.getElementById('btnVariantFlowBackStep2');
+    const btnDeleteYes = document.getElementById('btnVariantFlowDeleteYes');
+    const btnDeleteNo = document.getElementById('btnVariantFlowDeleteNo');
+
+    if (btnStep1Confirm) {
+        btnStep1Confirm.onclick = function () {
+            step1El?.classList.add('d-none');
+            step2El?.classList.remove('d-none');
+        };
+    }
+    if (btnStep2Back) {
+        btnStep2Back.onclick = function () {
+            step2El?.classList.add('d-none');
+            step1El?.classList.remove('d-none');
+        };
+    }
+    if (btnDeleteYes) {
+        btnDeleteYes.onclick = function () {
+            modal.hide();
+            onProceed(true);
+        };
+    }
+    if (btnDeleteNo) {
+        btnDeleteNo.onclick = function () {
+            modal.hide();
+            onProceed(false);
+        };
+    }
+
+    modal.show();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const fgContainer = document.getElementById('finishedGoodsContainer');
+    if (!fgContainer) return;
+    const handleVariantFieldEdit = function (event) {
+        const target = event.target;
+        if (!target || !target.closest) return;
+        const row = target.closest('.fg-variant-row');
+        if (row && row.dataset.originalVariantSnapshot) {
+            updateRowVariantChangeBadge(row);
+        }
+    };
+    fgContainer.addEventListener('input', handleVariantFieldEdit);
+    fgContainer.addEventListener('change', handleVariantFieldEdit);
 });

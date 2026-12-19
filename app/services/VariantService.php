@@ -383,4 +383,74 @@ class VariantService
         unset($r);
         return $rows;
     }
+
+    /**
+     * Auto-delete a Variant ID from the catalog (`variants`) if it has no live stock
+     * and no remaining references in bills, sales, production, or stock requests.
+     */
+    public static function deleteIfUnused(int $variantId): array
+    {
+        if ($variantId <= 0) {
+            return ['deleted' => false, 'id' => $variantId, 'code' => '', 'reason' => 'Invalid Variant ID'];
+        }
+
+        $variant = DB::fetch('SELECT id, product_code FROM variants WHERE id = ?', [$variantId]);
+        if (!$variant) {
+            return ['deleted' => false, 'id' => $variantId, 'code' => '', 'reason' => 'Variant ID not found'];
+        }
+
+        $code = trim((string) ($variant['product_code'] ?? ''));
+
+        $stockQty = (float) DB::fetchValue('SELECT COALESCE(SUM(qty), 0) FROM stocks WHERE variant_id = ?', [$variantId]);
+        if ($stockQty > 0) {
+            return [
+                'deleted' => false,
+                'id' => $variantId,
+                'code' => $code,
+                'reason' => 'has live stock (' . number_format($stockQty, 0) . ' pcs)',
+            ];
+        }
+
+        $refChecks = [
+            'purchase bills' => ['SELECT COUNT(*) FROM purchase_bill_items WHERE variant_id = ?', [$variantId]],
+            'sales invoices' => ['SELECT COUNT(*) FROM sales_invoice_items WHERE variant_id = ?', [$variantId]],
+            'production batches' => ['SELECT COUNT(*) FROM batches WHERE variant_id = ?', [$variantId]],
+            'batch items' => ['SELECT COUNT(*) FROM batch_items WHERE variant_id = ?', [$variantId]],
+            'inward records' => ['SELECT COUNT(*) FROM inward_items WHERE variant_id = ?', [$variantId]],
+            'outward records' => ['SELECT COUNT(*) FROM outward_items WHERE variant_id = ?', [$variantId]],
+            'damages' => ['SELECT COUNT(*) FROM damages WHERE variant_id = ? OR replacement_variant_id = ?', [$variantId, $variantId]],
+            'purchase damages' => ['SELECT COUNT(*) FROM purchase_damages WHERE variant_id = ?', [$variantId]],
+            'QC inspections' => ['SELECT COUNT(*) FROM qc_inspections WHERE variant_id = ?', [$variantId]],
+            'returns & exchanges' => ['SELECT COUNT(*) FROM returns_exchanges WHERE returned_variant_id = ? OR exchange_variant_id = ?', [$variantId, $variantId]],
+            'production returns' => ['SELECT COUNT(*) FROM production_return_items WHERE variant_id = ?', [$variantId]],
+            'production return exchanges' => ['SELECT COUNT(*) FROM production_return_exchange_items WHERE variant_id = ?', [$variantId]],
+            'stock requests' => ['SELECT COUNT(*) FROM production_stock_request_items WHERE variant_id = ?', [$variantId]],
+            'customer requests' => ['SELECT COUNT(*) FROM customer_requests WHERE variant_id = ?', [$variantId]],
+        ];
+
+        $usedIn = [];
+        foreach ($refChecks as $refLabel => [$sql, $params]) {
+            if ((int) DB::fetchValue($sql, $params) > 0) {
+                $usedIn[] = $refLabel;
+            }
+        }
+
+        if (!empty($usedIn)) {
+            return [
+                'deleted' => false,
+                'id' => $variantId,
+                'code' => $code,
+                'reason' => 'referenced in ' . implode(', ', $usedIn),
+            ];
+        }
+
+        try {
+            DB::query('DELETE FROM variant_attribute_values WHERE variant_id = ?', [$variantId]);
+        } catch (\Throwable $e) {
+            // Table may not exist yet in older schemas
+        }
+        DB::query('DELETE FROM variants WHERE id = ?', [$variantId]);
+
+        return ['deleted' => true, 'id' => $variantId, 'code' => $code, 'reason' => ''];
+    }
 }

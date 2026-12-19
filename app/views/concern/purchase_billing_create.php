@@ -540,6 +540,8 @@ if ($hasPrefill && !empty($existingItems)) {
         <?php endif; ?>
         <?php if ($isEdit): ?>
             <input type="hidden" name="bill_id" value="<?= (int) $bill['id'] ?>">
+            <input type="hidden" name="delete_old_variants_on_edit" id="deleteOldVariantsOnEditInput" value="0">
+            <input type="hidden" name="regenerate_variant_item_ids" id="regenerateVariantItemIdsInput" value="">
         <?php endif; ?>
         <?php if ((!empty($isDraftPrefill) || !empty($isHeaderPrefill)) && !empty($existingAttachments)): ?>
             <?php foreach ($existingAttachments as $existingAttPath): ?>
@@ -2380,6 +2382,73 @@ sort($fgHsnCats);
                 <button type="button" class="btn btn-sm btn-primary" id="btnCreateProductAttribute" onclick="submitAddProductAttributeModal()">
                     <i class="bi bi-plus-lg me-1"></i>Add Attribute
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2-Step Modern Alert Modal for Variant-Based Data Change & Catalog Variant ID Auto-Delete -->
+<div class="modal fade" id="variantRegenerateFlowModal" tabindex="-1" aria-labelledby="variantRegenerateFlowTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-body p-4">
+                <!-- Step 1: Confirm Variant Change -->
+                <div id="variantFlowStep1">
+                    <div class="text-center mb-3">
+                        <div class="mx-auto mb-3 d-inline-flex align-items-center justify-content-center rounded-circle bg-warning bg-opacity-10 text-warning" style="width: 60px; height: 60px;">
+                            <i class="bi bi-exclamation-triangle-fill fs-2"></i>
+                        </div>
+                        <div class="text-uppercase text-muted fw-semibold mb-1" style="font-size: 0.72rem; letter-spacing: 0.06em;">Step 1 of 2 · Confirm Change</div>
+                        <h5 class="fw-bold mb-1" id="variantRegenerateFlowTitle">Variant-Based Data Changed</h5>
+                        <p class="text-muted small mb-0">
+                            You modified variant-defining attributes on existing item(s). Saving will cross-check for any missing Variant ID first, or generate a new Variant ID.
+                        </p>
+                    </div>
+                    <div class="bg-light border rounded-3 p-3 mb-3">
+                        <div class="small fw-semibold text-dark mb-2">Affected Item(s) &amp; Current Generated ID(s):</div>
+                        <ul id="variantFlowStep1List" class="list-unstyled mb-0 small d-flex flex-column gap-1"></ul>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn btn-light border rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm" id="btnVariantFlowConfirmStep1">
+                            Confirm &amp; Continue <i class="bi bi-arrow-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Catalog Delete Yes / No -->
+                <div id="variantFlowStep2" class="d-none">
+                    <div class="text-center mb-3">
+                        <div class="mx-auto mb-3 d-inline-flex align-items-center justify-content-center rounded-circle bg-danger bg-opacity-10 text-danger" style="width: 60px; height: 60px;">
+                            <i class="bi bi-trash3-fill fs-2"></i>
+                        </div>
+                        <div class="text-uppercase text-muted fw-semibold mb-1" style="font-size: 0.72rem; letter-spacing: 0.06em;">Step 2 of 2 · Catalog Variant ID</div>
+                        <h5 class="fw-bold mb-1">Auto-Delete Old Variant ID(s) from Catalog?</h5>
+                        <p class="text-muted small mb-0">
+                            Choose whether to auto-delete the previous generated ID(s) below from the Catalog Variant ID list before cross-checking for the lowest missing/available ID.
+                        </p>
+                    </div>
+                    <div class="bg-danger bg-opacity-10 border border-danger border-opacity-25 rounded-3 p-3 mb-3">
+                        <div class="small fw-semibold text-danger mb-2">Generated Variant ID(s) Eligible for Delete:</div>
+                        <div id="variantFlowStep2Badges" class="d-flex flex-wrap gap-1 mb-2"></div>
+                        <div class="text-muted" style="font-size: 0.75rem;">
+                            <i class="bi bi-info-circle me-1"></i>If an ID is already used in live stock, sales, or another bill, it will be safely kept and skipped.
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                        <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-2" id="btnVariantFlowBackStep2">
+                            <i class="bi bi-arrow-left me-1"></i>Back
+                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold" id="btnVariantFlowDeleteNo">
+                                No, Keep in Catalog
+                            </button>
+                            <button type="button" class="btn btn-danger rounded-pill px-3 fw-semibold shadow-sm" id="btnVariantFlowDeleteYes">
+                                <i class="bi bi-trash3 me-1"></i>Yes, Delete &amp; Regenerate
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

@@ -1454,6 +1454,7 @@ class PurchaseController extends Controller
             'tax_mode', 'gst', 'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst',
             'mrp', 'selling_price', 'purchase_cost', 'weight', 'catalog_style_name', 'variant_name',
             'purchase_date', 'expiry_date', 'variants', 'brand_name', 'brand_id',
+            'regenerate_variant', 'category', 'product_type',
         ];
         $customAttributes = [];
         foreach ($f as $key => $value) {
@@ -3054,11 +3055,28 @@ class PurchaseController extends Controller
             }
         }
 
+        $deleteOldVariantsOnEdit = $isProductAddingEdit && (($_POST['delete_old_variants_on_edit'] ?? '0') === '1');
+        $regenerateBillItemIdsRaw = trim((string) ($_POST['regenerate_variant_item_ids'] ?? ''));
+        $regenerateBillItemIds = array_flip(array_filter(array_map('intval', preg_split('/[,\s]+/', $regenerateBillItemIdsRaw) ?: [])));
+        $oldVariantIdsToMaybeDelete = [];
+
         if ($isProductAddingEdit && is_array($finishedRaw)) {
             $existingFinishedItems = DB::fetchAll(
-                'SELECT pbi.*, COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id
+                'SELECT pbi.*, COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id,
+                        v.size AS variant_size, v.price AS variant_selling_price,
+                        v.creation_date AS variant_creation_date, v.expiry_date AS variant_expiry_date,
+                        v.attributes AS variant_attributes,
+                        cat.name AS resolved_category_name,
+                        sub.name AS resolved_subcategory_name,
+                        ssub.name AS resolved_sub_subcategory_name,
+                        COALESCE(NULLIF(pbi.brand_name, \'\'), br.name) AS resolved_brand_name
                  FROM purchase_bill_items pbi
                  LEFT JOIN variants v ON v.id = pbi.variant_id
+                 LEFT JOIN catalogs c ON COALESCE(pbi.catalog_id, v.catalog_id) = c.id
+                 LEFT JOIN categories cat ON cat.id = COALESCE(v.category_id, c.category_id)
+                 LEFT JOIN subcategories sub ON sub.id = COALESCE(v.subcategory_id, c.subcategory_id)
+                 LEFT JOIN sub_subcategories ssub ON ssub.id = COALESCE(v.sub_sub_category_id, c.sub_sub_category_id)
+                 LEFT JOIN brands br ON br.id = v.brand_id
                  WHERE pbi.purchase_bill_id = ? AND pbi.concern_id = ?
                    AND pbi.section_type = \'finished_goods\'',
                 [$billId, $cid]
@@ -3141,12 +3159,23 @@ class PurchaseController extends Controller
                         if (trim((string) ($expandedItem['color'] ?? '')) === '') {
                             $expandedItem['color'] = (string) ($existingFinishedItem['color'] ?? '');
                         }
-                        $expandedItem['variant_id'] = !empty($existingFinishedItem['variant_id'])
+                        $shouldRegenerateVariant = isset($regenerateBillItemIds[$purchaseItemId])
+                            || $this->hasProductAddingVariantChanged($existingFinishedItem, $expandedItem);
+                        $oldVid = !empty($existingFinishedItem['variant_id'])
                             ? (int) $existingFinishedItem['variant_id']
-                            : null;
-                        $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
-                            ? (int) $existingFinishedItem['catalog_id']
-                            : null;
+                            : 0;
+                        if ($shouldRegenerateVariant && $oldVid > 0) {
+                            $oldVariantIdsToMaybeDelete[$oldVid] = true;
+                            $expandedItem['variant_id'] = null;
+                            $expandedItem['catalog_id'] = null;
+                            $expandedItem['sku'] = '';
+                            $expandedItem['regenerate_variant'] = true;
+                        } else {
+                            $expandedItem['variant_id'] = $oldVid > 0 ? $oldVid : null;
+                            $expandedItem['catalog_id'] = !empty($existingFinishedItem['catalog_id'])
+                                ? (int) $existingFinishedItem['catalog_id']
+                                : null;
+                        }
                     } else {
                         $expandedItem['variant_id'] = null;
                         $expandedItem['catalog_id'] = null;
@@ -3204,7 +3233,7 @@ class PurchaseController extends Controller
                     $finishedSellingPrice = (float) ($f['selling_price'] ?? 0);
                     $finishedPurchaseCost = isset($f['purchase_cost']) && $f['purchase_cost'] !== '' ? max(0.0, (float) $f['purchase_cost']) : 0.0;
                     $finishedCatalogDraft = null;
-                    if ($isProductAddingEdit && empty($f['bill_item_id']) && empty($f['variant_id'])) {
+                    if ($isProductAddingEdit && ((empty($f['bill_item_id']) && empty($f['variant_id'])) || !empty($f['regenerate_variant']))) {
                         $finishedCatalogDraft = $this->buildProductAddingCatalogDraft($cid, $f, $finishedItemName, $finishedMrp, $finishedSellingPrice);
                         if ($finishedCatalogDraft['gst_rate'] > 0 && $fallback <= 0) {
                             $fallback = $finishedCatalogDraft['gst_rate'];
@@ -3379,6 +3408,19 @@ class PurchaseController extends Controller
 
             // Re-insert items
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$billId]);
+            $deletedOldVariantIds = [];
+            $keptOldVariantNotices = [];
+            $regeneratedVariantIds = [];
+            if ($isProductAddingEdit && $deleteOldVariantsOnEdit && !empty($oldVariantIdsToMaybeDelete)) {
+                foreach (array_keys($oldVariantIdsToMaybeDelete) as $oldVid) {
+                    $delResult = \App\Services\VariantService::deleteIfUnused((int) $oldVid);
+                    if (!empty($delResult['deleted'])) {
+                        $deletedOldVariantIds[] = '#' . (int) $oldVid;
+                    } else {
+                        $keptOldVariantNotices[] = '#' . (int) $oldVid . ' (' . ($delResult['reason'] ?: 'in use') . ')';
+                    }
+                }
+            }
             $insertedReplacementItems = [];
             $editCatalogCache = [];
 
@@ -3394,6 +3436,7 @@ class PurchaseController extends Controller
                     $item['variant_id'] = $mappedProduct['variant_id'];
                     $item['item_code'] = $mappedProduct['product_code'];
                     $item['category_name'] = $mappedProduct['category_name'];
+                    $regeneratedVariantIds[] = '#' . (int) $mappedProduct['variant_id'];
                     unset($item['catalog_draft']);
                 }
 
@@ -3557,13 +3600,133 @@ class PurchaseController extends Controller
             // Re-sync concern roll specs cleanly in case items were removed or renamed during edit
             RollRegistryService::syncSpecs($cid);
 
-            $this->flash('success', "Purchase Bill '#{$bill['bill_no']}' updated successfully for ₹" . number_format($netAmount, 2) . ' (' . count($itemsToInsert) . ' items)!');
+            $variantSummaryParts = [];
+            if (!empty($deletedOldVariantIds)) {
+                $variantSummaryParts[] = 'Deleted old Variant ID(s): ' . implode(', ', $deletedOldVariantIds);
+            }
+            if (!empty($keptOldVariantNotices)) {
+                $variantSummaryParts[] = 'Kept old Variant ID(s) in catalog: ' . implode(', ', $keptOldVariantNotices);
+            }
+            if (!empty($regeneratedVariantIds)) {
+                $variantSummaryParts[] = 'Generated Variant ID(s): ' . implode(', ', array_unique($regeneratedVariantIds));
+            }
+            $variantSummaryText = !empty($variantSummaryParts) ? ' — ' . implode('. ', $variantSummaryParts) . '.' : '';
+
+            $this->flash('success', "Purchase Bill '#{$bill['bill_no']}' updated successfully for ₹" . number_format($netAmount, 2) . ' (' . count($itemsToInsert) . ' items)!' . $variantSummaryText);
             $this->redirect($isProductAddingEdit ? '/m/product_adding?bill_id=' . $billId : '/m/purchase_billing');
         } catch (\Exception $e) {
             DB::rollBack();
             $this->flash('error', 'Error updating purchase bill: ' . $e->getMessage());
             $this->redirect($editBillUrl);
         }
+    }
+
+    private function hasProductAddingVariantChanged(array $existingItem, array $submittedItem): bool
+    {
+        $norm = static fn($v): string => strtolower(trim((string) ($v ?? '')));
+        $origCategory = $norm($existingItem['resolved_category_name'] ?? ($existingItem['category_name'] ?? ''));
+        $newCategory = $norm($submittedItem['category_name'] ?? ($submittedItem['category'] ?? ''));
+        if ($origCategory !== $newCategory) {
+            return true;
+        }
+
+        $origSubcat = $norm($existingItem['resolved_subcategory_name'] ?? '');
+        $newSubcat = $norm($submittedItem['subcategory_name'] ?? '');
+        if ($origSubcat !== $newSubcat) {
+            return true;
+        }
+
+        $origSubSubcat = $norm($existingItem['resolved_sub_subcategory_name'] ?? ($existingItem['item_name'] ?? ''));
+        $newSubSubcat = $norm($submittedItem['sub_subcategory_name'] ?? ($submittedItem['product'] ?? ($submittedItem['item_name'] ?? '')));
+        if ($origSubSubcat !== $newSubSubcat) {
+            return true;
+        }
+
+        $origBrand = $norm($existingItem['resolved_brand_name'] ?? ($existingItem['brand_name'] ?? ''));
+        $newBrand = $norm($submittedItem['brand_name'] ?? '');
+        if ($origBrand !== $newBrand) {
+            return true;
+        }
+
+        $origSize = $norm($existingItem['variant_size'] ?? ($existingItem['specification'] ?? '')) ?: 'free size';
+        $newSize = $norm($submittedItem['size'] ?? ($submittedItem['variant'] ?? '')) ?: 'free size';
+        if ($origSize !== $newSize) {
+            return true;
+        }
+
+        $origAttrs = json_decode((string) ($existingItem['variant_attributes'] ?? ''), true);
+        $origAttrs = is_array($origAttrs) ? $origAttrs : [];
+        $origColor = $norm($existingItem['color'] ?? ($origAttrs['color'] ?? '')) ?: 'standard';
+        $newColor = $norm($submittedItem['color'] ?? '') ?: 'standard';
+        if ($origColor !== $newColor) {
+            return true;
+        }
+
+        $origPrice = round((float) ($existingItem['variant_selling_price'] ?? ($existingItem['selling_price'] ?? ($existingItem['unit_price'] ?? 0))), 2);
+        $newPrice = round((float) ($submittedItem['selling_price'] ?? ($submittedItem['unit_price'] ?? 0)), 2);
+        if (abs($origPrice - $newPrice) > 0.009) {
+            return true;
+        }
+
+        $origPurchaseDate = \App\Services\VariantService::normalizeOptionalDate($existingItem['purchase_date'] ?? ($existingItem['variant_creation_date'] ?? null));
+        $newPurchaseDate = \App\Services\VariantService::normalizeOptionalDate($submittedItem['purchase_date'] ?? null);
+        if ($origPurchaseDate !== $newPurchaseDate) {
+            return true;
+        }
+
+        $origExpiryDate = \App\Services\VariantService::normalizeOptionalDate($existingItem['expiry_date'] ?? ($existingItem['variant_expiry_date'] ?? null));
+        $newExpiryDate = \App\Services\VariantService::normalizeOptionalDate($submittedItem['expiry_date'] ?? null);
+        if ($origExpiryDate !== $newExpiryDate) {
+            return true;
+        }
+
+        $origCustom = [];
+        $rawCustom = $origAttrs['custom_attributes'] ?? [];
+        if (is_array($rawCustom)) {
+            foreach ($rawCustom as $k => $v) {
+                $kNorm = $norm($k);
+                $vNorm = $norm(is_scalar($v) ? $v : '');
+                if ($kNorm !== '' && $vNorm !== '') {
+                    $origCustom[$kNorm] = $vNorm;
+                }
+            }
+        }
+        foreach ($origAttrs as $k => $v) {
+            $kNorm = $norm($k);
+            if ($kNorm !== '' && !in_array($kNorm, ['size', 'color', 'hsn', 'weight', 'custom_attributes'], true) && is_scalar($v)) {
+                $vNorm = $norm($v);
+                if ($vNorm !== '') {
+                    $origCustom[$kNorm] = $vNorm;
+                }
+            }
+        }
+        ksort($origCustom);
+
+        $reserved = [
+            'bill_item_id', 'tax_mode', 'gst_type', 'gst_rate', 'variant_name',
+            'category_name', 'subcategory_name', 'sub_subcategory_name', 'brand_name',
+            'size', 'color', 'weight', 'quantity', 'qty', 'hsn', 'catalog_gst_rate',
+            'purchase_cost', 'mrp', 'selling_price', 'purchase_date', 'expiry_date',
+            'product', 'item_name', 'sku', 'item_code', 'variant_id', 'catalog_id',
+            'variant', 'category', 'product_type', 'catalog_style_name', 'regenerate_variant',
+            'style_code', 'category_id', 'subcategory_id', 'sub_sub_category_id', 'brand_id',
+            'supplier_cost', 'unit_price', 'gst', 'tax_input_type', 'sgst', 'cgst', 'igst',
+            'variants', 'product_code',
+        ];
+        $newCustom = [];
+        foreach ($submittedItem as $k => $v) {
+            $kNorm = $norm($k);
+            if ($kNorm === '' || in_array($kNorm, $reserved, true) || !is_scalar($v)) {
+                continue;
+            }
+            $vNorm = $norm($v);
+            if ($vNorm !== '') {
+                $newCustom[$kNorm] = $vNorm;
+            }
+        }
+        ksort($newCustom);
+
+        return $origCustom !== $newCustom;
     }
 
     public function updateBillStatus(): void
