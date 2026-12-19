@@ -1,6 +1,6 @@
 (function () {
     const priceFieldPattern = /(price|mrp|cost|amount|balance|salary|wage|rate|subtotal|taxable|gst_amount|refund|charge|valuation|value|discount)/i;
-    const nonMoneyPattern = /(qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate|offset|_mm|_px|margin|padding|font|gap|line_height)/i;
+    const nonMoneyPattern = /(qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate|offset|_mm|_px|margin|padding|font|gap|line_height|attribute.?value|attr.?value|addattrmodalvalues)/i;
     const normalizedPriceInputs = new WeakSet();
 
     function roundRupee(amount) {
