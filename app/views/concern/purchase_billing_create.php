@@ -2469,6 +2469,7 @@ window.PURCHASE_BILLING_CONFIG = <?= json_encode([
     'productAddingSubcategories' => $subcategories ?? [],
     'productAddingSubSubcategories' => $subSubcategories ?? [],
     'productAddingAttributes' => $productAttributes ?? [],
+    'variantAttributesByHierarchy' => $variantAttributesByHierarchy ?? ['bySubSubcategory' => [], 'byCategory' => []],
     'quickCategorySaveUrl' => $quickCategorySaveUrl,
     'quickAttributeSaveUrl' => $quickAttributeSaveUrl,
     'invoiceCheckUrl' => $invoiceCheckUrl,

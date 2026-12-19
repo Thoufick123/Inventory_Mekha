@@ -328,6 +328,7 @@ class ProductAddingController extends Controller
             'subcategories' => $subcategories,
             'subSubcategories' => $subSubcategories,
             'productAttributes' => $productAttributes,
+            'variantAttributesByHierarchy' => \App\Services\VariantService::getVariantAttributesByHierarchy(),
             'hsnList' => $hsnList,
             'savedRollSpecs' => RollRegistryService::getSavedSpecs($targetCid),
             'savedColors' => RollRegistryService::getSavedColors($targetCid),

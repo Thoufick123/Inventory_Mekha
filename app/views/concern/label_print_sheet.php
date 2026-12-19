@@ -742,8 +742,25 @@ if (!empty($multiLabels)) {
                     $paAttrParts = [$paProdSize, $paProdColor];
                 } else {
                     $paProductTitle = strtoupper(trim((string) ($hTitle ?: $l1Val ?: 'PRODUCT')));
+                    $numberSize = '';
+                    foreach ($lblVariantAttributes as $attrKey => $attrVal) {
+                        if (in_array(strtolower(trim((string) $attrKey)), ['number size', 'number_size'], true)) {
+                            $numberSize = trim((string) $attrVal);
+                            break;
+                        }
+                    }
+                    $sizeParts = [];
+                    if ($vSize !== '' && strcasecmp($vSize, 'Free Size') !== 0) {
+                        $sizeParts[] = $vSize;
+                    }
+                    if ($numberSize !== '' && strcasecmp($numberSize, $vSize) !== 0) {
+                        $sizeParts[] = $numberSize;
+                    }
+                    if (empty($sizeParts) && $vSize !== '') {
+                        $sizeParts[] = $vSize;
+                    }
                     $paAttrParts = $isPurchaseFinishedGoodsLabel
-                        ? [$vSize, $l2Val]
+                        ? array_merge($sizeParts, [$l2Val])
                         : [$l2Val, $dVal !== '' && strtoupper($dVal) !== 'STANDARD' ? $dVal : ''];
                 }
                 $paBaseAttrs = implode(' / ', array_map(
@@ -982,8 +999,25 @@ if (!empty($multiLabels)) {
                 }
                 $singlePaDateCode = $singlePaMonthYear;
                 $singlePaProduct = strtoupper(trim((string) ($headerTitle ?: $label1Val ?: 'PRODUCT')));
+                $singleNumberSize = '';
+                foreach ($variantAttributes as $attrKey => $attrVal) {
+                    if (in_array(strtolower(trim((string) $attrKey)), ['number size', 'number_size'], true)) {
+                        $singleNumberSize = trim((string) $attrVal);
+                        break;
+                    }
+                }
+                $singleSizeParts = [];
+                if ($sSize !== '' && strcasecmp($sSize, 'Free Size') !== 0) {
+                    $singleSizeParts[] = $sSize;
+                }
+                if ($singleNumberSize !== '' && strcasecmp($singleNumberSize, $sSize) !== 0) {
+                    $singleSizeParts[] = $singleNumberSize;
+                }
+                if (empty($singleSizeParts) && $sSize !== '') {
+                    $singleSizeParts[] = $sSize;
+                }
                 $singlePaAttributes = $isPurchaseFinishedGoods
-                    ? [$sSize, $label2Val]
+                    ? array_merge($singleSizeParts, [$label2Val])
                     : [$label2Val, $designVal !== '' && strtoupper($designVal) !== 'STANDARD' ? $designVal : ''];
                 $singlePaBaseAttributes = implode(' / ', array_map(
                     static fn($value) => strtoupper(trim((string) $value)),

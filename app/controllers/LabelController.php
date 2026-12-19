@@ -762,7 +762,9 @@ class LabelController extends Controller {
                 }
                 $attributes = json_decode((string)($item['variant_attributes'] ?? ''), true);
                 $attributes = is_array($attributes) ? $attributes : [];
-                $variantSize = trim((string)($item['specification'] ?? ''));
+                $variantSize = trim((string)($item['specification'] ?? ''))
+                    ?: trim((string)($item['variant_size'] ?? ''))
+                    ?: trim((string)($attributes['size'] ?? ''));
                 if (strcasecmp($variantSize, 'STANDARD') === 0) {
                     $variantSize = '';
                 }

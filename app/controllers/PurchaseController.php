@@ -703,6 +703,7 @@ class PurchaseController extends Controller
             'subcategories' => $subcategories,
             'subSubcategories' => $subSubcategories,
             'productAttributes' => $productAttributes,
+            'variantAttributesByHierarchy' => $isProductAddingEdit ? \App\Services\VariantService::getVariantAttributesByHierarchy() : ['bySubSubcategory' => [], 'byCategory' => []],
             'hsnList' => $hsnList,
             'bill' => $bill,
             'existingItems' => $items,

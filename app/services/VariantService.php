@@ -453,4 +453,82 @@ class VariantService
 
         return ['deleted' => true, 'id' => $variantId, 'code' => $code, 'reason' => ''];
     }
+
+    /**
+     * Collect active variant attribute types and values grouped by hierarchy
+     * (sub_sub_category_id and category_id) for Product Adding filtering.
+     */
+    public static function getVariantAttributesByHierarchy(): array
+    {
+        $rows = DB::fetchAll(
+            "SELECT v.category_id, v.subcategory_id, COALESCE(v.sub_sub_category_id, c.sub_sub_category_id) AS sub_sub_category_id,
+                    v.size, v.attributes
+             FROM variants v
+             LEFT JOIN catalogs c ON c.id = v.catalog_id
+             WHERE v.status = 'active'
+               AND (v.category_id IS NOT NULL OR v.sub_sub_category_id IS NOT NULL OR c.sub_sub_category_id IS NOT NULL)"
+        );
+
+        $bySubSub = [];
+        $byCategory = [];
+        $addVal = static function (array &$bucket, int $keyId, string $type, string $val): void {
+            if ($keyId <= 0 || $type === '' || $val === '') {
+                return;
+            }
+            if (!isset($bucket[$keyId][$type])) {
+                $bucket[$keyId][$type] = [];
+            }
+            foreach ($bucket[$keyId][$type] as $existing) {
+                if (strcasecmp($existing, $val) === 0) {
+                    return;
+                }
+            }
+            $bucket[$keyId][$type][] = $val;
+        };
+
+        foreach ($rows as $row) {
+            $catId = (int) ($row['category_id'] ?? 0);
+            $subSubId = (int) ($row['sub_sub_category_id'] ?? 0);
+            $sizeVal = trim((string) ($row['size'] ?? ''));
+            if ($sizeVal !== '') {
+                $addVal($bySubSub, $subSubId, 'size', $sizeVal);
+                $addVal($byCategory, $catId, 'size', $sizeVal);
+            }
+            $attrs = json_decode((string) ($row['attributes'] ?? ''), true);
+            if (!is_array($attrs)) {
+                continue;
+            }
+            $colorVal = trim((string) ($attrs['color'] ?? ''));
+            if ($colorVal !== '') {
+                $addVal($bySubSub, $subSubId, 'color', $colorVal);
+                $addVal($byCategory, $catId, 'color', $colorVal);
+            }
+            $custom = $attrs['custom_attributes'] ?? [];
+            if (is_array($custom)) {
+                foreach ($custom as $k => $v) {
+                    $kNorm = strtolower(trim((string) $k));
+                    $vStr = is_scalar($v) ? trim((string) $v) : '';
+                    if ($kNorm !== '' && $vStr !== '' && !in_array($kNorm, ['hsn', 'weight', 'custom_attributes'], true)) {
+                        $addVal($bySubSub, $subSubId, $kNorm, $vStr);
+                        $addVal($byCategory, $catId, $kNorm, $vStr);
+                    }
+                }
+            }
+            foreach ($attrs as $k => $v) {
+                $kNorm = strtolower(trim((string) $k));
+                if ($kNorm !== '' && !in_array($kNorm, ['size', 'color', 'hsn', 'weight', 'custom_attributes'], true) && is_scalar($v)) {
+                    $vStr = trim((string) $v);
+                    if ($vStr !== '') {
+                        $addVal($bySubSub, $subSubId, $kNorm, $vStr);
+                        $addVal($byCategory, $catId, $kNorm, $vStr);
+                    }
+                }
+            }
+        }
+
+        return [
+            'bySubSubcategory' => $bySubSub,
+            'byCategory' => $byCategory,
+        ];
+    }
 }

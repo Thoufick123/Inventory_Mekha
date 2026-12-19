@@ -11,6 +11,9 @@ const productAddingCategories = (window.PURCHASE_BILLING_CONFIG ? window.PURCHAS
 const productAddingSubcategories = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.productAddingSubcategories : []);
 const productAddingSubSubcategories = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.productAddingSubSubcategories : []);
 const productAddingAttributes = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.productAddingAttributes : []);
+const variantAttributesByHierarchy = (window.PURCHASE_BILLING_CONFIG && window.PURCHASE_BILLING_CONFIG.variantAttributesByHierarchy)
+    ? window.PURCHASE_BILLING_CONFIG.variantAttributesByHierarchy
+    : { bySubSubcategory: {}, byCategory: {} };
 const quickCategorySaveUrl = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.quickCategorySaveUrl : '');
 const quickAttributeSaveUrl = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.quickAttributeSaveUrl : '');
 const invoiceCheckUrl = (window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.invoiceCheckUrl : '');
@@ -874,27 +877,66 @@ function getProductAddingScopedAttributeRows() {
 }
 
 function getProductAddingAttributeValues(type, categoryId = '', subcategoryId = '', subSubcategoryId = '') {
-    const values = [];
+    const pushUnique = (target, seen, raw) => {
+        const val = String(raw || '').trim();
+        if (!val) return;
+        const key = val.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            target.push(val);
+        }
+    };
+
+    const subSubKey = String(subSubcategoryId || '').trim();
+    const catKey = String(categoryId || '').trim();
+    const subKey = String(subcategoryId || '').trim();
+
+    // Priority 1: Item Name (sub_sub_category_id) specific values
+    if (subSubKey) {
+        const itemVals = [];
+        const itemSeen = new Set();
+        if (variantAttributesByHierarchy?.bySubSubcategory?.[subSubKey]?.[type]) {
+            variantAttributesByHierarchy.bySubSubcategory[subSubKey][type].forEach(v => pushUnique(itemVals, itemSeen, v));
+        }
+        getProductAddingScopedAttributeRows().forEach(attribute => {
+            if (String(attribute.attribute_type || '').toLowerCase() !== type) return;
+            if (String(attribute.sub_sub_category_id || '') !== subSubKey) return;
+            String(attribute.attribute_value || '').split(/[,;|]+/).forEach(v => pushUnique(itemVals, itemSeen, v));
+        });
+        if (itemVals.length > 0) {
+            return itemVals;
+        }
+    }
+
+    // Priority 2: Category / Subcategory specific values
+    if (catKey) {
+        const catVals = [];
+        const catSeen = new Set();
+        if (variantAttributesByHierarchy?.byCategory?.[catKey]?.[type]) {
+            variantAttributesByHierarchy.byCategory[catKey][type].forEach(v => pushUnique(catVals, catSeen, v));
+        }
+        getProductAddingScopedAttributeRows().forEach(attribute => {
+            if (String(attribute.attribute_type || '').toLowerCase() !== type) return;
+            const attrCat = String(attribute.category_id || '');
+            const attrSub = String(attribute.subcategory_id || '');
+            if (attrCat !== catKey) return;
+            if (subKey && attrSub && attrSub !== subKey) return;
+            String(attribute.attribute_value || '').split(/[,;|]+/).forEach(v => pushUnique(catVals, catSeen, v));
+        });
+        if (catVals.length > 0) {
+            return catVals;
+        }
+    }
+
+    // Priority 3: Global fallback only when neither Item Name nor Category has specific values
+    const globalVals = [];
+    const globalSeen = new Set();
     getProductAddingScopedAttributeRows().forEach(attribute => {
         if (String(attribute.attribute_type || '').toLowerCase() !== type) return;
-        if (categoryId) {
-            const attributeCategoryId = String(attribute.category_id || '');
-            if (attributeCategoryId && attributeCategoryId !== String(categoryId)) return;
-        }
-        if (subcategoryId) {
-            const attributeSubcategoryId = String(attribute.subcategory_id || '');
-            if (attributeSubcategoryId && attributeSubcategoryId !== String(subcategoryId)) return;
-        }
-        if (subSubcategoryId) {
-            const attributeSubSubcategoryId = String(attribute.sub_sub_category_id || '');
-            if (attributeSubSubcategoryId && attributeSubSubcategoryId !== String(subSubcategoryId)) return;
-        }
-        String(attribute.attribute_value || '').split(/[,;|]+/).forEach(value => {
-            value = value.trim();
-            if (value && !values.includes(value)) values.push(value);
-        });
+        if (attribute.category_id || attribute.subcategory_id || attribute.sub_sub_category_id) return;
+        String(attribute.attribute_value || '').split(/[,;|]+/).forEach(v => pushUnique(globalVals, globalSeen, v));
     });
-    return values;
+    return globalVals;
 }
 
 function buildProductAddingSubcategoryOptions(categoryId) {
@@ -954,7 +996,7 @@ function buildProductAddingAttributeSelect(type, id, label) {
     </div>`;
 }
 
-function getProductAddingMatrixAttributeTypes() {
+function getProductAddingMatrixAttributeTypes(categoryId = '', subcategoryId = '', subSubcategoryId = '') {
     const reservedTypes = [
         'product', 'item_name', 'sku', 'item_code', 'variant_id', 'catalog_id',
         'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
@@ -962,9 +1004,39 @@ function getProductAddingMatrixAttributeTypes() {
         'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
         'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
     ];
-    return [...new Set(getProductAddingScopedAttributeRows()
-        .map(attribute => String(attribute.attribute_type || '').toLowerCase().trim())
-        .filter(type => type && !reservedTypes.includes(type)))];
+    const types = ['color', 'size'];
+    const addType = (rawType) => {
+        const type = String(rawType || '').toLowerCase().trim();
+        if (type && !reservedTypes.includes(type) && !types.includes(type)) {
+            types.push(type);
+        }
+    };
+
+    const catKey = String(categoryId || '').trim();
+    const subKey = String(subcategoryId || '').trim();
+    const subSubKey = String(subSubcategoryId || '').trim();
+    if (!catKey && !subKey && !subSubKey) {
+        return types;
+    }
+
+    getProductAddingScopedAttributeRows().forEach(attribute => {
+        const attrCat = String(attribute.category_id || '');
+        const attrSub = String(attribute.subcategory_id || '');
+        const attrSubSub = String(attribute.sub_sub_category_id || '');
+        if (!attrCat && !attrSub && !attrSubSub) return;
+        if (catKey && attrCat && attrCat !== catKey) return;
+        if (subKey && attrSub && attrSub !== subKey) return;
+        if (subSubKey && attrSubSub && attrSubSub !== subSubKey) return;
+        addType(attribute.attribute_type);
+    });
+
+    if (subSubKey && variantAttributesByHierarchy?.bySubSubcategory?.[subSubKey]) {
+        Object.keys(variantAttributesByHierarchy.bySubSubcategory[subSubKey]).forEach(addType);
+    } else if (catKey && variantAttributesByHierarchy?.byCategory?.[catKey]) {
+        Object.keys(variantAttributesByHierarchy.byCategory[catKey]).forEach(addType);
+    }
+
+    return types;
 }
 
 function getProductAddingOtherAttributeTypes() {
@@ -988,9 +1060,19 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     const values = getProductAddingAttributeValues(type, categoryId, subcategoryId, subSubcategoryId);
     const name = `finished_goods[${cardId}][variants][${rowIndex}][${type}]`;
     const required = false;
-    const label = type.charAt(0).toUpperCase() + type.slice(1);
+    const label = type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+    if (type === 'size') {
+        const datalistId = `fgSizeDatalist_${cardId}_${rowIndex}`;
+        const optionsHtml = values.map(value => `<option value="${escapeHtml(value)}"></option>`).join('');
+        return `<td data-label="${escapeHtml(label)}" data-attribute-cell="${escapeHtml(type)}">
+            <input type="text" name="${escapeHtml(name)}" class="form-control form-control-sm fg-variant-attribute" data-attribute-type="size" list="${datalistId}" placeholder="Type or select size..." autocomplete="off" aria-label="${escapeHtml(label)}" oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})" onchange="updateProductAddingVariantRow(${cardId}, ${rowIndex})">
+            <datalist id="${datalistId}">${optionsHtml}</datalist>
+        </td>`;
+    }
+
     if (values.length === 0) {
-        return `<td data-label="${escapeHtml(label)}"><div class="fg-variant-attribute-control">
+        return `<td data-label="${escapeHtml(label)}" data-attribute-cell="${escapeHtml(type)}"><div class="fg-variant-attribute-control">
             <input type="text" name="${escapeHtml(name)}" class="form-control form-control-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} oninput="updateProductAddingVariantRow(${cardId}, ${rowIndex})">
             <button type="button" class="btn btn-outline-primary btn-sm" data-attribute-type="${escapeHtml(type)}" title="Save this ${escapeHtml(label.toLowerCase())} as an option" aria-label="Save ${escapeHtml(label.toLowerCase())} as an option" onclick="saveProductAddingAttributeValue(this.dataset.attributeType, this.parentElement.querySelector('[data-attribute-type]')?.value, ${cardId}, ${rowIndex})"><i class="bi bi-plus-lg"></i></button>
         </div></td>`;
@@ -1002,7 +1084,90 @@ function buildProductAddingVariantAttributeCell(type, cardId, rowIndex) {
     if (!['color', 'size'].includes(type)) {
         options += '<option value="__add_new_attribute_value__">+ Add New Value...</option>';
     }
-    return `<td data-label="${escapeHtml(label)}"><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
+    return `<td data-label="${escapeHtml(label)}" data-attribute-cell="${escapeHtml(type)}"><select name="${escapeHtml(name)}" class="form-select form-select-sm fg-variant-attribute" data-attribute-type="${escapeHtml(type)}" aria-label="${escapeHtml(label)}" ${required ? 'required' : ''} onchange="handleProductAddingAttributeChange(this, ${cardId}, ${rowIndex})">${options}</select></td>`;
+}
+
+function syncProductAddingCardAttributeColumns(cardId, extraTypes = []) {
+    if (!isProductAddingForm) return;
+    const card = document.getElementById('finishedCard_' + cardId);
+    if (!card) return;
+    const headerRow = card.querySelector('.fg-variant-matrix thead tr');
+    if (!headerRow) return;
+
+    const reservedAttrTypes = new Set([
+        'product', 'item_name', 'sku', 'item_code', 'variant_id', 'catalog_id',
+        'quantity', 'qty', 'supplier_cost', 'unit_price', 'hsn', 'hsn_code', 'variant', 'style_code',
+        'category_id', 'subcategory_id', 'sub_sub_category_id', 'catalog_gst_rate', 'tax_mode', 'gst',
+        'gst_type', 'tax_input_type', 'gst_rate', 'sgst', 'cgst', 'igst', 'mrp', 'selling_price',
+        'weight', 'allocated_qty', 'custom_attributes', 'catalog_style_name', 'variant_name', 'brand_name'
+    ]);
+    const desiredTypes = ['color', 'size'];
+    const addType = (t) => {
+        const norm = String(t || '').toLowerCase().trim();
+        if (norm && !reservedAttrTypes.has(norm) && !desiredTypes.includes(norm)) desiredTypes.push(norm);
+    };
+    extraTypes.forEach(addType);
+
+    const rows = [...card.querySelectorAll('.fg-variant-row')];
+    rows.forEach(row => {
+        const categoryId = resolveProductAddingCategoryId(row.querySelector('.fg-variant-category')?.value || '');
+        const subcategoryId = resolveProductAddingSubcategoryId(categoryId, row.querySelector('.fg-variant-subcategory')?.value || '');
+        const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, row.querySelector('.fg-variant-sub-subcategory')?.value || '');
+        getProductAddingMatrixAttributeTypes(categoryId, subcategoryId, subSubcategoryId).forEach(addType);
+        row.querySelectorAll('.fg-variant-attribute').forEach(ctrl => {
+            if (String(ctrl.value || '').trim() !== '') {
+                addType(ctrl.dataset.attributeType);
+            }
+        });
+    });
+
+    headerRow.querySelectorAll('th[data-attribute-type]').forEach(th => th.remove());
+    const anchorHeader = [...headerRow.children].find(cell => {
+        const txt = cell.textContent.trim().toUpperCase();
+        return txt.startsWith('WEIGHT') || txt.startsWith('QTY');
+    });
+    desiredTypes.forEach(type => {
+        const th = document.createElement('th');
+        th.dataset.attributeType = type;
+        th.textContent = type.replace(/_/g, ' ').toUpperCase();
+        if (anchorHeader) headerRow.insertBefore(th, anchorHeader);
+        else headerRow.appendChild(th);
+    });
+
+    rows.forEach(row => {
+        const rowIndex = parseInt(row.dataset.rowIndex, 10);
+        const existingValues = {};
+        row.querySelectorAll('.fg-variant-attribute').forEach(ctrl => {
+            const t = String(ctrl.dataset.attributeType || '').toLowerCase().trim();
+            if (t) existingValues[t] = ctrl.value || '';
+        });
+
+        row.querySelectorAll('td[data-attribute-cell]').forEach(td => td.remove());
+        const anchorCell = row.querySelector('.fg-variant-weight')?.closest('td')
+            || row.querySelector('.fg-variant-qty')?.closest('td');
+
+        desiredTypes.forEach(type => {
+            const tpl = document.createElement('template');
+            tpl.innerHTML = buildProductAddingVariantAttributeCell(type, cardId, rowIndex).trim();
+            const td = tpl.content.firstElementChild;
+            if (!td) return;
+            const newCtrl = td.querySelector('.fg-variant-attribute');
+            const prevVal = existingValues[type] || '';
+            if (newCtrl && prevVal !== '') {
+                if (newCtrl.tagName === 'SELECT' && ![...newCtrl.options].some(o => o.value === prevVal)) {
+                    const addNewOpt = [...newCtrl.options].find(o => o.value === '__add_new_attribute_value__');
+                    newCtrl.add(new Option(prevVal, prevVal), addNewOpt ? addNewOpt.index : undefined);
+                }
+                newCtrl.value = prevVal;
+                if (newCtrl.tagName === 'SELECT') newCtrl.dataset.previousValue = prevVal;
+            }
+            if (anchorCell) row.insertBefore(td, anchorCell);
+            else row.appendChild(td);
+        });
+    });
+    if (typeof refreshProductAddingAttributeSelectors === 'function') {
+        refreshProductAddingAttributeSelectors();
+    }
 }
 
 let addAttrTargetCardId = null;
@@ -1223,7 +1388,7 @@ async function saveProductAddingAttributeValue(type, rawValue, fgId, rowIndex, a
                 const replacement = cellTemplate.content.firstElementChild;
                 const newControl = replacement?.querySelector('.fg-variant-attribute');
                 if (!replacement || !newControl) return;
-                if (oldValue && ![...newControl.options].some(option => option.value === oldValue)) return;
+                if (newControl.tagName === 'SELECT' && oldValue && ![...newControl.options].some(option => option.value === oldValue)) return;
                 newControl.value = rowCardId === parseInt(fgId, 10) && rowIndexValue === parseInt(rowIndex, 10)
                     ? result.attribute_value
                     : oldValue;
@@ -1525,11 +1690,11 @@ async function submitQuickAddAttributeValues() {
 }
 
 function buildProductAddingAttributeSelectionControls(cardId) {
-    const firstRow = document.getElementById(`fgVariantRow_${cardId}_1`);
+    const firstRow = document.querySelector(`#finishedCard_${cardId} .fg-variant-row`);
     const categoryId = resolveProductAddingCategoryId(firstRow?.querySelector('.fg-variant-category')?.value || '');
     const subcategoryId = resolveProductAddingSubcategoryId(categoryId, firstRow?.querySelector('.fg-variant-subcategory')?.value || '');
     const subSubcategoryId = resolveProductAddingSubSubcategoryId(subcategoryId, firstRow?.querySelector('.fg-variant-sub-subcategory')?.value || '');
-    const types = getProductAddingMatrixAttributeTypes();
+    const types = getProductAddingMatrixAttributeTypes(categoryId, subcategoryId, subSubcategoryId);
     const typeMeta = types.map(type => ({
         type,
         label: type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase()),
@@ -2369,6 +2534,7 @@ function onFinishedVariantCategoryChange(fgId, rowIndex, showPopup = false) {
     const subVal = subInput?.value || '';
     refreshProductAddingHierarchyDatalists(catVal, subVal);
     validateProductAddingHierarchyField(catInput, 'category', '', '', showPopup);
+    syncProductAddingCardAttributeColumns(fgId);
     applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
@@ -2394,6 +2560,7 @@ function onFinishedVariantSubcategoryChange(fgId, rowIndex, showPopup = false) {
     const subVal = subInput?.value || '';
     refreshProductAddingHierarchyDatalists(catVal, subVal);
     validateProductAddingHierarchyField(subInput, 'subcategory', catVal, '', showPopup);
+    syncProductAddingCardAttributeColumns(fgId);
     applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
@@ -2414,6 +2581,7 @@ function onFinishedVariantSubSubcategoryChange(fgId, rowIndex, showPopup = false
             delete nameHidden.dataset.userEdited;
         }
     }
+    syncProductAddingCardAttributeColumns(fgId);
     applyVariantHierarchyHsn(sourceRow, fgId, rowIndex);
     updateProductAddingVariantRow(fgId, rowIndex);
 }
@@ -4612,6 +4780,8 @@ function loadInitialData() {
                     if (subInput) subInput.value = subcategoryName;
                     const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
                     if (subSubInput) subSubInput.value = subSubcategoryName;
+
+                    syncProductAddingCardAttributeColumns(cardId, Object.keys(normalizedAttributes));
 
                     row.querySelectorAll('.fg-variant-attribute').forEach(control => {
                         const type = String(control.dataset.attributeType || '').toLowerCase();
