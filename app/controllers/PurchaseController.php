@@ -3534,10 +3534,12 @@ class PurchaseController extends Controller
                 );
                 $newBillItemId = (int) DB::lastInsertId();
                 if ($itemBillItemId > 0 && $newBillItemId > 0 && $newBillItemId !== $itemBillItemId) {
-                    DB::query(
-                        "UPDATE label_jobs SET ref_id = ? WHERE ref_id = ? AND concern_id = ? AND source_module = 'product_adding'",
-                        [$newBillItemId, $itemBillItemId, $cid]
-                    );
+                    if (empty($item['regenerate_variant'])) {
+                        DB::query(
+                            "UPDATE label_jobs SET ref_id = ? WHERE ref_id = ? AND concern_id = ? AND (source_module = 'product_adding' OR label_type IN ('purchase_fg', 'purchase_raw'))",
+                            [$newBillItemId, $itemBillItemId, $cid]
+                        );
+                    }
                     DB::query(
                         "UPDATE purchase_stock_item_overrides SET purchase_bill_item_id = ? WHERE purchase_bill_item_id = ? AND concern_id = ?",
                         [$newBillItemId, $itemBillItemId, $cid]

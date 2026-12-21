@@ -1528,10 +1528,10 @@ function buildProductAddingVariantRow(cardId, rowIndex) {
                 <input type="hidden" name="${prefix}[gst_type]" class="fg-variant-gst-type" value="${escapeHtml(globalTax.gstType)}">
                 <input type="hidden" name="${prefix}[gst_rate]" class="fg-variant-gst-rate-saved">
                 <input type="hidden" name="${prefix}[variant_name]" class="fg-variant-name">
-                <input type="text" name="${prefix}[category_name]" class="form-control form-control-sm fg-variant-category" list="fgCategoryDatalist" required placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, true)">
+                <input type="text" name="${prefix}[category_name]" class="form-control form-control-sm fg-variant-category" required placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantCategoryChange(${cardId}, ${rowIndex}, true)">
             </td>
-            <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="onFinishedVariantSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
-            <td data-label="Item Name"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" list="fgSubSubcategoryDatalist" required placeholder="Type Item Name..." autocomplete="off" onfocus="onFinishedVariantSubSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
+            <td data-label="Subcategory"><input type="text" name="${prefix}[subcategory_name]" class="form-control form-control-sm fg-variant-subcategory" placeholder="Type subcategory..." autocomplete="off" onfocus="onFinishedVariantSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
+            <td data-label="Item Name"><input type="text" name="${prefix}[sub_subcategory_name]" class="form-control form-control-sm fg-variant-sub-subcategory" required placeholder="Type Item Name..." autocomplete="off" onfocus="onFinishedVariantSubSubcategoryFocus(${cardId}, ${rowIndex})" oninput="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, false)" onchange="onFinishedVariantSubSubcategoryChange(${cardId}, ${rowIndex}, true)"></td>
             <td data-label="Brand Name"><input type="text" name="${prefix}[brand_name]" class="form-control form-control-sm fg-variant-brand-name" list="fgBrandDatalist" maxlength="100" placeholder="Optional..." autocomplete="off"></td>
             ${dynamicAttributeCells}
             <td data-label="Weight (kg)"><input type="number" step="0.001" min="0" name="${prefix}[weight]" class="form-control form-control-sm text-center fg-variant-weight" placeholder="0.000"></td>
@@ -1850,15 +1850,15 @@ function buildProductAddingFields(id) {
                 <div class="fg-quick-fill-grid mt-2">
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickCategory_${id}">Category</label>
-                        <input id="fgQuickCategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="category" list="fgCategoryDatalist" placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'category')" onchange="validateProductAddingHierarchyField(this, 'category', '', '', true)">
+                        <input id="fgQuickCategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="category" placeholder="Type category..." autocomplete="off" onfocus="refreshProductAddingHierarchyDatalists(this.value, '')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'category')" onchange="validateProductAddingHierarchyField(this, 'category', '', '', true)">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickSubcategory_${id}">Subcategory</label>
-                        <input id="fgQuickSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="subcategory" list="fgSubcategoryDatalist" placeholder="Type subcategory..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'category')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" onchange="validateProductAddingHierarchyField(this, 'subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', '', true)">
+                        <input id="fgQuickSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="subcategory" placeholder="Type subcategory..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'category')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" onchange="validateProductAddingHierarchyField(this, 'subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', '', true)">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickSubSubcategory_${id}">Item Name *</label>
-                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" list="fgSubSubcategoryDatalist" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
+                        <input id="fgQuickSubSubcategory_${id}" type="text" class="form-control form-control-sm" data-quick-fill-hierarchy="sub-subcategory" placeholder="Type Item Name..." autocomplete="off" onfocus="updateProductAddingQuickFillHierarchy(${id}, 'subcategory')" oninput="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', false)" onchange="updateProductAddingQuickFillHierarchy(${id}, 'sub-subcategory'); validateProductAddingHierarchyField(this, 'sub-subcategory', document.getElementById('fgQuickCategory_${id}')?.value || '', document.getElementById('fgQuickSubcategory_${id}')?.value || '', true)">
                     </div>
                     <div>
                         <label class="fg-quick-fill-label" for="fgQuickBrand_${id}">Brand Name</label>
@@ -5011,6 +5011,10 @@ function collectPurchaseDraft(form) {
             });
             const vNameEl = row.querySelector('.fg-variant-name');
             variants.push({
+                billItemId: val('.fg-variant-bill-item-id'),
+                originalVariantId: row.dataset.originalVariantId || '',
+                originalVariantCode: row.dataset.originalVariantCode || '',
+                isStocked: row.dataset.isStocked === '1',
                 variantName: vNameEl ? vNameEl.value : '',
                 userEdited: Boolean(vNameEl && vNameEl.dataset.userEdited === '1'),
                 category: val('.fg-variant-category'),
@@ -5230,10 +5234,18 @@ function restorePurchaseDraft(form) {
                         setVal('.fg-variant-selling', v.selling);
                         setVal('.fg-variant-purchase-date', v.purchaseDate);
                         setVal('.fg-variant-expiry-date', v.expiryDate);
+                        setVal('.fg-variant-bill-item-id', v.billItemId || '');
                         setVal('.fg-variant-tax-mode', v.taxMode || 'Include GST');
                         setVal('.fg-variant-gst-type', v.gstType || 'Exempted');
                         setVal('.fg-variant-gst-rate-saved', v.gstRateSaved);
                         updateProductAddingVariantRow(cardId, rowIndex);
+                        if (isProductAddingForm && isEditMode && !v.isStocked && Number(v.originalVariantId || 0) > 0) {
+                            initVariantIdentityTracking(row, {
+                                variant_id: Number(v.originalVariantId),
+                                variant_product_code: v.originalVariantCode || v.originalVariantId,
+                                item_code: v.originalVariantCode || v.originalVariantId,
+                            });
+                        }
                     });
                 });
             }
@@ -6340,4 +6352,222 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     fgContainer.addEventListener('input', handleVariantFieldEdit);
     fgContainer.addEventListener('change', handleVariantFieldEdit);
+    initProductAddingHierarchyAutocomplete();
 });
+
+function initProductAddingHierarchyAutocomplete() {
+    if (window.__paHierarchyAutocompleteBound) return;
+    window.__paHierarchyAutocompleteBound = true;
+
+    let dropdown = document.getElementById('paHierarchyAutocompleteDropdown');
+    if (!dropdown) {
+        dropdown = document.createElement('div');
+        dropdown.id = 'paHierarchyAutocompleteDropdown';
+        dropdown.className = 'bg-white border rounded-3 shadow-lg d-none';
+        dropdown.style.cssText = 'position:fixed;z-index:2050;max-height:240px;overflow-y:auto;min-width:220px;';
+        document.body.appendChild(dropdown);
+    }
+
+    let activeInput = null;
+    let activeItems = [];
+    let highlightedIndex = -1;
+
+    function getTierFromInput(el) {
+        if (!el || !el.classList) return '';
+        if (el.classList.contains('fg-variant-category') || el.dataset.quickFillHierarchy === 'category') return 'category';
+        if (el.classList.contains('fg-variant-subcategory') || el.dataset.quickFillHierarchy === 'subcategory') return 'subcategory';
+        if (el.classList.contains('fg-variant-sub-subcategory') || el.dataset.quickFillHierarchy === 'sub-subcategory') return 'sub-subcategory';
+        return '';
+    }
+
+    function getSiblingValues(el) {
+        const row = el.closest('.fg-variant-row');
+        if (row) {
+            return {
+                category: row.querySelector('.fg-variant-category')?.value || '',
+                subcategory: row.querySelector('.fg-variant-subcategory')?.value || '',
+            };
+        }
+        const panel = el.closest('.fg-quick-fill-panel');
+        if (panel) {
+            return {
+                category: panel.querySelector('[data-quick-fill-hierarchy="category"]')?.value || '',
+                subcategory: panel.querySelector('[data-quick-fill-hierarchy="subcategory"]')?.value || '',
+            };
+        }
+        return { category: '', subcategory: '' };
+    }
+
+    function buildSuggestions(el, tier) {
+        const query = String(el.value || '').trim().toLowerCase();
+        const siblings = getSiblingValues(el);
+        const cats = getProductAddingScopedRows(productAddingCategories);
+        const subs = getProductAddingScopedRows(productAddingSubcategories);
+        const subSubs = getProductAddingScopedRows(productAddingSubSubcategories);
+
+        const catNameById = new Map();
+        cats.forEach(c => catNameById.set(String(c.id), String(c.name || '').trim()));
+        const subById = new Map();
+        subs.forEach(s => subById.set(String(s.id), s));
+
+        const results = [];
+        const seen = new Set();
+
+        if (tier === 'category') {
+            cats.forEach(c => {
+                const name = String(c.name || '').trim();
+                const key = name.toLowerCase();
+                if (!key || seen.has(key)) return;
+                if (query && !key.includes(query)) return;
+                seen.add(key);
+                results.push({ label: name, meta: c.default_hsn ? `HSN: ${c.default_hsn}` : '' });
+            });
+        } else if (tier === 'subcategory') {
+            const catId = resolveProductAddingCategoryId(siblings.category);
+            const pool = catId ? subs.filter(s => String(s.category_id) === catId) : subs;
+            const list = pool.length > 0 ? pool : subs;
+            list.forEach(s => {
+                const name = String(s.name || '').trim();
+                const key = name.toLowerCase();
+                if (!key || seen.has(key)) return;
+                if (query && !key.includes(query)) return;
+                seen.add(key);
+                const parentCat = catNameById.get(String(s.category_id)) || '';
+                results.push({ label: name, meta: parentCat });
+            });
+        } else if (tier === 'sub-subcategory') {
+            const catId = resolveProductAddingCategoryId(siblings.category);
+            const subId = resolveProductAddingSubcategoryId(catId, siblings.subcategory) || resolveProductAddingSubcategoryId('', siblings.subcategory);
+            const pool = subId ? subSubs.filter(ss => String(ss.subcategory_id) === subId) : subSubs;
+            const list = pool.length > 0 ? pool : subSubs;
+            list.forEach(ss => {
+                const name = String(ss.name || '').trim();
+                const key = name.toLowerCase();
+                if (!key || seen.has(key)) return;
+                if (query && !key.includes(query)) return;
+                seen.add(key);
+                const parentSub = subById.get(String(ss.subcategory_id));
+                const parentCat = parentSub ? (catNameById.get(String(parentSub.category_id)) || '') : '';
+                const meta = [parentCat, parentSub?.name || ''].filter(Boolean).join(' › ');
+                results.push({ label: name, meta });
+            });
+        }
+
+        return results.slice(0, 60);
+    }
+
+    function positionDropdown(el) {
+        const rect = el.getBoundingClientRect();
+        const width = Math.max(rect.width, 230);
+        const spaceBelow = window.innerHeight - rect.bottom;
+        dropdown.style.width = `${width}px`;
+        dropdown.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+        if (spaceBelow < 180 && rect.top > 200) {
+            dropdown.style.top = 'auto';
+            dropdown.style.bottom = `${window.innerHeight - rect.top + 2}px`;
+        } else {
+            dropdown.style.bottom = 'auto';
+            dropdown.style.top = `${rect.bottom + 2}px`;
+        }
+    }
+
+    function hideDropdown() {
+        dropdown.classList.add('d-none');
+        activeInput = null;
+        activeItems = [];
+        highlightedIndex = -1;
+    }
+
+    function renderDropdown(el) {
+        const tier = getTierFromInput(el);
+        if (!tier) {
+            hideDropdown();
+            return;
+        }
+        activeInput = el;
+        activeItems = buildSuggestions(el, tier);
+        highlightedIndex = -1;
+
+        if (activeItems.length === 0) {
+            dropdown.innerHTML = `<div class="px-3 py-2 text-muted small">No matching suggestions</div>`;
+        } else {
+            dropdown.innerHTML = activeItems.map((item, idx) => `
+                <button type="button" class="dropdown-item d-flex justify-content-between align-items-center gap-2 py-1 px-2 small pa-hier-opt" data-opt-idx="${idx}" style="white-space:normal;">
+                    <span class="fw-semibold text-dark">${escapeHtml(item.label)}</span>
+                    ${item.meta ? `<span class="text-muted text-truncate" style="font-size:0.72rem;max-width:130px;">${escapeHtml(item.meta)}</span>` : ''}
+                </button>
+            `).join('');
+        }
+        positionDropdown(el);
+        dropdown.classList.remove('d-none');
+    }
+
+    function selectItem(idx) {
+        if (!activeInput || !activeItems[idx]) return;
+        const chosen = activeItems[idx];
+        const target = activeInput;
+        target.value = chosen.label;
+        hideDropdown();
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    dropdown.addEventListener('mousedown', (e) => {
+        const btn = e.target.closest('.pa-hier-opt');
+        if (!btn) return;
+        e.preventDefault();
+        selectItem(Number(btn.getAttribute('data-opt-idx')));
+    });
+
+    document.addEventListener('focusin', (e) => {
+        if (getTierFromInput(e.target)) {
+            renderDropdown(e.target);
+        } else if (!dropdown.contains(e.target)) {
+            hideDropdown();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (getTierFromInput(e.target)) {
+            renderDropdown(e.target);
+        } else if (!dropdown.contains(e.target)) {
+            hideDropdown();
+        }
+    });
+
+    document.addEventListener('input', (e) => {
+        if (e.target === activeInput && getTierFromInput(e.target)) {
+            renderDropdown(e.target);
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (!activeInput || dropdown.classList.contains('d-none')) return;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (activeItems.length > 0) {
+                highlightedIndex = (highlightedIndex + 1) % activeItems.length;
+                dropdown.querySelectorAll('.pa-hier-opt').forEach((b, i) => b.classList.toggle('active', i === highlightedIndex));
+                dropdown.querySelectorAll('.pa-hier-opt')[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (activeItems.length > 0) {
+                highlightedIndex = (highlightedIndex - 1 + activeItems.length) % activeItems.length;
+                dropdown.querySelectorAll('.pa-hier-opt').forEach((b, i) => b.classList.toggle('active', i === highlightedIndex));
+                dropdown.querySelectorAll('.pa-hier-opt')[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
+            }
+        } else if (e.key === 'Enter' && highlightedIndex >= 0) {
+            e.preventDefault();
+            selectItem(highlightedIndex);
+        } else if (e.key === 'Escape') {
+            hideDropdown();
+        }
+    }, true);
+
+    window.addEventListener('scroll', () => {
+        if (activeInput && !dropdown.classList.contains('d-none')) {
+            positionDropdown(activeInput);
+        }
+    }, true);
+}
