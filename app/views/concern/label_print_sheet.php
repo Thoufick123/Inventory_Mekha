@@ -612,6 +612,19 @@ if (!empty($multiLabels)) {
         </div>
     <?php endif; ?>
 
+    <!-- Search & Category Filter for QR Labels (hidden during print) -->
+    <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top d-print-none" id="qrLabelSearchToolbar">
+        <div class="input-group input-group-sm" style="max-width: 300px;">
+            <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+            <input type="text" id="qrLabelSearchInput" class="form-control" placeholder="Search item name, category, QR code...">
+        </div>
+        <select id="qrLabelCatFilter" class="form-select form-select-sm" style="max-width: 200px;">
+            <option value="">All Categories</option>
+        </select>
+        <button type="button" id="qrLabelClearBtn" class="btn btn-outline-secondary btn-sm d-none">Clear</button>
+        <span id="qrLabelCountBadge" class="badge bg-light text-dark border"></span>
+    </div>
+
     <!-- Bottom Row: Batch details and variant pills spanning full width -->
     <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2 pt-2 border-top text-muted small">
         <div class="d-flex align-items-center gap-1 flex-wrap">
@@ -783,8 +796,23 @@ if (!empty($multiLabels)) {
                 $paCodeDisplay = $isPurchaseFinishedGoodsLabel
                     ? $displayCode
                     : (trim((string) ($lbl['product_code'] ?? '')) ?: $displayCode);
+                $lblCat = trim((string) ($lbl['category_name'] ?? ''));
+                $lblSub = trim((string) ($lbl['subcategory_name'] ?? ''));
+                $lblSearchText = strtolower(trim(implode(' ', [
+                    $paProductTitle,
+                    $hTitle,
+                    $lblCat,
+                    $lblSub,
+                    $paCodeDisplay,
+                    $iQr,
+                    $paBrandTag,
+                    $vSize,
+                ])));
                 ?>
-            <div class="label-sticker pa-label-sticker">
+            <div class="label-sticker pa-label-sticker"
+                 data-category="<?= htmlspecialchars(strtolower($lblCat), ENT_QUOTES, 'UTF-8') ?>"
+                 data-category-label="<?= htmlspecialchars($lblCat, ENT_QUOTES, 'UTF-8') ?>"
+                 data-search="<?= htmlspecialchars($lblSearchText, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="pa-label-concern-header"><?= htmlspecialchars($cName) ?></div>
                 <div class="pa-label-body">
                     <div class="pa-label-qr-col">
@@ -819,7 +847,21 @@ if (!empty($multiLabels)) {
                 </div>
             </div>
             <?php else: ?>
-            <div class="label-sticker<?= $isPurchaseFinishedGoodsLabel ? ' finished-goods-label' : '' ?>">
+                $nonPaCat = trim((string) ($lbl['category_name'] ?? ''));
+                $nonPaSearch = strtolower(trim(implode(' ', [
+                    $hTitle,
+                    $nonPaCat,
+                    $lbl['subcategory_name'] ?? '',
+                    $displayCode,
+                    $tCode,
+                    $l1Val,
+                    $l2Val,
+                ])));
+                ?>
+            <div class="label-sticker<?= $isPurchaseFinishedGoodsLabel ? ' finished-goods-label' : '' ?>"
+                 data-category="<?= htmlspecialchars(strtolower($nonPaCat), ENT_QUOTES, 'UTF-8') ?>"
+                 data-category-label="<?= htmlspecialchars($nonPaCat, ENT_QUOTES, 'UTF-8') ?>"
+                 data-search="<?= htmlspecialchars($nonPaSearch, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="label-header-bar">
                     <div class="d-flex align-items-center">
                         <?php if (!$isProduction): ?><span class="concern-check-icon"><i class="bi bi-check-lg"></i></span><?php endif; ?>
@@ -1392,4 +1434,52 @@ document.addEventListener('keydown', function(e) {
 </div>
 
 </body>
+<script>
+(function () {
+    const searchInput = document.getElementById('qrLabelSearchInput');
+    const catSelect = document.getElementById('qrLabelCatFilter');
+    const clearBtn = document.getElementById('qrLabelClearBtn');
+    const countBadge = document.getElementById('qrLabelCountBadge');
+    const stickers = Array.from(document.querySelectorAll('.label-sticker[data-search]'));
+    if (!stickers.length) return;
+
+    const cats = new Set();
+    stickers.forEach((el) => {
+        const label = (el.getAttribute('data-category-label') || '').trim();
+        if (label) cats.add(label);
+    });
+    if (catSelect) {
+        Array.from(cats).sort((a, b) => a.localeCompare(b)).forEach((c) => {
+            const opt = document.createElement('option');
+            opt.value = c.toLowerCase();
+            opt.textContent = c;
+            catSelect.appendChild(opt);
+        });
+    }
+
+    function applyQrFilter() {
+        const q = (searchInput?.value || '').trim().toLowerCase();
+        const cat = (catSelect?.value || '').trim().toLowerCase();
+        let shown = 0;
+        stickers.forEach((el) => {
+            const sCat = el.getAttribute('data-category') || '';
+            const sText = el.getAttribute('data-search') || '';
+            const ok = (!cat || sCat === cat) && (!q || sText.includes(q));
+            el.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+        if (clearBtn) clearBtn.classList.toggle('d-none', q === '' && cat === '');
+        if (countBadge) countBadge.textContent = `Showing ${shown} / ${stickers.length} labels`;
+    }
+
+    if (searchInput) searchInput.addEventListener('input', applyQrFilter);
+    if (catSelect) catSelect.addEventListener('change', applyQrFilter);
+    if (clearBtn) clearBtn.addEventListener('click', () => {
+        if (searchInput) searchInput.value = '';
+        if (catSelect) catSelect.value = '';
+        applyQrFilter();
+    });
+    applyQrFilter();
+})();
+</script>
 </html>

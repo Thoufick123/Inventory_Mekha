@@ -2518,4 +2518,82 @@ class CatalogMappingController extends Controller
             \App\Services\ExportService::downloadExcel($filename, 'Catalog Management Master Export', $metadata, $headers, $rows, $totals);
         }
     }
+
+    /**
+     * Parse an uploaded .xlsx or .csv file, extract per-sheet catalog rows,
+     * and cross-check against existing Category, Subcategory, Item Name, and HSN data.
+     */
+    public function importCatalogPreview(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'add');
+        \App\Core\Csrf::verify($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $this->ensureSchema();
+
+        try {
+            if (empty($_FILES['catalog_file']) || ($_FILES['catalog_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new Exception('Please select a valid .xlsx or .csv file to upload.');
+            }
+            $tmpPath = $_FILES['catalog_file']['tmp_name'];
+            $origName = $_FILES['catalog_file']['name'] ?? 'catalog.xlsx';
+            $parsed = \App\Services\CatalogExcelImportService::parseAndCrossCheck($tmpPath, $origName, Auth::concernId());
+
+            $this->renderJson([
+                'success' => true,
+                'file_name' => $parsed['file_name'],
+                'sheets' => $parsed['sheets'],
+            ]);
+        } catch (\Throwable $e) {
+            $this->renderJson([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Commit previewed catalog rows (inserts only missing Categories, Subcategories,
+     * Item Names, and HSN Masters; skips any record that already exists).
+     */
+    public function importCatalogCommit(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'add');
+        \App\Core\Csrf::verify($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $this->ensureSchema();
+
+        try {
+            $rawRows = $_POST['rows_json'] ?? '';
+            if ($rawRows === '' && str_contains(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
+                $body = json_decode((string)file_get_contents('php://input'), true);
+                $rows = is_array($body['rows'] ?? null) ? $body['rows'] : [];
+            } else {
+                $rows = json_decode((string)$rawRows, true);
+            }
+
+            if (!is_array($rows) || empty($rows)) {
+                throw new Exception('No extracted catalog rows to import.');
+            }
+
+            $counts = \App\Services\CatalogExcelImportService::commitRows($rows, Auth::concernId());
+            $this->renderJson([
+                'success' => true,
+                'counts' => $counts,
+                'message' => sprintf(
+                    'Catalog updated! Added: %d Category, %d Subcategory, %d Item Name, %d HSN. Skipped existing: %d Category, %d Subcategory, %d Item Name, %d HSN.',
+                    $counts['categories_added'],
+                    $counts['subcategories_added'],
+                    $counts['items_added'],
+                    $counts['hsn_added'],
+                    $counts['categories_skipped'],
+                    $counts['subcategories_skipped'],
+                    $counts['items_skipped'],
+                    $counts['hsn_skipped']
+                ),
+            ]);
+        } catch (\Throwable $e) {
+            $this->renderJson([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
 }

@@ -1120,6 +1120,21 @@ if ($hasPrefill && !empty($existingItems)) {
                             </button>
                         </div>
 
+                        <!-- Search & Category Filter for Finished Goods -->
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-2 bg-light border rounded-3" id="fgSearchToolbar">
+                            <div class="input-group input-group-sm" style="max-width: 340px;">
+                                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                <input type="text" id="fgSearchInput" class="form-control" placeholder="Search item name, category, subcategory, ID..." onkeydown="if(event.key==='Enter'){event.preventDefault();return false;}">
+                            </div>
+                            <select id="fgCategoryFilter" class="form-select form-select-sm" style="max-width: 220px;">
+                                <option value="">All Categories</option>
+                            </select>
+                            <button type="button" id="fgSearchClearBtn" class="btn btn-outline-secondary btn-sm d-none">
+                                <i class="bi bi-x-lg"></i> Clear
+                            </button>
+                            <span id="fgSearchCountBadge" class="badge bg-white text-dark border ms-auto"></span>
+                        </div>
+
                         <!-- Dynamic Finished Goods Input Cards -->
                         <div id="finishedGoodsContainer"></div>
 

@@ -3065,6 +3065,7 @@ class PurchaseController extends Controller
             $existingFinishedItems = DB::fetchAll(
                 'SELECT pbi.*, COALESCE(pbi.catalog_id, v.catalog_id) AS resolved_catalog_id,
                         v.size AS variant_size, v.price AS variant_selling_price,
+                        v.mrp AS variant_mrp, v.weight AS variant_weight,
                         v.creation_date AS variant_creation_date, v.expiry_date AS variant_expiry_date,
                         v.attributes AS variant_attributes,
                         cat.name AS resolved_category_name,
@@ -3483,8 +3484,8 @@ class PurchaseController extends Controller
                         $item['item_code'] = (string) $resolvedVar['product_code'];
                     } else {
                         DB::query(
-                            'UPDATE variants SET name = ?, creation_date = ?, creation_month = ?, creation_year = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
-                            [(string) ($item['item_name'] ?? 'Finished Garment'), $itemPurchaseDate, $itemCreationMonth, $itemCreationYear, $itemExpiryDate, $variantIdForCost, $cid]
+                            'UPDATE variants SET name = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
+                            [(string) ($item['item_name'] ?? 'Finished Garment'), $itemExpiryDate, $variantIdForCost, $cid]
                         );
                     }
                 }
@@ -3643,12 +3644,6 @@ class PurchaseController extends Controller
             return true;
         }
 
-        $origBrand = $norm($existingItem['resolved_brand_name'] ?? ($existingItem['brand_name'] ?? ''));
-        $newBrand = $norm($submittedItem['brand_name'] ?? '');
-        if ($origBrand !== $newBrand) {
-            return true;
-        }
-
         $origSize = $norm($existingItem['variant_size'] ?? ($existingItem['specification'] ?? '')) ?: 'free size';
         $newSize = $norm($submittedItem['size'] ?? ($submittedItem['variant'] ?? '')) ?: 'free size';
         if ($origSize !== $newSize) {
@@ -3663,15 +3658,21 @@ class PurchaseController extends Controller
             return true;
         }
 
+        $origMrp = round((float) ($existingItem['mrp'] ?? ($existingItem['variant_mrp'] ?? 0)), 2);
+        $newMrp = round((float) ($submittedItem['mrp'] ?? 0), 2);
+        if (abs($origMrp - $newMrp) > 0.009) {
+            return true;
+        }
+
         $origPrice = round((float) ($existingItem['variant_selling_price'] ?? ($existingItem['selling_price'] ?? ($existingItem['unit_price'] ?? 0))), 2);
         $newPrice = round((float) ($submittedItem['selling_price'] ?? ($submittedItem['unit_price'] ?? 0)), 2);
         if (abs($origPrice - $newPrice) > 0.009) {
             return true;
         }
 
-        $origPurchaseDate = \App\Services\VariantService::normalizeOptionalDate($existingItem['purchase_date'] ?? ($existingItem['variant_creation_date'] ?? null));
-        $newPurchaseDate = \App\Services\VariantService::normalizeOptionalDate($submittedItem['purchase_date'] ?? null);
-        if ($origPurchaseDate !== $newPurchaseDate) {
+        $origWeight = round((float) ($existingItem['net_weight'] ?? ($existingItem['variant_weight'] ?? 0)), 3);
+        $newWeight = round((float) ($submittedItem['weight'] ?? ($submittedItem['net_weight'] ?? 0)), 3);
+        if (abs($origWeight - $newWeight) > 0.0009) {
             return true;
         }
 

@@ -129,6 +129,8 @@ $router->post('/m/product_adding/brands/update', [ProductAddingController::class
 $router->post('/m/product_adding/brands/delete', [ProductAddingController::class, 'deleteBrandAjax'], 'product_adding', 'delete');
 $router->get('/production/catalog-mapping', [CatalogMappingController::class, 'index'], 'catalog_mapping', 'view');
 $router->get('/production/catalog-mapping/export', [CatalogMappingController::class, 'exportCatalog'], 'catalog_mapping', 'export');
+$router->post('/production/catalog-mapping/import-preview', [CatalogMappingController::class, 'importCatalogPreview'], 'catalog_mapping', 'add');
+$router->post('/production/catalog-mapping/import-commit', [CatalogMappingController::class, 'importCatalogCommit'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/quick-category', [CatalogMappingController::class, 'quickCreateCategory'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/quick-attribute', [CatalogMappingController::class, 'quickCreateAttribute'], 'catalog_mapping', 'add');
 $router->post('/production/catalog-mapping/update-expiry-alert-days', [CatalogMappingController::class, 'updateExpiryAlertDays'], 'catalog_mapping', 'edit');

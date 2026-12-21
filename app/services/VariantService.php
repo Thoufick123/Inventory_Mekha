@@ -122,38 +122,32 @@ class VariantService
         $customAttrs = self::normalizeCustomAttributes($data['custom_attributes'] ?? []);
 
         // Search active variants globally across all concerns so identical items share the same Variant ID.
+        // Brand name and purchase/creation date do not create a new Variant ID.
         $sql = "SELECT v.*
              FROM variants v
              LEFT JOIN catalogs c ON c.id = v.catalog_id
-             LEFT JOIN brands br ON br.id = v.brand_id
              WHERE v.status = 'active'
                AND v.category_id = ?
                AND COALESCE(v.subcategory_id, 0) = ?
                AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
-               AND LOWER(TRIM(COALESCE(br.name, ''))) = LOWER(TRIM(?))
                AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
-               AND ROUND(v.price, 2) = ?";
+               AND ROUND(COALESCE(v.weight, 0), 3) = ROUND(?, 3)
+               AND ROUND(v.price, 2) = ?
+               AND ROUND(COALESCE(v.mrp, 0), 2) = ?";
         $params = [
             $categoryId,
             $subcategoryId ?? 0,
             $subSubcategoryId ?? 0,
-            $brandName,
             $size,
+            $weight,
             $price,
+            $mrp,
         ];
         if ($expiryDate !== null) {
             $sql .= " AND DATE(v.expiry_date) = ?";
             $params[] = $expiryDate;
         } else {
             $sql .= " AND v.expiry_date IS NULL";
-        }
-        if ($creationMonth !== null && $creationYear !== null) {
-            $sql .= " AND COALESCE(v.creation_month, MONTH(v.creation_date)) = ?
-                      AND COALESCE(v.creation_year, YEAR(v.creation_date)) = ?";
-            $params[] = $creationMonth;
-            $params[] = $creationYear;
-        } else {
-            $sql .= " AND v.creation_date IS NULL AND v.creation_month IS NULL AND v.creation_year IS NULL";
         }
         $sql .= " ORDER BY (v.concern_id = ?) DESC, v.id ASC";
         $params[] = $concernId;

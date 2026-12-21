@@ -286,6 +286,53 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </table>
             </div>
         </div>
+        <script>
+        (function () {
+            const table = document.getElementById('paViewFinishedTable');
+            if (!table) return;
+            const searchInput = document.getElementById('paViewFgSearchInput');
+            const catSelect = document.getElementById('paViewFgCatFilter');
+            const clearBtn = document.getElementById('paViewFgClearBtn');
+            const countBadge = document.getElementById('paViewFgCountBadge');
+            const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+            const cats = new Set();
+            rows.forEach((tr) => {
+                const label = (tr.getAttribute('data-category-label') || '').trim();
+                if (label) cats.add(label);
+            });
+            Array.from(cats).sort((a, b) => a.localeCompare(b)).forEach((c) => {
+                const opt = document.createElement('option');
+                opt.value = c.toLowerCase();
+                opt.textContent = c;
+                catSelect.appendChild(opt);
+            });
+
+            function applyFilter() {
+                const q = (searchInput?.value || '').trim().toLowerCase();
+                const cat = (catSelect?.value || '').trim().toLowerCase();
+                let shown = 0;
+                rows.forEach((tr) => {
+                    const rCat = tr.getAttribute('data-category') || '';
+                    const rSearch = tr.getAttribute('data-search') || '';
+                    const ok = (!cat || rCat === cat) && (!q || rSearch.includes(q));
+                    tr.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                if (clearBtn) clearBtn.classList.toggle('d-none', q === '' && cat === '');
+                if (countBadge) countBadge.textContent = `${shown} / ${rows.length}`;
+            }
+
+            if (searchInput) searchInput.addEventListener('input', applyFilter);
+            if (catSelect) catSelect.addEventListener('change', applyFilter);
+            if (clearBtn) clearBtn.addEventListener('click', () => {
+                if (searchInput) searchInput.value = '';
+                if (catSelect) catSelect.value = '';
+                applyFilter();
+            });
+            applyFilter();
+        })();
+        </script>
     <?php else: ?>
     <!-- Items Tables by Section (Product Adding) -->
     <?php
@@ -369,6 +416,53 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </table>
             </div>
         </div>
+        <script>
+        (function () {
+            const table = document.getElementById('paViewFinishedTable');
+            if (!table) return;
+            const searchInput = document.getElementById('paViewFgSearchInput');
+            const catSelect = document.getElementById('paViewFgCatFilter');
+            const clearBtn = document.getElementById('paViewFgClearBtn');
+            const countBadge = document.getElementById('paViewFgCountBadge');
+            const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+            const cats = new Set();
+            rows.forEach((tr) => {
+                const label = (tr.getAttribute('data-category-label') || '').trim();
+                if (label) cats.add(label);
+            });
+            Array.from(cats).sort((a, b) => a.localeCompare(b)).forEach((c) => {
+                const opt = document.createElement('option');
+                opt.value = c.toLowerCase();
+                opt.textContent = c;
+                catSelect.appendChild(opt);
+            });
+
+            function applyFilter() {
+                const q = (searchInput?.value || '').trim().toLowerCase();
+                const cat = (catSelect?.value || '').trim().toLowerCase();
+                let shown = 0;
+                rows.forEach((tr) => {
+                    const rCat = tr.getAttribute('data-category') || '';
+                    const rSearch = tr.getAttribute('data-search') || '';
+                    const ok = (!cat || rCat === cat) && (!q || rSearch.includes(q));
+                    tr.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                if (clearBtn) clearBtn.classList.toggle('d-none', q === '' && cat === '');
+                if (countBadge) countBadge.textContent = `${shown} / ${rows.length}`;
+            }
+
+            if (searchInput) searchInput.addEventListener('input', applyFilter);
+            if (catSelect) catSelect.addEventListener('change', applyFilter);
+            if (clearBtn) clearBtn.addEventListener('click', () => {
+                if (searchInput) searchInput.value = '';
+                if (catSelect) catSelect.value = '';
+                applyFilter();
+            });
+            applyFilter();
+        })();
+        </script>
     <?php endif; ?>
 
     <!-- 2. OTHER GARMENT SUPPLIES (EXACT COLUMNS AS IMAGE 2) -->
@@ -428,19 +522,77 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </table>
             </div>
         </div>
+        <script>
+        (function () {
+            const table = document.getElementById('paViewFinishedTable');
+            if (!table) return;
+            const searchInput = document.getElementById('paViewFgSearchInput');
+            const catSelect = document.getElementById('paViewFgCatFilter');
+            const clearBtn = document.getElementById('paViewFgClearBtn');
+            const countBadge = document.getElementById('paViewFgCountBadge');
+            const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+            const cats = new Set();
+            rows.forEach((tr) => {
+                const label = (tr.getAttribute('data-category-label') || '').trim();
+                if (label) cats.add(label);
+            });
+            Array.from(cats).sort((a, b) => a.localeCompare(b)).forEach((c) => {
+                const opt = document.createElement('option');
+                opt.value = c.toLowerCase();
+                opt.textContent = c;
+                catSelect.appendChild(opt);
+            });
+
+            function applyFilter() {
+                const q = (searchInput?.value || '').trim().toLowerCase();
+                const cat = (catSelect?.value || '').trim().toLowerCase();
+                let shown = 0;
+                rows.forEach((tr) => {
+                    const rCat = tr.getAttribute('data-category') || '';
+                    const rSearch = tr.getAttribute('data-search') || '';
+                    const ok = (!cat || rCat === cat) && (!q || rSearch.includes(q));
+                    tr.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                if (clearBtn) clearBtn.classList.toggle('d-none', q === '' && cat === '');
+                if (countBadge) countBadge.textContent = `${shown} / ${rows.length}`;
+            }
+
+            if (searchInput) searchInput.addEventListener('input', applyFilter);
+            if (catSelect) catSelect.addEventListener('change', applyFilter);
+            if (clearBtn) clearBtn.addEventListener('click', () => {
+                if (searchInput) searchInput.value = '';
+                if (catSelect) catSelect.value = '';
+                applyFilter();
+            });
+            applyFilter();
+        })();
+        </script>
     <?php endif; ?>
 
     <!-- 3. FINISHED GOODS (EXACT COLUMNS AS IMAGE 3) -->
     <?php if (!empty($finished)): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-4">
-            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <i class="bi bi-tag text-purple fs-5" style="color:#8b5cf6;"></i>
                     <h6 class="mb-0 fw-bold text-dark">Finished Goods Inventory & Details Table (<?= count($finished) ?> Styles)</h6>
                 </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+                    <div class="input-group input-group-sm" style="width: 240px;">
+                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="paViewFgSearchInput" class="form-control" placeholder="Search item, category, code...">
+                    </div>
+                    <select id="paViewFgCatFilter" class="form-select form-select-sm" style="width: 170px;">
+                        <option value="">All Categories</option>
+                    </select>
+                    <button type="button" id="paViewFgClearBtn" class="btn btn-outline-secondary btn-sm d-none">Clear</button>
+                    <span id="paViewFgCountBadge" class="badge bg-light text-dark border"></span>
+                </div>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover table-bordered align-middle mb-0 text-center small">
+                <table class="table table-hover table-bordered align-middle mb-0 text-center small" id="paViewFinishedTable">
                     <thead class="table-light">
                         <tr>
                             <th style="width: 40px;">#</th>
@@ -481,8 +633,21 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             $fgWeight = (float)($f['net_weight'] ?? ($f['variant_weight'] ?? 0));
                             $fgSelling = (float)($f['selling_price'] ?? ($f['variant_selling_price'] ?? ($f['unit_price'] ?? 0)));
                             $fgMrp = (float)($f['mrp'] ?? ($f['variant_mrp'] ?? 0));
+                            $fgCat = trim((string)($f['category_name'] ?? ''));
+                            $fgSearchText = strtolower(trim(implode(' ', [
+                                $productCode,
+                                $f['item_name'] ?? '',
+                                $hierarchyPath,
+                                $fgCat,
+                                $styleCode,
+                                $f['brand_name'] ?? '',
+                                $fgColor,
+                                $fgSize,
+                            ])));
                             ?>
-                            <tr>
+                            <tr data-category="<?= htmlspecialchars(strtolower($fgCat), ENT_QUOTES, 'UTF-8') ?>"
+                                data-category-label="<?= htmlspecialchars($fgCat, ENT_QUOTES, 'UTF-8') ?>"
+                                data-search="<?= htmlspecialchars($fgSearchText, ENT_QUOTES, 'UTF-8') ?>">
                                 <td><?= $idx++ ?></td>
                                 <td class="font-monospace fw-bold text-primary"><?= htmlspecialchars($productCode !== '' ? $productCode : '-') ?></td>
                                 <td class="text-start">
@@ -517,6 +682,53 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </table>
             </div>
         </div>
+        <script>
+        (function () {
+            const table = document.getElementById('paViewFinishedTable');
+            if (!table) return;
+            const searchInput = document.getElementById('paViewFgSearchInput');
+            const catSelect = document.getElementById('paViewFgCatFilter');
+            const clearBtn = document.getElementById('paViewFgClearBtn');
+            const countBadge = document.getElementById('paViewFgCountBadge');
+            const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+            const cats = new Set();
+            rows.forEach((tr) => {
+                const label = (tr.getAttribute('data-category-label') || '').trim();
+                if (label) cats.add(label);
+            });
+            Array.from(cats).sort((a, b) => a.localeCompare(b)).forEach((c) => {
+                const opt = document.createElement('option');
+                opt.value = c.toLowerCase();
+                opt.textContent = c;
+                catSelect.appendChild(opt);
+            });
+
+            function applyFilter() {
+                const q = (searchInput?.value || '').trim().toLowerCase();
+                const cat = (catSelect?.value || '').trim().toLowerCase();
+                let shown = 0;
+                rows.forEach((tr) => {
+                    const rCat = tr.getAttribute('data-category') || '';
+                    const rSearch = tr.getAttribute('data-search') || '';
+                    const ok = (!cat || rCat === cat) && (!q || rSearch.includes(q));
+                    tr.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                if (clearBtn) clearBtn.classList.toggle('d-none', q === '' && cat === '');
+                if (countBadge) countBadge.textContent = `${shown} / ${rows.length}`;
+            }
+
+            if (searchInput) searchInput.addEventListener('input', applyFilter);
+            if (catSelect) catSelect.addEventListener('change', applyFilter);
+            if (clearBtn) clearBtn.addEventListener('click', () => {
+                if (searchInput) searchInput.value = '';
+                if (catSelect) catSelect.value = '';
+                applyFilter();
+            });
+            applyFilter();
+        })();
+        </script>
     <?php endif; ?>
     <?php endif; ?>
     </div><!-- End #paneInteractive -->

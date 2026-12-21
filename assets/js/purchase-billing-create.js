@@ -4884,7 +4884,14 @@ function loadInitialData() {
 }
 
 function getPurchaseDraftStorageKey() {
-    return isProductAddingForm ? 'pb_create_draft_product_adding' : 'pb_create_draft_purchase_billing';
+    const base = isProductAddingForm ? 'pb_create_draft_product_adding' : 'pb_create_draft_purchase_billing';
+    if (isEditMode) {
+        const billId = document.querySelector('#formPurchaseBill [name="bill_id"]')?.value
+            || new URLSearchParams(window.location.search).get('id')
+            || '0';
+        return base + '_edit_' + String(billId);
+    }
+    return base;
 }
 
 function collectPurchaseDraft(form) {
@@ -5247,7 +5254,7 @@ function restorePurchaseDraft(form) {
 }
 
 function initPurchaseDraftPersistence() {
-    if (isEditMode || hasPrefillData) return;
+    if (hasPrefillData && !isEditMode) return;
     const form = document.getElementById('formPurchaseBill');
     if (!form || form.classList.contains('d-none')) return;
 
@@ -5697,6 +5704,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         form.addEventListener('submit', function (event) {
+            if (document.activeElement && document.activeElement.id === 'fgSearchInput') {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
             if (allowSubmitAfterInvoiceCheck) {
                 allowSubmitAfterInvoiceCheck = false;
                 return;
@@ -5970,6 +5982,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     form.addEventListener('submit', function (event) {
+        if (document.activeElement && document.activeElement.id === 'fgSearchInput') {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         if (supplierInput && !supplierInput.value) {
             supplierInput.setCustomValidity('Please choose a supplier.');
         } else if (supplierInput) {
@@ -6078,13 +6095,17 @@ function captureVariantIdentitySnapshot(row) {
     Object.keys(attrs).sort().forEach((k) => {
         if (attrs[k] !== '') sortedAttrs[k] = attrs[k];
     });
+    const weightNorm = (val) => {
+        const n = parseFloat(val);
+        return Number.isFinite(n) ? n.toFixed(3) : '0.000';
+    };
     return JSON.stringify({
         category: norm(row.querySelector('.fg-variant-category')?.value),
         subcategory: norm(row.querySelector('.fg-variant-subcategory')?.value),
         subSubcategory: norm(row.querySelector('.fg-variant-sub-subcategory')?.value),
-        brand: norm(row.querySelector('.fg-variant-brand-name')?.value),
+        mrp: numNorm(row.querySelector('.fg-variant-mrp')?.value),
         sellingPrice: numNorm(row.querySelector('.fg-variant-selling')?.value),
-        purchaseDate: String(row.querySelector('.fg-variant-purchase-date')?.value || '').trim().slice(0, 10),
+        weight: weightNorm(row.querySelector('.fg-variant-weight')?.value),
         expiryDate: String(row.querySelector('.fg-variant-expiry-date')?.value || '').trim().slice(0, 10),
         attrs: sortedAttrs,
     });
@@ -6226,12 +6247,95 @@ function openVariantRegenerateFlowModal(changedRows, onProceed) {
 document.addEventListener('DOMContentLoaded', function () {
     const fgContainer = document.getElementById('finishedGoodsContainer');
     if (!fgContainer) return;
+
+    const fgSearchInput = document.getElementById('fgSearchInput');
+    const fgCategoryFilter = document.getElementById('fgCategoryFilter');
+    const fgSearchClearBtn = document.getElementById('fgSearchClearBtn');
+    const fgSearchCountBadge = document.getElementById('fgSearchCountBadge');
+
+    function syncFgCategoryFilterOptions() {
+        if (!fgCategoryFilter) return;
+        const prev = fgCategoryFilter.value;
+        const cats = new Set();
+        fgContainer.querySelectorAll('.fg-variant-row').forEach((row) => {
+            const c = String(row.querySelector('.fg-variant-category')?.value || '').trim();
+            if (c) cats.add(c);
+        });
+        const sorted = Array.from(cats).sort((a, b) => a.localeCompare(b));
+        fgCategoryFilter.innerHTML = '<option value="">All Categories</option>'
+            + sorted.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (prev && cats.has(prev)) {
+            fgCategoryFilter.value = prev;
+        }
+    }
+
+    function filterFinishedGoodsRows() {
+        const rows = Array.from(fgContainer.querySelectorAll('.fg-variant-row'));
+        const q = String(fgSearchInput?.value || '').trim().toLowerCase();
+        const catFilter = String(fgCategoryFilter?.value || '').trim().toLowerCase();
+        let shown = 0;
+
+        rows.forEach((row) => {
+            const cat = String(row.querySelector('.fg-variant-category')?.value || '').trim().toLowerCase();
+            const sub = String(row.querySelector('.fg-variant-subcategory')?.value || '').trim().toLowerCase();
+            const itm = String(row.querySelector('.fg-variant-sub-subcategory')?.value || '').trim().toLowerCase();
+            const name = String(row.querySelector('.fg-variant-name')?.value || '').trim().toLowerCase();
+            const brand = String(row.querySelector('.fg-variant-brand-name')?.value || '').trim().toLowerCase();
+            const vid = String(row.dataset.originalVariantId || '').trim().toLowerCase();
+            const vcode = String(row.dataset.originalVariantCode || '').trim().toLowerCase();
+
+            const matchCat = !catFilter || cat === catFilter;
+            const matchQ = !q || [cat, sub, itm, name, brand, vid, vcode].some((val) => val.includes(q));
+            const visible = matchCat && matchQ;
+
+            row.style.display = visible ? '' : 'none';
+            if (visible) shown++;
+        });
+
+        if (fgSearchClearBtn) {
+            fgSearchClearBtn.classList.toggle('d-none', q === '' && catFilter === '');
+        }
+        if (fgSearchCountBadge) {
+            fgSearchCountBadge.textContent = rows.length > 0 ? `Showing ${shown} of ${rows.length}` : '';
+        }
+    }
+
+    if (fgSearchInput) {
+        fgSearchInput.addEventListener('input', filterFinishedGoodsRows);
+        fgSearchInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+            }
+        });
+    }
+    if (fgCategoryFilter) fgCategoryFilter.addEventListener('change', filterFinishedGoodsRows);
+    if (fgSearchClearBtn) {
+        fgSearchClearBtn.addEventListener('click', function () {
+            if (fgSearchInput) fgSearchInput.value = '';
+            if (fgCategoryFilter) fgCategoryFilter.value = '';
+            filterFinishedGoodsRows();
+        });
+    }
+
+    const fgObserver = new MutationObserver(() => {
+        syncFgCategoryFilterOptions();
+        filterFinishedGoodsRows();
+    });
+    fgObserver.observe(fgContainer, { childList: true, subtree: true });
+    setTimeout(() => { syncFgCategoryFilterOptions(); filterFinishedGoodsRows(); }, 250);
+
     const handleVariantFieldEdit = function (event) {
         const target = event.target;
         if (!target || !target.closest) return;
         const row = target.closest('.fg-variant-row');
         if (row && row.dataset.originalVariantSnapshot) {
             updateRowVariantChangeBadge(row);
+        }
+        if (target.classList && target.classList.contains('fg-variant-category')) {
+            syncFgCategoryFilterOptions();
+        }
+        if (fgSearchInput?.value || fgCategoryFilter?.value) {
+            filterFinishedGoodsRows();
         }
     };
     fgContainer.addEventListener('input', handleVariantFieldEdit);
