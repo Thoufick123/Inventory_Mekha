@@ -2298,4 +2298,224 @@ class CatalogMappingController extends Controller
         $this->flash('success', "Stock expiry alert window updated to {$days} days.");
         $this->redirect('/production/catalog-mapping' . ($cid > 0 ? '?stock_alert_concern_id=' . $cid : ''));
     }
+
+    /**
+     * Export Catalog Management data (Variants + unmapped 3-Tier Hierarchy items)
+     * in Excel, PDF, CSV, or JSON preview format.
+     */
+    public function exportCatalog(): void
+    {
+        \App\Core\ModuleGuard::enforce('catalog_mapping', 'export');
+        $this->ensureSchema();
+
+        $cid = Auth::concernId();
+        $format = strtolower(trim((string)($_GET['format'] ?? 'excel')));
+        $period = $_GET['period'] ?? 'all';
+        $singleDate = $_GET['single_date'] ?? null;
+        $fromDate = $_GET['from_date'] ?? null;
+        $toDate = $_GET['to_date'] ?? null;
+        $search = strtolower(trim((string)($_GET['search'] ?? $_GET['q'] ?? '')));
+
+        $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
+        $startDate = $dateScope['start_date'] ?? null;
+        $endDate = $dateScope['end_date'] ?? null;
+
+        // Build HSN -> GST Rate lookup from active HSN masters
+        $hsnRows = DB::fetchAll(
+            "SELECT hsn_code, gst_rate FROM hsn_masters WHERE is_active = 1 AND code_type = 'HSN' ORDER BY concern_id IS NULL DESC, id ASC"
+        );
+        $hsnGstMap = [];
+        foreach ($hsnRows as $hr) {
+            $codeKey = strtoupper(trim((string)($hr['hsn_code'] ?? '')));
+            if ($codeKey !== '' && !isset($hsnGstMap[$codeKey]) && $hr['gst_rate'] !== null && $hr['gst_rate'] !== '') {
+                $hsnGstMap[$codeKey] = (float)$hr['gst_rate'];
+            }
+        }
+
+        // 1. Load Variant ID Details (includes 3-tier hierarchy, HSN/GST, attributes, price, stock)
+        $variantDetails = \App\Services\VariantService::getVariantDetailsList($cid);
+
+        $headers = [
+            'Record Type',
+            'Variant ID / QR',
+            'Product Code',
+            'Product Name',
+            'Brand',
+            'Main Category',
+            'Subcategory',
+            'Item Name (Tier-3)',
+            'HSN Code',
+            'GST Rate (%)',
+            'Size & Attributes',
+            'Selling Price (₹)',
+            'Stock Qty',
+            'Purchase / Created Date',
+            'Expiry Date',
+            'Status',
+            'Concern',
+        ];
+
+        $rows = [];
+        $mappedHierarchies = [];
+        $totalStock = 0;
+        $variantCount = 0;
+        $hierarchyOnlyCount = 0;
+
+        foreach ($variantDetails as $v) {
+            $rowDate = !empty($v['creation_date'])
+                ? substr((string)$v['creation_date'], 0, 10)
+                : (!empty($v['created_at']) ? substr((string)$v['created_at'], 0, 10) : null);
+
+            if ($startDate && $endDate) {
+                if (!$rowDate || $rowDate < $startDate || $rowDate > $endDate) {
+                    continue;
+                }
+            }
+
+            $catName = trim((string)($v['category_name'] ?? ''));
+            $subName = trim((string)($v['subcategory_name'] ?? ''));
+            $itemName = trim((string)($v['sub_subcategory_name'] ?? ''));
+            $hKey = strtolower($catName) . '|' . strtolower($subName) . '|' . strtolower($itemName);
+            $mappedHierarchies[$hKey] = true;
+
+            $attrParts = [];
+            if (!empty($v['size'])) {
+                $attrParts[] = 'Size: ' . $v['size'];
+            }
+            if (!empty($v['color'])) {
+                $attrParts[] = 'Color: ' . $v['color'];
+            }
+            if (!empty($v['weight']) && (float)$v['weight'] > 0) {
+                $attrParts[] = rtrim(rtrim((string)$v['weight'], '0'), '.') . ' ' . ($v['weight_unit'] ?: 'Pcs');
+            }
+            if (!empty($v['custom_attributes']) && is_array($v['custom_attributes'])) {
+                foreach ($v['custom_attributes'] as $k => $val) {
+                    $attrParts[] = ucfirst((string)$k) . ': ' . $val;
+                }
+            }
+            $attrSummary = !empty($attrParts) ? implode(' | ', $attrParts) : '-';
+
+            $hsnCode = trim((string)($v['hsn_code'] ?? ''));
+            $gstRate = $v['catalog_gst_rate'] ?? null;
+            if (($gstRate === null || $gstRate === '') && $hsnCode !== '' && isset($hsnGstMap[strtoupper($hsnCode)])) {
+                $gstRate = $hsnGstMap[strtoupper($hsnCode)];
+            }
+
+            $sellPrice = (float)($v['mrp'] ?? 0) > 0 ? (float)$v['mrp'] : (float)($v['price'] ?? 0);
+            $stockQty = (int)($v['stock_qty'] ?? 0);
+
+            $row = [
+                'Variant',
+                $v['qr_code'] ?: ('#' . (int)$v['variant_id']),
+                $v['product_code'] ?: '-',
+                $v['name'] ?: '-',
+                $v['brand_name'] ?: '-',
+                $catName !== '' ? $catName : '-',
+                $subName !== '' ? $subName : '-',
+                $itemName !== '' ? $itemName : '-',
+                $hsnCode !== '' ? $hsnCode : '-',
+                ($gstRate !== null && $gstRate !== '') ? (rtrim(rtrim(number_format((float)$gstRate, 2, '.', ''), '0'), '.') . '%') : '-',
+                $attrSummary,
+                $sellPrice > 0 ? ('₹' . number_format($sellPrice, 2)) : '-',
+                $stockQty,
+                $rowDate ? date('d M Y', strtotime($rowDate)) : '-',
+                !empty($v['expiry_date']) ? date('d M Y', strtotime((string)$v['expiry_date'])) : '-',
+                strtoupper((string)($v['status'] ?? 'ACTIVE')),
+                $v['concern_name'] ?? 'Global / All',
+            ];
+
+            if ($search !== '' && stripos(implode(' ', array_map('strval', $row)), $search) === false) {
+                continue;
+            }
+
+            $rows[] = $row;
+            $totalStock += $stockQty;
+            $variantCount++;
+        }
+
+        // 2. Include 3-Tier Hierarchy items (and standalone Categories/Subcategories) without variants
+        if (!$startDate || !$endDate) {
+            $subSubSql = "SELECT ss.name AS item_name, ss.status AS item_status, ss.created_at,
+                                 s.name AS sub_name, s.default_hsn AS sub_hsn,
+                                 c.name AS cat_name, c.default_hsn AS cat_hsn,
+                                 con.name AS concern_name
+                          FROM sub_subcategories ss
+                          LEFT JOIN subcategories s ON ss.subcategory_id = s.id
+                          LEFT JOIN categories c ON s.category_id = c.id
+                          LEFT JOIN concerns con ON con.id = ss.concern_id
+                          ORDER BY c.name ASC, s.name ASC, ss.name ASC";
+            $subSubRows = DB::fetchAll($subSubSql);
+
+            $seenHierarchy = [];
+            foreach ($subSubRows as $ss) {
+                $catName = trim((string)($ss['cat_name'] ?? ''));
+                $subName = trim((string)($ss['sub_name'] ?? ''));
+                $itemName = trim((string)($ss['item_name'] ?? ''));
+                $hKey = strtolower($catName) . '|' . strtolower($subName) . '|' . strtolower($itemName);
+                if (isset($mappedHierarchies[$hKey]) || isset($seenHierarchy[$hKey])) {
+                    continue;
+                }
+                $seenHierarchy[$hKey] = true;
+
+                $hsnCode = trim((string)($ss['sub_hsn'] ?? '')) ?: trim((string)($ss['cat_hsn'] ?? ''));
+                $gstRate = ($hsnCode !== '' && isset($hsnGstMap[strtoupper($hsnCode)])) ? $hsnGstMap[strtoupper($hsnCode)] : null;
+                $createdDate = !empty($ss['created_at']) ? date('d M Y', strtotime((string)$ss['created_at'])) : '-';
+
+                $row = [
+                    'Hierarchy Item',
+                    '-',
+                    '-',
+                    $itemName !== '' ? $itemName : ($subName !== '' ? $subName : $catName),
+                    '-',
+                    $catName !== '' ? $catName : '-',
+                    $subName !== '' ? $subName : '-',
+                    $itemName !== '' ? $itemName : '-',
+                    $hsnCode !== '' ? $hsnCode : '-',
+                    ($gstRate !== null && $gstRate !== '') ? (rtrim(rtrim(number_format((float)$gstRate, 2, '.', ''), '0'), '.') . '%') : '-',
+                    '-',
+                    '-',
+                    0,
+                    $createdDate,
+                    '-',
+                    strtoupper((string)($ss['item_status'] ?? 'ACTIVE')),
+                    $ss['concern_name'] ?? 'Global / All',
+                ];
+
+                if ($search !== '' && stripos(implode(' ', array_map('strval', $row)), $search) === false) {
+                    continue;
+                }
+
+                $rows[] = $row;
+                $hierarchyOnlyCount++;
+            }
+        }
+
+        $totals = [
+            'Total: ' . count($rows) . ' rows',
+            'Variants: ' . $variantCount,
+            'Hierarchy Only: ' . $hierarchyOnlyCount,
+            '', '', '', '', '', '', '', '', '',
+            $totalStock,
+            '', '', '', ''
+        ];
+
+        $metadata = [
+            'Report Title' => 'Catalog Management Master Export',
+            'Scope / Period' => $dateScope['label'],
+            'Generated At' => date('d M Y, h:i A'),
+            'Total Variants' => $variantCount,
+            'Unmapped Hierarchy Items' => $hierarchyOnlyCount,
+            'Total Stock Qty' => number_format($totalStock),
+        ];
+
+        $filename = 'catalog_management_' . date('Ymd_His');
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView('Catalog Management Master Export', $metadata, $headers, $rows, $totals);
+        } elseif ($format === 'csv') {
+            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+        } else {
+            \App\Services\ExportService::downloadExcel($filename, 'Catalog Management Master Export', $metadata, $headers, $rows, $totals);
+        }
+    }
 }
