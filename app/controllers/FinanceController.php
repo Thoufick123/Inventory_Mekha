@@ -812,7 +812,7 @@ class FinanceController extends Controller {
             }
         }
 
-        $sqlIn = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'credit'";
+        $sqlIn = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'credit' AND ref_module != 'Shift Register'";
         $sqlOut = "SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE type = 'debit'";
         $sqlCashOnlyIn = "SELECT COALESCE(SUM(ct.amount), 0)
                           FROM cash_transactions ct
@@ -1421,8 +1421,14 @@ class FinanceController extends Controller {
             $shiftId = (int)DB::lastInsertId();
             \App\Services\CashDenominationService::syncShiftDenominations($shiftId, 'OPEN', $denoms);
 
-            // Record transaction so starting cash float reflects in cash accounts and cash flow ledger
-            if ($effectiveFloat > 0) {
+            // Carry-forward from a previous closed shift is already reflected in the cash drawer balance.
+            // Only post a cash ledger adjustment for the net difference (or initial shift setup when no prior closed shift exists).
+            $carriedForwardFloat = $prevClosedShiftRow ? round((float)$prevClosedShiftRow['closing_float'], 2) : 0.0;
+            $netDrawerAdjustment = $prevClosedShiftRow
+                ? round($effectiveFloat - $carriedForwardFloat, 2)
+                : round($effectiveFloat, 2);
+
+            if (abs($netDrawerAdjustment) >= 0.01) {
                 // Find or create cash till account for this concern
                 $cashAccount = DB::fetch(
                     "SELECT id FROM cash_accounts WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash') ORDER BY id ASC LIMIT 1",
@@ -1442,7 +1448,11 @@ class FinanceController extends Controller {
                     $cashAccountId = (int)$cashAccount['id'];
                 }
 
-                $txDesc = "Shift #{$shiftNo} Starting Float [Cashier: {$cashierName}]";
+                $txType = $netDrawerAdjustment > 0 ? 'credit' : 'debit';
+                $txAmount = abs($netDrawerAdjustment);
+                $txDesc = $prevClosedShiftRow
+                    ? "Shift #{$shiftNo} Float Adjustment [Cashier: {$cashierName}]"
+                    : "Shift #{$shiftNo} Starting Float [Cashier: {$cashierName}]";
                 if (!empty($varianceReason)) {
                     $txDesc .= " (Reason: {$varianceReason})";
                 }
@@ -1451,8 +1461,8 @@ class FinanceController extends Controller {
                     $cid,
                     $cashAccountId,
                     date('Y-m-d'),
-                    'credit',
-                    $effectiveFloat,
+                    $txType,
+                    $txAmount,
                     'Shift Register',
                     $shiftId,
                     $txDesc,
