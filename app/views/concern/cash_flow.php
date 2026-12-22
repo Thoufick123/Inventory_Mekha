@@ -267,6 +267,28 @@ $formatCashDenomination = static function ($value): string {
                 </div>
             </div>
         </div>
+
+        <div class="col">
+            <?php
+            $svTotal = (float)($shiftVarianceTotal ?? 0);
+            $svCount = (int)($shiftVarianceCount ?? 0);
+            $svClass = $svTotal > 0.009 ? 'text-success' : ($svTotal < -0.009 ? 'text-danger' : 'text-secondary');
+            $svIconBg = $svTotal > 0.009 ? 'bg-success bg-opacity-10 text-success' : ($svTotal < -0.009 ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary');
+            $svFormatted = abs($svTotal) < 0.01
+                ? '₹0.00'
+                : (($svTotal > 0 ? '+₹' : '-₹') . number_format(abs($svTotal), 2));
+            ?>
+            <div class="card-stat d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-secondary small fw-semibold text-uppercase">Shift Variance</span>
+                    <h4 class="fw-bold <?= $svClass ?> mt-1 mb-0"><?= $svFormatted ?></h4>
+                    <small class="text-muted"><?= $svCount ?> <?= $svCount === 1 ? 'shift' : 'shifts' ?> with variance</small>
+                </div>
+                <div class="stat-icon-box <?= $svIconBg ?>">
+                    <i class="bi bi-exclamation-diamond"></i>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Navigation Tabs -->
@@ -929,11 +951,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                     <div>
                         <div class="fw-bold text-dark" style="font-size: 0.88rem;">Initial Register Shift Setup</div>
                         <div class="text-muted" id="openShiftPrevInfo" style="font-size: 0.81rem;">
-                            <?php if ($prevClosedShift): ?>
-                                Previous closed shift balance: <strong>₹<?= number_format($prevClosedShift['closing_float'], 2) ?></strong>. Starting cash float is locked to this amount.
-                            <?php else: ?>
-                                No previous closed shift found. Starting cash float is locked to ₹0.00.
-                            <?php endif; ?>
+                            Current available petty cash: <strong>₹<?= number_format($defaultStartingFloat, 2) ?></strong>. Starting cash float is locked to this amount.
                         </div>
                     </div>
                 </div>
@@ -962,7 +980,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                             <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.84rem;">
                                 <i class="bi bi-cash-stack text-success me-1"></i> Total Starting Cash Float (₹) <span class="text-danger">*</span>
                             </label>
-                            <div class="text-muted mb-2" style="font-size: 0.77rem;">Unmodified closing balance from previous shift.</div>
+                            <div class="text-muted mb-2" style="font-size: 0.77rem;">Current available petty cash in drawer.</div>
                             
                             <div class="d-flex align-items-stretch" style="border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #f8fafc;">
                                 <div style="padding: 0.55rem 0.95rem; font-weight: 700; font-size: 1.25rem; color: #1e293b; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; align-items: center;">
@@ -1252,7 +1270,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                         <span class="badge rounded-pill bg-danger text-white px-2 py-1" style="font-size: 0.7rem;">Required on Mismatch</span>
                     </div>
                     <div class="text-muted mb-2 small">
-                        The physical cash count differs from the expected closing cash of ₹<span id="label_expected_closing_float" class="fw-bold"><?= number_format($pettyCashAvailable, 2) ?></span>. Please explain the variance.
+                        The counted denominations total (₹<span id="label_close_denom_total" class="fw-bold">0.00</span>) differs from the current available petty cash of ₹<span id="label_expected_closing_float" class="fw-bold"><?= number_format($pettyCashAvailable, 2) ?></span>. Please explain the variance.
                     </div>
                     <textarea name="closing_variance_reason" id="closing_variance_reason" class="form-control" rows="2" placeholder="Explain why the counted cash differs from the expected amount." style="border-radius: 10px; border-color: #fca5a5; font-size: 0.88rem;"></textarea>
                     <div id="closing_variance_reason_error" class="text-danger small mt-1 d-none fw-semibold">

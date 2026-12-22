@@ -187,11 +187,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const closingVal = hasPrev ? Number(concernLastClosedFloats[cid] || 0) : 0;
             startingFloatInput.value = closingVal.toFixed(2);
             if (openShiftPrevInfo) {
-                if (hasPrev) {
-                    openShiftPrevInfo.innerHTML = 'Previous closed shift balance: <strong>₹' + closingVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</strong>. Starting cash float is locked to this amount.';
-                } else {
-                    openShiftPrevInfo.textContent = 'No previous closed shift found. Starting cash float is locked to ₹0.00.';
-                }
+                openShiftPrevInfo.innerHTML = 'Current available petty cash: <strong>₹' + closingVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</strong>. Starting cash float is locked to this amount.';
             }
             updateFloatStatus();
         });
@@ -241,14 +237,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const closingMismatchReason = document.getElementById('closing_variance_reason');
     const closingMismatchReasonError = document.getElementById('closing_variance_reason_error');
 
-    function updateClosingFloatStatus() {
+    function updateClosingFloatStatus(denomTotal) {
         if (!closingFloatInput) return;
 
-        const countedFloat = parseFloat(closingFloatInput.value) || 0;
+        const countedFloat = typeof denomTotal === 'number' ? denomTotal : 0;
         const variance = countedFloat - closeExpectedFloat;
         const mismatchRow = document.getElementById('closingMismatchReasonRow');
         const matchText = document.getElementById('closeMatchText');
         const matchBadge = document.getElementById('closeMatchBadge');
+        const labelCloseDenom = document.getElementById('label_close_denom_total');
+
+        if (labelCloseDenom) {
+            labelCloseDenom.textContent = countedFloat.toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
 
         if (Math.abs(variance) < 0.01) {
             if (matchText) {
@@ -288,11 +292,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateClosingDenominationTotal() {
         let total = 0;
-        let hasCounts = false;
 
         closeDenomInputs.forEach(input => {
             const rawCount = input.value.trim();
-            if (rawCount !== '') hasCounts = true;
             const count = parseFloat(rawCount) || 0;
             const value = parseFloat(input.dataset.value) || 1;
             total += count * value;
@@ -309,15 +311,13 @@ document.addEventListener('DOMContentLoaded', function() {
             closingFloatInput.readOnly = true;
             closingFloatInput.value = closeExpectedFloat.toFixed(2);
         }
-        updateClosingFloatStatus();
+        updateClosingFloatStatus(total);
+        return total;
     }
 
     closeDenomInputs.forEach(input => {
         input.addEventListener('input', updateClosingDenominationTotal);
     });
-    if (closingFloatInput) {
-        closingFloatInput.addEventListener('input', updateClosingFloatStatus);
-    }
     if (closingMismatchReason) {
         closingMismatchReason.addEventListener('input', function() {
             if (this.value.trim()) {
@@ -330,9 +330,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const closeShiftForm = document.querySelector('form[action*="/m/cash_flow/shift/close"]');
     if (closeShiftForm) {
         closeShiftForm.addEventListener('submit', function(e) {
-            updateClosingDenominationTotal();
-            const countedFloat = parseFloat(closingFloatInput ? closingFloatInput.value : 0) || 0;
-            if (Math.abs(countedFloat - closeExpectedFloat) >= 0.01
+            const denomTotal = updateClosingDenominationTotal();
+            if (Math.abs(denomTotal - closeExpectedFloat) >= 0.01
                 && (!closingMismatchReason || !closingMismatchReason.value.trim())) {
                 e.preventDefault();
                 if (closingMismatchReasonError) closingMismatchReasonError.classList.remove('d-none');
