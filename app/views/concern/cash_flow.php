@@ -159,7 +159,44 @@ $formatCashDenomination = static function ($value): string {
             </form>
         </div>
     </div>
-    <script>
+    <div class="modal fade" id="modalEditShiftHistory" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/update') ?>" method="POST" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="id" id="editShiftHistoryId">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil text-primary me-2"></i>Edit Shift Amounts (<span id="editShiftHistoryNo">-</span>)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Starting Float (₹) *</label>
+                        <input type="number" step="0.01" min="0" name="starting_float" id="editShiftStartingFloat" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Closing Float (₹)</label>
+                        <input type="number" step="0.01" min="0" name="closing_float" id="editShiftClosingFloat" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Variance (₹) *</label>
+                    <input type="number" step="0.01" name="variance" id="editShiftVariance" class="form-control" required>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold small">Variance Reason</label>
+                    <textarea name="variance_reason" id="editShiftVarianceReason" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Shift Amounts</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
     document.getElementById('btnCardPeriodCustom')?.addEventListener('click', function() {
         const form = document.getElementById('cardCustomPeriodForm');
         if (form) form.classList.toggle('d-none');
@@ -486,6 +523,7 @@ $formatCashDenomination = static function ($value): string {
                                                     </form>
                                                     <?php endif; ?>
                                                 <?php elseif (in_array($row['ref_module'] ?? '', ['Cash Top-Up', 'Shift Register'], true)): ?>
+                                                    <?php $isVarAdjRow = (($row['ref_module'] ?? '') === 'Shift Register' && str_contains((string)($row['description'] ?? ''), 'Variance Adjustment')); ?>
                                                     <button type="button" class="btn btn-outline-info cf-action-btn" title="View"
                                                         onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
@@ -496,7 +534,7 @@ $formatCashDenomination = static function ($value): string {
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
                                                     <?php endif; ?>
-                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete') && !$isVarAdjRow): ?>
                                                     <form action="<?= \App\Core\Controller::url('/m/cash_flow/ledger/delete') ?>" method="POST" class="d-inline"
                                                         onsubmit="return confirm('Delete this <?= htmlspecialchars($row['ref_module']) ?> record and reverse the account balance?');">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
@@ -523,7 +561,44 @@ $formatCashDenomination = static function ($value): string {
                 </div>
             </div>
         </div>
-        <script>
+        <div class="modal fade" id="modalEditShiftHistory" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/update') ?>" method="POST" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="id" id="editShiftHistoryId">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil text-primary me-2"></i>Edit Shift Amounts (<span id="editShiftHistoryNo">-</span>)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Starting Float (₹) *</label>
+                        <input type="number" step="0.01" min="0" name="starting_float" id="editShiftStartingFloat" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Closing Float (₹)</label>
+                        <input type="number" step="0.01" min="0" name="closing_float" id="editShiftClosingFloat" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Variance (₹) *</label>
+                    <input type="number" step="0.01" name="variance" id="editShiftVariance" class="form-control" required>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold small">Variance Reason</label>
+                    <textarea name="variance_reason" id="editShiftVarianceReason" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Shift Amounts</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
         (function() {
             const streamSelect = document.getElementById('ledgerStreamFilter');
             const dirSelect = document.getElementById('ledgerDirectionFilter');
@@ -762,11 +837,12 @@ $formatCashDenomination = static function ($value): string {
                                 <th class="text-end">Closing Float (₹)</th>
                                 <th class="text-end">Variance (₹)</th>
                                 <th>Status</th>
+                                <th class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($shiftsHistory)): ?>
-                                <tr><td colspan="8" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
+                                <tr><td colspan="9" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($shiftsHistory as $sh): ?>
                                     <tr>
@@ -802,6 +878,18 @@ $formatCashDenomination = static function ($value): string {
                                                 <span class="badge bg-secondary">CLOSED</span>
                                             <?php endif; ?>
                                         </td>
+                                        <td class="text-center text-nowrap">
+                                            <button type="button" class="btn btn-outline-info cf-action-btn" title="View Shift Log"
+                                                onclick="showShiftHistoryLog(<?= (int)$sh['id'] ?>)">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <?php if (\App\Core\Auth::can('cash_flow', 'edit')): ?>
+                                            <button type="button" class="btn btn-outline-primary cf-action-btn" title="Edit Shift Amounts"
+                                                onclick="openEditShiftHistory(<?= (int)$sh['id'] ?>)">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <?php endif; ?>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>
@@ -814,7 +902,7 @@ $formatCashDenomination = static function ($value): string {
 </div>
 
 <div class="modal fade" id="modalViewLedgerTransaction" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered" id="ledgerViewModalDialog">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold"><i class="bi bi-eye text-info me-2"></i>Cash Flow Record Details</h5>
@@ -822,13 +910,53 @@ $formatCashDenomination = static function ($value): string {
             </div>
             <div class="modal-body">
                 <dl class="row mb-0">
-                    <dt class="col-4">Date</dt><dd class="col-8" id="ledgerViewDate"></dd>
-                    <dt class="col-4">Flow Stream</dt><dd class="col-8" id="ledgerViewModule"></dd>
-                    <dt class="col-4">Account</dt><dd class="col-8" id="ledgerViewAccount"></dd>
-                    <dt class="col-4">Type</dt><dd class="col-8" id="ledgerViewType"></dd>
-                    <dt class="col-4">Amount</dt><dd class="col-8" id="ledgerViewAmount"></dd>
-                    <dt class="col-4">Description</dt><dd class="col-8" id="ledgerViewDescription"></dd>
+                    <dt class="col-4 col-sm-3">Date</dt><dd class="col-8 col-sm-9" id="ledgerViewDate"></dd>
+                    <dt class="col-4 col-sm-3">Flow Stream</dt><dd class="col-8 col-sm-9" id="ledgerViewModule"></dd>
+                    <dt class="col-4 col-sm-3">Account</dt><dd class="col-8 col-sm-9" id="ledgerViewAccount"></dd>
+                    <dt class="col-4 col-sm-3">Type</dt><dd class="col-8 col-sm-9" id="ledgerViewType"></dd>
+                    <dt class="col-4 col-sm-3">Amount</dt><dd class="col-8 col-sm-9 fw-bold" id="ledgerViewAmount"></dd>
+                    <dt class="col-4 col-sm-3">Description</dt><dd class="col-8 col-sm-9" id="ledgerViewDescription"></dd>
                 </dl>
+
+                <div id="ledgerShiftLogSection" class="d-none mt-3 pt-3 border-top">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-clock-history text-primary me-1"></i> Full Shift Log (<span id="ledgerShiftNo">-</span>)</h6>
+                        <span class="badge" id="ledgerShiftStatusBadge">-</span>
+                    </div>
+                    <div class="row g-2 mb-3 small bg-light p-2 rounded-3 border mx-0">
+                        <div class="col-6 col-md-4"><span class="text-muted">Cashier:</span> <strong id="ledgerShiftCashier">-</strong></div>
+                        <div class="col-6 col-md-4"><span class="text-muted">Opened:</span> <strong id="ledgerShiftOpened">-</strong></div>
+                        <div class="col-6 col-md-4"><span class="text-muted">Closed:</span> <strong id="ledgerShiftClosed">-</strong></div>
+                        <div class="col-6 col-md-4"><span class="text-muted">Starting Float:</span> <strong id="ledgerShiftStartFloat">-</strong></div>
+                        <div class="col-6 col-md-4"><span class="text-muted">Closing Float:</span> <strong id="ledgerShiftCloseFloat">-</strong></div>
+                        <div class="col-6 col-md-4"><span class="text-muted">Variance:</span> <strong id="ledgerShiftVariance">-</strong></div>
+                    </div>
+
+                    <h6 class="fw-bold small text-uppercase text-secondary mb-2">Shift Transactions &amp; Bills</h6>
+                    <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Stream</th>
+                                    <th>Account</th>
+                                    <th>Particulars / Bill #</th>
+                                    <th class="text-end text-success">Inflow (+)</th>
+                                    <th class="text-end text-danger">Outflow (-)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ledgerShiftTxBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <?php if (\App\Core\Auth::can('cash_flow', 'edit')): ?>
+                <button type="button" class="btn btn-outline-primary d-none" id="ledgerViewEditBtn">
+                    <i class="bi bi-pencil me-1"></i>Edit Date / Amount
+                </button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -865,16 +993,168 @@ $formatCashDenomination = static function ($value): string {
     </div>
 </div>
 
+<div class="modal fade" id="modalEditShiftHistory" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/update') ?>" method="POST" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="id" id="editShiftHistoryId">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil text-primary me-2"></i>Edit Shift Amounts (<span id="editShiftHistoryNo">-</span>)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Starting Float (₹) *</label>
+                        <input type="number" step="0.01" min="0" name="starting_float" id="editShiftStartingFloat" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Closing Float (₹)</label>
+                        <input type="number" step="0.01" min="0" name="closing_float" id="editShiftClosingFloat" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Variance (₹) *</label>
+                    <input type="number" step="0.01" name="variance" id="editShiftVariance" class="form-control" required>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold small">Variance Reason</label>
+                    <textarea name="variance_reason" id="editShiftVarianceReason" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Shift Amounts</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+window.CASH_FLOW_SHIFT_DETAILS = <?= json_encode($shiftDetailsMap ?? (object)[], JSON_FORCE_OBJECT | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+function formatInrAmount(val) {
+    return '₹' + Number(val || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function escapeHtmlSafe(str) {
+    return String(str ?? '').replace(/[&<>"']/g, function(c) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+}
+
 function showLedgerTransaction(row) {
     if (!row) return;
+    const dlg = document.getElementById('ledgerViewModalDialog');
+    if (dlg) dlg.classList.remove('modal-lg');
+
     document.getElementById('ledgerViewDate').textContent = row.txn_date ? new Date(row.txn_date + 'T00:00:00').toLocaleDateString() : '-';
     document.getElementById('ledgerViewModule').textContent = row.ref_module || '-';
     document.getElementById('ledgerViewAccount').textContent = row.account_name || '-';
     document.getElementById('ledgerViewType').textContent = (row.type || '').toUpperCase();
-    document.getElementById('ledgerViewAmount').textContent = '₹' + Number(row.amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('ledgerViewAmount').textContent = formatInrAmount(row.amount);
     document.getElementById('ledgerViewDescription').textContent = row.description || '-';
+
+    const shiftSection = document.getElementById('ledgerShiftLogSection');
+    if (shiftSection) shiftSection.classList.add('d-none');
+
+    const editBtn = document.getElementById('ledgerViewEditBtn');
+    if (editBtn) {
+        editBtn.classList.add('d-none');
+        editBtn.onclick = null;
+    }
+
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewLedgerTransaction')).show();
+}
+
+function showShiftHistoryLog(shiftId) {
+    const shiftDetails = window.CASH_FLOW_SHIFT_DETAILS ? window.CASH_FLOW_SHIFT_DETAILS[String(shiftId)] : null;
+    if (!shiftDetails) return;
+
+    const dlg = document.getElementById('ledgerViewModalDialog');
+    if (dlg) dlg.classList.add('modal-lg');
+
+    document.getElementById('ledgerViewDate').textContent = shiftDetails.opened_at || '-';
+    document.getElementById('ledgerViewModule').textContent = 'Shift Register (' + (shiftDetails.shift_no || ('#' + shiftDetails.id)) + ')';
+    document.getElementById('ledgerViewAccount').textContent = 'Main Cash Drawer';
+    document.getElementById('ledgerViewType').textContent = (shiftDetails.status || '').toUpperCase();
+    document.getElementById('ledgerViewAmount').textContent = shiftDetails.closing_float !== null
+        ? formatInrAmount(shiftDetails.closing_float)
+        : formatInrAmount(shiftDetails.starting_float);
+    document.getElementById('ledgerViewDescription').textContent = shiftDetails.closing_notes || shiftDetails.opening_notes || '-';
+
+    const shiftSection = document.getElementById('ledgerShiftLogSection');
+    if (shiftSection) {
+        shiftSection.classList.remove('d-none');
+        document.getElementById('ledgerShiftNo').textContent = shiftDetails.shift_no || ('#' + shiftDetails.id);
+        const statusBadge = document.getElementById('ledgerShiftStatusBadge');
+        const isOpen = (shiftDetails.status || '') === 'open';
+        statusBadge.textContent = isOpen ? 'OPEN' : 'CLOSED';
+        statusBadge.className = 'badge ' + (isOpen ? 'bg-success' : 'bg-secondary');
+
+        document.getElementById('ledgerShiftCashier').textContent = shiftDetails.cashier_name || '-';
+        document.getElementById('ledgerShiftOpened').textContent = shiftDetails.opened_at || '-';
+        document.getElementById('ledgerShiftClosed').textContent = shiftDetails.closed_at || 'Still Open';
+        document.getElementById('ledgerShiftStartFloat').textContent = formatInrAmount(shiftDetails.starting_float);
+        document.getElementById('ledgerShiftCloseFloat').textContent = shiftDetails.closing_float !== null ? formatInrAmount(shiftDetails.closing_float) : '-';
+
+        const v = Number(shiftDetails.variance || 0);
+        const varText = Math.abs(v) < 0.01 ? '₹0.00 (Match)' : ((v > 0 ? '+₹' : '-₹') + Math.abs(v).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        document.getElementById('ledgerShiftVariance').textContent = varText + (shiftDetails.variance_reason ? ' — ' + shiftDetails.variance_reason : '');
+
+        const tbody = document.getElementById('ledgerShiftTxBody');
+        const rawTxns = shiftDetails.transactions;
+        const txns = Array.isArray(rawTxns) ? rawTxns : (rawTxns && typeof rawTxns === 'object' ? Object.values(rawTxns) : []);
+        if (txns.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-2">No transactions recorded during this shift.</td></tr>';
+        } else {
+            tbody.innerHTML = txns.map(function(tx) {
+                const isCredit = (tx.type || '').toLowerCase() === 'credit';
+                const particulars = tx.invoice_no
+                    ? (escapeHtmlSafe(tx.invoice_no) + (tx.description ? ' — ' + escapeHtmlSafe(tx.description) : ''))
+                    : escapeHtmlSafe(tx.description || '-');
+                return '<tr>'
+                    + '<td class="text-nowrap">' + escapeHtmlSafe(tx.created_at || tx.txn_date || '-') + '</td>'
+                    + '<td><span class="badge bg-light text-dark border">' + escapeHtmlSafe(tx.ref_module || '-') + '</span></td>'
+                    + '<td>' + escapeHtmlSafe(tx.account_name || '-') + '</td>'
+                    + '<td>' + particulars + '</td>'
+                    + '<td class="text-end text-success fw-semibold">' + (isCredit ? '+' + formatInrAmount(tx.amount) : '-') + '</td>'
+                    + '<td class="text-end text-danger fw-semibold">' + (!isCredit ? '-' + formatInrAmount(tx.amount) : '-') + '</td>'
+                    + '</tr>';
+            }).join('');
+        }
+    }
+
+    const editBtn = document.getElementById('ledgerViewEditBtn');
+    if (editBtn) {
+        editBtn.classList.remove('d-none');
+        editBtn.onclick = function() {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewLedgerTransaction')).hide();
+            openEditShiftHistory(shiftId);
+        };
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalViewLedgerTransaction')).show();
+}
+
+function openEditShiftHistory(shiftId) {
+    const shiftDetails = window.CASH_FLOW_SHIFT_DETAILS ? window.CASH_FLOW_SHIFT_DETAILS[String(shiftId)] : null;
+    if (!shiftDetails) return;
+
+    document.getElementById('editShiftHistoryId').value = shiftDetails.id || '';
+    document.getElementById('editShiftHistoryNo').textContent = shiftDetails.shift_no || ('#' + shiftDetails.id);
+    document.getElementById('editShiftStartingFloat').value = Number(shiftDetails.starting_float || 0).toFixed(2);
+    const closeInput = document.getElementById('editShiftClosingFloat');
+    if (shiftDetails.status === 'open' && shiftDetails.closing_float === null) {
+        closeInput.value = '';
+        closeInput.disabled = true;
+    } else {
+        closeInput.disabled = false;
+        closeInput.value = Number(shiftDetails.closing_float || 0).toFixed(2);
+    }
+    document.getElementById('editShiftVariance').value = Number(shiftDetails.variance || 0).toFixed(2);
+    document.getElementById('editShiftVarianceReason').value = shiftDetails.variance_reason || '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditShiftHistory')).show();
 }
 
 function openEditLedgerTransaction(row) {
@@ -1539,6 +1819,43 @@ $expenseModalData['expenseRecordOnly'] = true;
 <!-- ======================================================== -->
 <!-- INTERACTIVE JAVASCRIPT LOGIC                             -->
 <!-- ======================================================== -->
+<div class="modal fade" id="modalEditShiftHistory" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/update') ?>" method="POST" class="modal-content border-0 shadow-lg">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <input type="hidden" name="id" id="editShiftHistoryId">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil text-primary me-2"></i>Edit Shift Amounts (<span id="editShiftHistoryNo">-</span>)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Starting Float (₹) *</label>
+                        <input type="number" step="0.01" min="0" name="starting_float" id="editShiftStartingFloat" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold small">Closing Float (₹)</label>
+                        <input type="number" step="0.01" min="0" name="closing_float" id="editShiftClosingFloat" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Variance (₹) *</label>
+                    <input type="number" step="0.01" name="variance" id="editShiftVariance" class="form-control" required>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold small">Variance Reason</label>
+                    <textarea name="variance_reason" id="editShiftVarianceReason" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Shift Amounts</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 window.CASH_FLOW_CONFIG = <?= json_encode([
     'concernLastClosedFloats' => $concernLastClosedFloats ?? (object)[],

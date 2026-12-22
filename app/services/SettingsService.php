@@ -51,7 +51,7 @@ class SettingsService
                 'require_open_shift' => '1',
                 'net_round_mode'     => 'ceil',
                 'default_gst_type'   => 'both',
-                'default_gst_mode'   => 'exclude',
+                'default_gst_mode'   => 'include',
                 'thermal_width_mm'   => '80',
                 'thermal_bold'       => '1',
                 'receipt_show_customer'      => '1',
@@ -212,8 +212,8 @@ class SettingsService
             $values['net_round_mode'] = in_array($roundMode, ['ceil', 'round', 'exact'], true) ? $roundMode : 'ceil';
             $gstType = trim((string)($input['default_gst_type'] ?? 'both'));
             $values['default_gst_type'] = in_array($gstType, ['both', 'igst', 'exempt'], true) ? $gstType : 'both';
-            $gstMode = trim((string)($input['default_gst_mode'] ?? 'exclude'));
-            $values['default_gst_mode'] = in_array($gstMode, ['exclude', 'include'], true) ? $gstMode : 'exclude';
+            $gstMode = trim((string)($input['default_gst_mode'] ?? 'include'));
+            $values['default_gst_mode'] = in_array($gstMode, ['exclude', 'include'], true) ? $gstMode : 'include';
             $width = (string)($input['thermal_width_mm'] ?? '80');
             $values['thermal_width_mm'] = in_array($width, ['80', '58'], true) ? $width : '80';
             $values['thermal_bold'] = !empty($input['thermal_bold']) ? '1' : '0';

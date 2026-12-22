@@ -193,10 +193,14 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Form submit validation for mismatch reason
+    // Form submit validation for mismatch reason + double-click guard
     const startShiftForm = document.querySelector('form[action*="/m/cash_flow/shift/open"]');
     if (startShiftForm) {
         startShiftForm.addEventListener('submit', function(e) {
+            if (startShiftForm.dataset.submitting === '1') {
+                e.preventDefault();
+                return false;
+            }
             const startingFloat = parseFloat(startingFloatInput ? startingFloatInput.value : 0) || 0;
             const denomTotal = calculateDenomTotal();
             const variance = denomTotal - startingFloat;
@@ -216,6 +220,9 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             if (errorDiv) errorDiv.classList.add('d-none');
             if (reasonInput) reasonInput.classList.remove('is-invalid');
+            startShiftForm.dataset.submitting = '1';
+            const submitBtn = startShiftForm.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
         });
     }
 
@@ -330,6 +337,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const closeShiftForm = document.querySelector('form[action*="/m/cash_flow/shift/close"]');
     if (closeShiftForm) {
         closeShiftForm.addEventListener('submit', function(e) {
+            if (closeShiftForm.dataset.submitting === '1') {
+                e.preventDefault();
+                return false;
+            }
             const denomTotal = updateClosingDenominationTotal();
             if (Math.abs(denomTotal - closeExpectedFloat) >= 0.01
                 && (!closingMismatchReason || !closingMismatchReason.value.trim())) {
@@ -339,7 +350,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     closingMismatchReason.focus();
                     closingMismatchReason.classList.add('is-invalid');
                 }
+                return false;
             }
+            closeShiftForm.dataset.submitting = '1';
+            const submitBtn = closeShiftForm.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
         });
     }
 

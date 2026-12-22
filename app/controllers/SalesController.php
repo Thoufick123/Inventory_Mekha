@@ -2317,7 +2317,7 @@ class SalesController extends Controller {
         $invoiceDateRaw = $_POST['invoice_date'] ?? date('Y-m-d');
         $directBillRaw = $_POST['is_direct_bill'] ?? '0';
         $gstType     = $_POST['gst_type'] ?? ($posSettings['default_gst_type'] ?? 'both'); // 'both', 'igst', 'exempt'
-        $gstPriceMode = $_POST['gst_price_mode'] ?? ($posSettings['default_gst_mode'] ?? 'exclude');
+        $gstPriceMode = $_POST['gst_price_mode'] ?? ($posSettings['default_gst_mode'] ?? 'include');
         $payMethod   = $_POST['payment_method'] ?? 'cash';
         $paymentStatus = ($isOrderChannel || $editingInvoiceId > 0) ? ($_POST['payment_status'] ?? 'paid') : 'paid';
         $isOnline    = $payMethod !== 'cash' || !empty($_POST['is_online']) || $isOrderChannel;

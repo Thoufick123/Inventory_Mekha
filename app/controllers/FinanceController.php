@@ -1061,6 +1061,7 @@ class FinanceController extends Controller {
                  FROM cash_transactions ct
                  JOIN cash_accounts ca ON ca.id = ct.account_id
                  WHERE ct.concern_id = ? AND ct.type = 'debit'
+                   AND ct.ref_module != 'Shift Register'
                    AND ca.account_type IN ('cash', 'petty_cash')
                    AND ct.created_at >= ?",
                 [$shiftCid, $activeShift['opened_at']]
@@ -1216,6 +1217,67 @@ class FinanceController extends Controller {
         } catch (\Throwable $e) {
         }
 
+        $shiftDetailsMap = [];
+        try {
+            $shiftIdsInFeed = [];
+            foreach ($feed as $fRow) {
+                if (($fRow['ref_module'] ?? '') === 'Shift Register' && (int)($fRow['ref_id'] ?? 0) > 0) {
+                    $shiftIdsInFeed[(int)$fRow['ref_id']] = true;
+                }
+            }
+            foreach ($shiftsHistory as $shRow) {
+                if ((int)($shRow['id'] ?? 0) > 0) {
+                    $shiftIdsInFeed[(int)$shRow['id']] = true;
+                }
+            }
+            if (!empty($shiftIdsInFeed)) {
+                $idList = array_keys($shiftIdsInFeed);
+                $placeholders = implode(',', array_fill(0, count($idList), '?'));
+                $shiftRows = DB::fetchAll(
+                    "SELECT cs.*, COALESCE(u.name, 'System Administrator') AS cashier_name
+                     FROM cashier_shifts cs
+                     LEFT JOIN users u ON cs.user_id = u.id
+                     WHERE cs.id IN ({$placeholders})",
+                    $idList
+                );
+                foreach ($shiftRows as $sr) {
+                    $sid = (int)$sr['id'];
+                    $sCid = (int)$sr['concern_id'];
+                    $shiftTxns = DB::fetchAll(
+                        "SELECT ct.id, ct.txn_date, ct.created_at, ct.type, ct.amount, ct.ref_module, ct.ref_id, ct.description,
+                                ca.name AS account_name, si.invoice_no
+                         FROM cash_transactions ct
+                         LEFT JOIN cash_accounts ca ON ca.id = ct.account_id
+                         LEFT JOIN sales_invoices si ON ct.ref_module = 'Billing' AND ct.ref_id = si.id AND ct.concern_id = si.concern_id
+                         WHERE ct.concern_id = ?
+                           AND (
+                               (ct.created_at >= ? AND ct.created_at <= COALESCE(?, NOW()))
+                               OR (ct.ref_module = 'Shift Register' AND ct.ref_id = ?)
+                           )
+                         ORDER BY ct.created_at ASC, ct.id ASC",
+                        [$sCid, $sr['opened_at'], $sr['closed_at'], $sid]
+                    );
+                    $shiftDetailsMap[$sid] = [
+                        'id'                     => $sid,
+                        'shift_no'               => (string)($sr['shift_no'] ?? ''),
+                        'cashier_name'           => (string)($sr['cashier_name'] ?? 'Cashier'),
+                        'status'                 => (string)($sr['status'] ?? 'closed'),
+                        'opened_at'              => (string)($sr['opened_at'] ?? ''),
+                        'closed_at'              => (string)($sr['closed_at'] ?? ''),
+                        'starting_float'         => (float)($sr['starting_float'] ?? 0),
+                        'closing_float'          => $sr['closing_float'] !== null ? (float)$sr['closing_float'] : null,
+                        'expected_closing_float' => $sr['expected_closing_float'] !== null ? (float)$sr['expected_closing_float'] : null,
+                        'variance'               => $sr['variance'] !== null ? (float)$sr['variance'] : 0.0,
+                        'variance_reason'        => (string)($sr['variance_reason'] ?? ''),
+                        'opening_notes'          => (string)($sr['opening_notes'] ?? ''),
+                        'closing_notes'          => (string)($sr['closing_notes'] ?? ''),
+                        'transactions'           => $shiftTxns,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         $this->render('concern/cash_flow', [
             'pageTitle'            => 'Cash & Cash Flow Overview',
             'currentModule'        => 'cash_flow',
@@ -1251,6 +1313,7 @@ class FinanceController extends Controller {
             'canRecordExpenses'    => $canRecordExpenses,
             'canManageExpenseLedger' => $canManageExpenseLedger,
             'expenseViewData'      => $expenseViewData,
+            'shiftDetailsMap'      => $shiftDetailsMap,
         ]);
     }
 
@@ -1371,26 +1434,11 @@ class FinanceController extends Controller {
             return;
         }
 
-        // Check if shift is already open for this concern
-        $existing = DB::fetch("SELECT id, shift_no FROM cashier_shifts WHERE concern_id = ? AND status = 'open'", [$cid]);
-        if ($existing) {
-            $this->flash('error', "Shift #{$existing['shift_no']} is already currently OPEN. Please close it first before opening a new shift.");
-            $this->redirect('/m/cash_flow?coin_concern_id=' . (int)$cid);
-            return;
-        }
-
         $cashierName   = trim((string)(Auth::user()['name'] ?? ''));
         if (empty($cashierName)) {
             $cashierName = trim($_POST['cashier_name'] ?? '') ?: 'Cashier';
         }
         $openingNotes  = trim($_POST['opening_notes'] ?? '');
-        $pettyCashAvailable = (float)DB::fetchValue(
-            "SELECT COALESCE(SUM(balance), 0)
-             FROM cash_accounts
-             WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash')",
-            [$cid]
-        );
-        $startingFloat = round($pettyCashAvailable, 2);
         $isModified    = 0;
         CashDenominationService::ensureSchema();
         $customCoinDenominations = CashDenominationService::listForConcern($cid);
@@ -1435,23 +1483,54 @@ class FinanceController extends Controller {
         $denomTotal = round($denomTotal, 2);
         $denoms['total'] = $denomTotal;
 
-        $shiftNo = \App\Services\DocumentNumberService::generate('SHIFT', $cid, 'SHF');
-        $variance = round($denomTotal - $startingFloat, 2);
         $varianceReason = trim($_POST['variance_reason'] ?? '');
-        if (abs($variance) >= 0.01 && $varianceReason === '') {
-            $this->flash('error', 'Please specify the reason for the cash float mismatch before starting the shift.');
-            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . (int)$cid);
-            return;
-        }
-        if (abs($variance) >= 0.01 && !empty($varianceReason)) {
-            $notesSuffix = " [Mismatch Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2) . " | Reason: {$varianceReason}]";
-            $openingNotes = $openingNotes ? ($openingNotes . $notesSuffix) : ltrim($notesSuffix);
-        }
-
         $startingFloat = round($denomTotal, 2);
 
         DB::beginTransaction();
         try {
+            // Lock concern row to serialize concurrent open-shift attempts for this concern
+            $lockedConcern = DB::fetch("SELECT id FROM concerns WHERE id = ? AND status = 'active' FOR UPDATE", [$cid]);
+            if (!$lockedConcern) {
+                DB::rollBack();
+                $this->flash('error', 'Please select an active concern before opening a shift.');
+                $this->redirect('/m/cash_flow?tab=shift');
+                return;
+            }
+
+            // Re-check open shift under lock
+            $existing = DB::fetch("SELECT id, shift_no FROM cashier_shifts WHERE concern_id = ? AND status = 'open' FOR UPDATE", [$cid]);
+            if ($existing) {
+                DB::rollBack();
+                $this->flash('error', "Shift #{$existing['shift_no']} is already currently OPEN. Please close it first before opening a new shift.");
+                $this->redirect('/m/cash_flow?coin_concern_id=' . (int)$cid);
+                return;
+            }
+
+            // Lock and read cash/petty-cash accounts to compute opening variance atomically
+            $lockedCashAccounts = DB::fetchAll(
+                "SELECT id, balance FROM cash_accounts WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash') ORDER BY id ASC FOR UPDATE",
+                [$cid]
+            );
+            $pettyCashAvailable = 0.0;
+            foreach ($lockedCashAccounts as $lca) {
+                $pettyCashAvailable += (float)$lca['balance'];
+            }
+            $pettyCashAvailable = round($pettyCashAvailable, 2);
+
+            $variance = round($denomTotal - $pettyCashAvailable, 2);
+            if (abs($variance) >= 0.01 && $varianceReason === '') {
+                DB::rollBack();
+                $this->flash('error', 'Please specify the reason for the cash float mismatch before starting the shift.');
+                $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . (int)$cid);
+                return;
+            }
+            if (abs($variance) >= 0.01 && !empty($varianceReason)) {
+                $notesSuffix = " [Mismatch Variance: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2) . " | Reason: {$varianceReason}]";
+                $openingNotes = $openingNotes ? ($openingNotes . $notesSuffix) : ltrim($notesSuffix);
+            }
+
+            $shiftNo = \App\Services\DocumentNumberService::generate('SHIFT', $cid, 'SHF');
+
             DB::query(
                 "INSERT INTO cashier_shifts (concern_id, user_id, shift_no, opening_notes, starting_float, is_float_modified, denominations_json, variance, variance_reason, status, opened_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NOW())",
@@ -1461,18 +1540,69 @@ class FinanceController extends Controller {
             $shiftId = (int)DB::lastInsertId();
             \App\Services\CashDenominationService::syncShiftDenominations($shiftId, 'OPEN', $denoms);
 
+            if (abs($variance) >= 0.01) {
+                if (!empty($lockedCashAccounts)) {
+                    $cashAccountId = (int)$lockedCashAccounts[0]['id'];
+                } else {
+                    $fallbackAcc = DB::fetch("SELECT id FROM cash_accounts WHERE concern_id = ? ORDER BY id ASC LIMIT 1 FOR UPDATE", [$cid]);
+                    if ($fallbackAcc) {
+                        $cashAccountId = (int)$fallbackAcc['id'];
+                    } else {
+                        DB::query(
+                            "INSERT INTO cash_accounts (concern_id, name, account_type, account_number, balance, status, created_at)
+                             VALUES (?, 'Cashier Till Drawer', 'cash', 'TILL-MAIN', 0.00, 'active', NOW())",
+                            [$cid]
+                        );
+                        $cashAccountId = (int)DB::lastInsertId();
+                    }
+                }
+
+                $alreadyAdjusted = DB::fetch(
+                    "SELECT id FROM cash_transactions
+                     WHERE concern_id = ? AND ref_module = 'Shift Register' AND ref_id = ? AND description LIKE 'Shift #%Opening Variance Adjustment%'
+                     LIMIT 1",
+                    [$cid, $shiftId]
+                );
+                if (!$alreadyAdjusted) {
+                    $txType = $variance > 0 ? 'credit' : 'debit';
+                    $txAmount = abs($variance);
+                    $txDesc = "Shift #{$shiftNo} Opening Variance Adjustment ({$varianceReason})";
+
+                    CashService::postTransaction(
+                        $cid,
+                        $cashAccountId,
+                        date('Y-m-d'),
+                        $txType,
+                        $txAmount,
+                        'Shift Register',
+                        $shiftId,
+                        $txDesc,
+                        Auth::id()
+                    );
+                }
+            }
+
             \App\Services\AuditLog::log('SHIFT_OPEN', 'cashier_shifts', $shiftId, null, [
-                'shift_no'       => $shiftNo,
-                'cashier'        => $cashierName,
-                'starting_float' => $startingFloat,
-                'denom_total'    => $denomTotal,
+                'shift_no'           => $shiftNo,
+                'cashier'            => $cashierName,
+                'starting_float'     => $startingFloat,
+                'denom_total'        => $denomTotal,
+                'petty_cash_before'  => $pettyCashAvailable,
+                'variance'           => $variance,
+                'variance_reason'    => $varianceReason,
+                'adjustment_posted'  => abs($variance) >= 0.01,
             ]);
 
             DB::commit();
 
-            $this->flash('success', "Cashier Shift '{$shiftNo}' opened successfully for {$cashierName} with starting cash float of ₹" . number_format($startingFloat, 2) . "! Till drawer is now OPEN.");
+            $adjMsg = abs($variance) >= 0.01
+                ? (" Opening Variance Adjustment: " . ($variance > 0 ? "+₹" : "-₹") . number_format(abs($variance), 2) . ".")
+                : "";
+            $this->flash('success', "Cashier Shift '{$shiftNo}' opened successfully for {$cashierName} with starting cash float of ₹" . number_format($startingFloat, 2) . "!{$adjMsg} Till drawer is now OPEN.");
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
             $this->flash('error', "Failed to open shift register: " . $e->getMessage());
         }
 
@@ -1711,6 +1841,80 @@ class FinanceController extends Controller {
         $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
     }
 
+    public function updateShiftRecord(): void {
+        ModuleGuard::enforce('cash_flow', 'edit');
+        $this->validateCsrf();
+
+        $id = (int)($_POST['id'] ?? 0);
+        $shift = DB::fetch("SELECT * FROM cashier_shifts WHERE id = ?", [$id]);
+        if (!$shift) {
+            $this->flash('error', 'Shift record not found.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+        $cid = Auth::concernId();
+        $shiftCid = (int)$shift['concern_id'];
+        if ($cid && $shiftCid !== $cid && !Auth::isSuperAdmin()) {
+            $this->flash('error', 'Unauthorized access to this shift record.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+
+        $startRaw = trim((string)($_POST['starting_float'] ?? ''));
+        $closeRaw = trim((string)($_POST['closing_float'] ?? ''));
+        $varRaw   = trim((string)($_POST['variance'] ?? '0'));
+        $reason   = trim((string)($_POST['variance_reason'] ?? ''));
+
+        if (!is_numeric($startRaw) || (float)$startRaw < 0 || (float)$startRaw > 9999999999.99) {
+            $this->flash('error', 'Please enter a valid non-negative Starting Float.');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+            return;
+        }
+        $startingFloat = round((float)$startRaw, 2);
+
+        $closingFloat = $shift['closing_float'] !== null ? (float)$shift['closing_float'] : null;
+        if ($shift['status'] === 'closed' || $closeRaw !== '') {
+            if (!is_numeric($closeRaw) || (float)$closeRaw < 0 || (float)$closeRaw > 9999999999.99) {
+                $this->flash('error', 'Please enter a valid non-negative Closing Float.');
+                $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+                return;
+            }
+            $closingFloat = round((float)$closeRaw, 2);
+        }
+
+        if (!is_numeric($varRaw) || abs((float)$varRaw) > 9999999999.99) {
+            $this->flash('error', 'Please enter a valid Variance amount.');
+            $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+            return;
+        }
+        $variance = round((float)$varRaw, 2);
+
+        DB::query(
+            "UPDATE cashier_shifts
+             SET starting_float = ?,
+                 closing_float = ?,
+                 variance = ?,
+                 variance_reason = ?
+             WHERE id = ?",
+            [$startingFloat, $closingFloat, $variance, $reason, $id]
+        );
+
+        \App\Services\AuditLog::log('SHIFT_EDIT', 'cashier_shifts', $id, [
+            'starting_float'  => $shift['starting_float'],
+            'closing_float'   => $shift['closing_float'],
+            'variance'        => $shift['variance'],
+            'variance_reason' => $shift['variance_reason'],
+        ], [
+            'starting_float'  => $startingFloat,
+            'closing_float'   => $closingFloat,
+            'variance'        => $variance,
+            'variance_reason' => $reason,
+        ]);
+
+        $this->flash('success', "Shift '{$shift['shift_no']}' amounts updated successfully.");
+        $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+    }
+
     public function updateLedgerTransaction(): void {
         ModuleGuard::enforce('cash_flow', 'edit');
         $this->validateCsrf();
@@ -1771,10 +1975,18 @@ class FinanceController extends Controller {
             }
 
             if (($transaction['ref_module'] ?? '') === 'Shift Register' && (int)$transaction['ref_id'] > 0) {
-                DB::query(
-                    "UPDATE cashier_shifts SET starting_float = ?, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', ?) WHERE id = ?",
-                    [$amount, $amount, (int)$transaction['ref_id']]
-                );
+                if (str_contains((string)($transaction['description'] ?? ''), 'Variance Adjustment')) {
+                    $signedVar = $oldType === 'credit' ? $amount : -$amount;
+                    DB::query(
+                        "UPDATE cashier_shifts SET variance = ? WHERE id = ?",
+                        [$signedVar, (int)$transaction['ref_id']]
+                    );
+                } else {
+                    DB::query(
+                        "UPDATE cashier_shifts SET starting_float = ?, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', ?) WHERE id = ?",
+                        [$amount, $amount, (int)$transaction['ref_id']]
+                    );
+                }
             }
 
             DB::commit();
@@ -1805,7 +2017,9 @@ class FinanceController extends Controller {
             return;
         }
         $editableLedgerModules = ['Cash Top-Up', 'Shift Register'];
-        if (!in_array($transaction['ref_module'] ?? '', $editableLedgerModules, true)) {
+        if (!in_array($transaction['ref_module'] ?? '', $editableLedgerModules, true)
+            || (($transaction['ref_module'] ?? '') === 'Shift Register'
+                && str_contains((string)($transaction['description'] ?? ''), 'Variance Adjustment'))) {
             $this->flash('error', 'This cash flow record must be deleted from its source module.');
             $this->redirect('/m/cash_flow');
             return;
