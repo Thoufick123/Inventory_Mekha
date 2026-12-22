@@ -1915,6 +1915,65 @@ class FinanceController extends Controller {
         $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
     }
 
+    public function deleteShiftRecord(): void {
+        ModuleGuard::enforce('cash_flow', 'delete');
+        $this->validateCsrf();
+
+        $id = (int)($_POST['id'] ?? 0);
+        $shift = DB::fetch("SELECT * FROM cashier_shifts WHERE id = ?", [$id]);
+        if (!$shift) {
+            $this->flash('error', 'Shift record not found.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+        $cid = Auth::concernId();
+        $shiftCid = (int)$shift['concern_id'];
+        if ($cid && $shiftCid !== $cid && !Auth::isSuperAdmin()) {
+            $this->flash('error', 'Unauthorized access to this shift record.');
+            $this->redirect('/m/cash_flow?tab=shift');
+            return;
+        }
+
+        DB::beginTransaction();
+        try {
+            $linkedTxs = DB::fetchAll(
+                "SELECT id, account_id, type, amount FROM cash_transactions
+                 WHERE concern_id = ? AND ref_module = 'Shift Register' AND ref_id = ?",
+                [$shiftCid, $id]
+            );
+            foreach ($linkedTxs as $ltx) {
+                $amt = (float)$ltx['amount'];
+                $accId = (int)$ltx['account_id'];
+                if ($ltx['type'] === 'credit') {
+                    DB::query("UPDATE cash_accounts SET balance = balance - ? WHERE id = ?", [$amt, $accId]);
+                } else {
+                    DB::query("UPDATE cash_accounts SET balance = balance + ? WHERE id = ?", [$amt, $accId]);
+                }
+                DB::query("DELETE FROM cash_transactions WHERE id = ?", [(int)$ltx['id']]);
+            }
+
+            DB::query("DELETE FROM cashier_shifts WHERE id = ?", [$id]);
+
+            \App\Services\AuditLog::log('SHIFT_DELETE', 'cashier_shifts', $id, [
+                'shift_no'       => $shift['shift_no'],
+                'starting_float' => $shift['starting_float'],
+                'closing_float'  => $shift['closing_float'],
+                'variance'       => $shift['variance'],
+                'status'         => $shift['status'],
+            ], null);
+
+            DB::commit();
+            $this->flash('success', "Shift '{$shift['shift_no']}' deleted successfully.");
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Failed to delete shift record: ' . $e->getMessage());
+        }
+
+        $this->redirect('/m/cash_flow?tab=shift&coin_concern_id=' . $shiftCid);
+    }
+
     public function updateLedgerTransaction(): void {
         ModuleGuard::enforce('cash_flow', 'edit');
         $this->validateCsrf();

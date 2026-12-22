@@ -913,6 +913,16 @@ $formatCashDenomination = static function ($value): string {
                                                 <i class="bi bi-pencil"></i>
                                             </button>
                                             <?php endif; ?>
+                                            <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                            <form action="<?= \App\Core\Controller::url('/m/cash_flow/shift/delete') ?>" method="POST" class="d-inline"
+                                                onsubmit="return confirm('Delete shift <?= htmlspecialchars($sh['shift_no']) ?> and reverse any linked shift ledger adjustments?');">
+                                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                <input type="hidden" name="id" value="<?= (int)$sh['id'] ?>">
+                                                <button type="submit" class="btn btn-outline-danger cf-action-btn" title="Delete Shift">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

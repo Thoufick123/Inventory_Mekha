@@ -1427,13 +1427,13 @@ class ExportCenterService {
                     );
                 } else {
                     $grain = 'Live Snapshot per Variant';
-                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Valuation', 'Updated At'];
+                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size', 'Expiry Date', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Cost Valuation', 'Updated At'];
                     $rows = DB::fetchAll(
                         "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name,
                                 c_cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
-                                b.name AS brand_name, v.size,
+                                b.name AS brand_name, v.size, COALESCE(v.expiry_date, '') AS expiry_date,
                                 c.name AS concern, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
-                                ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
+                                ROUND(s.qty * v.cost_price, 2) AS stock_value, s.updated_at
                          FROM stocks s
                          $stockJoins
                          LEFT JOIN brands b ON v.brand_id = b.id

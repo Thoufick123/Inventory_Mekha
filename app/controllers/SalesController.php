@@ -936,7 +936,7 @@ class SalesController extends Controller {
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                         COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
                         v.id AS variant_id, v.product_code, v.size, v.name AS variant_name,
-                        COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                        COALESCE(NULLIF(v.name, ''), cat.name) AS item_name,
                         COALESCE(
                             NULLIF(CASE WHEN JSON_VALID(v.attributes)
                                 THEN JSON_UNQUOTE(JSON_EXTRACT(v.attributes, '$.hsn')) END, ''),
@@ -1174,7 +1174,7 @@ class SalesController extends Controller {
 
         $items = DB::fetchAll(
             "SELECT sii.*, v.product_code, v.size,
-                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    COALESCE(NULLIF(v.name, ''), cat.name) AS item_name,
                     v.name AS variant_name,
                     b.batch_no,
                     COALESCE(sii.gst_amount,
@@ -4293,7 +4293,7 @@ class SalesController extends Controller {
                     v.catalog_id AS current_variant_catalog_id, v.product_code AS current_variant_product_code,
                     v.size AS current_variant_size,
                     sii.mrp_price AS saved_mrp_price,
-                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    COALESCE(NULLIF(v.name, ''), cat.name) AS item_name,
                     v.name AS variant_name, v.size, v.is_complementary, b.batch_no,
                     v.attributes AS variant_attributes, cat.hsn_code AS catalog_hsn,
                     category.default_hsn AS category_hsn
@@ -4395,7 +4395,7 @@ class SalesController extends Controller {
 
         $rawItems = DB::fetchAll(
             "SELECT prei.*,
-                    COALESCE(NULLIF(cat.name, ''), v.name) AS item_name,
+                    COALESCE(NULLIF(v.name, ''), cat.name) AS item_name,
                     v.name AS variant_name, v.size, v.product_code, v.attributes AS variant_attributes,
                     v.mrp AS variant_mrp, v.price AS variant_selling_price,
                     cat.hsn_code AS catalog_hsn, category.default_hsn AS category_hsn,

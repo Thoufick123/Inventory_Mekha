@@ -550,6 +550,7 @@ $router->post('/m/cash_flow/coin-denomination/delete', [FinanceController::class
 $router->post('/m/cash_flow/shift/open', [FinanceController::class, 'openShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/close', [FinanceController::class, 'closeShift'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/shift/update', [FinanceController::class, 'updateShiftRecord'], 'cash_flow', 'edit');
+$router->post('/m/cash_flow/shift/delete', [FinanceController::class, 'deleteShiftRecord'], 'cash_flow', 'delete');
 $router->post('/m/cash_flow/shift/top-up', [FinanceController::class, 'cashTopUp'], 'cash_flow', 'add');
 $router->post('/m/cash_flow/ledger/update', [FinanceController::class, 'updateLedgerTransaction'], 'cash_flow', 'edit');
 $router->post('/m/cash_flow/ledger/delete', [FinanceController::class, 'deleteLedgerTransaction'], 'cash_flow', 'delete');

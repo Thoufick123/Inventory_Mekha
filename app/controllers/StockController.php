@@ -2348,7 +2348,18 @@ class StockController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp, v.expiry_date,
+                       COALESCE(
+                           v.expiry_date,
+                           (
+                               SELECT pbi_e.expiry_date
+                               FROM purchase_bill_items pbi_e
+                               WHERE pbi_e.variant_id = v.id
+                                 AND pbi_e.expiry_date IS NOT NULL
+                               ORDER BY pbi_e.id DESC
+                               LIMIT 1
+                           )
+                       ) AS resolved_expiry_date,
                        COALESCE(
                            NULLIF(v.cost_price, 0),
                            NULLIF((
@@ -2356,28 +2367,9 @@ class StockController extends Controller {
                                FROM stitching_items si_c
                                JOIN stitching_logs sl_c ON sl_c.id = si_c.stitching_id
                                WHERE sl_c.concern_id = s.concern_id
-                                 AND (
-                                     si_c.variant_id = v.id
-                                     OR (
-                                         v.catalog_id IS NOT NULL
-                                         AND si_c.catalog_id = v.catalog_id
-                                         AND LOWER(TRIM(COALESCE(si_c.size, ''))) = LOWER(TRIM(COALESCE(v.size, '')))
-                                     )
-                                 )
+                                 AND si_c.variant_id = v.id
                                  AND si_c.purchase_cost > 0
-                               ORDER BY CASE WHEN si_c.variant_id = v.id THEN 0 ELSE 1 END, si_c.id DESC
-                               LIMIT 1
-                           ), 0),
-                           NULLIF((
-                               SELECT pbi_c.unit_price
-                               FROM purchase_bill_items pbi_c
-                               WHERE (
-                                   pbi_c.variant_id = v.id
-                                   OR (v.catalog_id IS NOT NULL AND pbi_c.catalog_id = v.catalog_id)
-                                   OR pbi_c.item_code = v.product_code
-                               )
-                                 AND pbi_c.unit_price > 0
-                               ORDER BY CASE WHEN pbi_c.variant_id = v.id THEN 0 ELSE 1 END, pbi_c.id DESC
+                               ORDER BY si_c.id DESC
                                LIMIT 1
                            ), 0),
                            0
@@ -2580,7 +2572,7 @@ class StockController extends Controller {
         }
 
         $headers = [
-            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Quantity',
+            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Expiry Date', 'Quantity',
             'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern'
         ];
 
@@ -2591,7 +2583,9 @@ class StockController extends Controller {
             $costPrice = (float)($s['resolved_cost_price'] ?? $s['cost_price'] ?? 0);
             $sellingPrice = (float)($s['resolved_price'] ?? $s['price'] ?? 0);
             $mrpPrice = (float)($s['resolved_mrp'] ?? $s['mrp'] ?? 0);
-            $val = (float)$s['qty'] * $sellingPrice;
+            $expiryRaw = trim((string)($s['resolved_expiry_date'] ?? $s['expiry_date'] ?? ''));
+            $expiryFormatted = $expiryRaw !== '' ? date('d M Y', strtotime($expiryRaw)) : '-';
+            $val = (float)$s['qty'] * $costPrice;
             $totalQty += (float)$s['qty'];
             $totalVal += $val;
             $rows[] = [
@@ -2599,6 +2593,7 @@ class StockController extends Controller {
                 $s['variant_name'],
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
+                $expiryFormatted,
                 (int)round((float)$s['qty']),
                 '₹' . number_format($costPrice, 2),
                 '₹' . number_format($sellingPrice, 2),
@@ -2608,7 +2603,7 @@ class StockController extends Controller {
             ];
         }
 
-        $totals = ['Total', '', '', '', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), ''];
+        $totals = ['Total', '', '', '', '', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), ''];
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
             'Scope / Period' => $dateScope['label'],
