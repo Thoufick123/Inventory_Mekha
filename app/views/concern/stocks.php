@@ -336,6 +336,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                             <input type="checkbox" class="form-check-input stock-row-checkbox"
                                                    data-variant-id="<?= (int)$s['variant_id'] ?>"
                                                    data-concern-id="<?= (int)$s['concern_id'] ?>"
+                                                   data-location="<?= htmlspecialchars((string)($s['location'] ?: 'Main Store'), ENT_QUOTES, 'UTF-8') ?>"
                                                    data-variant-name="<?= htmlspecialchars((string)$s['variant_name'], ENT_QUOTES, 'UTF-8') ?>"
                                                    data-price="<?= number_format((float)($s['resolved_price'] ?? $s['price']), 2) ?>"
                                                    data-mrp="<?= number_format((float)($s['resolved_mrp'] ?? $s['mrp']), 2) ?>">
@@ -735,6 +736,11 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                 <i class="bi bi-currency-rupee me-1"></i>Change Price
             </button>
             <?php endif; ?>
+            <?php if ($effectiveCanDelete): ?>
+            <button type="button" class="btn btn-outline-danger btn-sm" id="bulkDeleteBtn" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal">
+                <i class="bi bi-trash3 me-1"></i>Delete Selected
+            </button>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -776,6 +782,38 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                 <div class="modal-footer bg-light py-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Update Price</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- Modal: Bulk Delete Stock Lines -->
+<?php if ($effectiveCanDelete): ?>
+<div class="modal fade" id="bulkDeleteModal" tabindex="-1" aria-labelledby="bulkDeleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow border-0">
+            <form method="post" action="<?= \App\Core\Controller::url('/m/stocks/bulk-delete') ?>" id="bulkDeleteForm">
+                <div class="modal-header bg-light py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-danger" id="bulkDeleteModalLabel">
+                        <i class="bi bi-trash3 me-2"></i>Bulk Delete Stock Lines
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="items_json" id="bulkDeleteItemsJson" value="">
+                    <div class="alert alert-warning py-2 small mb-0">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Set live stock balance to zero for <strong id="bulkDeleteCount">0</strong> selected stock line(s)? Their movement history will remain in the stock ledger.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger" id="bulkDeleteConfirmBtn">
+                        <i class="bi bi-trash3 me-1"></i>Delete Selected
+                    </button>
                 </div>
             </form>
         </div>

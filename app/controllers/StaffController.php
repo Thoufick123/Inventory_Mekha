@@ -349,6 +349,7 @@ class StaffController extends Controller {
 
         $sql .= " ORDER BY s.id DESC";
         $staffMembers = DB::fetchAll($sql, $params);
+        $this->attachResolvedRoleDisplay($staffMembers);
 
         $matrixCtx = $this->buildStaffModuleMatrixContext();
 
@@ -1309,6 +1310,7 @@ class StaffController extends Controller {
         }
         $sql .= " ORDER BY s.id DESC";
         $staffMembers = DB::fetchAll($sql, $params);
+        $this->attachResolvedRoleDisplay($staffMembers);
 
         // Fetch authorized concerns per user
         $userConcernsMap = [];
@@ -1419,6 +1421,7 @@ class StaffController extends Controller {
 
         $sql .= " ORDER BY s.id DESC";
         $staffMembers = DB::fetchAll($sql, $params);
+        $this->attachResolvedRoleDisplay($staffMembers);
         $staffWithRolesCount = count(array_filter($staffMembers, fn($s) => !empty($s['role_name'])));
 
         // Map user concerns for users
@@ -1776,6 +1779,8 @@ class StaffController extends Controller {
                 $effective[$mid] = $eff;
             }
 
+        $displayRoleName = $this->resolveStaffDisplayRole((int)$user['id'], (string)($user['role_name'] ?? ''));
+
             echo json_encode([
                 'success'          => true,
                 'has_user_account' => true,
@@ -1788,7 +1793,7 @@ class StaffController extends Controller {
                     'name'      => $user['name'],
                     'email'     => $user['email'],
                     'role_id'   => $roleId,
-                    'role_name' => $user['role_name'],
+                    'role_name' => $displayRoleName,
                     'status'    => $user['status'],
                 ],
                 'modules'          => $modules,
@@ -2341,6 +2346,77 @@ class StaffController extends Controller {
     /**
      * Persist module-level CRUD permissions for specific authorized concerns
      */
+    private function resolveStaffDisplayRole(int $userId, string $rawRoleName, ?array $permSummary = null): string {
+        $raw = trim($rawRoleName);
+        if ($userId <= 0) {
+            return 'No Role Assigned';
+        }
+        if ($raw !== '' && !in_array($raw, ['Concern Administrator', 'Super Admin'], true)) {
+            return $raw;
+        }
+        if ($permSummary === null) {
+            $permSummary = DB::fetch(
+                "SELECT COUNT(*) AS override_count,
+                        COALESCE(SUM(CASE
+                            WHEN m.code != 'concern_dashboard'
+                             AND (up.can_view = 1 OR up.can_add = 1 OR up.can_edit = 1 OR up.can_delete = 1)
+                            THEN 1 ELSE 0
+                        END), 0) AS granted_count
+                 FROM user_permissions up
+                 JOIN modules m ON m.id = up.module_id
+                 WHERE up.user_id = ?",
+                [$userId]
+            ) ?: ['override_count' => 0, 'granted_count' => 0];
+        }
+        $overrideCount = (int)($permSummary['override_count'] ?? 0);
+        $grantedCount = (int)($permSummary['granted_count'] ?? 0);
+        if ($raw === 'Concern Administrator' && $overrideCount === 0) {
+            return 'Concern Administrator';
+        }
+        if ($raw === 'Super Admin' && $overrideCount === 0) {
+            return 'Super Admin';
+        }
+        return $grantedCount > 0 ? 'Custom Permissions' : 'No Role Assigned';
+    }
+
+    private function attachResolvedRoleDisplay(array &$staffMembers): void {
+        if (empty($staffMembers)) {
+            return;
+        }
+        $userIds = array_values(array_unique(array_filter(array_map(
+            static fn(array $s): int => (int)($s['user_id'] ?? 0),
+            $staffMembers
+        ))));
+        $summaryByUser = [];
+        if (!empty($userIds)) {
+            $ph = implode(',', array_fill(0, count($userIds), '?'));
+            $rows = DB::fetchAll(
+                "SELECT up.user_id,
+                        COUNT(*) AS override_count,
+                        COALESCE(SUM(CASE
+                            WHEN m.code != 'concern_dashboard'
+                             AND (up.can_view = 1 OR up.can_add = 1 OR up.can_edit = 1 OR up.can_delete = 1)
+                            THEN 1 ELSE 0
+                        END), 0) AS granted_count
+                 FROM user_permissions up
+                 JOIN modules m ON m.id = up.module_id
+                 WHERE up.user_id IN ({$ph})
+                 GROUP BY up.user_id",
+                $userIds
+            );
+            foreach ($rows as $r) {
+                $summaryByUser[(int)$r['user_id']] = $r;
+            }
+        }
+        foreach ($staffMembers as &$stf) {
+            $uid = (int)($stf['user_id'] ?? 0);
+            $raw = (string)($stf['role_name'] ?? '');
+            $stf['system_role_name'] = $raw;
+            $stf['role_name'] = $this->resolveStaffDisplayRole($uid, $raw, $uid > 0 ? ($summaryByUser[$uid] ?? ['override_count' => 0, 'granted_count' => 0]) : null);
+        }
+        unset($stf);
+    }
+
     private function persistUserPermissions(int $userId, array $postedPerms, array $concernIds): void {
         if ($userId <= 0) {
             return;

@@ -8,6 +8,25 @@ use App\Core\DB;
 class VariantService
 {
     private static bool $schemaEnsured = false;
+    private static ?array $batchCache = null;
+
+    public static function beginBatchCache(): void
+    {
+        self::ensureSchema();
+        self::$batchCache = [
+            'brands_loaded' => false,
+            'brands_by_id' => [],
+            'brands_by_name' => [],
+            'used_ids' => null,
+            'next_id_cursor' => 1,
+            'candidates' => [],
+        ];
+    }
+
+    public static function endBatchCache(): void
+    {
+        self::$batchCache = null;
+    }
 
     public static function ensureSchema(): void
     {
@@ -72,19 +91,51 @@ class VariantService
         $subSubcategoryId = !empty($data['sub_sub_category_id']) ? (int)$data['sub_sub_category_id'] : null;
         $brandId = !empty($data['brand_id']) ? (int)$data['brand_id'] : null;
         $brandName = trim((string)($data['brand_name'] ?? ''));
-        if ($brandId && $brandName === '') {
-            $brandName = trim((string)(DB::fetchValue("SELECT name FROM brands WHERE id = ?", [$brandId]) ?? ''));
-        }
-        if (!$brandId && $brandName !== '') {
-            $existingBrandId = DB::fetchValue(
-                "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active' ORDER BY id ASC LIMIT 1",
-                [$brandName]
-            );
-            if ($existingBrandId) {
-                $brandId = (int)$existingBrandId;
-            } else {
-                DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$concernId, $brandName]);
-                $brandId = (int)DB::lastInsertId();
+        if (self::$batchCache !== null) {
+            if (!self::$batchCache['brands_loaded']) {
+                $brandRows = DB::fetchAll("SELECT id, name, status FROM brands ORDER BY id ASC");
+                foreach ($brandRows as $br) {
+                    $bid = (int)$br['id'];
+                    $bname = trim((string)($br['name'] ?? ''));
+                    self::$batchCache['brands_by_id'][$bid] = $bname;
+                    if (($br['status'] ?? '') === 'active' && $bname !== '') {
+                        $bkey = mb_strtolower($bname, 'UTF-8');
+                        if (!isset(self::$batchCache['brands_by_name'][$bkey])) {
+                            self::$batchCache['brands_by_name'][$bkey] = $bid;
+                        }
+                    }
+                }
+                self::$batchCache['brands_loaded'] = true;
+            }
+            if ($brandId && $brandName === '') {
+                $brandName = self::$batchCache['brands_by_id'][$brandId] ?? '';
+            }
+            if (!$brandId && $brandName !== '') {
+                $bkey = mb_strtolower($brandName, 'UTF-8');
+                if (isset(self::$batchCache['brands_by_name'][$bkey])) {
+                    $brandId = self::$batchCache['brands_by_name'][$bkey];
+                } else {
+                    DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$concernId, $brandName]);
+                    $brandId = (int)DB::lastInsertId();
+                    self::$batchCache['brands_by_id'][$brandId] = $brandName;
+                    self::$batchCache['brands_by_name'][$bkey] = $brandId;
+                }
+            }
+        } else {
+            if ($brandId && $brandName === '') {
+                $brandName = trim((string)(DB::fetchValue("SELECT name FROM brands WHERE id = ?", [$brandId]) ?? ''));
+            }
+            if (!$brandId && $brandName !== '') {
+                $existingBrandId = DB::fetchValue(
+                    "SELECT id FROM brands WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND status = 'active' ORDER BY id ASC LIMIT 1",
+                    [$brandName]
+                );
+                if ($existingBrandId) {
+                    $brandId = (int)$existingBrandId;
+                } else {
+                    DB::query("INSERT INTO brands (concern_id, name, status) VALUES (?, ?, 'active')", [$concernId, $brandName]);
+                    $brandId = (int)DB::lastInsertId();
+                }
             }
         }
         $size = trim((string)($data['size'] ?? '')) ?: 'Free Size';
@@ -123,35 +174,84 @@ class VariantService
 
         // Search active variants globally across all concerns so identical items share the same Variant ID.
         // Brand name and purchase/creation date do not create a new Variant ID.
-        $sql = "SELECT v.*
-             FROM variants v
-             LEFT JOIN catalogs c ON c.id = v.catalog_id
-             WHERE v.status = 'active'
-               AND v.category_id = ?
-               AND COALESCE(v.subcategory_id, 0) = ?
-               AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
-               AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
-               AND ROUND(COALESCE(v.weight, 0), 3) = ROUND(?, 3)
-               AND ROUND(v.price, 2) = ?
-               AND ROUND(COALESCE(v.mrp, 0), 2) = ?";
-        $params = [
-            $categoryId,
-            $subcategoryId ?? 0,
-            $subSubcategoryId ?? 0,
-            $size,
-            $weight,
-            $price,
-            $mrp,
-        ];
-        if ($expiryDate !== null) {
-            $sql .= " AND DATE(v.expiry_date) = ?";
-            $params[] = $expiryDate;
+        $identityKey = null;
+        if (self::$batchCache !== null) {
+            $identityKey = implode('|', [
+                $concernId,
+                $categoryId,
+                $subcategoryId ?? 0,
+                $subSubcategoryId ?? 0,
+                strtolower(trim($size)),
+                number_format($weight, 3, '.', ''),
+                number_format($price, 2, '.', ''),
+                number_format($mrp, 2, '.', ''),
+                $expiryDate ?? '',
+            ]);
+            if (isset(self::$batchCache['candidates'][$identityKey])) {
+                $candidates = self::$batchCache['candidates'][$identityKey];
+            } else {
+                $sql = "SELECT v.*
+                     FROM variants v
+                     LEFT JOIN catalogs c ON c.id = v.catalog_id
+                     WHERE v.status = 'active'
+                       AND v.category_id = ?
+                       AND COALESCE(v.subcategory_id, 0) = ?
+                       AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
+                       AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
+                       AND ROUND(COALESCE(v.weight, 0), 3) = ROUND(?, 3)
+                       AND ROUND(v.price, 2) = ?
+                       AND ROUND(COALESCE(v.mrp, 0), 2) = ?";
+                $params = [
+                    $categoryId,
+                    $subcategoryId ?? 0,
+                    $subSubcategoryId ?? 0,
+                    $size,
+                    $weight,
+                    $price,
+                    $mrp,
+                ];
+                if ($expiryDate !== null) {
+                    $sql .= " AND DATE(v.expiry_date) = ?";
+                    $params[] = $expiryDate;
+                } else {
+                    $sql .= " AND v.expiry_date IS NULL";
+                }
+                $sql .= " ORDER BY (v.concern_id = ?) DESC, v.id ASC";
+                $params[] = $concernId;
+                $candidates = DB::fetchAll($sql, $params);
+                self::$batchCache['candidates'][$identityKey] = $candidates;
+            }
         } else {
-            $sql .= " AND v.expiry_date IS NULL";
+            $sql = "SELECT v.*
+                 FROM variants v
+                 LEFT JOIN catalogs c ON c.id = v.catalog_id
+                 WHERE v.status = 'active'
+                   AND v.category_id = ?
+                   AND COALESCE(v.subcategory_id, 0) = ?
+                   AND COALESCE(v.sub_sub_category_id, c.sub_sub_category_id, 0) = ?
+                   AND LOWER(TRIM(COALESCE(v.size, ''))) = LOWER(TRIM(?))
+                   AND ROUND(COALESCE(v.weight, 0), 3) = ROUND(?, 3)
+                   AND ROUND(v.price, 2) = ?
+                   AND ROUND(COALESCE(v.mrp, 0), 2) = ?";
+            $params = [
+                $categoryId,
+                $subcategoryId ?? 0,
+                $subSubcategoryId ?? 0,
+                $size,
+                $weight,
+                $price,
+                $mrp,
+            ];
+            if ($expiryDate !== null) {
+                $sql .= " AND DATE(v.expiry_date) = ?";
+                $params[] = $expiryDate;
+            } else {
+                $sql .= " AND v.expiry_date IS NULL";
+            }
+            $sql .= " ORDER BY (v.concern_id = ?) DESC, v.id ASC";
+            $params[] = $concernId;
+            $candidates = DB::fetchAll($sql, $params);
         }
-        $sql .= " ORDER BY (v.concern_id = ?) DESC, v.id ASC";
-        $params[] = $concernId;
-        $candidates = DB::fetchAll($sql, $params);
 
         foreach ($candidates as $cand) {
             $candAttrs = json_decode((string)($cand['attributes'] ?? ''), true);
@@ -240,15 +340,34 @@ class VariantService
                     ]
                 );
                 $variantId = $candidateId;
+                if (self::$batchCache !== null) {
+                    self::$batchCache['used_ids'][$candidateId] = true;
+                    if ($identityKey !== null) {
+                        self::$batchCache['candidates'][$identityKey][] = [
+                            'id' => $variantId,
+                            'concern_id' => $concernId,
+                            'catalog_id' => $catalogId,
+                            'product_code' => $productCode,
+                            'attributes' => json_encode($variantAttributes),
+                            'creation_date' => $creationDate,
+                            'creation_month' => $creationMonth,
+                            'creation_year' => $creationYear,
+                            'expiry_date' => $expiryDate,
+                        ];
+                    }
+                }
                 break;
             } catch (\PDOException $e) {
                 $isDuplicate = (string)$e->getCode() === '23000' || str_contains($e->getMessage(), '1062');
+                if ($isDuplicate && self::$batchCache !== null) {
+                    self::$batchCache['used_ids'][$candidateId] = true;
+                }
                 if (!$isDuplicate || $attempt === $maxAttempts) {
                     throw $e;
                 }
             }
         }
-        VariantAttributeService::syncFromAttributes($variantId, $variantAttributes);
+        VariantAttributeService::syncFromAttributes($variantId, $variantAttributes, true);
 
         return [
             'variant_id' => $variantId,
@@ -268,6 +387,27 @@ class VariantService
      */
     private static function findLowestAvailableVariantId(): int
     {
+        if (self::$batchCache !== null) {
+            if (self::$batchCache['used_ids'] === null) {
+                $rows = DB::fetchAll("SELECT id FROM variants ORDER BY id ASC");
+                $used = [];
+                foreach ($rows as $row) {
+                    $id = (int)$row['id'];
+                    if ($id > 0) {
+                        $used[$id] = true;
+                    }
+                }
+                self::$batchCache['used_ids'] = $used;
+                self::$batchCache['next_id_cursor'] = 1;
+            }
+            $cursor = self::$batchCache['next_id_cursor'];
+            while (isset(self::$batchCache['used_ids'][$cursor])) {
+                $cursor++;
+            }
+            self::$batchCache['next_id_cursor'] = $cursor + 1;
+            return $cursor;
+        }
+
         $rows = DB::fetchAll("SELECT id FROM variants ORDER BY id ASC");
         $expected = 1;
         foreach ($rows as $row) {

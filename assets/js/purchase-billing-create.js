@@ -1513,8 +1513,10 @@ function refreshProductAddingHierarchyDatalists(categoryName = '', subcategoryNa
     }
 }
 
-function buildProductAddingVariantRow(cardId, rowIndex) {
-    refreshProductAddingHierarchyDatalists();
+function buildProductAddingVariantRow(cardId, rowIndex, options = {}) {
+    if (!options.skipDatalistRefresh) {
+        refreshProductAddingHierarchyDatalists();
+    }
     const dynamicAttributeCells = getProductAddingMatrixAttributeTypes()
         .map(type => buildProductAddingVariantAttributeCell(type, cardId, rowIndex))
         .join('');
@@ -1941,7 +1943,7 @@ function buildProductAddingFields(id) {
         </div>`;
 }
 
-function initializeProductAddingFinishedRow(fgId) {
+function initializeProductAddingFinishedRow(fgId, options = {}) {
     const card = document.getElementById('finishedCard_' + fgId);
     if (!card || !isProductAddingForm) return;
     const newFields = card.querySelector('.fg-new-catalog-fields');
@@ -1959,10 +1961,12 @@ function initializeProductAddingFinishedRow(fgId) {
         if (fieldContainer) fieldContainer.hidden = true;
     });
     if (productInput) productInput.readOnly = false;
-    if (newFields && !newFields.querySelector('.fg-variant-row')) {
-        addFinishedVariantRow(fgId);
+    if (!options.skipInitialVariantRow && newFields && !newFields.querySelector('.fg-variant-row')) {
+        addFinishedVariantRow(fgId, {}, options);
     }
-    syncFinishedTable();
+    if (!options.skipSync) {
+        syncFinishedTable();
+    }
 }
 
 function refreshProductAddingConcernOptions() {
@@ -1979,13 +1983,13 @@ function refreshProductAddingConcernOptions() {
 
 document.getElementById('billConcernId')?.addEventListener('change', refreshProductAddingConcernOptions);
 
-function addFinishedVariantRow(fgId, presetAttributes = {}) {
+function addFinishedVariantRow(fgId, presetAttributes = {}, options = {}) {
     const card = document.getElementById('finishedCard_' + fgId);
     const tbody = document.getElementById('fgVariantTableBody_' + fgId);
     if (!card || !tbody) return;
     const rowIndex = parseInt(card.dataset.nextVariantRow || '0', 10);
     card.dataset.nextVariantRow = String(rowIndex + 1);
-    tbody.insertAdjacentHTML('beforeend', buildProductAddingVariantRow(fgId, rowIndex));
+    tbody.insertAdjacentHTML('beforeend', buildProductAddingVariantRow(fgId, rowIndex, options));
     const row = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
     row.dataset.rowIndex = String(rowIndex);
     Object.entries(presetAttributes).forEach(([type, value]) => {
@@ -1997,7 +2001,9 @@ function addFinishedVariantRow(fgId, presetAttributes = {}) {
         }
     });
     updateProductAddingVariantRow(fgId, rowIndex);
-    syncFinishedTable();
+    if (!options.skipSync) {
+        syncFinishedTable();
+    }
     return rowIndex;
 }
 
@@ -2078,13 +2084,32 @@ function generateProductAddingVariantRows(fgId) {
     }
 
     starterRows.forEach(row => row.remove());
-    combinations.forEach(attributes => {
-        addFinishedVariantRow(fgId, attributes);
-        const createdRow = tbody.lastElementChild;
-        if (createdRow) {
-            createdRow.dataset.quickFillTarget = 'new';
-        }
-    });
+    refreshProductAddingHierarchyDatalists();
+    const startRowIndex = parseInt(card.dataset.nextVariantRow || '0', 10);
+    card.dataset.nextVariantRow = String(startRowIndex + combinations.length);
+    const rowsHtml = [];
+    for (let i = 0; i < combinations.length; i++) {
+        rowsHtml.push(buildProductAddingVariantRow(fgId, startRowIndex + i, { skipDatalistRefresh: true }));
+    }
+    tbody.insertAdjacentHTML('beforeend', rowsHtml.join(''));
+    for (let i = 0; i < combinations.length; i++) {
+        const rowIndex = startRowIndex + i;
+        const row = document.getElementById(`fgVariantRow_${fgId}_${rowIndex}`);
+        if (!row) continue;
+        row.dataset.rowIndex = String(rowIndex);
+        row.dataset.quickFillTarget = 'new';
+        const attributes = combinations[i];
+        Object.entries(attributes).forEach(([type, value]) => {
+            const control = [...row.querySelectorAll('.fg-variant-attribute')]
+                .find(input => input.dataset.attributeType === type);
+            if (control) {
+                control.value = value;
+                if (control.tagName === 'SELECT') control.dataset.previousValue = value;
+            }
+        });
+        updateProductAddingVariantRow(fgId, rowIndex);
+    }
+    syncFinishedTable();
 }
 
 function showProductAddingCatalogRequiredPopup(tierLabel, typedValue) {
@@ -4033,7 +4058,7 @@ function syncOtherTable() {
 // ==========================================
 // 3. FINISHED GOODS LOGIC (IMAGE 3)
 // ==========================================
-function addFinishedRow() {
+function addFinishedRow(options = {}) {
     finishedCounter++;
     document.getElementById('itemsValidationError')?.classList.add('d-none');
     const container = document.getElementById('finishedGoodsContainer');
@@ -4133,9 +4158,11 @@ function addFinishedRow() {
     `;
     container.appendChild(div);
     if (isProductAddingForm) {
-        initializeProductAddingFinishedRow(finishedCounter);
+        initializeProductAddingFinishedRow(finishedCounter, options);
     }
-    syncFinishedTable();
+    if (!options.skipSync) {
+        syncFinishedTable();
+    }
 }
 
 function removeFinishedRow(id) {
@@ -4704,6 +4731,11 @@ function loadInitialData() {
 
     if (Array.isArray(existingFinished) && existingFinished.length > 0) {
         if (isProductAddingForm) {
+            refreshProductAddingHierarchyDatalists();
+            const catNameById = new Map(productAddingCategories.map(c => [String(c.id), c.name || '']));
+            const subNameById = new Map(productAddingSubcategories.map(s => [String(s.id), s.name || '']));
+            const subSubNameById = new Map(productAddingSubSubcategories.map(ss => [String(ss.id), ss.name || '']));
+
             const groups = new Map();
             existingFinished.forEach(function(item) {
                 const styleLabel = String(item.catalog_name || item.catalog_style_name || item.item_name || '').trim().toLowerCase();
@@ -4716,17 +4748,8 @@ function loadInitialData() {
                 groups.get(key).push(item);
             });
 
-            const setSelectValue = function(select, value, label) {
-                const selectedValue = String(value || '');
-                if (!select || !selectedValue) return;
-                if (![...select.options].some(option => option.value === selectedValue)) {
-                    select.add(new Option(label || selectedValue, selectedValue));
-                }
-                select.value = selectedValue;
-            };
-
             groups.forEach(function(items) {
-                addFinishedRow();
+                addFinishedRow({ skipInitialVariantRow: true, skipSync: true });
                 const cardId = finishedCounter;
                 const card = document.getElementById('finishedCard_' + cardId);
                 if (!card) return;
@@ -4738,9 +4761,8 @@ function loadInitialData() {
                 const tbody = card.querySelector(`#fgVariantTableBody_${cardId}`);
                 if (!tbody) return;
                 tbody.innerHTML = '';
-                card.dataset.nextVariantRow = '0';
 
-                items.forEach(function(item) {
+                const parsedItems = items.map(function(item, idx) {
                     let attributes = {};
                     const rawAttributes = item.variant_attributes;
                     if (typeof rawAttributes === 'string' && rawAttributes !== '') {
@@ -4760,10 +4782,24 @@ function loadInitialData() {
                     });
                     if (!normalizedAttributes.size) normalizedAttributes.size = item.variant_size || item.specification || '';
                     if (!normalizedAttributes.color) normalizedAttributes.color = item.color || '';
+                    return { item, rowIndex: idx, normalizedAttributes };
+                });
 
-                    const rowIndex = addFinishedVariantRow(cardId, normalizedAttributes);
+                const cardAttrTypes = new Set();
+                parsedItems.forEach(entry => {
+                    Object.keys(entry.normalizedAttributes).forEach(t => cardAttrTypes.add(t));
+                });
+
+                card.dataset.nextVariantRow = String(parsedItems.length);
+                const rowsHtml = parsedItems.map(entry =>
+                    buildProductAddingVariantRow(cardId, entry.rowIndex, { skipDatalistRefresh: true })
+                );
+                tbody.insertAdjacentHTML('beforeend', rowsHtml.join(''));
+
+                parsedItems.forEach(function({ item, rowIndex }) {
                     const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
                     if (!row) return;
+                    row.dataset.rowIndex = String(rowIndex);
 
                     const variantName = row.querySelector('.fg-variant-name');
                     if (variantName) {
@@ -4771,17 +4807,23 @@ function loadInitialData() {
                         variantName.dataset.userEdited = '1';
                     }
 
-                    const categoryName = item.catalog_category_name || (productAddingCategories.find(c => String(c.id) === String(item.resolved_category_id || ''))?.name || '');
-                    const subcategoryName = item.catalog_subcategory_name || (productAddingSubcategories.find(s => String(s.id) === String(item.resolved_subcategory_id || ''))?.name || '');
-                    const subSubcategoryName = item.catalog_sub_subcategory_name || (productAddingSubSubcategories.find(ss => String(ss.id) === String(item.resolved_sub_subcategory_id || ''))?.name || '');
+                    const categoryName = item.catalog_category_name || (catNameById.get(String(item.resolved_category_id || '')) || '');
+                    const subcategoryName = item.catalog_subcategory_name || (subNameById.get(String(item.resolved_subcategory_id || '')) || '');
+                    const subSubcategoryName = item.catalog_sub_subcategory_name || (subSubNameById.get(String(item.resolved_sub_subcategory_id || '')) || '');
                     const catInput = row.querySelector('.fg-variant-category');
                     if (catInput) catInput.value = categoryName;
                     const subInput = row.querySelector('.fg-variant-subcategory');
                     if (subInput) subInput.value = subcategoryName;
                     const subSubInput = row.querySelector('.fg-variant-sub-subcategory');
                     if (subSubInput) subSubInput.value = subSubcategoryName;
+                });
 
-                    syncProductAddingCardAttributeColumns(cardId, Object.keys(normalizedAttributes));
+                syncProductAddingCardAttributeColumns(cardId, Array.from(cardAttrTypes));
+
+                let cardHasStocked = false;
+                parsedItems.forEach(function({ item, rowIndex, normalizedAttributes }) {
+                    const row = document.getElementById(`fgVariantRow_${cardId}_${rowIndex}`);
+                    if (!row) return;
 
                     row.querySelectorAll('.fg-variant-attribute').forEach(control => {
                         const type = String(control.dataset.attributeType || '').toLowerCase();
@@ -4819,11 +4861,12 @@ function loadInitialData() {
                     setValue('.fg-variant-gst-rate-saved', item.gst_rate || '');
                     updateProductAddingVariantRow(cardId, rowIndex);
 
-                    if (isProductAddingForm && isEditMode && String(item.inward_status || '').toLowerCase() !== 'completed' && Number(item.variant_id || 0) > 0) {
+                    if (isEditMode && String(item.inward_status || '').toLowerCase() !== 'completed' && Number(item.variant_id || 0) > 0) {
                         initVariantIdentityTracking(row, item);
                     }
 
                     if (String(item.inward_status || '').toLowerCase() === 'completed') {
+                        cardHasStocked = true;
                         row.dataset.isStocked = '1';
                         row.classList.add('table-light', 'opacity-75');
                         row.querySelectorAll('input').forEach(inp => {
@@ -4847,14 +4890,17 @@ function loadInitialData() {
                         if (actionCell) {
                             actionCell.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;"><i class="bi bi-lock-fill me-1"></i>In Stock</span>';
                         }
-                        const cardDelBtn = card.querySelector('.card-header button.btn-outline-danger');
-                        if (cardDelBtn) {
-                            cardDelBtn.disabled = true;
-                            cardDelBtn.title = 'Cannot delete a card containing stocked items';
-                        }
                     }
                 });
+                if (cardHasStocked) {
+                    const cardDelBtn = card.querySelector('.card-header button.btn-outline-danger');
+                    if (cardDelBtn) {
+                        cardDelBtn.disabled = true;
+                        cardDelBtn.title = 'Cannot delete a card containing stocked items';
+                    }
+                }
             });
+            syncFinishedTable();
         } else {
             existingFinished.forEach(function(f) {
                 addFinishedRow();
@@ -5403,7 +5449,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         bulkStockForm.addEventListener('submit', function (event) {
-            bulkStockForm.querySelectorAll('input[name="item_ids[]"]').forEach(function (input) {
+            if (bulkStockForm.dataset.submitting === '1') {
+                event.preventDefault();
+                return;
+            }
+            bulkStockForm.querySelectorAll('input[name="item_ids[]"], input[name="item_ids_json"]').forEach(function (input) {
                 input.remove();
             });
             const selectedItems = Array.from(bulkLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]:checked'));
@@ -5419,13 +5469,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 return;
             }
-            eligibleItems.forEach(function (input) {
-                const itemId = document.createElement('input');
-                itemId.type = 'hidden';
-                itemId.name = 'item_ids[]';
-                itemId.value = input.value;
-                bulkStockForm.appendChild(itemId);
-            });
+            bulkStockForm.dataset.submitting = '1';
+            const jsonInput = document.createElement('input');
+            jsonInput.type = 'hidden';
+            jsonInput.name = 'item_ids_json';
+            jsonInput.value = JSON.stringify(eligibleItems.map(function (input) { return Number(input.value); }));
+            bulkStockForm.appendChild(jsonInput);
+
+            if (bulkStockButton) {
+                bulkStockButton.dataset.originalHtml = bulkStockButton.innerHTML;
+                bulkStockButton.disabled = true;
+                bulkStockButton.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Adding ${eligibleItems.length} to Stock...`;
+            }
+        });
+        window.addEventListener('pageshow', function () {
+            delete bulkStockForm.dataset.submitting;
+            if (bulkStockButton && bulkStockButton.dataset.originalHtml) {
+                bulkStockButton.innerHTML = bulkStockButton.dataset.originalHtml;
+                delete bulkStockButton.dataset.originalHtml;
+            }
+            updateBulkStockButton();
         });
         updateBulkStockButton();
     }
@@ -5994,6 +6057,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     form.addEventListener('submit', function (event) {
+        if (form.dataset.submitting === '1') {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         if (document.activeElement && document.activeElement.id === 'fgSearchInput') {
             event.preventDefault();
             event.stopPropagation();
@@ -6068,9 +6136,65 @@ document.addEventListener('DOMContentLoaded', function() {
                     focusTarget.focus();
                 }, 150);
             }
+        } else {
+            form.dataset.submitting = '1';
+            if (isProductAddingForm && !form.querySelector('[data-disabled-for-json-submit="1"]')) {
+                const fgCards = form.querySelectorAll('#finishedGoodsContainer .finished-card');
+                if (fgCards.length > 0) {
+                    const payload = [];
+                    fgCards.forEach(function (card) {
+                        const cardObj = {
+                            product: card.querySelector('.fg-input-product')?.value || '',
+                            variants: []
+                        };
+                        card.querySelectorAll('.fg-variant-row').forEach(function (row) {
+                            const rowObj = {};
+                            row.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (el) {
+                                if (el.disabled) return;
+                                const m = el.name.match(/\[([^\[\]]+)\]$/);
+                                if (m && m[1]) {
+                                    rowObj[m[1]] = el.value;
+                                }
+                            });
+                            cardObj.variants.push(rowObj);
+                        });
+                        payload.push(cardObj);
+                    });
+                    let jsonInput = form.querySelector('input[name="finished_goods_json"]');
+                    if (!jsonInput) {
+                        jsonInput = document.createElement('input');
+                        jsonInput.type = 'hidden';
+                        jsonInput.name = 'finished_goods_json';
+                        form.appendChild(jsonInput);
+                    }
+                    jsonInput.value = JSON.stringify(payload);
+                    form.querySelectorAll('#finishedGoodsContainer [name^="finished_goods["]').forEach(function (el) {
+                        el.dataset.disabledForJsonSubmit = '1';
+                        el.disabled = true;
+                    });
+                }
+            }
+            form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (btn) {
+                if (!btn.disabled) {
+                    btn.dataset.disabledForSubmit = '1';
+                    btn.disabled = true;
+                }
+            });
         }
         form.classList.add('was-validated');
     }, false);
+
+    window.addEventListener('pageshow', function () {
+        delete form.dataset.submitting;
+        form.querySelectorAll('[data-disabled-for-json-submit="1"]').forEach(function (el) {
+            el.disabled = false;
+            delete el.dataset.disabledForJsonSubmit;
+        });
+        form.querySelectorAll('[data-disabled-for-submit="1"]').forEach(function (btn) {
+            btn.disabled = false;
+            delete btn.dataset.disabledForSubmit;
+        });
+    });
 
     form.addEventListener('input', function (event) {
         const input = event.target;
@@ -6420,7 +6544,7 @@ function initProductAddingHierarchyAutocomplete() {
                 if (!key || seen.has(key)) return;
                 if (query && !key.includes(query)) return;
                 seen.add(key);
-                results.push({ label: name, meta: c.default_hsn ? `HSN: ${c.default_hsn}` : '' });
+                results.push({ label: name, meta: c.default_hsn ? `HSN: ${c.default_hsn}` : '', id: String(c.id), tier: 'category' });
             });
         } else if (tier === 'subcategory') {
             const catId = resolveProductAddingCategoryId(siblings.category);
@@ -6433,7 +6557,7 @@ function initProductAddingHierarchyAutocomplete() {
                 if (query && !key.includes(query)) return;
                 seen.add(key);
                 const parentCat = catNameById.get(String(s.category_id)) || '';
-                results.push({ label: name, meta: parentCat });
+                results.push({ label: name, meta: parentCat, id: String(s.id), categoryId: String(s.category_id), parentCat, tier: 'subcategory' });
             });
         } else if (tier === 'sub-subcategory') {
             const catId = resolveProductAddingCategoryId(siblings.category);
@@ -6449,7 +6573,7 @@ function initProductAddingHierarchyAutocomplete() {
                 const parentSub = subById.get(String(ss.subcategory_id));
                 const parentCat = parentSub ? (catNameById.get(String(parentSub.category_id)) || '') : '';
                 const meta = [parentCat, parentSub?.name || ''].filter(Boolean).join(' › ');
-                results.push({ label: name, meta });
+                results.push({ label: name, meta, id: String(ss.id), subcategoryId: String(ss.subcategory_id), parentSub: parentSub?.name || '', parentCat, tier: 'sub-subcategory' });
             });
         }
 
@@ -6478,7 +6602,7 @@ function initProductAddingHierarchyAutocomplete() {
         highlightedIndex = -1;
     }
 
-    function renderDropdown(el) {
+    function renderDropdown(el, fromTyping = false) {
         const tier = getTierFromInput(el);
         if (!tier) {
             hideDropdown();
@@ -6487,6 +6611,25 @@ function initProductAddingHierarchyAutocomplete() {
         activeInput = el;
         activeItems = buildSuggestions(el, tier);
         highlightedIndex = -1;
+
+        const typedTrim = String(el.value || '').trim();
+        if (
+            fromTyping
+            && !el.dataset.paSkipAutoPick
+            && typedTrim.length >= 2
+            && activeItems.length === 1
+            && activeItems[0].label.toLowerCase() !== typedTrim.toLowerCase()
+        ) {
+            const matchLabel = activeItems[0].label;
+            const rawVal = String(el.value || '');
+            selectItem(0);
+            if (matchLabel.toLowerCase().startsWith(rawVal.toLowerCase()) && typeof el.setSelectionRange === 'function') {
+                el.focus();
+                el.setSelectionRange(rawVal.length, matchLabel.length);
+            }
+            return;
+        }
+        delete el.dataset.paSkipAutoPick;
 
         if (activeItems.length === 0) {
             dropdown.innerHTML = `<div class="px-3 py-2 text-muted small">No matching suggestions</div>`;
@@ -6502,12 +6645,64 @@ function initProductAddingHierarchyAutocomplete() {
         dropdown.classList.remove('d-none');
     }
 
+    function getSiblingInputs(el) {
+        const row = el.closest('.fg-variant-row');
+        if (row) {
+            return {
+                categoryEl: row.querySelector('.fg-variant-category'),
+                subcategoryEl: row.querySelector('.fg-variant-subcategory'),
+                itemEl: row.querySelector('.fg-variant-sub-subcategory'),
+            };
+        }
+        const panel = el.closest('.fg-quick-fill-panel');
+        if (panel) {
+            return {
+                categoryEl: panel.querySelector('[data-quick-fill-hierarchy="category"]'),
+                subcategoryEl: panel.querySelector('[data-quick-fill-hierarchy="subcategory"]'),
+                itemEl: panel.querySelector('[data-quick-fill-hierarchy="sub-subcategory"]'),
+            };
+        }
+        return {};
+    }
+
     function selectItem(idx) {
         if (!activeInput || !activeItems[idx]) return;
         const chosen = activeItems[idx];
         const target = activeInput;
+        target.dataset.paSkipAutoPick = '1';
         target.value = chosen.label;
         hideDropdown();
+
+        const sibs = getSiblingInputs(target);
+        if (chosen.tier === 'category' && sibs.subcategoryEl && !String(sibs.subcategoryEl.value || '').trim()) {
+            const matchingSubs = getProductAddingScopedRows(productAddingSubcategories)
+                .filter(s => String(s.category_id) === String(chosen.id));
+            if (matchingSubs.length === 1) {
+                sibs.subcategoryEl.dataset.paSkipAutoPick = '1';
+                sibs.subcategoryEl.value = String(matchingSubs[0].name || '').trim();
+                sibs.subcategoryEl.dispatchEvent(new Event('input', { bubbles: true }));
+                sibs.subcategoryEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        } else if (chosen.tier === 'subcategory' && sibs.categoryEl && !String(sibs.categoryEl.value || '').trim() && chosen.parentCat) {
+            sibs.categoryEl.dataset.paSkipAutoPick = '1';
+            sibs.categoryEl.value = chosen.parentCat;
+            sibs.categoryEl.dispatchEvent(new Event('input', { bubbles: true }));
+            sibs.categoryEl.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (chosen.tier === 'sub-subcategory') {
+            if (sibs.categoryEl && !String(sibs.categoryEl.value || '').trim() && chosen.parentCat) {
+                sibs.categoryEl.dataset.paSkipAutoPick = '1';
+                sibs.categoryEl.value = chosen.parentCat;
+                sibs.categoryEl.dispatchEvent(new Event('input', { bubbles: true }));
+                sibs.categoryEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (sibs.subcategoryEl && !String(sibs.subcategoryEl.value || '').trim() && chosen.parentSub) {
+                sibs.subcategoryEl.dataset.paSkipAutoPick = '1';
+                sibs.subcategoryEl.value = chosen.parentSub;
+                sibs.subcategoryEl.dispatchEvent(new Event('input', { bubbles: true }));
+                sibs.subcategoryEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
         target.dispatchEvent(new Event('input', { bubbles: true }));
         target.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -6521,7 +6716,7 @@ function initProductAddingHierarchyAutocomplete() {
 
     document.addEventListener('focusin', (e) => {
         if (getTierFromInput(e.target)) {
-            renderDropdown(e.target);
+            renderDropdown(e.target, false);
         } else if (!dropdown.contains(e.target)) {
             hideDropdown();
         }
@@ -6529,7 +6724,7 @@ function initProductAddingHierarchyAutocomplete() {
 
     document.addEventListener('click', (e) => {
         if (getTierFromInput(e.target)) {
-            renderDropdown(e.target);
+            renderDropdown(e.target, false);
         } else if (!dropdown.contains(e.target)) {
             hideDropdown();
         }
@@ -6537,11 +6732,14 @@ function initProductAddingHierarchyAutocomplete() {
 
     document.addEventListener('input', (e) => {
         if (e.target === activeInput && getTierFromInput(e.target)) {
-            renderDropdown(e.target);
+            renderDropdown(e.target, true);
         }
     });
 
     document.addEventListener('keydown', (e) => {
+        if (getTierFromInput(e.target) && (e.key === 'Backspace' || e.key === 'Delete')) {
+            e.target.dataset.paSkipAutoPick = '1';
+        }
         if (!activeInput || dropdown.classList.contains('d-none')) return;
         if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -6557,9 +6755,9 @@ function initProductAddingHierarchyAutocomplete() {
                 dropdown.querySelectorAll('.pa-hier-opt').forEach((b, i) => b.classList.toggle('active', i === highlightedIndex));
                 dropdown.querySelectorAll('.pa-hier-opt')[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
             }
-        } else if (e.key === 'Enter' && highlightedIndex >= 0) {
-            e.preventDefault();
-            selectItem(highlightedIndex);
+        } else if ((e.key === 'Enter' || e.key === 'Tab') && (highlightedIndex >= 0 || activeItems.length === 1)) {
+            if (e.key === 'Enter') e.preventDefault();
+            selectItem(highlightedIndex >= 0 ? highlightedIndex : 0);
         } else if (e.key === 'Escape') {
             hideDropdown();
         }

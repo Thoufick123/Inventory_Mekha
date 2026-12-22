@@ -2913,48 +2913,43 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            pendingLabelForm.querySelectorAll('[data-generated-label-count]').forEach(function (input) {
+            pendingLabelForm.querySelectorAll('[data-generated-label-count], [data-generated-label-item-id], [data-generated-label-brand], [data-generated-label-json]').forEach(function (input) {
                 input.remove();
             });
-            pendingLabelForm.querySelectorAll('[data-generated-label-item-id]').forEach(function (input) {
-                input.remove();
-            });
-            pendingLabelForm.querySelectorAll('[data-generated-label-brand]').forEach(function (input) {
-                input.remove();
-            });
-            if (brandInput && brandInput.value.trim() !== '') {
+            const defaultBrandVal = brandInput ? brandInput.value.trim() : '';
+            if (defaultBrandVal !== '') {
                 const hiddenBrand = document.createElement('input');
                 hiddenBrand.type = 'hidden';
                 hiddenBrand.name = 'brand_name';
-                hiddenBrand.value = brandInput.value.trim();
+                hiddenBrand.value = defaultBrandVal;
                 hiddenBrand.dataset.generatedLabelBrand = '1';
                 pendingLabelForm.appendChild(hiddenBrand);
             }
-            inputs.forEach(function (input) {
+            const labelItemsPayload = inputs.map(function (input) {
                 const itemId = input.dataset.labelCountItemId;
-                const hiddenItemId = document.createElement('input');
-                hiddenItemId.type = 'hidden';
-                hiddenItemId.name = 'item_ids[]';
-                hiddenItemId.value = itemId;
-                hiddenItemId.dataset.generatedLabelItemId = '1';
-                pendingLabelForm.appendChild(hiddenItemId);
-
-                const hiddenCount = document.createElement('input');
-                hiddenCount.type = 'hidden';
-                hiddenCount.name = `label_counts[${itemId}]`;
-                hiddenCount.value = input.value;
-                hiddenCount.dataset.generatedLabelCount = '1';
-                pendingLabelForm.appendChild(hiddenCount);
-
                 const brandSel = countRows.querySelector(`[data-label-brand-item-id="${itemId}"]`);
-                const itemBrandVal = (brandSel && brandSel.value.trim() !== '') ? brandSel.value.trim() : (brandInput ? brandInput.value.trim() : '');
+                const itemBrandVal = (brandSel && brandSel.value.trim() !== '') ? brandSel.value.trim() : defaultBrandVal;
+                const entry = {
+                    id: Number(itemId),
+                    count: input.value
+                };
                 if (itemBrandVal !== '') {
-                    const hiddenRowBrand = document.createElement('input');
-                    hiddenRowBrand.type = 'hidden';
-                    hiddenRowBrand.name = `brand_names[${itemId}]`;
-                    hiddenRowBrand.value = itemBrandVal;
-                    hiddenRowBrand.dataset.generatedLabelBrand = '1';
-                    pendingLabelForm.appendChild(hiddenRowBrand);
+                    entry.brand_name = itemBrandVal;
+                }
+                return entry;
+            });
+            const hiddenJson = document.createElement('input');
+            hiddenJson.type = 'hidden';
+            hiddenJson.name = 'label_items_json';
+            hiddenJson.value = JSON.stringify(labelItemsPayload);
+            hiddenJson.dataset.generatedLabelJson = '1';
+            pendingLabelForm.appendChild(hiddenJson);
+
+            const disabledCheckboxes = [];
+            pendingLabelForm.querySelectorAll('input[type="checkbox"][name="item_ids[]"]').forEach(function (cb) {
+                if (!cb.disabled) {
+                    cb.disabled = true;
+                    disabledCheckboxes.push(cb);
                 }
             });
 
@@ -2963,7 +2958,15 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             const modal = getCountModal();
             if (modal) modal.hide();
+            if (bulkLabelFeedback) {
+                bulkLabelFeedback.textContent = `Generating labels for ${labelItemsPayload.length} line(s) (${totalCopies} total copies)...`;
+                bulkLabelFeedback.classList.remove('d-none', 'text-danger');
+                bulkLabelFeedback.classList.add('text-primary');
+            }
             pendingLabelForm.submit();
+            disabledCheckboxes.forEach(function (cb) {
+                cb.disabled = false;
+            });
             pendingLabelForm = null;
         });
     }
@@ -3021,6 +3024,11 @@ document.addEventListener('DOMContentLoaded', function () {
     previewFrame.addEventListener('load', function () {
         const previewDocument = previewFrame.contentDocument;
         if (!previewDocument || !previewDocument.getElementById('labelGrid')) return;
+        if (bulkLabelFeedback) {
+            bulkLabelFeedback.textContent = '';
+            bulkLabelFeedback.classList.add('d-none');
+            bulkLabelFeedback.classList.remove('text-primary');
+        }
         previewPanel.classList.remove('d-none');
         if (previewFrame.contentWindow && previewFrame.contentWindow.__productAddingGeneratedItemCounts) {
             applyGeneratedLabelCounts({ data: { itemCounts: previewFrame.contentWindow.__productAddingGeneratedItemCounts } });

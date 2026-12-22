@@ -153,11 +153,6 @@ class FinanceController extends Controller {
     }
 
     private function enforceExpensePermission(string $action): void {
-        if (($_POST['return_to_cash_flow'] ?? '') === '1'
-            && (Auth::can('expense', $action) || Auth::can('cash_flow', $action))) {
-            return;
-        }
-
         ModuleGuard::enforce('expense', $action);
     }
 
@@ -777,13 +772,10 @@ class FinanceController extends Controller {
         $cid = Auth::concernId();
 
         self::syncUnlinkedExpenses($cid);
-        $canRecordExpenses = Auth::can('expense', 'add') || Auth::can('cash_flow', 'add');
+        $canRecordExpenses = Auth::can('expense', 'add');
         $canManageExpenseLedger = Auth::can('expense', 'view')
             || Auth::can('expense', 'edit')
-            || Auth::can('expense', 'delete')
-            || Auth::can('cash_flow', 'view')
-            || Auth::can('cash_flow', 'edit')
-            || Auth::can('cash_flow', 'delete');
+            || Auth::can('expense', 'delete');
         $expenseViewData = ($canRecordExpenses || $canManageExpenseLedger) ? $this->expenseViewData($cid, false) : [];
 
         // A. Cash Flow Metrics (with optional Card Period Filter: all, shift, today, week, month, custom)

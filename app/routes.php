@@ -200,6 +200,7 @@ $router->get('/m/stocks/view-label', [LabelController::class, 'previewPurchaseFi
 $router->post('/m/stocks/update-details', [StockController::class, 'updateDetails'], 'stocks', 'edit');
 $router->post('/m/stocks/update-quantity', [StockController::class, 'updateQuantity'], 'stocks', 'edit');
 $router->post('/m/stocks/delete-line', [StockController::class, 'deleteStockLine'], 'stocks', 'delete');
+$router->post('/m/stocks/bulk-delete', [StockController::class, 'bulkDeleteStockLines'], 'stocks', 'delete');
 $router->post('/m/stocks/bulk-update-price', [StockController::class, 'bulkUpdatePrice'], 'stocks', 'edit');
 $router->get('/m/stocks/export', [StockController::class, 'exportStocks'], 'stocks', 'export');
 $router->get('/m/stocks/export-alerts', [StockController::class, 'exportAlerts'], 'stocks', 'export');
@@ -532,8 +533,8 @@ $router->post('/m/qc_stocks/reinspect', [ProductionController::class, 'reinspect
 $router->get('/m/expense', [FinanceController::class, 'expense'], 'expense', 'view');
 $router->get('/m/expense/export', [FinanceController::class, 'exportExpenses'], 'expense', 'export');
 $router->post('/m/expense/store', [FinanceController::class, 'storeExpense'], 'expense', 'add');
-$router->post('/m/expense/update', [FinanceController::class, 'updateExpense']);
-$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense']);
+$router->post('/m/expense/update', [FinanceController::class, 'updateExpense'], 'expense', 'edit');
+$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense'], 'expense', 'delete');
 $router->post('/m/expense/category/store', [FinanceController::class, 'storeCategory'], 'expense', 'add');
 $router->get('/m/cash', [FinanceController::class, 'cash'], 'cash', 'view');
 $router->post('/m/cash/store', [FinanceController::class, 'storeAccount'], 'cash', 'add');

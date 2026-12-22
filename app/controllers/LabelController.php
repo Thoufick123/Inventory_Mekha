@@ -607,6 +607,12 @@ class LabelController extends Controller {
         $this->renderGeneratedLabels(false);
     }
 
+    public static function getBulkMaxLines(): int
+    {
+        $raw = (int)\App\Core\Env::get('BULK_LABEL_MAX_LINES', '500');
+        return max(100, min(2000, $raw > 0 ? $raw : 500));
+    }
+
     public function generateProductAddingLabels(): void
     {
         $this->validateCsrf();
@@ -618,6 +624,32 @@ class LabelController extends Controller {
         $requestedBrandNames = is_array($_POST['brand_names'] ?? null) ? $_POST['brand_names'] : [];
         $requestedLabelCounts = $_POST['label_counts'] ?? [];
         $rawItemIds = $_POST['item_ids'] ?? [];
+        if (!empty($_POST['label_items_json']) && is_string($_POST['label_items_json'])) {
+            $decodedItems = json_decode($_POST['label_items_json'], true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decodedItems)) {
+                $this->failProductAddingLabel($billId, 'Submitted label selection payload was invalid. Please try again.');
+                return;
+            }
+            $rawItemIds = [];
+            $requestedLabelCounts = [];
+            $requestedBrandNames = [];
+            foreach ($decodedItems as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $eid = (int)($entry['id'] ?? 0);
+                if ($eid <= 0) {
+                    continue;
+                }
+                $rawItemIds[] = $eid;
+                if (isset($entry['count'])) {
+                    $requestedLabelCounts[$eid] = $entry['count'];
+                }
+                if (isset($entry['brand_name']) && is_string($entry['brand_name'])) {
+                    $requestedBrandNames[$eid] = $entry['brand_name'];
+                }
+            }
+        }
         if (!is_array($rawItemIds)) {
             $rawItemIds = [$rawItemIds];
         }
@@ -642,8 +674,9 @@ class LabelController extends Controller {
             $this->failProductAddingLabel($billId, 'Choose one or more valid Product Adding lines to print labels.');
             return;
         }
-        if (count($itemIds) > 100) {
-            $this->failProductAddingLabel($billId, 'Select no more than 100 Product Adding lines for one print.');
+        $maxLines = self::getBulkMaxLines();
+        if (count($itemIds) > $maxLines) {
+            $this->failProductAddingLabel($billId, "Select no more than {$maxLines} Product Adding lines for one print.");
             return;
         }
         if (!is_array($requestedLabelCounts)) {
@@ -901,70 +934,118 @@ class LabelController extends Controller {
         }
 
         try {
+            VariantLabelPriceSnapshotService::ensureSchema();
             DB::beginTransaction();
+
+            $pdo = DB::pdo();
+            $snapshotStmt = $pdo->prepare(
+                'UPDATE `variants`
+                 SET label_price_snapshot = COALESCE(label_price_snapshot, ?),
+                     label_mrp_snapshot = COALESCE(label_mrp_snapshot, ?)
+                 WHERE id = ? AND concern_id = ?'
+            );
+            $updatePbiBrandStmt = $pdo->prepare(
+                'UPDATE purchase_bill_items SET brand_name = ? WHERE id = ? AND concern_id = ?'
+            );
+            $updateVarBrandStmt = $pdo->prepare(
+                'UPDATE variants SET brand_id = ? WHERE id = ? AND concern_id = ?'
+            );
+
+            $brandCache = [];
+            $hasSelectedBrand = false;
+            foreach ($labelJobs as $lj) {
+                if ($lj['selected_brand'] !== '' && mb_strlen($lj['selected_brand']) <= 100) {
+                    $hasSelectedBrand = true;
+                    break;
+                }
+            }
+            if ($hasSelectedBrand) {
+                $allBrands = DB::fetchAll('SELECT id, name, status FROM brands ORDER BY concern_id IS NULL DESC, id ASC');
+                foreach ($allBrands as $br) {
+                    $bk = mb_strtolower(trim((string)($br['name'] ?? '')), 'UTF-8');
+                    if ($bk !== '' && !isset($brandCache[$bk])) {
+                        $brandCache[$bk] = [
+                            'id' => (int)$br['id'],
+                            'status' => (string)($br['status'] ?? 'active'),
+                        ];
+                    }
+                }
+            }
+
+            $userId = Auth::id();
+            $capturedVariantKeys = [];
             foreach ($labelJobs as $labelJob) {
                 if (!empty($labelJob['variant_id'])) {
-                    VariantLabelPriceSnapshotService::captureLabelPrices(
-                        (int)$labelJob['concern_id'],
-                        (int)$labelJob['variant_id'],
-                        (float)$labelJob['label_price'],
-                        (float)$labelJob['label_mrp']
-                    );
+                    $vk = (int)$labelJob['concern_id'] . ':' . (int)$labelJob['variant_id'];
+                    if (!isset($capturedVariantKeys[$vk])) {
+                        $lp = max(0.0, round((float)$labelJob['label_price'], 2));
+                        $lm = max(0.0, round((float)$labelJob['label_mrp'], 2));
+                        $snapshotStmt->execute([
+                            $lp > 0 ? $lp : null,
+                            $lm > 0 ? $lm : null,
+                            (int)$labelJob['variant_id'],
+                            (int)$labelJob['concern_id'],
+                        ]);
+                        $capturedVariantKeys[$vk] = true;
+                    }
                 }
                 $requestedBrandName = $labelJob['selected_brand'];
                 $requestedBrandId = null;
                 if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
-                    $existingBrand = DB::fetch(
-                        "SELECT id, status FROM brands WHERE LOWER(name) = LOWER(?) ORDER BY concern_id IS NULL DESC LIMIT 1",
-                        [$requestedBrandName]
-                    );
-                    if ($existingBrand) {
-                        $requestedBrandId = (int)$existingBrand['id'];
-                        if (($existingBrand['status'] ?? 'active') !== 'active') {
+                    $bk = mb_strtolower($requestedBrandName, 'UTF-8');
+                    if (isset($brandCache[$bk])) {
+                        $requestedBrandId = $brandCache[$bk]['id'];
+                        if ($brandCache[$bk]['status'] !== 'active') {
                             DB::query("UPDATE brands SET status = 'active', name = ? WHERE id = ?", [$requestedBrandName, $requestedBrandId]);
+                            $brandCache[$bk]['status'] = 'active';
                         }
                     } else {
                         DB::query("INSERT INTO brands (concern_id, name, status) VALUES (NULL, ?, 'active')", [$requestedBrandName]);
                         $requestedBrandId = (int)DB::lastInsertId();
+                        $brandCache[$bk] = ['id' => $requestedBrandId, 'status' => 'active'];
                     }
-                }
-                if ($requestedBrandName !== '' && mb_strlen($requestedBrandName) <= 100) {
+
                     if (!empty($labelJob['item_id'])) {
-                        DB::query(
-                            "UPDATE purchase_bill_items SET brand_name = ? WHERE id = ? AND concern_id = ?",
-                            [$requestedBrandName, (int)$labelJob['item_id'], (int)$labelJob['concern_id']]
-                        );
+                        $updatePbiBrandStmt->execute([$requestedBrandName, (int)$labelJob['item_id'], (int)$labelJob['concern_id']]);
                     }
                     if ($requestedBrandId !== null && !empty($labelJob['variant_id'])) {
-                        DB::query(
-                            "UPDATE variants SET brand_id = ? WHERE id = ? AND concern_id = ?",
-                            [$requestedBrandId, (int)$labelJob['variant_id'], (int)$labelJob['concern_id']]
-                        );
+                        $updateVarBrandStmt->execute([$requestedBrandId, (int)$labelJob['variant_id'], (int)$labelJob['concern_id']]);
                     }
+                }
+            }
+
+            $firstJobId = 0;
+            foreach (array_chunk($labelJobs, 100) as $chunk) {
+                $placeholders = [];
+                $params = [];
+                foreach ($chunk as $labelJob) {
+                    $placeholders[] = "(?, ?, 'product_adding', ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
+                    $params[] = $labelJob['concern_id'];
+                    $params[] = $labelJob['label_type'];
+                    $params[] = $labelJob['item_id'];
+                    $params[] = $labelJob['variant_id'];
+                    $params[] = $labelJob['item_title'];
+                    $params[] = $labelJob['item_code'];
+                    $params[] = $labelJob['print_brand'];
+                    $params[] = $labelJob['qr_payload'];
+                    $params[] = $labelJob['qty'];
+                    $params[] = $userId;
                 }
                 DB::query(
                     "INSERT INTO label_jobs (concern_id, label_type, source_module, ref_id, variant_id, item_title, item_code, brand_name, qr_payload, qty, printed_by, created_at)
-                     VALUES (?, ?, 'product_adding', ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [
-                        $labelJob['concern_id'],
-                        $labelJob['label_type'],
-                        $labelJob['item_id'],
-                        $labelJob['variant_id'],
-                        $labelJob['item_title'],
-                        $labelJob['item_code'],
-                        $labelJob['print_brand'],
-                        $labelJob['qr_payload'],
-                        $labelJob['qty'],
-                        Auth::id(),
-                    ]
+                     VALUES " . implode(', ', $placeholders),
+                    $params
                 );
-                $jobId = (int)DB::lastInsertId();
-                AuditLog::log('GENERATE_LABELS', 'label_jobs', $jobId, null, [
-                    'label_type' => $labelJob['label_type'],
-                    'item_title' => $labelJob['item_title'],
-                    'item_code' => $labelJob['item_code'],
-                    'qty' => $labelJob['qty'],
-                    'qr_payload' => $labelJob['qr_payload'],
+                if ($firstJobId === 0) {
+                    $firstJobId = (int)DB::lastInsertId();
+                }
+            }
+
+            if ($firstJobId > 0) {
+                AuditLog::log('GENERATE_LABELS', 'label_jobs', $firstJobId, null, [
+                    'bill_id' => $billId,
+                    'line_count' => count($labelJobs),
+                    'total_qty' => $totalCopies,
                 ]);
             }
             DB::commit();
@@ -2591,8 +2672,9 @@ class LabelController extends Controller {
             $billNo = '';
 
             if ($isProductAddingRequest && $selectedItemIds) {
-                if ($billId <= 0 || count($selectedItemIds) > 100) {
-                    throw new Exception('Choose up to 100 valid Product Adding lines from this bill.');
+                $maxLines = self::getBulkMaxLines();
+                if ($billId <= 0 || count($selectedItemIds) > $maxLines) {
+                    throw new Exception("Choose up to {$maxLines} valid Product Adding lines from this bill.");
                 }
 
                 $placeholders = implode(',', array_fill(0, count($selectedItemIds), '?'));
@@ -2617,7 +2699,7 @@ class LabelController extends Controller {
                 $hasRolls = false;
                 $hasOtherItems = false;
                 $hasFinishedGoods = false;
-                $stockQuantities = [];
+                $overrideEntries = [];
                 foreach ($selectedItems as $selectedItem) {
                     if (($selectedItem['inward_status'] ?? 'pending') === 'completed') {
                         throw new Exception("'{$selectedItem['item_name']}' has already been added to stock. Remove it from the selection and try again.");
@@ -2625,28 +2707,71 @@ class LabelController extends Controller {
                     if ($selectedItem['section_type'] === 'finished_goods' && empty($selectedItem['variant_id'])) {
                         throw new Exception("Finished good '{$selectedItem['item_name']}' must be mapped to a catalog variant before adding it to stock.");
                     }
-                    $this->assertProductAddingLabelsGenerated((int)$selectedItem['id']);
-                    $stockQuantities[(int)$selectedItem['id']] = (float)$selectedItem['qty'];
+                    $overrideEntries[] = [
+                        'item' => $selectedItem,
+                        'quantity' => (float)$selectedItem['qty'],
+                    ];
                     $hasRolls = $hasRolls || $selectedItem['section_type'] === 'rolls';
                     $hasOtherItems = $hasOtherItems || $selectedItem['section_type'] === 'garment_other';
                     $hasFinishedGoods = $hasFinishedGoods || $selectedItem['section_type'] === 'finished_goods';
                 }
 
+                // Batch-verify label generation for all selected lines in 2 queries
+                $this->assertProductAddingLabelsGeneratedBatch($concernId, $selectedItems);
+
+                // Batch-save inward quantity overrides
+                $overrideMap = PurchaseStockItemOverrideService::saveInwardQuantitiesBatch($concernId, $overrideEntries, Auth::id());
+
+                // Prepare finished-goods stock movements (skipping any already-recorded ledger rows)
+                $fgItems = [];
+                $fgItemIds = [];
                 foreach ($selectedItems as $selectedItem) {
-                    $itemId = (int)$selectedItem['id'];
-                    $stockQuantity = $stockQuantities[$itemId];
-                    PurchaseStockItemOverrideService::saveInwardQuantity($selectedItem, $stockQuantity, Auth::id());
-                    $selectedItem['qty'] = $stockQuantity;
-                    DB::query(
-                        "UPDATE purchase_bill_items SET inward_status = 'completed' WHERE id = ? AND purchase_bill_id = ?",
-                        [$itemId, $billId]
-                    );
-                    if ($selectedItem['section_type'] === 'rolls') {
-                        $hasRolls = true;
-                    } elseif ($selectedItem['section_type'] === 'finished_goods') {
-                        $this->inwardProductAddingFinishedGood($concernId, $selectedItem, $billNo);
+                    if ($selectedItem['section_type'] === 'finished_goods') {
+                        $fgItems[] = $selectedItem;
+                        $fgItemIds[] = (int)$selectedItem['id'];
                     }
                 }
+                if (!empty($fgItems)) {
+                    $fgPlaceholders = implode(',', array_fill(0, count($fgItemIds), '?'));
+                    $existingLedgerRows = DB::fetchAll(
+                        "SELECT ref_id, variant_id FROM stock_ledger
+                         WHERE concern_id = ? AND ref_module = 'Purchase Inward Item' AND ref_id IN ({$fgPlaceholders})",
+                        array_merge([$concernId], $fgItemIds)
+                    );
+                    $existingLedgerMap = [];
+                    foreach ($existingLedgerRows as $elr) {
+                        $existingLedgerMap[(int)$elr['ref_id'] . ':' . (int)$elr['variant_id']] = true;
+                    }
+                    $fgMovements = [];
+                    foreach ($fgItems as $fgItem) {
+                        $fid = (int)$fgItem['id'];
+                        $fvid = (int)$fgItem['variant_id'];
+                        $qty = isset($overrideMap[$fid]['qty']) ? (float)$overrideMap[$fid]['qty'] : (float)$fgItem['qty'];
+                        if (isset($existingLedgerMap["{$fid}:{$fvid}"]) && (string)($fgItem['inward_status'] ?? 'pending') === 'completed') {
+                            continue;
+                        }
+                        $fgMovements[] = [
+                            'variant_id' => $fvid,
+                            'location' => 'Main Store',
+                            'qty_in' => $qty,
+                            'ref_module' => 'Purchase Inward Item',
+                            'ref_id' => $fid,
+                            'note' => "Product Adding item '{$fgItem['item_name']}' inward from Bill #{$billNo}",
+                        ];
+                    }
+                    if (!empty($fgMovements)) {
+                        StockService::inwardBatch($concernId, $fgMovements, Auth::id());
+                    }
+                }
+
+                // Mark selected items completed only after stock movements succeed
+                $selectedIdList = array_map(static fn(array $s): int => (int)$s['id'], $selectedItems);
+                $updPlaceholders = implode(',', array_fill(0, count($selectedIdList), '?'));
+                DB::query(
+                    "UPDATE purchase_bill_items SET inward_status = 'completed'
+                     WHERE purchase_bill_id = ? AND id IN ({$updPlaceholders})",
+                    array_merge([$billId], $selectedIdList)
+                );
 
                 if ($hasRolls) {
                     RollRegistryService::syncForBill($concernId, $billId);
@@ -2949,6 +3074,16 @@ class LabelController extends Controller {
         PurchaseBillSourceService::ensureSchema();
         $billId = (int)($_POST['bill_id'] ?? 0);
         $rawItemIds = $_POST['item_ids'] ?? [];
+        if (!empty($_POST['item_ids_json']) && is_string($_POST['item_ids_json'])) {
+            $decodedIds = json_decode($_POST['item_ids_json'], true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decodedIds)) {
+                $this->flash('error', 'Submitted stock item selection payload was invalid. Please try again.');
+                $this->redirect($billId > 0 ? '/m/product_adding?bill_id=' . $billId : '/m/product_adding');
+                return;
+            }
+            $rawItemIds = $decodedIds;
+            $_POST['item_ids'] = $decodedIds;
+        }
         if (!is_array($rawItemIds)) {
             $rawItemIds = [];
         }
@@ -2960,8 +3095,9 @@ class LabelController extends Controller {
             static fn(int $id): bool => $id > 0
         )));
         $cid = Auth::concernId();
-        if ($billId <= 0 || !$itemIds || count($itemIds) > 100) {
-            $this->flash('error', 'Choose up to 100 valid Product Adding lines to add to stock.');
+        $maxLines = self::getBulkMaxLines();
+        if ($billId <= 0 || !$itemIds || count($itemIds) > $maxLines) {
+            $this->flash('error', "Choose up to {$maxLines} valid Product Adding lines to add to stock.");
             $this->redirect($billId > 0 ? '/m/product_adding?bill_id=' . $billId : '/m/product_adding');
             return;
         }
@@ -3254,6 +3390,57 @@ class LabelController extends Controller {
         );
         if ($lineCount === 0) {
             throw new Exception("Purchase Bill '{$billNo}' has no items to add to stock.");
+        }
+    }
+
+    private function assertProductAddingLabelsGeneratedBatch(int $concernId, array $selectedItems): void
+    {
+        if (empty($selectedItems)) {
+            return;
+        }
+        $itemIds = array_values(array_unique(array_map(
+            static fn(array $s): int => (int)$s['id'],
+            $selectedItems
+        )));
+        $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
+
+        $baselineMap = [];
+        if (\App\Core\SchemaGuard::isReady('purchase_stock_override')) {
+            $overrideRows = DB::fetchAll(
+                "SELECT purchase_bill_item_id, COALESCE(label_job_baseline_id, 0) AS label_job_baseline_id
+                 FROM purchase_stock_item_overrides
+                 WHERE concern_id = ? AND purchase_bill_item_id IN ({$placeholders})",
+                array_merge([$concernId], $itemIds)
+            );
+            foreach ($overrideRows as $or) {
+                $baselineMap[(int)$or['purchase_bill_item_id']] = (int)$or['label_job_baseline_id'];
+            }
+        }
+
+        $jobRows = DB::fetchAll(
+            "SELECT lj.ref_id, lj.label_type, lj.id, lj.qty
+             FROM label_jobs lj
+             WHERE lj.concern_id = ? AND lj.source_module = 'product_adding'
+               AND lj.ref_id IN ({$placeholders})
+             ORDER BY lj.id DESC",
+            array_merge([$concernId], $itemIds)
+        );
+        $latestJobByKey = [];
+        foreach ($jobRows as $jr) {
+            $key = (int)$jr['ref_id'] . ':' . (string)$jr['label_type'];
+            if (!isset($latestJobByKey[$key])) {
+                $latestJobByKey[$key] = ['id' => (int)$jr['id'], 'qty' => (int)$jr['qty']];
+            }
+        }
+
+        foreach ($selectedItems as $item) {
+            $iid = (int)$item['id'];
+            $labelType = ($item['section_type'] ?? '') === 'finished_goods' ? 'purchase_fg' : 'purchase_raw';
+            $baselineId = $baselineMap[$iid] ?? 0;
+            $job = $latestJobByKey["{$iid}:{$labelType}"] ?? null;
+            if (!$job || $job['id'] <= $baselineId || $job['qty'] < 1) {
+                throw new Exception('Print at least one label for this Product Adding line before adding it to stock.');
+            }
         }
     }
 

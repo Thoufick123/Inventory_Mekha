@@ -206,6 +206,154 @@ class StockService {
     }
 
     /**
+     * Atomically inward multiple stock movements in a single batch inside a transaction,
+     * preserving individual stock_ledger entries, deterministic FOR UPDATE locking,
+     * variant valuation snapshots, and exact stock balance calculations.
+     *
+     * @param int $concernId
+     * @param array<int, array{variant_id:int, location?:string, qty_in:float, ref_module:string, ref_id:?int, note?:?string}> $movements
+     * @param int|null $userId
+     * @throws Exception
+     */
+    public static function inwardBatch(int $concernId, array $movements, ?int $userId = null): void {
+        if (empty($movements)) {
+            return;
+        }
+        $userId = $userId ?? Auth::id();
+        self::ensureLedgerValuationSchema();
+
+        $variantIds = [];
+        $byLocation = [];
+        foreach ($movements as $m) {
+            $vid = (int)($m['variant_id'] ?? 0);
+            $qtyIn = (float)($m['qty_in'] ?? 0);
+            $loc = trim((string)($m['location'] ?? '')) ?: 'Main Store';
+            if ($vid <= 0 || $qtyIn <= 0) {
+                throw new Exception("At least one of qtyIn or qtyOut must be greater than zero.");
+            }
+            $variantIds[$vid] = $vid;
+            $byLocation[$loc][$vid] = true;
+        }
+
+        DB::transaction(static function () use ($concernId, $movements, $variantIds, $byLocation, $userId): void {
+            // 1. Preload all variants
+            $vIds = array_values($variantIds);
+            sort($vIds);
+            $vPlaceholders = implode(',', array_fill(0, count($vIds), '?'));
+            $varRows = DB::fetchAll(
+                "SELECT id, name, product_code, cost_price, price, mrp FROM variants WHERE id IN ({$vPlaceholders})",
+                $vIds
+            );
+            $variantsById = [];
+            foreach ($varRows as $vr) {
+                $variantsById[(int)$vr['id']] = $vr;
+            }
+            foreach ($vIds as $vid) {
+                if (!isset($variantsById[$vid])) {
+                    throw new Exception("Variant #{$vid} not found.");
+                }
+            }
+
+            // 2. Lock stocks rows in deterministic (location, variant_id) order and preload current qty
+            ksort($byLocation);
+            $stockMap = [];
+            foreach ($byLocation as $loc => $locVidsMap) {
+                $locVids = array_keys($locVidsMap);
+                sort($locVids);
+                $lPlaceholders = implode(',', array_fill(0, count($locVids), '?'));
+                $lockedRows = DB::fetchAll(
+                    "SELECT variant_id, qty FROM stocks
+                     WHERE concern_id = ? AND location = ? AND variant_id IN ({$lPlaceholders})
+                     ORDER BY variant_id ASC FOR UPDATE",
+                    array_merge([$concernId, $loc], $locVids)
+                );
+                foreach ($lockedRows as $lr) {
+                    $stockMap[$loc][(int)$lr['variant_id']] = [
+                        'exists' => true,
+                        'qty' => (float)$lr['qty'],
+                    ];
+                }
+            }
+
+            // 3. Compute new balances and prepare stocks updates/inserts + individual ledger rows
+            $pdo = DB::pdo();
+            $updateStockStmt = $pdo->prepare(
+                "UPDATE stocks SET qty = ?, updated_at = NOW() WHERE concern_id = ? AND variant_id = ? AND location = ?"
+            );
+            $insertStockStmt = $pdo->prepare(
+                "INSERT INTO stocks (concern_id, variant_id, location, qty, updated_at) VALUES (?, ?, ?, ?, NOW())"
+            );
+
+            $ledgerRows = [];
+            $finalStockOps = [];
+            foreach ($movements as $m) {
+                $vid = (int)$m['variant_id'];
+                $loc = trim((string)($m['location'] ?? '')) ?: 'Main Store';
+                $qtyIn = (float)$m['qty_in'];
+                $var = $variantsById[$vid];
+
+                $exists = !empty($stockMap[$loc][$vid]['exists']);
+                $currentQty = $exists ? (float)$stockMap[$loc][$vid]['qty'] : 0.00;
+                $newQty = $currentQty + $qtyIn;
+
+                $stockMap[$loc][$vid] = [
+                    'exists' => true,
+                    'qty' => $newQty,
+                ];
+                $finalStockOps["{$loc}\0{$vid}"] = [
+                    'loc' => $loc,
+                    'vid' => $vid,
+                    'qty' => $newQty,
+                    'was_existing' => $exists && !isset($finalStockOps["{$loc}\0{$vid}"]) ? true : ($finalStockOps["{$loc}\0{$vid}"]['was_existing'] ?? false),
+                ];
+
+                $ledgerRows[] = [
+                    $concernId,
+                    $vid,
+                    $loc,
+                    $qtyIn,
+                    0.00,
+                    (float)$var['cost_price'],
+                    (float)$var['mrp'],
+                    (float)$var['price'],
+                    (string)$m['ref_module'],
+                    $m['ref_id'] ?? null,
+                    $m['note'] ?? null,
+                    $userId,
+                ];
+            }
+
+            foreach ($finalStockOps as $op) {
+                if ($op['was_existing']) {
+                    $updateStockStmt->execute([$op['qty'], $concernId, $op['vid'], $op['loc']]);
+                } else {
+                    $insertStockStmt->execute([$concernId, $op['vid'], $op['loc'], $op['qty']]);
+                }
+            }
+
+            // 4. Chunked multi-row insert into immutable stock_ledger
+            foreach (array_chunk($ledgerRows, 100) as $chunk) {
+                $placeholders = implode(', ', array_fill(0, count($chunk), '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())'));
+                $flat = [];
+                foreach ($chunk as $lr) {
+                    array_push($flat, ...$lr);
+                }
+                DB::query(
+                    "INSERT INTO stock_ledger
+                        (concern_id, variant_id, location, qty_in, qty_out, unit_cost, mrp, selling_price, ref_module, ref_id, note, created_by, created_at)
+                     VALUES {$placeholders}",
+                    $flat
+                );
+            }
+
+            AuditLog::log('STOCK_MOVE_BATCH', 'stocks', $concernId, null, [
+                'movement_count' => count($movements),
+                'ref_module' => $movements[0]['ref_module'] ?? 'Purchase Inward Item',
+            ]);
+        });
+    }
+
+    /**
      * Acquire FOR UPDATE locks on multiple stocks rows in deterministic
      * (concern_id, variant_id, location) order to prevent multi-row deadlocks.
      *

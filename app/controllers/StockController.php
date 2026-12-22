@@ -1707,6 +1707,176 @@ class StockController extends Controller {
         $this->changeStockQuantity(true);
     }
 
+    public function bulkDeleteStockLines(): void
+    {
+        ModuleGuard::enforce('stocks', 'delete');
+        $this->validateCsrf();
+
+        try {
+            $rawJson = $_POST['items_json'] ?? '';
+            if (!is_string($rawJson) || trim($rawJson) === '') {
+                throw new \InvalidArgumentException('No stock lines selected.');
+            }
+            $decoded = json_decode($rawJson, true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded) || empty($decoded)) {
+                throw new \InvalidArgumentException('Invalid stock line selection.');
+            }
+
+            $isSuperAdmin = Auth::isSuperAdmin();
+            $sessionConcernId = Auth::concernId();
+            $targets = [];
+            foreach ($decoded as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $vid = filter_var($entry['variant_id'] ?? null, FILTER_VALIDATE_INT);
+                $cid = filter_var($entry['concern_id'] ?? null, FILTER_VALIDATE_INT);
+                $loc = is_string($entry['location'] ?? null) ? trim($entry['location']) : '';
+                if (!$isSuperAdmin) {
+                    if (!$sessionConcernId || ($cid && (int)$cid !== (int)$sessionConcernId)) {
+                        throw new \RuntimeException('Cross-concern stock deletion is not permitted.');
+                    }
+                    $cid = (int)$sessionConcernId;
+                }
+                if (!$vid || $vid < 1 || !$cid || $cid < 1 || $loc === '' || strlen($loc) > 50) {
+                    throw new \InvalidArgumentException('One or more selected stock lines are invalid.');
+                }
+                $key = "{$cid}\0{$vid}\0{$loc}";
+                $targets[$key] = [
+                    'concern_id' => (int)$cid,
+                    'variant_id' => (int)$vid,
+                    'location'   => $loc,
+                ];
+            }
+            if (empty($targets)) {
+                throw new \InvalidArgumentException('No valid stock lines selected.');
+            }
+
+            $orderedTargets = array_values($targets);
+            usort($orderedTargets, static function (array $a, array $b): int {
+                if ($a['concern_id'] !== $b['concern_id']) {
+                    return $a['concern_id'] <=> $b['concern_id'];
+                }
+                if ($a['variant_id'] !== $b['variant_id']) {
+                    return $a['variant_id'] <=> $b['variant_id'];
+                }
+                return strcmp($a['location'], $b['location']);
+            });
+
+            DB::beginTransaction();
+            $zeroedCount = 0;
+            $affectedVariants = [];
+            $userId = Auth::id();
+
+            foreach ($orderedTargets as $t) {
+                $concernId = $t['concern_id'];
+                $variantId = $t['variant_id'];
+                $location = $t['location'];
+
+                $stock = DB::fetch(
+                    "SELECT s.qty,
+                            (SELECT inbound.ref_module
+                             FROM stock_ledger inbound
+                             WHERE inbound.concern_id = s.concern_id
+                               AND inbound.variant_id = s.variant_id
+                               AND inbound.location = s.location
+                               AND inbound.qty_in > 0
+                             ORDER BY inbound.id DESC
+                             LIMIT 1) AS latest_inbound_module
+                     FROM stocks s
+                     JOIN variants v ON v.id = s.variant_id
+                     WHERE s.concern_id = ? AND s.variant_id = ? AND s.location = ?
+                     FOR UPDATE",
+                    [$concernId, $variantId, $location]
+                );
+                if (!$stock) {
+                    continue;
+                }
+
+                $currentQuantity = (float)$stock['qty'];
+                if ($currentQuantity > 0.00001) {
+                    $refModule = $this->stockAdjustmentModule((string)$stock['latest_inbound_module'], $concernId, $variantId);
+                    StockService::move(
+                        $concernId,
+                        $variantId,
+                        $location,
+                        0.0,
+                        $currentQuantity,
+                        $refModule,
+                        null,
+                        "Bulk live stock line removed; balance adjusted from {$currentQuantity} to zero.",
+                        $userId
+                    );
+                }
+                $zeroedCount++;
+                $affectedVariants["{$concernId}\0{$variantId}"] = [$concernId, $variantId];
+            }
+
+            if ($zeroedCount === 0) {
+                throw new \RuntimeException('None of the selected stock lines were found.');
+            }
+
+            $affectedBillIds = [];
+            foreach ($affectedVariants as [$concernId, $variantId]) {
+                $remainingStock = (float)(DB::fetchValue(
+                    'SELECT COALESCE(SUM(qty), 0) FROM stocks WHERE concern_id = ? AND variant_id = ?',
+                    [$concernId, $variantId]
+                ) ?? 0);
+                if ($remainingStock <= 0.0001) {
+                    $affectedItems = DB::fetchAll(
+                        "SELECT id, purchase_bill_id
+                         FROM purchase_bill_items
+                         WHERE concern_id = ? AND variant_id = ? AND inward_status = 'completed'",
+                        [$concernId, $variantId]
+                    );
+                    if (!empty($affectedItems)) {
+                        DB::query(
+                            "UPDATE purchase_bill_items
+                             SET inward_status = 'pending'
+                             WHERE concern_id = ? AND variant_id = ? AND inward_status = 'completed'",
+                            [$concernId, $variantId]
+                        );
+                        foreach ($affectedItems as $row) {
+                            $bid = (int)($row['purchase_bill_id'] ?? 0);
+                            if ($bid > 0) {
+                                $affectedBillIds[$bid] = $bid;
+                            }
+                        }
+                    }
+                }
+            }
+
+            foreach ($affectedBillIds as $affectedBillId) {
+                $counts = DB::fetch(
+                    "SELECT COUNT(*) AS total_cnt,
+                            SUM(CASE WHEN inward_status = 'completed' THEN 1 ELSE 0 END) AS completed_cnt
+                     FROM purchase_bill_items
+                     WHERE purchase_bill_id = ?",
+                    [$affectedBillId]
+                );
+                $totalCnt = (int)($counts['total_cnt'] ?? 0);
+                $completedCnt = (int)($counts['completed_cnt'] ?? 0);
+                $newBillStatus = $totalCnt > 0 && $completedCnt >= $totalCnt
+                    ? 'completed'
+                    : ($completedCnt > 0 ? 'partial' : 'pending');
+                DB::query(
+                    'UPDATE purchase_bills SET inward_status = ? WHERE id = ?',
+                    [$newBillStatus, $affectedBillId]
+                );
+            }
+
+            DB::commit();
+            $this->flash('success', "{$zeroedCount} stock line(s) were zeroed. Their movement history remains in the stock ledger.");
+        } catch (\Throwable $e) {
+            if (DB::pdo()->inTransaction()) {
+                DB::rollBack();
+            }
+            $this->flash('error', 'Unable to bulk delete stock lines: ' . $e->getMessage());
+        }
+
+        $this->redirect('/m/stocks');
+    }
+
     private function changeStockQuantity(bool $remove): void
     {
         ModuleGuard::enforce('stocks', $remove ? 'delete' : 'edit');

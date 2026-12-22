@@ -446,13 +446,13 @@ $formatCashDenomination = static function ($value): string {
                                                         <i class="bi bi-eye"></i>
                                                     </button>
                                                     <?php endif; ?>
-                                                    <?php if (\App\Core\Auth::can('expense', 'edit') || \App\Core\Auth::can('cash_flow', 'edit')): ?>
+                                                    <?php if (\App\Core\Auth::can('expense', 'edit')): ?>
                                                     <button type="button" class="btn btn-outline-primary cf-action-btn" title="Edit"
                                                         onclick='openEditExpenseModal(<?= json_encode($ledgerExpense, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
                                                     <?php endif; ?>
-                                                    <?php if (\App\Core\Auth::can('expense', 'delete') || \App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                                    <?php if (\App\Core\Auth::can('expense', 'delete')): ?>
                                                     <form action="<?= \App\Core\Controller::url('/m/expense/delete') ?>" method="POST" class="d-inline"
                                                         onsubmit="return confirm('Delete this expense record and reverse its ledger entry?');">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">

@@ -190,6 +190,124 @@ class PurchaseStockItemOverrideService {
         );
     }
 
+    /**
+     * Batch-load and persist inward quantities for multiple purchase bill items,
+     * preserving exact per-item validation, override precedence, and audit timestamps.
+     *
+     * @param int $concernId
+     * @param array<int, array{item: array, quantity: float}> $entries
+     * @param int|null $userId
+     * @return array<int, array> Override rows keyed by purchase_bill_item_id
+     */
+    public static function saveInwardQuantitiesBatch(int $concernId, array $entries, ?int $userId): array {
+        if ($concernId <= 0 || empty($entries)) {
+            return [];
+        }
+        self::initTable();
+
+        $itemIds = [];
+        foreach ($entries as $entry) {
+            $item = $entry['item'] ?? [];
+            $itemId = (int)($item['id'] ?? 0);
+            $itemConcernId = (int)($item['concern_id'] ?? 0);
+            $qty = round((float)($entry['quantity'] ?? 0), 2);
+            if ($itemConcernId !== $concernId || $itemId <= 0 || $qty <= 0) {
+                throw new \InvalidArgumentException('A valid purchase line and positive inward quantity are required.');
+            }
+            $itemIds[] = $itemId;
+        }
+        $itemIds = array_values(array_unique($itemIds));
+        $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
+        $existingRows = DB::fetchAll(
+            "SELECT * FROM purchase_stock_item_overrides
+             WHERE concern_id = ? AND purchase_bill_item_id IN ({$placeholders})",
+            array_merge([$concernId], $itemIds)
+        );
+        $existingByItemId = [];
+        foreach ($existingRows as $row) {
+            $existingByItemId[(int)$row['purchase_bill_item_id']] = $row;
+        }
+
+        $pdo = DB::pdo();
+        $updateStmt = $pdo->prepare(
+            "UPDATE purchase_stock_item_overrides
+             SET qty = ?, total_value = ?, updated_by = ?
+             WHERE concern_id = ? AND purchase_bill_item_id = ?"
+        );
+        $toInsert = [];
+        $resultByItemId = $existingByItemId;
+
+        foreach ($entries as $entry) {
+            $item = $entry['item'];
+            $itemId = (int)$item['id'];
+            $sectionType = (string)($item['section_type'] ?? '');
+            $quantity = round((float)$entry['quantity'], 2);
+
+            if (isset($existingByItemId[$itemId])) {
+                $existing = $existingByItemId[$itemId];
+                if ($existing['section_type'] !== $sectionType) {
+                    throw new \RuntimeException('The stock override section does not match the purchase line.');
+                }
+                $unitPrice = (float)$existing['unit_price'];
+                $totalValue = round($quantity * $unitPrice, 2);
+                $updateStmt->execute([$quantity, $totalValue, $userId, $concernId, $itemId]);
+                $resultByItemId[$itemId]['qty'] = $quantity;
+                $resultByItemId[$itemId]['total_value'] = $totalValue;
+            } else {
+                $unitPrice = (float)($item['unit_price'] ?? 0);
+                $totalValue = round($quantity * $unitPrice, 2);
+                $rowParams = [
+                    $concernId,
+                    $itemId,
+                    $sectionType,
+                    (string)($item['item_name'] ?? ''),
+                    (string)($item['item_code'] ?? ''),
+                    (string)($item['specification'] ?? ''),
+                    (string)($item['color'] ?? ''),
+                    (string)($item['unit'] ?? ''),
+                    $quantity,
+                    $unitPrice,
+                    (float)($item['mrp'] ?? 0),
+                    $totalValue,
+                    $userId,
+                ];
+                $toInsert[] = $rowParams;
+                $resultByItemId[$itemId] = [
+                    'concern_id' => $concernId,
+                    'purchase_bill_item_id' => $itemId,
+                    'section_type' => $sectionType,
+                    'item_name' => $rowParams[3],
+                    'item_code' => $rowParams[4],
+                    'specification' => $rowParams[5],
+                    'color' => $rowParams[6],
+                    'unit' => $rowParams[7],
+                    'qty' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'mrp' => $rowParams[10],
+                    'total_value' => $totalValue,
+                    'label_job_baseline_id' => 0,
+                ];
+            }
+        }
+
+        foreach (array_chunk($toInsert, 100) as $chunk) {
+            $rowPlaceholders = implode(', ', array_fill(0, count($chunk), '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'));
+            $flatParams = [];
+            foreach ($chunk as $rp) {
+                array_push($flatParams, ...$rp);
+            }
+            DB::query(
+                "INSERT INTO purchase_stock_item_overrides
+                    (concern_id, purchase_bill_item_id, section_type, item_name, item_code, specification, color, unit,
+                     qty, unit_price, mrp, total_value, label_job_baseline_id, updated_by)
+                 VALUES {$rowPlaceholders}",
+                $flatParams
+            );
+        }
+
+        return $resultByItemId;
+    }
+
     public static function saveItemOverride(
         int $concernId,
         int $itemId,

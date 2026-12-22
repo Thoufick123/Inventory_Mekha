@@ -939,8 +939,8 @@ if (selectAllCheckbox) {
         visibleCheckboxes.forEach(cb => {
             cb.checked = checked;
             if (checked) {
-                const item = { variantId: cb.dataset.variantId, concernId: cb.dataset.concernId, name: cb.dataset.variantName, price: cb.dataset.price, mrp: cb.dataset.mrp };
-                if (!selectedStockItems.find(i => i.variantId === item.variantId)) {
+                const item = { variantId: cb.dataset.variantId, concernId: cb.dataset.concernId, location: cb.dataset.location || 'Main Store', name: cb.dataset.variantName, price: cb.dataset.price, mrp: cb.dataset.mrp };
+                if (!selectedStockItems.find(i => i.variantId === item.variantId && i.concernId === item.concernId && i.location === item.location)) {
                     selectedStockItems.push(item);
                 }
             }
@@ -951,13 +951,13 @@ if (selectAllCheckbox) {
 
 document.querySelectorAll('.stock-row-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
-        const item = { variantId: cb.dataset.variantId, concernId: cb.dataset.concernId, name: cb.dataset.variantName, price: cb.dataset.price, mrp: cb.dataset.mrp };
+        const item = { variantId: cb.dataset.variantId, concernId: cb.dataset.concernId, location: cb.dataset.location || 'Main Store', name: cb.dataset.variantName, price: cb.dataset.price, mrp: cb.dataset.mrp };
         if (cb.checked) {
-            if (!selectedStockItems.find(i => i.variantId === item.variantId)) {
+            if (!selectedStockItems.find(i => i.variantId === item.variantId && i.concernId === item.concernId && i.location === item.location)) {
                 selectedStockItems.push(item);
             }
         } else {
-            selectedStockItems = selectedStockItems.filter(i => i.variantId !== item.variantId);
+            selectedStockItems = selectedStockItems.filter(i => !(i.variantId === item.variantId && i.concernId === item.concernId && i.location === item.location));
             if (selectAllCheckbox) selectAllCheckbox.checked = false;
         }
         updateBulkBar();
@@ -992,6 +992,43 @@ if (bulkPriceModal) {
             inp.type = 'hidden'; inp.name = 'variant_ids[]'; inp.value = item.variantId;
             container.appendChild(inp);
         });
+    });
+}
+
+// Populate bulk delete modal & guard double-submit
+const bulkDeleteModal = document.getElementById('bulkDeleteModal');
+if (bulkDeleteModal) {
+    bulkDeleteModal.addEventListener('show.bs.modal', () => {
+        const uniqueLines = [];
+        const seen = new Set();
+        selectedStockItems.forEach(i => {
+            const key = `${i.concernId}:${i.variantId}:${i.location || 'Main Store'}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueLines.push({
+                    concern_id: Number(i.concernId),
+                    variant_id: Number(i.variantId),
+                    location: i.location || 'Main Store'
+                });
+            }
+        });
+        document.getElementById('bulkDeleteCount').textContent = uniqueLines.length;
+        document.getElementById('bulkDeleteItemsJson').value = JSON.stringify(uniqueLines);
+    });
+}
+const bulkDeleteForm = document.getElementById('bulkDeleteForm');
+if (bulkDeleteForm) {
+    bulkDeleteForm.addEventListener('submit', event => {
+        if (bulkDeleteForm.dataset.submitting === '1') {
+            event.preventDefault();
+            return;
+        }
+        bulkDeleteForm.dataset.submitting = '1';
+        const btn = document.getElementById('bulkDeleteConfirmBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Deleting...';
+        }
     });
 }
 // ============ END BULK SELECT ============

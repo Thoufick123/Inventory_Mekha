@@ -14,7 +14,7 @@ class VariantAttributeService {
      * @param int $variantId
      * @param string|array|null $rawAttributes
      */
-    public static function syncFromAttributes(int $variantId, $rawAttributes): void {
+    public static function syncFromAttributes(int $variantId, $rawAttributes, bool $isNewVariant = false): void {
         if ($variantId <= 0) {
             return;
         }
@@ -22,7 +22,9 @@ class VariantAttributeService {
             ? $rawAttributes
             : json_decode((string)$rawAttributes, true);
 
-        DB::query("DELETE FROM `variant_attribute_values` WHERE `variant_id` = ?", [$variantId]);
+        if (!$isNewVariant) {
+            DB::query("DELETE FROM `variant_attribute_values` WHERE `variant_id` = ?", [$variantId]);
+        }
         if (!is_array($attrs) || empty($attrs)) {
             return;
         }
@@ -53,13 +55,24 @@ class VariantAttributeService {
             }
         }
 
-        foreach ($rows as $attrKey => $info) {
-            DB::query(
-                "INSERT INTO `variant_attribute_values` (`variant_id`, `attribute_key`, `attribute_value`, `is_custom`)
-                 VALUES (?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE `attribute_value` = VALUES(`attribute_value`), `is_custom` = VALUES(`is_custom`)",
-                [$variantId, substr($attrKey, 0, 100), substr($info['value'], 0, 255), $info['is_custom']]
-            );
+        if (empty($rows)) {
+            return;
         }
+
+        $placeholders = [];
+        $params = [];
+        foreach ($rows as $attrKey => $info) {
+            $placeholders[] = '(?, ?, ?, ?)';
+            $params[] = $variantId;
+            $params[] = substr($attrKey, 0, 100);
+            $params[] = substr($info['value'], 0, 255);
+            $params[] = $info['is_custom'];
+        }
+        DB::query(
+            "INSERT INTO `variant_attribute_values` (`variant_id`, `attribute_key`, `attribute_value`, `is_custom`)
+             VALUES " . implode(', ', $placeholders) . "
+             ON DUPLICATE KEY UPDATE `attribute_value` = VALUES(`attribute_value`), `is_custom` = VALUES(`is_custom`)",
+            $params
+        );
     }
 }

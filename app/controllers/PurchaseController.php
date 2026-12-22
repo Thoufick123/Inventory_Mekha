@@ -1604,6 +1604,16 @@ class PurchaseController extends Controller
         $rollsRaw = $_POST['rolls'] ?? [];
         $garmentOtherRaw = $_POST['garment_other'] ?? [];
         $finishedRaw = $_POST['finished_goods'] ?? [];
+        if (empty($finishedRaw) && !empty($_POST['finished_goods_json']) && is_string($_POST['finished_goods_json'])) {
+            $decodedFinished = json_decode($_POST['finished_goods_json'], true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decodedFinished)) {
+                $this->flash('error', 'Submitted product rows payload was invalid. Please try saving again.');
+                $this->redirect($createRedirect);
+                return;
+            }
+            $finishedRaw = $decodedFinished;
+            $_POST['finished_goods'] = $decodedFinished;
+        }
 
         $itemsToInsert = [];
         $totalAmount = 0.0;
@@ -2213,6 +2223,8 @@ class PurchaseController extends Controller
         }
 
         PurchaseBillSourceService::ensureSchema();
+        \App\Services\VariantService::beginBatchCache();
+        $refCache = $this->buildProductAddingReferenceCache($cid);
         DB::beginTransaction();
         try {
             $billNo = NumberSeries::getNext($cid, 'PO');
@@ -2223,7 +2235,8 @@ class PurchaseController extends Controller
                         $cid,
                         $item['catalog_draft'],
                         max(0.0, (float) ($item['purchase_cost'] ?? 0)),
-                        $catalogCache
+                        $catalogCache,
+                        $refCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
                     $item['variant_id'] = $mappedProduct['variant_id'];
@@ -2248,55 +2261,54 @@ class PurchaseController extends Controller
             );
             $billId = (int) DB::lastInsertId();
 
+            $insertItemStmt = DB::pdo()->prepare(
+                'INSERT INTO purchase_bill_items (
+                    concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
+                    hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
+                    gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
+                    photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $insertHsnStmt = DB::pdo()->prepare(
+                "INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, gst_rate, created_at) VALUES (?, 'HSN', ?, ?, ?, NOW())"
+            );
+
             foreach ($itemsToInsert as $item) {
-                DB::query(
-                    'INSERT INTO purchase_bill_items (
-                        concern_id, purchase_bill_id, variant_id, section_type, item_name, item_code,
-                        hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
-                        gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    [
-                        $cid,
-                        $billId,
-                        $item['variant_id'],
-                        $item['section_type'],
-                        $item['item_name'],
-                        $item['item_code'],
-                        $item['hsn_code'],
-                        $item['specification'],
-                        $item['color'],
-                        $item['pattern'],
-                        $item['designs_count'],
-                        $item['rq_qty'],
-                        $item['unit'],
-                        $item['gross_weight'],
-                        $item['net_weight'],
-                        $item['qty'],
-                        $inwardStatus,
-                        $item['unit_price'],
-                        $item['gst_rate'],
-                        $item['gst_type'],
-                        $item['tax_mode'],
-                        $item['total_price'],
-                        $item['tax_amount'],
-                        $item['photo_path'],
-                        $item['category_name'],
-                        $item['brand_name'] ?? null,
-                        $item['product_type'],
-                        $item['mrp'],
-                        $item['selling_price'],
-                        $item['purchase_date'] ?? null,
-                        $item['expiry_date'] ?? null,
-                    ]
-                );
+                $insertItemStmt->execute([
+                    $cid,
+                    $billId,
+                    !empty($item['catalog_id']) ? (int) $item['catalog_id'] : null,
+                    $item['variant_id'],
+                    $item['section_type'],
+                    $item['item_name'],
+                    $item['item_code'],
+                    $item['hsn_code'],
+                    $item['specification'],
+                    $item['color'],
+                    $item['pattern'],
+                    $item['designs_count'],
+                    $item['rq_qty'],
+                    $item['unit'],
+                    $item['gross_weight'],
+                    $item['net_weight'],
+                    $item['qty'],
+                    $inwardStatus,
+                    $item['unit_price'],
+                    $item['gst_rate'],
+                    $item['gst_type'],
+                    $item['tax_mode'],
+                    $item['total_price'],
+                    $item['tax_amount'],
+                    $item['photo_path'],
+                    $item['category_name'],
+                    $item['brand_name'] ?? null,
+                    $item['product_type'],
+                    $item['mrp'],
+                    $item['selling_price'],
+                    $item['purchase_date'] ?? null,
+                    $item['expiry_date'] ?? null,
+                ]);
                 $purchaseItemId = (int) DB::lastInsertId();
-                if (!empty($item['catalog_id'])) {
-                    DB::query(
-                        'UPDATE purchase_bill_items SET catalog_id = ? WHERE id = ?',
-                        [(int) $item['catalog_id'], $purchaseItemId]
-                    );
-                }
 
                 // If bill was directly marked completed upon creation, inward finished goods to stock ledger
                 if ($inwardStatus === 'completed' && !empty($item['variant_id']) && $item['section_type'] === 'finished_goods') {
@@ -2318,14 +2330,15 @@ class PurchaseController extends Controller
 
                 // Ensure newly recorded HSN code is preserved in HSN master for future use
                 if (!empty($item['hsn_code']) && $item['hsn_code'] !== '-') {
-                    $existingHsn = DB::fetchValue('SELECT id FROM hsn_masters WHERE hsn_code = ? AND (concern_id = ? OR concern_id IS NULL)', [$item['hsn_code'], $cid]);
-                    if (!$existingHsn) {
-                        DB::query("INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, gst_rate, created_at) VALUES (?, 'HSN', ?, ?, ?, NOW())", [
+                    $hsnKey = strtoupper(trim((string) $item['hsn_code']));
+                    if (!isset($refCache['hsn_all_codes'][$hsnKey])) {
+                        $insertHsnStmt->execute([
                             $cid,
                             $item['hsn_code'],
                             $item['item_name'] ?? 'Recorded HSN',
                             isset($item['gst_rate']) && $item['gst_rate'] !== '' ? $item['gst_rate'] : null
                         ]);
+                        $refCache['hsn_all_codes'][$hsnKey] = true;
                     }
                 }
             }
@@ -2359,6 +2372,7 @@ class PurchaseController extends Controller
             }
 
             DB::commit();
+            \App\Services\VariantService::endBatchCache();
 
             // Incrementally synchronize fabric roll specifications for this bill's roll items
             RollRegistryService::syncForBill($cid, $billId);
@@ -2397,6 +2411,7 @@ class PurchaseController extends Controller
             $this->redirect($isProductAddingInvoice ? $successRedirect . '?bill_id=' . $billId : $successRedirect);
         } catch (Exception $e) {
             DB::rollBack();
+            \App\Services\VariantService::endBatchCache();
             $this->flash('error', 'Error recording production purchase: ' . $e->getMessage());
             $this->redirect($createRedirect);
         }
@@ -2420,7 +2435,114 @@ class PurchaseController extends Controller
         $this->storeBill();
     }
 
-    private function createProductAddingCatalogVariant(int $concernId, array $draft, float $supplierCost, array &$catalogCache): array
+    private function buildProductAddingReferenceCache(int $concernId): array
+    {
+        $catRows = DB::fetchAll(
+            'SELECT id, concern_id, name FROM categories ORDER BY (concern_id = ?) DESC, id ASC',
+            [$concernId]
+        );
+        $categoriesById = [];
+        $categoriesByName = [];
+        foreach ($catRows as $r) {
+            $categoriesById[(int) $r['id']] = $r;
+            $n = mb_strtolower(trim((string) ($r['name'] ?? '')), 'UTF-8');
+            if ($n !== '' && !isset($categoriesByName[$n])) {
+                $categoriesByName[$n] = $r;
+            }
+        }
+
+        $subRows = DB::fetchAll(
+            'SELECT s.id, s.concern_id, s.category_id, s.name, c.name AS category_name
+             FROM subcategories s
+             JOIN categories c ON c.id = s.category_id
+             ORDER BY (s.concern_id = ?) DESC, s.id ASC',
+            [$concernId]
+        );
+        $subcategoriesById = [];
+        foreach ($subRows as $r) {
+            $subcategoriesById[(int) $r['id']] = $r;
+        }
+
+        $subSubRows = DB::fetchAll(
+            'SELECT ss.id, ss.concern_id, ss.subcategory_id, ss.name, s.name AS subcategory_name
+             FROM sub_subcategories ss
+             JOIN subcategories s ON s.id = ss.subcategory_id
+             ORDER BY (ss.concern_id = ?) DESC, ss.id ASC',
+            [$concernId]
+        );
+        $subSubcategoriesById = [];
+        foreach ($subSubRows as $r) {
+            $subSubcategoriesById[(int) $r['id']] = $r;
+        }
+
+        $hsnRates = \App\Services\HsnLookupService::getGstRateMap($concernId);
+        $hsnAllRows = DB::fetchAll(
+            'SELECT hsn_code FROM hsn_masters WHERE concern_id = ? OR concern_id IS NULL',
+            [$concernId]
+        );
+        $hsnAllCodes = [];
+        foreach ($hsnAllRows as $hr) {
+            $hc = strtoupper(trim((string) ($hr['hsn_code'] ?? '')));
+            if ($hc !== '') {
+                $hsnAllCodes[$hc] = true;
+            }
+        }
+
+        $attrRows = DB::fetchAll(
+            'SELECT attribute_type, attribute_value FROM product_attributes
+             WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL',
+            [$concernId]
+        );
+        $allowedAttrTypes = ['size' => true, 'color' => true];
+        $knownAttrValues = [];
+        foreach ($attrRows as $ar) {
+            $t = strtolower(trim((string) ($ar['attribute_type'] ?? '')));
+            if ($t === '') {
+                continue;
+            }
+            $allowedAttrTypes[$t] = true;
+            $parts = preg_split('/[,;|]+/', (string) ($ar['attribute_value'] ?? ''));
+            foreach ($parts as $part) {
+                $pv = strtolower(trim($part));
+                if ($pv !== '') {
+                    $knownAttrValues[$t][$pv] = true;
+                }
+            }
+        }
+        $attrNextSortOrder = (int) DB::fetchValue(
+            'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product_attributes WHERE concern_id = ?',
+            [$concernId]
+        );
+
+        $catStyleRows = DB::fetchAll(
+            "SELECT style_code FROM catalogs WHERE concern_id = ? AND source_module = 'product_adding'",
+            [$concernId]
+        );
+        $existingCatalogStyles = [];
+        foreach ($catStyleRows as $csr) {
+            $sc = strtolower(trim((string) ($csr['style_code'] ?? '')));
+            if ($sc !== '') {
+                $existingCatalogStyles[$sc] = true;
+            }
+        }
+
+        return [
+            'categories_by_id' => $categoriesById,
+            'categories_by_name' => $categoriesByName,
+            'subcategories_by_id' => $subcategoriesById,
+            'subcategories_all' => $subRows,
+            'sub_subcategories_by_id' => $subSubcategoriesById,
+            'sub_subcategories_all' => $subSubRows,
+            'hsn_rates' => $hsnRates,
+            'hsn_all_codes' => $hsnAllCodes,
+            'allowed_attribute_types' => $allowedAttrTypes,
+            'known_attr_values' => $knownAttrValues,
+            'attr_next_sort_order' => $attrNextSortOrder,
+            'existing_catalog_styles' => $existingCatalogStyles,
+        ];
+    }
+
+    private function createProductAddingCatalogVariant(int $concernId, array $draft, float $supplierCost, array &$catalogCache, ?array &$refCache = null): array
     {
         $styleCode = strtoupper(trim((string) ($draft['style_code'] ?? '')));
         $styleName = trim((string) ($draft['style_name'] ?? ''));
@@ -2483,19 +2605,30 @@ class PurchaseController extends Controller
             throw new Exception('Enter a valid 4-, 6-, or 8-digit HSN code.');
         }
 
-        $category = $categoryId > 0 ? DB::fetch(
-            "SELECT id, name FROM categories WHERE id = ?",
-            [$categoryId]
-        ) : null;
-        if (!$category && $categoryNameInput !== '') {
-            $category = DB::fetch(
-                "SELECT id, name FROM categories
-                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
-                 ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
-                [$categoryNameInput, $concernId]
-            );
-            if ($category) {
-                $categoryId = (int) $category['id'];
+        if ($refCache !== null) {
+            $category = $categoryId > 0 ? ($refCache['categories_by_id'][$categoryId] ?? null) : null;
+            if (!$category && $categoryNameInput !== '') {
+                $catNameKey = mb_strtolower(trim($categoryNameInput), 'UTF-8');
+                $category = $refCache['categories_by_name'][$catNameKey] ?? null;
+                if ($category) {
+                    $categoryId = (int) $category['id'];
+                }
+            }
+        } else {
+            $category = $categoryId > 0 ? DB::fetch(
+                "SELECT id, name FROM categories WHERE id = ?",
+                [$categoryId]
+            ) : null;
+            if (!$category && $categoryNameInput !== '') {
+                $category = DB::fetch(
+                    "SELECT id, name FROM categories
+                     WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
+                     ORDER BY concern_id = ? DESC, id ASC LIMIT 1",
+                    [$categoryNameInput, $concernId]
+                );
+                if ($category) {
+                    $categoryId = (int) $category['id'];
+                }
             }
         }
         if (!$category) {
@@ -2503,62 +2636,123 @@ class PurchaseController extends Controller
         }
 
         $subcategory = null;
-        if ($subcategoryId) {
-            $subcategory = DB::fetch(
-                "SELECT s.id, s.name FROM subcategories s
-                 JOIN categories c ON c.id = s.category_id
-                 WHERE s.id = ? AND (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))",
-                [$subcategoryId, $categoryId, $category['name']]
-            );
-            if (!$subcategory) {
-                throw new Exception('The selected subcategory does not belong to the chosen main category.');
+        if ($refCache !== null) {
+            $catNameLower = mb_strtolower(trim((string) $category['name']), 'UTF-8');
+            if ($subcategoryId) {
+                $candSub = $refCache['subcategories_by_id'][$subcategoryId] ?? null;
+                if ($candSub && ((int) $candSub['category_id'] === $categoryId || mb_strtolower(trim((string) $candSub['category_name']), 'UTF-8') === $catNameLower)) {
+                    $subcategory = $candSub;
+                }
+                if (!$subcategory) {
+                    throw new Exception('The selected subcategory does not belong to the chosen main category.');
+                }
+            } elseif ($subcategoryNameInput !== '') {
+                $subNameLower = mb_strtolower(trim($subcategoryNameInput), 'UTF-8');
+                foreach ($refCache['subcategories_all'] as $candSub) {
+                    if (((int) $candSub['category_id'] === $categoryId || mb_strtolower(trim((string) $candSub['category_name']), 'UTF-8') === $catNameLower)
+                        && mb_strtolower(trim((string) $candSub['name']), 'UTF-8') === $subNameLower) {
+                        $subcategory = $candSub;
+                        break;
+                    }
+                }
+                if ($subcategory) {
+                    $subcategoryId = (int) $subcategory['id'];
+                } else {
+                    throw new Exception('Select a valid Subcategory created in Catalog Management.');
+                }
             }
-        } elseif ($subcategoryNameInput !== '') {
-            $subcategory = DB::fetch(
-                "SELECT s.id, s.name FROM subcategories s
-                 JOIN categories c ON c.id = s.category_id
-                 WHERE (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))
-                   AND LOWER(TRIM(s.name)) = LOWER(TRIM(?))
-                 ORDER BY s.concern_id = ? DESC, s.id ASC LIMIT 1",
-                [$categoryId, $category['name'], $subcategoryNameInput, $concernId]
-            );
-            if ($subcategory) {
-                $subcategoryId = (int) $subcategory['id'];
-            } else {
-                throw new Exception('Select a valid Subcategory created in Catalog Management.');
+        } else {
+            if ($subcategoryId) {
+                $subcategory = DB::fetch(
+                    "SELECT s.id, s.name FROM subcategories s
+                     JOIN categories c ON c.id = s.category_id
+                     WHERE s.id = ? AND (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))",
+                    [$subcategoryId, $categoryId, $category['name']]
+                );
+                if (!$subcategory) {
+                    throw new Exception('The selected subcategory does not belong to the chosen main category.');
+                }
+            } elseif ($subcategoryNameInput !== '') {
+                $subcategory = DB::fetch(
+                    "SELECT s.id, s.name FROM subcategories s
+                     JOIN categories c ON c.id = s.category_id
+                     WHERE (s.category_id = ? OR LOWER(TRIM(c.name)) = LOWER(TRIM(?)))
+                       AND LOWER(TRIM(s.name)) = LOWER(TRIM(?))
+                     ORDER BY s.concern_id = ? DESC, s.id ASC LIMIT 1",
+                    [$categoryId, $category['name'], $subcategoryNameInput, $concernId]
+                );
+                if ($subcategory) {
+                    $subcategoryId = (int) $subcategory['id'];
+                } else {
+                    throw new Exception('Select a valid Subcategory created in Catalog Management.');
+                }
             }
         }
 
         $subSubcategory = null;
-        if ($subSubcategoryId) {
-            if (!$subcategoryId) {
-                throw new Exception('Choose a subcategory before selecting an Item Name.');
+        if ($refCache !== null) {
+            if ($subSubcategoryId) {
+                if (!$subcategoryId) {
+                    throw new Exception('Choose a subcategory before selecting an Item Name.');
+                }
+                $subNameLower = mb_strtolower(trim((string) $subcategory['name']), 'UTF-8');
+                $candSs = $refCache['sub_subcategories_by_id'][$subSubcategoryId] ?? null;
+                if ($candSs && ((int) $candSs['subcategory_id'] === $subcategoryId || mb_strtolower(trim((string) $candSs['subcategory_name']), 'UTF-8') === $subNameLower)) {
+                    $subSubcategory = $candSs;
+                }
+                if (!$subSubcategory) {
+                    throw new Exception('The selected Item Name does not belong to the chosen subcategory.');
+                }
+            } elseif ($subSubcategoryNameInput !== '') {
+                if (!$subcategoryId) {
+                    throw new Exception('Select a subcategory before selecting an Item Name.');
+                }
+                $subNameLower = mb_strtolower(trim((string) $subcategory['name']), 'UTF-8');
+                $ssNameLower = mb_strtolower(trim($subSubcategoryNameInput), 'UTF-8');
+                foreach ($refCache['sub_subcategories_all'] as $candSs) {
+                    if (((int) $candSs['subcategory_id'] === $subcategoryId || mb_strtolower(trim((string) $candSs['subcategory_name']), 'UTF-8') === $subNameLower)
+                        && mb_strtolower(trim((string) $candSs['name']), 'UTF-8') === $ssNameLower) {
+                        $subSubcategory = $candSs;
+                        break;
+                    }
+                }
+                if ($subSubcategory) {
+                    $subSubcategoryId = (int) $subSubcategory['id'];
+                } else {
+                    throw new Exception('Select a valid Item Name created in Catalog Management.');
+                }
             }
-            $subSubcategory = DB::fetch(
-                'SELECT ss.id, ss.name FROM sub_subcategories ss
-                 JOIN subcategories s ON s.id = ss.subcategory_id
-                 WHERE ss.id = ? AND (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))',
-                [$subSubcategoryId, $subcategoryId, $subcategory['name']]
-            );
-            if (!$subSubcategory) {
-                throw new Exception('The selected Item Name does not belong to the chosen subcategory.');
-            }
-        } elseif ($subSubcategoryNameInput !== '') {
-            if (!$subcategoryId) {
-                throw new Exception('Select a subcategory before selecting an Item Name.');
-            }
-            $subSubcategory = DB::fetch(
-                "SELECT ss.id, ss.name FROM sub_subcategories ss
-                 JOIN subcategories s ON s.id = ss.subcategory_id
-                 WHERE (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))
-                   AND LOWER(TRIM(ss.name)) = LOWER(TRIM(?))
-                 ORDER BY ss.concern_id = ? DESC, ss.id ASC LIMIT 1",
-                [$subcategoryId, $subcategory['name'], $subSubcategoryNameInput, $concernId]
-            );
-            if ($subSubcategory) {
-                $subSubcategoryId = (int) $subSubcategory['id'];
-            } else {
-                throw new Exception('Select a valid Item Name created in Catalog Management.');
+        } else {
+            if ($subSubcategoryId) {
+                if (!$subcategoryId) {
+                    throw new Exception('Choose a subcategory before selecting an Item Name.');
+                }
+                $subSubcategory = DB::fetch(
+                    'SELECT ss.id, ss.name FROM sub_subcategories ss
+                     JOIN subcategories s ON s.id = ss.subcategory_id
+                     WHERE ss.id = ? AND (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))',
+                    [$subSubcategoryId, $subcategoryId, $subcategory['name']]
+                );
+                if (!$subSubcategory) {
+                    throw new Exception('The selected Item Name does not belong to the chosen subcategory.');
+                }
+            } elseif ($subSubcategoryNameInput !== '') {
+                if (!$subcategoryId) {
+                    throw new Exception('Select a subcategory before selecting an Item Name.');
+                }
+                $subSubcategory = DB::fetch(
+                    "SELECT ss.id, ss.name FROM sub_subcategories ss
+                     JOIN subcategories s ON s.id = ss.subcategory_id
+                     WHERE (ss.subcategory_id = ? OR LOWER(TRIM(s.name)) = LOWER(TRIM(?)))
+                       AND LOWER(TRIM(ss.name)) = LOWER(TRIM(?))
+                     ORDER BY ss.concern_id = ? DESC, ss.id ASC LIMIT 1",
+                    [$subcategoryId, $subcategory['name'], $subSubcategoryNameInput, $concernId]
+                );
+                if ($subSubcategory) {
+                    $subSubcategoryId = (int) $subSubcategory['id'];
+                } else {
+                    throw new Exception('Select a valid Item Name created in Catalog Management.');
+                }
             }
         }
         if (!$subSubcategoryId) {
@@ -2567,18 +2761,25 @@ class PurchaseController extends Controller
 
         $gstRate = 0.0;
         if ($hsnCode !== '') {
-            $hsn = DB::fetch(
-                "SELECT gst_rate FROM hsn_masters
-                 WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
-                   AND (concern_id = ? OR concern_id IS NULL)
-                 ORDER BY concern_id IS NULL ASC LIMIT 1",
-                [$hsnCode, $concernId]
-            );
-            if ($hsn && $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== '') {
-                $gstRate = (float) $hsn['gst_rate'];
-            } else {
+            if ($refCache !== null && array_key_exists($hsnCode, $refCache['hsn_rates'])) {
+                $gstRate = (float) $refCache['hsn_rates'][$hsnCode];
+            } elseif ($refCache !== null) {
                 $fallbackRate = (float) ($draft['gst_rate'] ?? 0);
                 $gstRate = ($fallbackRate >= 0 && $fallbackRate <= 100) ? $fallbackRate : 0.0;
+            } else {
+                $hsn = DB::fetch(
+                    "SELECT gst_rate FROM hsn_masters
+                     WHERE hsn_code = ? AND code_type = 'HSN' AND is_active = 1
+                       AND (concern_id = ? OR concern_id IS NULL)
+                     ORDER BY concern_id IS NULL ASC LIMIT 1",
+                    [$hsnCode, $concernId]
+                );
+                if ($hsn && $hsn['gst_rate'] !== null && $hsn['gst_rate'] !== '') {
+                    $gstRate = (float) $hsn['gst_rate'];
+                } else {
+                    $fallbackRate = (float) ($draft['gst_rate'] ?? 0);
+                    $gstRate = ($fallbackRate >= 0 && $fallbackRate <= 100) ? $fallbackRate : 0.0;
+                }
             }
         }
 
@@ -2586,16 +2787,20 @@ class PurchaseController extends Controller
         if (!is_array($customAttributes)) {
             throw new Exception('Submitted product attributes are invalid.');
         }
-        $allowedAttributeTypes = ['size' => true, 'color' => true];
-        $attributeTypes = DB::fetchAll(
-            'SELECT DISTINCT attribute_type FROM product_attributes
-             WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL',
-            [$concernId]
-        );
-        foreach ($attributeTypes as $attributeType) {
-            $type = strtolower(trim((string) ($attributeType['attribute_type'] ?? '')));
-            if ($type !== '') {
-                $allowedAttributeTypes[$type] = true;
+        if ($refCache !== null) {
+            $allowedAttributeTypes = $refCache['allowed_attribute_types'];
+        } else {
+            $allowedAttributeTypes = ['size' => true, 'color' => true];
+            $attributeTypes = DB::fetchAll(
+                'SELECT DISTINCT attribute_type FROM product_attributes
+                 WHERE concern_id = ? OR concern_id = 1 OR concern_id IS NULL',
+                [$concernId]
+            );
+            foreach ($attributeTypes as $attributeType) {
+                $type = strtolower(trim((string) ($attributeType['attribute_type'] ?? '')));
+                if ($type !== '') {
+                    $allowedAttributeTypes[$type] = true;
+                }
             }
         }
         $normalizedAttributes = [];
@@ -2627,11 +2832,18 @@ class PurchaseController extends Controller
                 throw new Exception('A style code can only be reused for variants with the same name and category hierarchy.');
             }
         } else {
-            if (DB::fetchValue(
-                "SELECT id FROM catalogs WHERE concern_id = ? AND style_code = ? AND source_module = 'product_adding' LIMIT 1",
-                [$concernId, $styleCode]
-            )) {
-                $styleCode = substr($styleCode, 0, 44) . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+            if ($refCache !== null) {
+                if (isset($refCache['existing_catalog_styles'][$styleKey])) {
+                    $styleCode = substr($styleCode, 0, 44) . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+                }
+                $refCache['existing_catalog_styles'][strtolower($styleCode)] = true;
+            } else {
+                if (DB::fetchValue(
+                    "SELECT id FROM catalogs WHERE concern_id = ? AND style_code = ? AND source_module = 'product_adding' LIMIT 1",
+                    [$concernId, $styleCode]
+                )) {
+                    $styleCode = substr($styleCode, 0, 44) . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+                }
             }
 
             $categoryCode = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $category['name']) ?: 'CAT');
@@ -2714,32 +2926,47 @@ class PurchaseController extends Controller
 
         $attributeValues = array_merge(['size' => $size, 'color' => $color], $normalizedAttributes);
         foreach ($attributeValues as $type => $value) {
-            $knownRows = DB::fetchAll(
-                'SELECT attribute_value FROM product_attributes
-                 WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
-                   AND LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
-                [$concernId, $type]
-            );
-            $exists = false;
-            foreach ($knownRows as $knownRow) {
-                $knownValues = preg_split('/[,;|]+/', (string) ($knownRow['attribute_value'] ?? ''));
-                foreach ($knownValues as $knownValue) {
-                    if (strcasecmp(trim($knownValue), $value) === 0) {
-                        $exists = true;
-                        break 2;
+            if ($refCache !== null) {
+                $typeKey = strtolower(trim((string) $type));
+                $valKey = strtolower(trim((string) $value));
+                if (!isset($refCache['known_attr_values'][$typeKey][$valKey])) {
+                    $sortOrder = $refCache['attr_next_sort_order']++;
+                    DB::query(
+                        'INSERT INTO product_attributes (concern_id, attribute_type, attribute_name, attribute_value, sort_order)
+                         VALUES (?, ?, ?, ?, ?)',
+                        [$concernId, $type, ucfirst($type), $value, $sortOrder]
+                    );
+                    $refCache['known_attr_values'][$typeKey][$valKey] = true;
+                    $refCache['allowed_attribute_types'][$typeKey] = true;
+                }
+            } else {
+                $knownRows = DB::fetchAll(
+                    'SELECT attribute_value FROM product_attributes
+                     WHERE (concern_id = ? OR concern_id = 1 OR concern_id IS NULL)
+                       AND LOWER(TRIM(attribute_type)) = LOWER(TRIM(?))',
+                    [$concernId, $type]
+                );
+                $exists = false;
+                foreach ($knownRows as $knownRow) {
+                    $knownValues = preg_split('/[,;|]+/', (string) ($knownRow['attribute_value'] ?? ''));
+                    foreach ($knownValues as $knownValue) {
+                        if (strcasecmp(trim($knownValue), $value) === 0) {
+                            $exists = true;
+                            break 2;
+                        }
                     }
                 }
-            }
-            if (!$exists) {
-                $sortOrder = (int) DB::fetchValue(
-                    'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product_attributes WHERE concern_id = ?',
-                    [$concernId]
-                );
-                DB::query(
-                    'INSERT INTO product_attributes (concern_id, attribute_type, attribute_name, attribute_value, sort_order)
-                     VALUES (?, ?, ?, ?, ?)',
-                    [$concernId, $type, ucfirst($type), $value, $sortOrder]
-                );
+                if (!$exists) {
+                    $sortOrder = (int) DB::fetchValue(
+                        'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product_attributes WHERE concern_id = ?',
+                        [$concernId]
+                    );
+                    DB::query(
+                        'INSERT INTO product_attributes (concern_id, attribute_type, attribute_name, attribute_value, sort_order)
+                         VALUES (?, ?, ?, ?, ?)',
+                        [$concernId, $type, ucfirst($type), $value, $sortOrder]
+                    );
+                }
             }
         }
 
@@ -2909,6 +3136,16 @@ class PurchaseController extends Controller
         $rollsRaw = $_POST['rolls'] ?? [];
         $garmentOtherRaw = $_POST['garment_other'] ?? [];
         $finishedRaw = $_POST['finished_goods'] ?? [];
+        if (empty($finishedRaw) && !empty($_POST['finished_goods_json']) && is_string($_POST['finished_goods_json'])) {
+            $decodedFinished = json_decode($_POST['finished_goods_json'], true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decodedFinished)) {
+                $this->flash('error', 'Submitted product rows payload was invalid. Please try saving again.');
+                $this->redirect($editBillUrl);
+                return;
+            }
+            $finishedRaw = $decodedFinished;
+            $_POST['finished_goods'] = $decodedFinished;
+        }
 
         $itemsToInsert = [];
         $totalAmount = 0.0;
@@ -3361,6 +3598,8 @@ class PurchaseController extends Controller
         }
 
         PurchaseBillSourceService::ensureSchema();
+        \App\Services\VariantService::beginBatchCache();
+        $refCache = $this->buildProductAddingReferenceCache($cid);
         DB::beginTransaction();
         try {
             $lockedBillSql = 'SELECT id, concern_id, source_module, inward_status, exchange_damage_id FROM purchase_bills WHERE id = ? AND concern_id = ? FOR UPDATE';
@@ -3425,6 +3664,19 @@ class PurchaseController extends Controller
             }
             $insertedReplacementItems = [];
             $editCatalogCache = [];
+            $updateInsertItemStmt = DB::pdo()->prepare(
+                'INSERT INTO purchase_bill_items (
+                    concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
+                    hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
+                    gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
+                    photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $updateInsertHsnStmt = DB::pdo()->prepare(
+                "INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, gst_rate, created_at) VALUES (?, 'HSN', ?, ?, ?, NOW())"
+            );
+            $updateVarCostStmt = DB::pdo()->prepare('UPDATE variants SET cost_price = ? WHERE id = ? AND concern_id = ?');
+            $updateVarMetaStmt = DB::pdo()->prepare('UPDATE variants SET name = ?, expiry_date = ? WHERE id = ? AND concern_id = ?');
 
             foreach ($itemsToInsert as $item) {
                 if (!empty($item['catalog_draft']) && is_array($item['catalog_draft'])) {
@@ -3432,7 +3684,8 @@ class PurchaseController extends Controller
                         $cid,
                         $item['catalog_draft'],
                         max(0.0, (float) ($item['purchase_cost'] ?? 0)),
-                        $editCatalogCache
+                        $editCatalogCache,
+                        $refCache
                     );
                     $item['catalog_id'] = $mappedProduct['catalog_id'];
                     $item['variant_id'] = $mappedProduct['variant_id'];
@@ -3444,10 +3697,7 @@ class PurchaseController extends Controller
 
                 $variantIdForCost = !empty($item['variant_id']) ? (int) $item['variant_id'] : 0;
                 if ($variantIdForCost > 0 && isset($item['purchase_cost']) && (float) $item['purchase_cost'] >= 0) {
-                    DB::query(
-                        'UPDATE variants SET cost_price = ? WHERE id = ? AND concern_id = ?',
-                        [(float) $item['purchase_cost'], $variantIdForCost, $cid]
-                    );
+                    $updateVarCostStmt->execute([(float) $item['purchase_cost'], $variantIdForCost, $cid]);
                 }
                 $itemBillItemId = (int) ($item['bill_item_id'] ?? 0);
                 $itemKey = ($item['section_type'] ?? '') . '|' . (int) ($item['variant_id'] ?? 0) . '|' . trim((string) ($item['item_code'] ?? '')) . '|' . trim((string) ($item['item_name'] ?? ''));
@@ -3483,55 +3733,44 @@ class PurchaseController extends Controller
                         $item['variant_id'] = (int) $resolvedVar['variant_id'];
                         $item['item_code'] = (string) $resolvedVar['product_code'];
                     } else {
-                        DB::query(
-                            'UPDATE variants SET name = ?, expiry_date = ? WHERE id = ? AND concern_id = ?',
-                            [(string) ($item['item_name'] ?? 'Finished Garment'), $itemExpiryDate, $variantIdForCost, $cid]
-                        );
+                        $updateVarMetaStmt->execute([(string) ($item['item_name'] ?? 'Finished Garment'), $itemExpiryDate, $variantIdForCost, $cid]);
                     }
                 }
 
-                DB::query(
-                    'INSERT INTO purchase_bill_items (
-                        concern_id, purchase_bill_id, catalog_id, variant_id, section_type, item_name, item_code,
-                        hsn_code, specification, color, pattern, designs_count, rq_qty, unit,
-                        gross_weight, net_weight, qty, inward_status, unit_price, gst_rate, gst_type, tax_mode, total_price, tax_amount,
-                        photo_path, category_name, brand_name, product_type, mrp, selling_price, purchase_date, expiry_date
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    [
-                        $cid,
-                        $billId,
-                        $item['catalog_id'] ?? null,
-                        $item['variant_id'],
-                        $item['section_type'],
-                        $item['item_name'],
-                        $item['item_code'],
-                        $item['hsn_code'],
-                        $item['specification'],
-                        $item['color'],
-                        $item['pattern'],
-                        $item['designs_count'],
-                        $item['rq_qty'],
-                        $item['unit'],
-                        $item['gross_weight'],
-                        $item['net_weight'],
-                        $item['qty'],
-                        $itemInwardStatus,
-                        $item['unit_price'],
-                        $item['gst_rate'],
-                        $item['gst_type'],
-                        $item['tax_mode'],
-                        $item['total_price'],
-                        $item['tax_amount'],
-                        $item['photo_path'],
-                        $item['category_name'],
-                        $item['brand_name'] ?? null,
-                        $item['product_type'],
-                        $item['mrp'],
-                        $item['selling_price'],
-                        $item['purchase_date'] ?? null,
-                        $item['expiry_date'] ?? null,
-                    ]
-                );
+                $updateInsertItemStmt->execute([
+                    $cid,
+                    $billId,
+                    $item['catalog_id'] ?? null,
+                    $item['variant_id'],
+                    $item['section_type'],
+                    $item['item_name'],
+                    $item['item_code'],
+                    $item['hsn_code'],
+                    $item['specification'],
+                    $item['color'],
+                    $item['pattern'],
+                    $item['designs_count'],
+                    $item['rq_qty'],
+                    $item['unit'],
+                    $item['gross_weight'],
+                    $item['net_weight'],
+                    $item['qty'],
+                    $itemInwardStatus,
+                    $item['unit_price'],
+                    $item['gst_rate'],
+                    $item['gst_type'],
+                    $item['tax_mode'],
+                    $item['total_price'],
+                    $item['tax_amount'],
+                    $item['photo_path'],
+                    $item['category_name'],
+                    $item['brand_name'] ?? null,
+                    $item['product_type'],
+                    $item['mrp'],
+                    $item['selling_price'],
+                    $item['purchase_date'] ?? null,
+                    $item['expiry_date'] ?? null,
+                ]);
                 $newBillItemId = (int) DB::lastInsertId();
                 if ($itemBillItemId > 0 && $newBillItemId > 0 && $newBillItemId !== $itemBillItemId) {
                     if (empty($item['regenerate_variant'])) {
@@ -3559,14 +3798,15 @@ class PurchaseController extends Controller
                 ];
 
                 if (!empty($item['hsn_code']) && $item['hsn_code'] !== '-') {
-                    $existingHsn = DB::fetchValue('SELECT id FROM hsn_masters WHERE hsn_code = ? AND (concern_id = ? OR concern_id IS NULL)', [$item['hsn_code'], $cid]);
-                    if (!$existingHsn) {
-                        DB::query("INSERT INTO hsn_masters (concern_id, code_type, hsn_code, description, gst_rate, created_at) VALUES (?, 'HSN', ?, ?, ?, NOW())", [
+                    $hsnKey = strtoupper(trim((string) $item['hsn_code']));
+                    if (!isset($refCache['hsn_all_codes'][$hsnKey])) {
+                        $updateInsertHsnStmt->execute([
                             $cid,
                             $item['hsn_code'],
                             $item['item_name'] ?? 'Recorded HSN',
                             isset($item['gst_rate']) && $item['gst_rate'] !== '' ? $item['gst_rate'] : null
                         ]);
+                        $refCache['hsn_all_codes'][$hsnKey] = true;
                     }
                 }
             }
@@ -3600,6 +3840,7 @@ class PurchaseController extends Controller
             }
 
             DB::commit();
+            \App\Services\VariantService::endBatchCache();
 
             // Re-sync concern roll specs cleanly in case items were removed or renamed during edit
             RollRegistryService::syncSpecs($cid);
@@ -3620,6 +3861,7 @@ class PurchaseController extends Controller
             $this->redirect($isProductAddingEdit ? '/m/product_adding?bill_id=' . $billId : '/m/purchase_billing');
         } catch (\Exception $e) {
             DB::rollBack();
+            \App\Services\VariantService::endBatchCache();
             $this->flash('error', 'Error updating purchase bill: ' . $e->getMessage());
             $this->redirect($editBillUrl);
         }
@@ -3857,6 +4099,7 @@ class PurchaseController extends Controller
                 );
             }
             DB::commit();
+            \App\Services\VariantService::endBatchCache();
 
             try {
                 RollRegistryService::syncSpecs($billConcernId);
@@ -4031,6 +4274,7 @@ class PurchaseController extends Controller
             DB::query('DELETE FROM purchase_bill_items WHERE purchase_bill_id = ?', [$id]);
             DB::query('DELETE FROM purchase_bills WHERE id = ?', [$id]);
             DB::commit();
+            \App\Services\VariantService::endBatchCache();
 
             // Re-sync concern roll specs cleanly to prune specs solely backed by the deleted bill
             RollRegistryService::syncSpecs($cid);
