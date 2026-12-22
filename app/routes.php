@@ -532,9 +532,9 @@ $router->post('/m/qc_stocks/reinspect', [ProductionController::class, 'reinspect
 // Finance & Accounts
 $router->get('/m/expense', [FinanceController::class, 'expense'], 'expense', 'view');
 $router->get('/m/expense/export', [FinanceController::class, 'exportExpenses'], 'expense', 'export');
-$router->post('/m/expense/store', [FinanceController::class, 'storeExpense'], 'expense', 'add');
-$router->post('/m/expense/update', [FinanceController::class, 'updateExpense'], 'expense', 'edit');
-$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense'], 'expense', 'delete');
+$router->post('/m/expense/store', [FinanceController::class, 'storeExpense']);
+$router->post('/m/expense/update', [FinanceController::class, 'updateExpense']);
+$router->post('/m/expense/delete', [FinanceController::class, 'deleteExpense']);
 $router->post('/m/expense/category/store', [FinanceController::class, 'storeCategory'], 'expense', 'add');
 $router->get('/m/cash', [FinanceController::class, 'cash'], 'cash', 'view');
 $router->post('/m/cash/store', [FinanceController::class, 'storeAccount'], 'cash', 'add');
