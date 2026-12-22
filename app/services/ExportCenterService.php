@@ -879,12 +879,17 @@ class ExportCenterService {
         $grain = $detailLevel;
         $datasetNote = '';
 
+        $staffId = (int)($stockFilters['staff_id'] ?? 0);
+        $staffExtra = static function (string $col) use ($staffId): array {
+            return $staffId > 0 ? ["{$col} = {$staffId}"] : [];
+        };
+
         switch ($key) {
             case 'purchase_billing':
                 $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
                 if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'One row per Purchase Bill (pre-aggregated items)';
-                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds, null, [], $staffExtra('pb.created_by'));
                     $headers = ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Line Items', 'Ordered Qty', 'Subtotal', 'Tax', 'Net Amount', 'Paid Amount', 'Payment Status'];
                     $rows = DB::fetchAll(
                         "SELECT pb.bill_no, pb.bill_date, c.name AS concern, s.name AS supplier,
@@ -904,7 +909,7 @@ class ExportCenterService {
                     );
                 } elseif ($detailLevel === 'DETAILED') {
                     $grain = 'One row per Purchase Bill Line Item';
-                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds, null, [], $staffExtra('pb.created_by'));
                     $headers = ['Bill No', 'Bill Date', 'Concern', 'Supplier', 'Section', 'Item Name', 'Design', 'Color', 'Ordered Qty', 'Unit', 'Unit Price', 'Tax', 'Total Price', 'Inward Status'];
                     $rows = DB::fetchAll(
                         "SELECT pb.bill_no, pb.bill_date, c.name AS concern, s.name AS supplier,
@@ -919,7 +924,7 @@ class ExportCenterService {
                     );
                 } else {
                     $grain = 'Variant-wise Purchase Quantities';
-                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds);
+                    [$w, $p] = self::buildWhere('pb.concern_id', 'pb.bill_date', false, $startDate, $endDate, $concernIds, null, [], $staffExtra('pb.created_by'));
                     $headers = ['Concern', 'Product Code', 'Variant Name', 'Size', 'Color', 'Ordered Qty', 'Total Value'];
                     $rows = DB::fetchAll(
                         "SELECT c.name AS concern, COALESCE(v.product_code, pbi.item_code, '-') AS product_code,
@@ -1495,7 +1500,7 @@ class ExportCenterService {
                 break;
 
             case 'stock_ledger':
-                [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds, 'location', $unitIds);
+                [$w, $p] = self::buildWhere('sl.concern_id', 'sl.created_at', true, $startDate, $endDate, $concernIds, 'location', $unitIds, $staffExtra('sl.created_by'));
                 $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
                 if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
                     $grain = 'Aggregated Movements by Reference Module';
@@ -1618,7 +1623,7 @@ class ExportCenterService {
                     $concernIds,
                     null,
                     [],
-                    ["si.is_direct_bill = $isDirect", 'si.voided_at IS NULL']
+                    array_merge(["si.is_direct_bill = $isDirect", 'si.voided_at IS NULL'], $staffExtra('si.created_by'))
                 );
                 $hasStockFilter = !empty($stockFilters['category_id']) || !empty($stockFilters['subcategory_id']) || !empty($stockFilters['sub_sub_category_id']) || !empty($stockFilters['variant_id']);
                 if ($detailLevel === 'SUMMARY' && !$hasStockFilter) {
@@ -1672,7 +1677,8 @@ class ExportCenterService {
                     $endDate,
                     $concernIds,
                     'DETAILED',
-                    !empty($stockFilters['include_unsold_stock'])
+                    !empty($stockFilters['include_unsold_stock']),
+                    !empty($stockFilters['pnl_only_costed'])
                 );
                 $grain = $profitLossDataset['grain'];
                 $headers = $profitLossDataset['headers'];
@@ -2153,7 +2159,7 @@ class ExportCenterService {
                 break;
 
             case 'expense':
-                [$w, $p] = self::buildWhere('e.concern_id', 'e.expense_date', false, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('e.concern_id', 'e.expense_date', false, $startDate, $endDate, $concernIds, null, [], $staffExtra('e.created_by'));
                 $grain = 'One row per Expense Entry';
                 $headers = ['Expense No', 'Date', 'Concern', 'Category', 'Paid To', 'Payment Mode', 'Amount', 'Description'];
                 $rows = DB::fetchAll(
@@ -2164,7 +2170,7 @@ class ExportCenterService {
                 break;
 
             case 'cash_flow':
-                [$w, $p] = self::buildWhere('ct.concern_id', 'ct.txn_date', false, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('ct.concern_id', 'ct.txn_date', false, $startDate, $endDate, $concernIds, null, [], $staffExtra('ct.created_by'));
                 $grain = 'One row per Cash Transaction';
                 $headers = ['Date', 'Concern', 'Type', 'Amount', 'Module', 'Description', 'Created At'];
                 $rows = DB::fetchAll(
@@ -2203,7 +2209,7 @@ class ExportCenterService {
                 break;
 
             case 'staff':
-                [$w, $p] = self::buildWhere('st.concern_id', null, true, $startDate, $endDate, $concernIds);
+                [$w, $p] = self::buildWhere('st.concern_id', null, true, $startDate, $endDate, $concernIds, null, [], $staffExtra('st.user_id'));
                 $grain = 'Live Snapshot per Staff Member';
                 $headers = ['Staff Code', 'Name', 'Concern', 'Designation', 'Department', 'Phone', 'Salary Type', 'Base Salary', 'Status'];
                 $rows = DB::fetchAll(
@@ -2231,7 +2237,8 @@ class ExportCenterService {
         string $endDate,
         array $concernIds,
         string $detailLevel,
-        bool $includeUnsoldStock = false
+        bool $includeUnsoldStock = false,
+        bool $onlyCosted = false
     ): array {
         [$batchWhere, $batchParams] = self::buildWhere(
             'b.concern_id',
@@ -2458,7 +2465,7 @@ class ExportCenterService {
                                 COALESCE(c.name, CONCAT('Concern #', ?)) AS concern,
                                 COALESCE(p.hsn_code, '') AS purchase_hsn,
                                 COALESCE(p.supplier_names, '') AS supplier_names,
-                                COALESCE(NULLIF(v.cost_price, 0), NULLIF(p.purchase_rate, 0)) AS purchase_rate,
+                                NULLIF(v.cost_price, 0) AS purchase_rate,
                                 COALESCE(v.price, 0) AS selling_price
                          FROM variants v
                          LEFT JOIN concerns c ON c.id = ?
@@ -2569,6 +2576,9 @@ class ExportCenterService {
                 : null;
             $sellingPrice = (float)$batchRow['selling_price'];
             $costKnown = $purchaseRate !== null && $purchaseRate > 0;
+            if ($onlyCosted && !$costKnown) {
+                continue;
+            }
             $unitProfit = $costKnown ? $sellingPrice - $purchaseRate : null;
             $totalCost = $costKnown ? $purchaseRate * $generatedQty : null;
             $totalSelling = $sellingPrice * $generatedQty;
@@ -2800,9 +2810,12 @@ class ExportCenterService {
             "SELECT s.concern_id, s.variant_id, SUM(s.qty) AS qty,
                     MAX(v.product_code) AS product_code, MAX(v.name) AS variant_name, MAX(v.size) AS size,
                     MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
+                    MAX(COALESCE(NULLIF(cat.hsn_code, ''), NULLIF(catg.default_hsn, ''), '')) AS hsn_code,
                     MAX(c.name) AS concern_name
              FROM stocks s
              JOIN variants v ON s.variant_id = v.id
+             LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+             LEFT JOIN categories catg ON catg.id = COALESCE(v.category_id, cat.category_id)
              LEFT JOIN concerns c ON s.concern_id = c.id
              $stockWhere
              GROUP BY s.concern_id, s.variant_id",
@@ -2882,14 +2895,25 @@ class ExportCenterService {
                 $curStock = (float)$sr['qty'];
                 $cost = (float)$sr['cost_price'];
                 $sell = (float)$sr['price'];
-                $unitPl = round($sell - $cost, 2);
-                $margin = $sell > 0 ? round(($unitPl / $sell) * 100, 2) : 0.0;
-                $uCost = round($curStock * $cost, 2);
+                $costKnown = $cost > 0;
+                if ($onlyCosted && !$costKnown) {
+                    continue;
+                }
                 $uSell = round($curStock * $sell, 2);
-                $uExpPl = round($curStock * $unitPl, 2);
-                $extraStockCost += $uCost;
                 $extraStockSelling += $uSell;
-                $extraStockExpPl += $uExpPl;
+                if ($costKnown) {
+                    $unitPl = round($sell - $cost, 2);
+                    $margin = $sell > 0 ? round(($unitPl / $sell) * 100, 2) : 0.0;
+                    $uCost = round($curStock * $cost, 2);
+                    $uExpPl = round($curStock * $unitPl, 2);
+                    $extraStockCost += $uCost;
+                    $extraStockExpPl += $uExpPl;
+                } else {
+                    $unitPl = 'COST MISSING';
+                    $margin = 'COST MISSING';
+                    $uCost = 'COST MISSING';
+                    $uExpPl = 'COST MISSING';
+                }
                 $rows[] = $toRow([
                     'BATCH CODE' => 'UNSOLD STOCK',
                     'CONCERN' => $sr['concern_name'] ?? '',
@@ -2900,7 +2924,7 @@ class ExportCenterService {
                     'CURRENT STOCK' => $formatQty($curStock),
                     'STOCK VALUE' => $uCost,
                     'STOCK EXPECTED P/L' => $uExpPl,
-                    'PURCHASE RATE' => $cost,
+                    'PURCHASE RATE' => $costKnown ? $cost : 'COST MISSING',
                     'SELLING PRICE' => $sell,
                     'UNIT P/L' => $unitPl,
                     'MARGIN %' => $margin,
@@ -2908,7 +2932,7 @@ class ExportCenterService {
                     'TOTAL SELLING' => $uSell,
                     'EXPECTED P/L' => $uExpPl,
                     'REALIZED P/L' => 0,
-                    'STATUS' => 'In Stock (Unsold)',
+                    'STATUS' => $costKnown ? 'In Stock (Unsold)' : 'In Stock (Cost Missing)',
                 ]);
             }
         }
@@ -2972,7 +2996,8 @@ class ExportCenterService {
         string $startDate,
         string $endDate,
         array $concernIds,
-        array $unitIds = []
+        array $unitIds = [],
+        array $stockFilters = []
     ): array {
         $selectedModules = array_fill_keys(array_values(array_unique($moduleKeys)), true);
         $financialRows = [];
@@ -2985,7 +3010,14 @@ class ExportCenterService {
         $expenditureSources = [];
 
         if (isset($selectedModules['profit_loss'])) {
-            $profitLoss = self::fetchProfitLossDataset($startDate, $endDate, $concernIds, 'SUMMARY');
+            $profitLoss = self::fetchProfitLossDataset(
+                $startDate,
+                $endDate,
+                $concernIds,
+                'SUMMARY',
+                !empty($stockFilters['include_unsold_stock']),
+                !empty($stockFilters['pnl_only_costed'])
+            );
             $profitLossSummary = null;
             foreach ($profitLoss['rows'] as $row) {
                 if (($row[0] ?? '') === 'OVERALL') {

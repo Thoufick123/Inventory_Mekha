@@ -1221,7 +1221,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const orderChannelPaymentFields = document.getElementById('order_channel_payment_fields');
 
     function isOrderChannelSelected() {
-        if (isEditingPosInvoice) return true;
         if (!customerChannelSelect) return false;
         const opt = customerChannelSelect.options[customerChannelSelect.selectedIndex];
         return Boolean(opt && opt.dataset && opt.dataset.orderChannel === '1');
@@ -1755,6 +1754,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (overallDiscountInput) overallDiscountInput.value = Number(posEditData.overall_discount || 0).toFixed(2);
         if (shippingAmountInput) shippingAmountInput.value = Number(posEditData.shipping_amount).toFixed(2);
         if (advancePaidInput) advancePaidInput.value = Number(posEditData.paid_amount).toFixed(2);
+        if (cashCustomerGave && (posEditData.payment_method === 'cash' || !posEditData.payment_method) && Number(posEditData.paid_amount || 0) > 0) {
+            cashCustomerGave.value = Number(posEditData.paid_amount).toFixed(2);
+        }
         if (toggleOnline) toggleOnline.checked = posEditData.is_online;
         const channelOption = customerChannelSelect && customerChannelSelect.options[customerChannelSelect.selectedIndex];
         const channelButton = document.getElementById('customerChannelDropdownBtn');

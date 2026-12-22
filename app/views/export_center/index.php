@@ -163,6 +163,7 @@ $years = range($currentYear - 3, $currentYear + 1);
         <input type="hidden" name="format" id="exportFormatInput" value="csv">
         <input type="hidden" name="period_mode" id="periodModeInput" value="<?= htmlspecialchars($dateRange['mode']) ?>">
         <input type="hidden" name="detail_level" id="detailLevelInput" value="<?= htmlspecialchars($detailLevel) ?>">
+        <input type="hidden" name="pnl_only_costed" id="exportPnlOnlyCostedInput" value="0">
 
         <div id="ecValidationAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
 
@@ -264,6 +265,17 @@ else:
                                 <input type="hidden" name="concern_ids[]" value="<?= $fixedCid ?>">
                             <?php endif; ?>
                         <?php endif; ?>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted" for="ecStaffSelect">Filter by Staff (Optional)</label>
+                        <select name="staff_id" id="ecStaffSelect" class="form-select ec-filter-trigger">
+                            <option value="0">All Staff Members</option>
+                            <?php foreach (($staffList ?? []) as $stUser): ?>
+                                <option value="<?= (int)$stUser['id'] ?>" <?= (int)($selectedStaffId ?? 0) === (int)$stUser['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string)$stUser['name']) ?> (<?= htmlspecialchars((string)$stUser['email']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
 
@@ -671,8 +683,17 @@ document.addEventListener('DOMContentLoaded', function() {
         params.set('detail_level', detailLevelInput.value);
         params.set('month', document.getElementById('ecMonth').value);
         params.set('year', document.getElementById('ecYear').value);
-        params.set('from_date', document.getElementById('ecFromDate').value);
-        params.set('to_date', document.getElementById('ecToDate').value);
+        const fromEl = document.getElementById('ecFromDate');
+        const toEl = document.getElementById('ecToDate');
+        if (periodModeInput.value === 'custom' && fromEl && toEl && fromEl.value && toEl.value && fromEl.value > toEl.value) {
+            toEl.value = fromEl.value;
+        }
+        params.set('from_date', fromEl ? fromEl.value : '');
+        params.set('to_date', toEl ? toEl.value : '');
+        const staffEl = document.getElementById('ecStaffSelect');
+        if (staffEl && staffEl.value && staffEl.value !== '0') {
+            params.set('staff_id', staffEl.value);
+        }
 
         document.querySelectorAll('.ec-concern-cb:checked').forEach(cb => {
             params.append('concern_id[]', cb.value);
@@ -823,7 +844,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    function loadPreviewData() {
+    function loadPreviewData(preferredTab = 'overview') {
         const previewBody = document.getElementById('previewContentBody');
         const previewAlert = document.getElementById('previewAlertBox');
         const previewMeta = document.getElementById('previewScopeMeta');
@@ -877,6 +898,11 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                             <input type="search" class="form-control" id="previewModuleSearch" placeholder="Find a module..." aria-label="Find a module">
                         </div>
+                        ${data.datasets.some(d => d.key === 'profit_loss') ? `
+                        <div class="form-check form-switch mb-0 d-flex align-items-center gap-2 px-2 py-1 rounded-3 border bg-white">
+                            <input class="form-check-input m-0" type="checkbox" role="switch" id="previewPnlOnlyCostedToggle" ${(document.getElementById('exportPnlOnlyCostedInput')?.value === '1') ? 'checked' : ''}>
+                            <label class="form-check-label small fw-semibold text-dark mb-0" for="previewPnlOnlyCostedToggle" style="cursor:pointer;">Only Purchase Cost Given</label>
+                        </div>` : ''}
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <span class="small text-muted" id="previewModuleCount">${data.datasets.length} module(s)</span>
                             <button type="button" class="btn btn-outline-secondary btn-sm" id="previewExpandAll"><i class="bi bi-arrows-expand me-1"></i>Expand all</button>
@@ -983,6 +1009,22 @@ document.addEventListener('DOMContentLoaded', function() {
                     bootstrap.Collapse.getOrCreateInstance(item.querySelector('.accordion-collapse'), { toggle: false }).hide();
                 });
             });
+            previewBody.querySelector('#previewPnlOnlyCostedToggle')?.addEventListener('change', (e) => {
+                const hiddenInput = document.getElementById('exportPnlOnlyCostedInput');
+                if (hiddenInput) {
+                    hiddenInput.value = e.target.checked ? '1' : '0';
+                }
+                loadPreviewData('modules');
+            });
+            if (preferredTab === 'modules') {
+                const modTabBtn = previewBody.querySelector('#preview-modules-tab');
+                if (modTabBtn) {
+                    bootstrap.Tab.getOrCreateInstance(modTabBtn).show();
+                }
+                moduleItems.forEach(item => {
+                    bootstrap.Collapse.getOrCreateInstance(item.querySelector('.accordion-collapse'), { toggle: false }).show();
+                });
+            }
         })
         .catch(() => {
             previewBody.innerHTML = '<div class="alert alert-danger">Failed to load preview.</div>';

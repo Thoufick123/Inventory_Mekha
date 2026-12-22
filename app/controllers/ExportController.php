@@ -5,6 +5,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Controller;
+use App\Core\DB;
 use App\Core\ModuleGuard;
 use App\Services\ExportCenterService;
 
@@ -16,6 +17,8 @@ class ExportController extends Controller {
             'sub_sub_category_id'  => (int)($src['stock_sub_sub_category_id'] ?? 0),
             'variant_id'           => (int)($src['stock_variant_id'] ?? 0),
             'include_unsold_stock' => !empty($src['include_unsold_stock']) ? 1 : 0,
+            'pnl_only_costed'      => !empty($src['pnl_only_costed']) ? 1 : 0,
+            'staff_id'             => (int)($src['staff_id'] ?? 0),
         ];
     }
 
@@ -75,6 +78,15 @@ class ExportController extends Controller {
             $stockFilters
         );
         $stockFilterOptions = ExportCenterService::getStockFilterOptions($ctx['concern_ids']);
+        $staffParams = [];
+        $staffSql = "SELECT id, name, email, concern_id FROM users WHERE status = 'active'";
+        if (!empty($ctx['concern_ids'])) {
+            $phU = implode(',', array_fill(0, count($ctx['concern_ids']), '?'));
+            $staffSql .= " AND (concern_id IN ($phU) OR concern_id IS NULL)";
+            $staffParams = array_values($ctx['concern_ids']);
+        }
+        $staffSql .= " ORDER BY name ASC";
+        $staffList = DB::fetchAll($staffSql, $staffParams);
 
         $this->render('export_center/index', [
             'pageTitle'          => 'Data Export Center',
@@ -86,6 +98,8 @@ class ExportController extends Controller {
             'selectedUnits'      => $ctx['unit_ids'],
             'detailLevel'        => $detailLevel,
             'stockFilterOptions' => $stockFilterOptions,
+            'staffList'          => $staffList,
+            'selectedStaffId'    => $stockFilters['staff_id'],
             'basePath'           => $isAdminScope ? '/admin/export-center' : '/m/export-center',
         ]);
     }
@@ -214,7 +228,8 @@ class ExportController extends Controller {
             $dateRange['start_date'],
             $dateRange['end_date'],
             $ctx['concern_ids'],
-            $ctx['unit_ids']
+            $ctx['unit_ids'],
+            $stockFilters
         );
 
         $this->renderJson([

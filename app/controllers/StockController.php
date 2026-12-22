@@ -2444,10 +2444,12 @@ class StockController extends Controller {
                        ) AS resolved_mrp,
                        COALESCE(c.name, 'General') AS category_name, COALESCE(sub.name, '-') AS subcategory_name,
                        COALESCE(ssc.name, '-') AS sub_subcategory_name,
+                       stock_brand.name AS brand_name,
                        con.name AS concern_name, con.code AS concern_code
                 FROM stocks s
                 JOIN variants v ON s.variant_id = v.id
                 LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                LEFT JOIN brands stock_brand ON stock_brand.id = v.brand_id
                 LEFT JOIN concerns con ON s.concern_id = con.id
                 LEFT JOIN categories c ON COALESCE(v.category_id, cat.category_id) = c.id
                 LEFT JOIN subcategories sub ON COALESCE(v.subcategory_id, cat.subcategory_id) = sub.id
@@ -2602,7 +2604,7 @@ class StockController extends Controller {
         $orderedAttrCols = array_merge($orderedAttrCols, $extraAttrCols);
 
         $headers = array_merge(
-            ['Product Code', 'Variant Name', 'Category', 'Subcategory'],
+            ['Product Code', 'Variant Name', 'Brand', 'Category', 'Subcategory'],
             $orderedAttrCols,
             ['Expiry Date', 'Quantity', 'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern']
         );
@@ -2623,6 +2625,7 @@ class StockController extends Controller {
             $row = [
                 \App\Services\QrService::formatBrandVariantCode((int)($s['variant_id'] ?? 0)) ?: $s['product_code'],
                 $s['variant_name'],
+                trim((string)($s['brand_name'] ?? '')) ?: '-',
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
             ];
@@ -2640,7 +2643,7 @@ class StockController extends Controller {
         }
 
         $totals = array_merge(
-            ['Total', '', '', ''],
+            ['Total', '', '', '', ''],
             array_fill(0, count($orderedAttrCols), ''),
             ['', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), '']
         );
