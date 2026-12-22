@@ -2348,7 +2348,19 @@ class StockController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp, v.expiry_date,
+        $sql = "SELECT s.*, v.name AS variant_name, v.product_code, v.size, v.attributes AS variant_attributes, v.is_complementary AS variant_complementary, v.weight, v.weight_unit, v.cost_price, v.price, v.mrp, v.creation_date, v.expiry_date,
+                       COALESCE(
+                           v.creation_date,
+                           (
+                               SELECT pb_d.bill_date
+                               FROM purchase_bill_items pbi_d
+                               JOIN purchase_bills pb_d ON pb_d.id = pbi_d.purchase_bill_id
+                               WHERE pbi_d.variant_id = v.id
+                                 AND pb_d.bill_date IS NOT NULL
+                               ORDER BY pb_d.bill_date DESC, pbi_d.id DESC
+                               LIMIT 1
+                           )
+                       ) AS resolved_purchase_date,
                        COALESCE(
                            v.expiry_date,
                            (
@@ -2606,7 +2618,7 @@ class StockController extends Controller {
         $headers = array_merge(
             ['Product Code', 'Variant Name', 'Brand', 'Category', 'Subcategory'],
             $orderedAttrCols,
-            ['Expiry Date', 'Quantity', 'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern']
+            ['Purchase Date', 'Expiry Date', 'Quantity', 'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Selling Valuation (₹)', 'Concern']
         );
 
         $rows = [];
@@ -2617,9 +2629,11 @@ class StockController extends Controller {
             $sellingPrice = (float)($s['resolved_price'] ?? $s['price'] ?? 0);
             $mrpPrice = (float)($s['resolved_mrp'] ?? $s['mrp'] ?? 0);
             $attrMap = $attributeMaps[$idx] ?? [];
+            $purchaseRaw = trim((string)($s['resolved_purchase_date'] ?? $s['creation_date'] ?? ''));
+            $purchaseFormatted = $purchaseRaw !== '' ? date('d M Y', strtotime($purchaseRaw)) : '-';
             $expiryRaw = trim((string)($s['resolved_expiry_date'] ?? $s['expiry_date'] ?? ''));
             $expiryFormatted = $expiryRaw !== '' ? date('d M Y', strtotime($expiryRaw)) : '-';
-            $val = (float)$s['qty'] * $costPrice;
+            $val = (float)$s['qty'] * $sellingPrice;
             $totalQty += (float)$s['qty'];
             $totalVal += $val;
             $row = [
@@ -2632,6 +2646,7 @@ class StockController extends Controller {
             foreach ($orderedAttrCols as $colLabel) {
                 $row[] = $attrMap[$colLabel] ?? '-';
             }
+            $row[] = $purchaseFormatted;
             $row[] = $expiryFormatted;
             $row[] = (int)round((float)$s['qty']);
             $row[] = '₹' . number_format($costPrice, 2);
@@ -2645,7 +2660,7 @@ class StockController extends Controller {
         $totals = array_merge(
             ['Total', '', '', '', ''],
             array_fill(0, count($orderedAttrCols), ''),
-            ['', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), '']
+            ['', '', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), '']
         );
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
@@ -2653,7 +2668,7 @@ class StockController extends Controller {
             'Generated At' => date('d M Y, h:i A'),
             'Total Products' => count($stocks),
             'Total Units' => number_format($totalQty, 0),
-            'Total Cost Valuation' => '₹' . number_format($totalVal, 2)
+            'Total Selling Valuation' => '₹' . number_format($totalVal, 2)
         ];
 
         $filename = 'stocks_report_' . date('Ymd_His');

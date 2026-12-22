@@ -1435,9 +1435,11 @@ class ExportCenterService {
                     $rawRows = DB::fetchAll(
                         "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name,
                                 c_cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
-                                b.name AS brand_name, v.size, v.attributes AS variant_attributes, COALESCE(v.expiry_date, '') AS expiry_date,
+                                b.name AS brand_name, v.size, v.attributes AS variant_attributes,
+                                COALESCE(v.creation_date, '') AS purchase_date,
+                                COALESCE(v.expiry_date, '') AS expiry_date,
                                 c.name AS concern, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
-                                ROUND(s.qty * v.cost_price, 2) AS stock_value, s.updated_at
+                                ROUND(s.qty * v.price, 2) AS stock_value, s.updated_at
                          FROM stocks s
                          $stockJoins
                          LEFT JOIN brands b ON v.brand_id = b.id
@@ -1468,7 +1470,7 @@ class ExportCenterService {
                     $headers = array_merge(
                         ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size'],
                         $orderedAttrCols,
-                        ['Expiry Date', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Cost Valuation', 'Updated At']
+                        ['Purchase Date', 'Expiry Date', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Selling Valuation', 'Updated At']
                     );
                     $rows = [];
                     foreach ($rawRows as $idx => $r) {
@@ -1486,6 +1488,7 @@ class ExportCenterService {
                         foreach ($orderedAttrCols as $colIdx => $colLabel) {
                             $rowOut['attr_' . $colIdx] = $m[$colLabel] ?? '-';
                         }
+                        $rowOut['purchase_date'] = $r['purchase_date'];
                         $rowOut['expiry_date'] = $r['expiry_date'];
                         $rowOut['concern'] = $r['concern'];
                         $rowOut['on_hand_qty'] = $r['on_hand_qty'];
