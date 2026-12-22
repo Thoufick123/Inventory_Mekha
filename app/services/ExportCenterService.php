@@ -1427,11 +1427,10 @@ class ExportCenterService {
                     );
                 } else {
                     $grain = 'Live Snapshot per Variant';
-                    $headers = ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size', 'Expiry Date', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Cost Valuation', 'Updated At'];
-                    $rows = DB::fetchAll(
+                    $rawRows = DB::fetchAll(
                         "SELECT v.product_code, v.name AS variant_name, cat.name AS catalog_name,
                                 c_cat.name AS category_name, sub.name AS subcategory_name, ssc.name AS sub_subcategory_name,
-                                b.name AS brand_name, v.size, COALESCE(v.expiry_date, '') AS expiry_date,
+                                b.name AS brand_name, v.size, v.attributes AS variant_attributes, COALESCE(v.expiry_date, '') AS expiry_date,
                                 c.name AS concern, s.qty AS on_hand_qty, v.cost_price, v.price, v.mrp,
                                 ROUND(s.qty * v.cost_price, 2) AS stock_value, s.updated_at
                          FROM stocks s
@@ -1440,6 +1439,58 @@ class ExportCenterService {
                          $w ORDER BY c.name ASC, v.name ASC",
                         $p
                     );
+                    $attrMaps = [];
+                    $attrColsSet = [];
+                    foreach ($rawRows as $idx => $r) {
+                        $m = \App\Controllers\StockController::extractVariantAttributeMap(
+                            $r['size'] ?? '',
+                            $r['variant_attributes'] ?? ''
+                        );
+                        unset($m['Size']);
+                        $attrMaps[$idx] = $m;
+                        foreach (array_keys($m) as $colLabel) {
+                            $attrColsSet[$colLabel] = true;
+                        }
+                    }
+                    $orderedAttrCols = [];
+                    if (isset($attrColsSet['Color'])) {
+                        $orderedAttrCols[] = 'Color';
+                        unset($attrColsSet['Color']);
+                    }
+                    $extraCols = array_keys($attrColsSet);
+                    sort($extraCols, SORT_NATURAL | SORT_FLAG_CASE);
+                    $orderedAttrCols = array_merge($orderedAttrCols, $extraCols);
+                    $headers = array_merge(
+                        ['Product Code', 'Variant Name', 'Catalog', 'Category', 'Sub Category', 'Sub-Sub Category', 'Brand', 'Size'],
+                        $orderedAttrCols,
+                        ['Expiry Date', 'Concern', 'On-Hand Qty', 'Cost Price', 'Selling Price', 'MRP', 'Cost Valuation', 'Updated At']
+                    );
+                    $rows = [];
+                    foreach ($rawRows as $idx => $r) {
+                        $m = $attrMaps[$idx] ?? [];
+                        $rowOut = [
+                            'product_code' => $r['product_code'],
+                            'variant_name' => $r['variant_name'],
+                            'catalog_name' => $r['catalog_name'],
+                            'category_name' => $r['category_name'],
+                            'subcategory_name' => $r['subcategory_name'],
+                            'sub_subcategory_name' => $r['sub_subcategory_name'],
+                            'brand_name' => $r['brand_name'],
+                            'size' => $r['size'],
+                        ];
+                        foreach ($orderedAttrCols as $colIdx => $colLabel) {
+                            $rowOut['attr_' . $colIdx] = $m[$colLabel] ?? '-';
+                        }
+                        $rowOut['expiry_date'] = $r['expiry_date'];
+                        $rowOut['concern'] = $r['concern'];
+                        $rowOut['on_hand_qty'] = $r['on_hand_qty'];
+                        $rowOut['cost_price'] = $r['cost_price'];
+                        $rowOut['price'] = $r['price'];
+                        $rowOut['mrp'] = $r['mrp'];
+                        $rowOut['stock_value'] = $r['stock_value'];
+                        $rowOut['updated_at'] = $r['updated_at'];
+                        $rows[] = $rowOut;
+                    }
                 }
                 break;
 

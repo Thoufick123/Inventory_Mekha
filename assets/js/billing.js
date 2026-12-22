@@ -1490,6 +1490,10 @@ document.addEventListener('DOMContentLoaded', function() {
         gstTypeSelect.addEventListener('change', () => renderCart());
     }
     if (gstPriceModeSelect) {
+        if (typeof posEditData === 'undefined' || !posEditData) {
+            const defMode = gstPriceModeSelect.getAttribute('data-default-mode') || 'include';
+            gstPriceModeSelect.value = defMode;
+        }
         gstPriceModeSelect.addEventListener('change', () => renderCart());
     }
     if (overallDiscountInput) {

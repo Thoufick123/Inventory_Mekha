@@ -4191,13 +4191,23 @@ class SalesController extends Controller {
                     'price' => $printItem['current_variant_price'],
                 ]);
             $scannedCodes = json_decode((string)($printItem['scanned_codes'] ?? ''), true);
+            $canonicalVariantCode = QrService::formatBrandVariantCode((int)($printItem['current_variant_id'] ?? 0));
             $scannedCodeLabels = [];
             if (is_array($scannedCodes)) {
                 foreach ($scannedCodes as $scannedCode) {
                     if (is_string($scannedCode) && trim($scannedCode) !== '') {
-                        $scannedCodeLabels[] = $scannedCode;
+                        $trimmedCode = trim($scannedCode);
+                        if (ctype_digit($trimmedCode) && $canonicalVariantCode !== '') {
+                            $scannedCodeLabels[] = $canonicalVariantCode;
+                        } else {
+                            $scannedCodeLabels[] = $trimmedCode;
+                        }
                     }
                 }
+            }
+            $scannedCodeLabels = array_values(array_unique($scannedCodeLabels));
+            if (empty($scannedCodeLabels) && $canonicalVariantCode !== '') {
+                $scannedCodeLabels[] = $canonicalVariantCode;
             }
             $printItem['scanned_code_display'] = implode(', ', $scannedCodeLabels);
         }

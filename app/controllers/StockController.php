@@ -2540,6 +2540,14 @@ class StockController extends Controller {
                 $decoded = json_decode((string)($s['variant_attributes'] ?? ''), true);
                 if (is_array($decoded)) {
                     foreach ($decoded as $k => $v) {
+                        if ($k === 'custom_attributes' && is_array($v)) {
+                            foreach ($v as $ck => $cv) {
+                                if (is_scalar($cv) && trim((string)$cv) !== '') {
+                                    $attrs[] = strtolower(trim((string)$ck) . ': ' . trim((string)$cv));
+                                }
+                            }
+                            continue;
+                        }
                         if (is_scalar($v) && trim((string)$v) !== '') {
                             $attrs[] = strtolower(trim((string)$k) . ': ' . trim((string)$v));
                         }
@@ -2571,39 +2579,71 @@ class StockController extends Controller {
             }));
         }
 
-        $headers = [
-            'Product Code', 'Variant Name', 'Category', 'Subcategory', 'Expiry Date', 'Quantity',
-            'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern'
-        ];
+        $attributeColumns = [];
+        $attributeMaps = [];
+        foreach ($stocks as $idx => $s) {
+            $attrMap = self::extractVariantAttributeMap($s['size'] ?? '', $s['variant_attributes'] ?? '');
+            $attributeMaps[$idx] = $attrMap;
+            foreach (array_keys($attrMap) as $colLabel) {
+                $attributeColumns[$colLabel] = true;
+            }
+        }
+        $orderedAttrCols = [];
+        if (isset($attributeColumns['Size'])) {
+            $orderedAttrCols[] = 'Size';
+            unset($attributeColumns['Size']);
+        }
+        if (isset($attributeColumns['Color'])) {
+            $orderedAttrCols[] = 'Color';
+            unset($attributeColumns['Color']);
+        }
+        $extraAttrCols = array_keys($attributeColumns);
+        sort($extraAttrCols, SORT_NATURAL | SORT_FLAG_CASE);
+        $orderedAttrCols = array_merge($orderedAttrCols, $extraAttrCols);
+
+        $headers = array_merge(
+            ['Product Code', 'Variant Name', 'Category', 'Subcategory'],
+            $orderedAttrCols,
+            ['Expiry Date', 'Quantity', 'Cost Price (₹)', 'Selling Price (₹)', 'Selling MRP (₹)', 'Cost Valuation (₹)', 'Concern']
+        );
 
         $rows = [];
         $totalQty = 0;
         $totalVal = 0;
-        foreach ($stocks as $s) {
+        foreach ($stocks as $idx => $s) {
             $costPrice = (float)($s['resolved_cost_price'] ?? $s['cost_price'] ?? 0);
             $sellingPrice = (float)($s['resolved_price'] ?? $s['price'] ?? 0);
             $mrpPrice = (float)($s['resolved_mrp'] ?? $s['mrp'] ?? 0);
+            $attrMap = $attributeMaps[$idx] ?? [];
             $expiryRaw = trim((string)($s['resolved_expiry_date'] ?? $s['expiry_date'] ?? ''));
             $expiryFormatted = $expiryRaw !== '' ? date('d M Y', strtotime($expiryRaw)) : '-';
             $val = (float)$s['qty'] * $costPrice;
             $totalQty += (float)$s['qty'];
             $totalVal += $val;
-            $rows[] = [
+            $row = [
                 \App\Services\QrService::formatBrandVariantCode((int)($s['variant_id'] ?? 0)) ?: $s['product_code'],
                 $s['variant_name'],
                 $s['category_name'] ?? 'General',
                 $s['subcategory_name'] ?? '-',
-                $expiryFormatted,
-                (int)round((float)$s['qty']),
-                '₹' . number_format($costPrice, 2),
-                '₹' . number_format($sellingPrice, 2),
-                '₹' . number_format($mrpPrice, 2),
-                '₹' . number_format($val, 2),
-                $s['concern_name'] ?? 'Consolidated'
             ];
+            foreach ($orderedAttrCols as $colLabel) {
+                $row[] = $attrMap[$colLabel] ?? '-';
+            }
+            $row[] = $expiryFormatted;
+            $row[] = (int)round((float)$s['qty']);
+            $row[] = '₹' . number_format($costPrice, 2);
+            $row[] = '₹' . number_format($sellingPrice, 2);
+            $row[] = '₹' . number_format($mrpPrice, 2);
+            $row[] = '₹' . number_format($val, 2);
+            $row[] = $s['concern_name'] ?? 'Consolidated';
+            $rows[] = $row;
         }
 
-        $totals = ['Total', '', '', '', '', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), ''];
+        $totals = array_merge(
+            ['Total', '', '', ''],
+            array_fill(0, count($orderedAttrCols), ''),
+            ['', (int)round($totalQty), '', '', '', '₹' . number_format($totalVal, 2), '']
+        );
         $metadata = [
             'Report Title' => 'Current Live Stock Balances & Valuation',
             'Scope / Period' => $dateScope['label'],
@@ -2622,6 +2662,49 @@ class StockController extends Controller {
         } else {
             \App\Services\ExportService::downloadExcel($filename, 'Stocks Inventory & Valuation Report', $metadata, $headers, $rows, $totals);
         }
+    }
+
+    public static function extractVariantAttributeMap(?string $size, ?string $attributesJson): array {
+        $map = [];
+        $sizeVal = trim((string)$size);
+        if ($sizeVal !== '') {
+            $map['Size'] = $sizeVal;
+        }
+        $decoded = json_decode((string)$attributesJson, true);
+        if (is_array($decoded)) {
+            foreach ($decoded as $k => $v) {
+                $keyLower = strtolower(trim((string)$k));
+                if ($keyLower === 'custom_attributes' && is_array($v)) {
+                    foreach ($v as $ck => $cv) {
+                        $ckLabel = ucwords(str_replace(['_', '-'], ' ', trim((string)$ck)));
+                        if ($ckLabel !== '' && is_scalar($cv) && trim((string)$cv) !== '') {
+                            $map[$ckLabel] = trim((string)$cv);
+                        }
+                    }
+                    continue;
+                }
+                if (in_array($keyLower, ['', 'size', 'hsn', 'hsn_code', 'weight', 'allocated_qty'], true)) {
+                    continue;
+                }
+                if (is_scalar($v) && trim((string)$v) !== '') {
+                    $label = ucwords(str_replace(['_', '-'], ' ', $keyLower));
+                    $map[$label] = trim((string)$v);
+                }
+            }
+        }
+        return $map;
+    }
+
+    public static function formatVariantAttributesForExport(?string $size, ?string $attributesJson): string {
+        $map = self::extractVariantAttributeMap($size, $attributesJson);
+        if (empty($map)) {
+            return '-';
+        }
+        $parts = [];
+        foreach ($map as $label => $val) {
+            $parts[] = $label . ': ' . $val;
+        }
+        return implode(', ', $parts);
     }
 
     public function exportLedger(): void {

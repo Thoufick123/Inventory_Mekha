@@ -360,7 +360,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
                                 <i class="bi bi-percent text-muted me-1"></i> GST MODE
                             </label>
-                            <select name="gst_price_mode" id="gst_price_mode" class="form-select" style="border-radius: 8px; font-size: 0.88rem;">
+                            <select name="gst_price_mode" id="gst_price_mode" class="form-select" autocomplete="off" data-default-mode="<?= htmlspecialchars($defaultGstMode, ENT_QUOTES, 'UTF-8') ?>" style="border-radius: 8px; font-size: 0.88rem;">
                                 <option value="exclude" <?= (!empty($editData) ? $editData['gst_price_mode'] === 'exclude' : $defaultGstMode === 'exclude') ? 'selected' : '' ?>>Exclude GST (Add GST)</option>
                                 <option value="include" <?= (!empty($editData) ? $editData['gst_price_mode'] === 'include' : $defaultGstMode === 'include') ? 'selected' : '' ?>>Include GST (Extract GST)</option>
                             </select>
