@@ -18,7 +18,7 @@ $currencySym = (string) ($genCfg['currency_symbol'] ?? '₹');
 $dateFmt = (string) ($genCfg['date_format'] ?? 'd/m/y');
 $receiptFooter = trim((string) ($genCfg['receipt_footer'] ?? 'Thank you for shopping with us!'));
 $defaultGstType = (string) ($posCfg['default_gst_type'] ?? 'both');
-$defaultGstMode = (string) ($posCfg['default_gst_mode'] ?? 'include');
+$defaultGstMode = 'include';
 $netRoundMode = (string) ($posCfg['net_round_mode'] ?? 'ceil');
 $thermalWidthMm = ($posCfg['thermal_width_mm'] ?? '80') === '58' ? '58' : '80';
 $thermalBold = ($posCfg['thermal_bold'] ?? '1') === '1';

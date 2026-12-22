@@ -809,7 +809,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function calculateLineAmounts(item) {
         const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
-        const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'exclude';
+        const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'include';
         const gstRate = gstType === 'exempt' ? 0 : (parseFloat(item.gst_pct) || 0);
         const unitPrice = item.is_complementary
             ? (parseFloat(item.price) || 0)
@@ -986,7 +986,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const targetBilled = Math.max(0, parseFloat(this.value) || 0);
                     const qty = Math.max(1, parseInt(cart[idx].qty, 10) || 1);
                     const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
-                    const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'exclude';
+                    const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'include';
                     const gstRate = gstType === 'exempt' ? 0 : (parseFloat(cart[idx].gst_pct) || 0);
                     const basePrice = parseFloat(cart[idx].price) || 0;
                     const grossAmount = Math.round(basePrice * qty * 100) / 100;
@@ -1430,7 +1430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (displayTaxableSubtotal) displayTaxableSubtotal.textContent = '₹' + taxableSubtotal.toFixed(2);
         
         if (badgeGstIncl) {
-            const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'exclude';
+            const priceMode = gstPriceModeSelect ? gstPriceModeSelect.value : 'include';
             const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
             const badgePrefix = gstType === 'exempt' ? 'Exempt ₹' : (priceMode === 'include' ? 'Included ₹' : 'Added ₹');
             badgeGstIncl.textContent = badgePrefix + totalGst.toFixed(2);
