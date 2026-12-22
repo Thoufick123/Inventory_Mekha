@@ -2593,6 +2593,24 @@ class StockController extends Controller {
             }));
         }
 
+        $modalFilterCat = trim((string)($_GET['filter_category'] ?? ''));
+        $modalFilterSub = trim((string)($_GET['filter_subcategory'] ?? ''));
+        $modalFilterProd = trim((string)($_GET['filter_product'] ?? ''));
+        if ($modalFilterCat !== '' || $modalFilterSub !== '' || $modalFilterProd !== '') {
+            $stocks = array_values(array_filter($stocks, static function (array $s) use ($modalFilterCat, $modalFilterSub, $modalFilterProd): bool {
+                if ($modalFilterCat !== '' && strcasecmp(trim((string)($s['category_name'] ?? 'General')), $modalFilterCat) !== 0) {
+                    return false;
+                }
+                if ($modalFilterSub !== '' && strcasecmp(trim((string)($s['subcategory_name'] ?? '-')), $modalFilterSub) !== 0) {
+                    return false;
+                }
+                if ($modalFilterProd !== '' && strcasecmp(trim((string)($s['variant_name'] ?? '')), $modalFilterProd) !== 0) {
+                    return false;
+                }
+                return true;
+            }));
+        }
+
         $attributeColumns = [];
         $attributeMaps = [];
         foreach ($stocks as $idx => $s) {

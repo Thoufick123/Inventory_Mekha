@@ -471,7 +471,18 @@ document.addEventListener('DOMContentLoaded', function() {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-12 col-md-6 d-flex justify-content-end align-items-center">
+                    <div class="col-12 col-md-3">
+                        <label for="pos_bill_staff" class="visually-hidden">Billed By Staff</label>
+                        <select id="pos_bill_staff" name="staff_id" class="form-select" aria-label="Billed By Staff" onchange="this.form.submit()">
+                            <option value="0" <?= (int)($staffId ?? 0) === 0 ? 'selected' : '' ?>>All Staff</option>
+                            <?php foreach (($staffList ?? []) as $stOpt): ?>
+                                <option value="<?= (int)$stOpt['id'] ?>" <?= (int)($staffId ?? 0) === (int)$stOpt['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string)$stOpt['name'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3 d-flex justify-content-end align-items-center">
                         <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>
                     </div>
                 </div>
@@ -489,6 +500,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>Product Code</th>
                         <th>HSN</th>
                         <th>Customer Name</th>
+                        <th>Billed By</th>
                         <th>Address</th>
                         <th>State</th>
                         <th>District</th>
@@ -503,7 +515,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$sales): ?>
                         <tr>
-                            <td colspan="13" class="text-center text-muted py-5">
+                            <td colspan="16" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No sale items match the selected filters.' : 'No POS sales have been recorded.' ?>
                             </td>
                         </tr>
@@ -530,6 +542,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <td class="font-monospace fw-semibold"><?= htmlspecialchars($displayProductCode ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="font-monospace"><?= htmlspecialchars($sale['hsn_code'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="fw-semibold"><?= htmlspecialchars($sale['customer_name'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($sale['billed_by_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td style="white-space: normal; min-width: 180px;"><?= htmlspecialchars($sale['customer_address'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($sale['billing_state'] ?? '') !== '' ? $sale['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($sale['billing_district'] ?? '') !== '' ? $sale['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
@@ -576,6 +589,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th class="ps-3">Bill No.</th>
                         <th>Date</th>
                         <th>Bill To</th>
+                        <th>Billed By</th>
                         <th>State</th>
                         <th>District</th>
                         <th class="text-center">Items</th>
@@ -588,7 +602,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$invoices): ?>
                         <tr>
-                            <td colspan="10" class="text-center text-muted py-5">
+                            <td colspan="11" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No bills match the selected filters.' : 'No POS bills have been created.' ?>
                             </td>
                         </tr>
@@ -615,6 +629,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                     <?php endif; ?>
                                     <span class="text-muted small ms-2"><?= htmlspecialchars($invoice['customer_phone'] ?: '-', ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
+                                <td><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($invoice['billed_by_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td><?= htmlspecialchars((string)(($invoice['billing_state'] ?? '') !== '' ? $invoice['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($invoice['billing_district'] ?? '') !== '' ? $invoice['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-center"><?= number_format((int)$invoice['items_count']) ?></td>

@@ -750,6 +750,7 @@ class SalesController extends Controller {
         $reportMode = $filterCtx['reportMode'];
         $filterState = $filterCtx['filterState'];
         $filterDistrict = $filterCtx['filterDistrict'];
+        $staffId = $filterCtx['staffId'];
         $whereSql = $filterCtx['whereSql'];
         $params = $filterCtx['params'];
 
@@ -785,6 +786,7 @@ class SalesController extends Controller {
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                         COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
+                        COALESCE(u.name, 'System Administrator') AS billed_by_name,
                         v.id AS variant_id, v.product_code, v.size, v.name AS variant_name,
                         COALESCE(NULLIF(v.name, ''), cat.name) AS item_name,
                         COALESCE(
@@ -800,6 +802,7 @@ class SalesController extends Controller {
                  FROM sales_invoice_items sii
                  JOIN sales_invoices si ON si.id = sii.sales_invoice_id
                  JOIN customers c ON c.id = si.customer_id
+                 LEFT JOIN users u ON u.id = si.created_by
                  JOIN variants v ON v.id = sii.variant_id
                  LEFT JOIN catalogs cat ON cat.id = v.catalog_id
                  LEFT JOIN categories hsn_category
@@ -816,9 +819,11 @@ class SalesController extends Controller {
                         si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
                         si.billing_state, si.billing_district,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
-                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone
+                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                        COALESCE(u.name, 'System Administrator') AS billed_by_name
                  FROM sales_invoices si
-                 JOIN customers c ON c.id = si.customer_id{$whereSql}
+                 JOIN customers c ON c.id = si.customer_id
+                 LEFT JOIN users u ON u.id = si.created_by{$whereSql}
                  ORDER BY si.id DESC
                  LIMIT {$pageSize} OFFSET {$offset}",
                 $params
@@ -900,6 +905,15 @@ class SalesController extends Controller {
         $categorySql .= ' ORDER BY cat.name ASC';
         $categories = DB::fetchAll($categorySql, $categoryParams);
 
+        $staffSql = "SELECT id, name FROM users WHERE status = 'active'";
+        $staffParams = [];
+        if ($cid) {
+            $staffSql .= ' AND (concern_id = ? OR concern_id IS NULL)';
+            $staffParams[] = $cid;
+        }
+        $staffSql .= ' ORDER BY name ASC';
+        $staffList = DB::fetchAll($staffSql, $staffParams);
+
         $collectionRate = (float)$summary['all_revenue'] > 0
             ? ((float)$summary['paid_revenue'] / (float)$summary['all_revenue']) * 100
             : 0;
@@ -923,12 +937,14 @@ class SalesController extends Controller {
             'gst' => $gst,
             'hsn' => $hsn,
             'categories' => $categories,
+            'staffList' => $staffList,
+            'staffId' => $staffId,
             'page' => $page,
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
             'totalSales' => $totalSales,
             'totalRecords' => $totalRecords,
-            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $hsn !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '',
+            'hasFilters' => $channel !== 'all' || $status !== 'all' || $search !== '' || $hsn !== '' || $dateFrom !== '' || $dateTo !== '' || $categoryId > 0 || $payment !== '' || $gst !== '' || $staffId > 0,
             'canViewBill' => Auth::isSuperAdmin() || Auth::can('billing', 'view'),
             'canCreateBill' => Auth::isSuperAdmin() || Auth::can('billing', 'add'),
             'canEditBill' => Auth::isSuperAdmin() || Auth::can('billing', 'edit'),
@@ -5100,6 +5116,11 @@ class SalesController extends Controller {
             $where[] = 'si.customer_id = ?';
             $params[] = $customerId;
         }
+        $staffId = (int)($_GET['staff_id'] ?? 0);
+        if ($staffId > 0) {
+            $where[] = 'si.created_by = ?';
+            $params[] = $staffId;
+        }
         if ($hsn !== '') {
             $where[] = "EXISTS (
                 SELECT 1
@@ -5179,6 +5200,7 @@ class SalesController extends Controller {
             'reportMode' => $reportMode,
             'filterState' => $filterState,
             'filterDistrict' => $filterDistrict,
+            'staffId' => $staffId,
             'whereSql' => $whereSql,
             'params' => $params,
         ];
@@ -5202,19 +5224,21 @@ class SalesController extends Controller {
                            si.invoice_no, si.invoice_date, si.created_at, si.payment_method, si.payment_status,
                            COALESCE(si.billing_company_name, c.name) AS customer_name,
                            COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                           COALESCE(u.name, 'System Administrator') AS billed_by_name,
                            con.name AS concern_name,
                            v.id AS variant_id, v.product_code, v.size,
                            COALESCE(NULLIF(v.name, ''), cat.name) AS item_name
                     FROM sales_invoice_items sii
                     JOIN sales_invoices si ON si.id = sii.sales_invoice_id
                     JOIN customers c ON si.customer_id = c.id
+                    LEFT JOIN users u ON u.id = si.created_by
                     JOIN variants v ON v.id = sii.variant_id
                     LEFT JOIN catalogs cat ON cat.id = v.catalog_id
                     LEFT JOIN concerns con ON si.concern_id = con.id{$whereSql}
                     ORDER BY sii.id DESC";
             $items = DB::fetchAll($sql, $params);
             $headers = [
-                'Invoice No', 'Date & Time', 'Customer Name', 'Product Code', 'Product Name', 'Size',
+                'Invoice No', 'Date & Time', 'Customer Name', 'Billed By', 'Product Code', 'Product Name', 'Size',
                 'Qty', 'Rate (₹)', 'GST %', 'GST (₹)', 'Line Total (₹)', 'Pay Mode', 'Status', 'Concern'
             ];
             $rows = [];
@@ -5230,6 +5254,7 @@ class SalesController extends Controller {
                     $it['invoice_no'],
                     date('d M Y, h:i A', strtotime($it['created_at'] ?? $it['invoice_date'])),
                     $it['customer_name'],
+                    $it['billed_by_name'] ?: '-',
                     \App\Services\QrService::formatBrandVariantCode((int)($it['variant_id'] ?? 0)) ?: $it['product_code'],
                     $it['item_name'],
                     $it['size'] ?: '-',
@@ -5243,7 +5268,7 @@ class SalesController extends Controller {
                     $it['concern_name'] ?? 'Consolidated',
                 ];
             }
-            $totals = ['Total: ' . count($items) . ' Items', '', '', '', '', '', $totQty, '', '', '₹' . number_format($totGst, 2), '₹' . number_format($totLine, 2), '', '', ''];
+            $totals = ['Total: ' . count($items) . ' Items', '', '', '', '', '', '', $totQty, '', '', '₹' . number_format($totGst, 2), '₹' . number_format($totLine, 2), '', '', ''];
             $metadata = [
                 'Report Title' => 'POS Sale-wise Items Report',
                 'Scope / Period' => $dateScope['label'],
@@ -5265,16 +5290,18 @@ class SalesController extends Controller {
 
         $sql = "SELECT si.*, COALESCE(si.billing_company_name, c.name) AS customer_name,
                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                       COALESCE(u.name, 'System Administrator') AS billed_by_name,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count
                 FROM sales_invoices si
                 JOIN customers c ON si.customer_id = c.id
+                LEFT JOIN users u ON u.id = si.created_by
                 LEFT JOIN concerns con ON si.concern_id = con.id{$whereSql}
                 ORDER BY si.id DESC";
         $invoices = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Invoice No', 'Date & Time', 'Customer Name', 'Phone', 'Pay Mode', 
+            'Invoice No', 'Date & Time', 'Customer Name', 'Phone', 'Billed By', 'Pay Mode', 
             'Items', 'Subtotal (₹)', 'Discount (₹)', 'Tax (₹)', 'Grand Total (₹)', 'Paid (₹)', 'Status', 'Concern'
         ];
 
@@ -5294,6 +5321,7 @@ class SalesController extends Controller {
                 date('d M Y, h:i A', strtotime($i['created_at'] ?? $i['invoice_date'])),
                 $i['customer_name'],
                 $i['customer_phone'] ?: '-',
+                $i['billed_by_name'] ?: '-',
                 strtoupper($i['payment_method'] ?? $i['payment_mode'] ?? 'CASH'),
                 (int)($i['items_count'] ?? 1),
                 '₹' . number_format($sub, 2),
@@ -5307,7 +5335,7 @@ class SalesController extends Controller {
         }
 
         $totals = [
-            'Total: ' . count($invoices) . ' Invoices', '', '', '', '', '',
+            'Total: ' . count($invoices) . ' Invoices', '', '', '', '', '', '',
             '₹' . number_format($totSub, 2),
             '₹' . number_format($totDisc, 2),
             '₹' . number_format($totTax, 2),
