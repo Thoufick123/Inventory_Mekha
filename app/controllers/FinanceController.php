@@ -2016,11 +2016,9 @@ class FinanceController extends Controller {
             $this->redirect('/m/cash_flow');
             return;
         }
-        $editableLedgerModules = ['Cash Top-Up', 'Shift Register'];
-        if (!in_array($transaction['ref_module'] ?? '', $editableLedgerModules, true)
-            || (($transaction['ref_module'] ?? '') === 'Shift Register'
-                && str_contains((string)($transaction['description'] ?? ''), 'Variance Adjustment'))) {
-            $this->flash('error', 'This cash flow record must be deleted from its source module.');
+        $isExpenseModule = in_array($transaction['ref_module'] ?? '', ['Warehouse Expense', 'Expense'], true);
+        if ($isExpenseModule) {
+            $this->flash('error', 'Expense records must be deleted from the Expense action.');
             $this->redirect('/m/cash_flow');
             return;
         }
@@ -2035,12 +2033,28 @@ class FinanceController extends Controller {
                 DB::query("UPDATE cash_accounts SET balance = balance + ? WHERE id = ?", [$amount, $accountId]);
             }
             if (($transaction['ref_module'] ?? '') === 'Shift Register' && (int)$transaction['ref_id'] > 0) {
-                DB::query(
-                    "UPDATE cashier_shifts SET starting_float = 0.00, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', 0) WHERE id = ?",
-                    [(int)$transaction['ref_id']]
-                );
+                if (str_contains((string)($transaction['description'] ?? ''), 'Variance Adjustment')) {
+                    DB::query(
+                        "UPDATE cashier_shifts SET variance = 0.00 WHERE id = ?",
+                        [(int)$transaction['ref_id']]
+                    );
+                } else {
+                    DB::query(
+                        "UPDATE cashier_shifts SET starting_float = 0.00, denominations_json = JSON_SET(COALESCE(denominations_json, '{}'), '$.total', 0) WHERE id = ?",
+                        [(int)$transaction['ref_id']]
+                    );
+                }
             }
             DB::query("DELETE FROM cash_transactions WHERE id = ?", [$id]);
+            \App\Services\AuditLog::log('LEDGER_DELETE', 'cash_transactions', $id, [
+                'concern_id'  => $transaction['concern_id'],
+                'account_id'  => $accountId,
+                'type'        => $transaction['type'],
+                'amount'      => $amount,
+                'ref_module'  => $transaction['ref_module'],
+                'ref_id'      => $transaction['ref_id'],
+                'description' => $transaction['description'],
+            ], null);
             DB::commit();
             $this->flash('success', 'Cash flow record deleted and account balance reversed.');
         } catch (Exception $e) {

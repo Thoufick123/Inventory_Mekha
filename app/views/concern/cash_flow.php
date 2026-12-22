@@ -523,7 +523,6 @@ $formatCashDenomination = static function ($value): string {
                                                     </form>
                                                     <?php endif; ?>
                                                 <?php elseif (in_array($row['ref_module'] ?? '', ['Cash Top-Up', 'Shift Register'], true)): ?>
-                                                    <?php $isVarAdjRow = (($row['ref_module'] ?? '') === 'Shift Register' && str_contains((string)($row['description'] ?? ''), 'Variance Adjustment')); ?>
                                                     <button type="button" class="btn btn-outline-info cf-action-btn" title="View"
                                                         onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
@@ -534,7 +533,7 @@ $formatCashDenomination = static function ($value): string {
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
                                                     <?php endif; ?>
-                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete') && !$isVarAdjRow): ?>
+                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
                                                     <form action="<?= \App\Core\Controller::url('/m/cash_flow/ledger/delete') ?>" method="POST" class="d-inline"
                                                         onsubmit="return confirm('Delete this <?= htmlspecialchars($row['ref_module']) ?> record and reverse the account balance?');">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
@@ -549,6 +548,16 @@ $formatCashDenomination = static function ($value): string {
                                                         onclick='showLedgerTransaction(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                         <i class="bi bi-eye"></i>
                                                     </button>
+                                                    <?php if (\App\Core\Auth::can('cash_flow', 'delete')): ?>
+                                                    <form action="<?= \App\Core\Controller::url('/m/cash_flow/ledger/delete') ?>" method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete this <?= htmlspecialchars($row['ref_module'] ?? 'Cash Flow') ?> record and reverse the account balance?');">
+                                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                                        <button type="submit" class="btn btn-outline-danger cf-action-btn" title="Delete">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                    <?php endif; ?>
                                                 <?php endif; ?>
                                             </div>
                                         </td>
@@ -832,9 +841,10 @@ $formatCashDenomination = static function ($value): string {
                                 <th>Cashier</th>
                                 <th>Opened At</th>
                                 <th>Closed At</th>
-                                <th class="text-end">Starting Float (₹)</th>
                                 <th class="text-end">Last Close Amount (₹)</th>
+                                <th class="text-end">Starting Float (₹)</th>
                                 <th class="text-end">Closing Float (₹)</th>
+                                <th class="text-end">Close / Open Diff (₹)</th>
                                 <th class="text-end">Variance (₹)</th>
                                 <th>Status</th>
                                 <th class="text-center">Actions</th>
@@ -842,7 +852,7 @@ $formatCashDenomination = static function ($value): string {
                         </thead>
                         <tbody>
                             <?php if (empty($shiftsHistory)): ?>
-                                <tr><td colspan="9" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
+                                <tr><td colspan="10" class="text-center py-4 text-muted">No cashier shift records logged yet.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($shiftsHistory as $sh): ?>
                                     <tr>
@@ -851,12 +861,26 @@ $formatCashDenomination = static function ($value): string {
                                         <td class="small text-muted font-monospace">
                                             <?= $sh['closed_at'] ? date('d M Y, h:i A', strtotime($sh['closed_at'])) : '<span class="badge bg-success">In Progress</span>' ?>
                                         </td>
-                                        <td class="text-end font-monospace">₹<?= number_format($sh['starting_float'], 2) ?></td>
                                         <td class="text-end font-monospace">
                                             <?= $sh['last_close_amount'] !== null ? '₹' . number_format($sh['last_close_amount'], 2) : '-' ?>
                                         </td>
+                                        <td class="text-end font-monospace">₹<?= number_format($sh['starting_float'], 2) ?></td>
                                         <td class="text-end font-monospace">
                                             <?= $sh['closing_float'] !== null ? '₹' . number_format($sh['closing_float'], 2) : '-' ?>
+                                        </td>
+                                        <td class="text-end font-monospace">
+                                            <?php if ($sh['last_close_amount'] !== null): ?>
+                                                <?php $closeOpenDiff = round((float)$sh['starting_float'] - (float)$sh['last_close_amount'], 2); ?>
+                                                <?php if (abs($closeOpenDiff) < 0.01): ?>
+                                                    <span class="text-success fw-bold">₹0.00 (Match)</span>
+                                                <?php elseif ($closeOpenDiff > 0): ?>
+                                                    <span class="text-primary fw-bold">+₹<?= number_format($closeOpenDiff, 2) ?></span>
+                                                <?php else: ?>
+                                                    <span class="text-danger fw-bold">-₹<?= number_format(abs($closeOpenDiff), 2) ?></span>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="text-end font-monospace">
                                             <?php if ($sh['variance'] !== null): ?>
