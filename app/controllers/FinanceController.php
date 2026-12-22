@@ -1627,8 +1627,14 @@ class FinanceController extends Controller {
                AND ct.created_at >= ?",
             [$shiftCid, $activeShift['opened_at']]
         );
-        $expected = (float)$activeShift['starting_float'] + $inflows - $outflows;
-        $closingFloat = round($expected, 2);
+        $pettyCashAvailable = (float)DB::fetchValue(
+            "SELECT COALESCE(SUM(balance), 0)
+             FROM cash_accounts
+             WHERE concern_id = ? AND account_type IN ('cash', 'petty_cash')",
+            [$shiftCid]
+        );
+        $expected = round($pettyCashAvailable, 2);
+        $closingFloat = $expected;
         $variance = 0.00;
 
         if (abs($variance) >= 0.01 && $closingVarianceReason === '') {

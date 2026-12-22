@@ -1210,10 +1210,14 @@ $expenseModalData['expenseRecordOnly'] = true;
                         <span class="text-secondary small">Shift Cash Outflows:</span>
                         <span class="fw-bold text-danger font-monospace">-₹<?= number_format($shiftOutflows, 2) ?></span>
                     </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-secondary small">Current Available Petty Cash:</span>
+                        <span class="fw-bold text-dark font-monospace">₹<?= number_format($pettyCashAvailable, 2) ?></span>
+                    </div>
                     <hr class="my-2">
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="fw-bold text-dark">Expected Closing Cash:</span>
-                        <span class="fw-bold text-primary font-monospace fs-5">₹<?= number_format($shiftExpectedFloat, 2) ?></span>
+                        <span class="fw-bold text-primary font-monospace fs-5">₹<?= number_format($pettyCashAvailable, 2) ?></span>
                     </div>
                 </div>
 
@@ -1223,7 +1227,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                             <label class="form-label fw-bold text-dark mb-1 small">Physical Counted Cash in Drawer (₹) *</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark bg-light" value="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" data-expected-float="<?= number_format($shiftExpectedFloat, 2, '.', '') ?>" style="cursor: not-allowed;" readonly required>
+                                <input type="number" step="0.01" min="0" name="closing_float" id="closing_float" class="form-control form-control-lg fw-bold text-dark bg-light" value="<?= number_format($pettyCashAvailable, 2, '.', '') ?>" data-expected-float="<?= number_format($pettyCashAvailable, 2, '.', '') ?>" style="cursor: not-allowed;" readonly required>
                                 <span class="input-group-text bg-light text-secondary fw-semibold small"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                             </div>
                         </div>
@@ -1248,7 +1252,7 @@ $expenseModalData['expenseRecordOnly'] = true;
                         <span class="badge rounded-pill bg-danger text-white px-2 py-1" style="font-size: 0.7rem;">Required on Mismatch</span>
                     </div>
                     <div class="text-muted mb-2 small">
-                        The physical cash count differs from the expected closing cash of ₹<span id="label_expected_closing_float" class="fw-bold"><?= number_format($shiftExpectedFloat, 2) ?></span>. Please explain the variance.
+                        The physical cash count differs from the expected closing cash of ₹<span id="label_expected_closing_float" class="fw-bold"><?= number_format($pettyCashAvailable, 2) ?></span>. Please explain the variance.
                     </div>
                     <textarea name="closing_variance_reason" id="closing_variance_reason" class="form-control" rows="2" placeholder="Explain why the counted cash differs from the expected amount." style="border-radius: 10px; border-color: #fca5a5; font-size: 0.88rem;"></textarea>
                     <div id="closing_variance_reason_error" class="text-danger small mt-1 d-none fw-semibold">
