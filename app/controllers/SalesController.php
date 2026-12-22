@@ -2698,7 +2698,13 @@ class SalesController extends Controller {
                 ? (string)$existingInvoice['invoice_no']
                 : NumberSeries::getNext($cid, $invoiceDocType);
             $invDate = $invoiceDateRaw;
-            $notes = "POS Terminal Sale. Billing For: {$billingPartyType}. Channel: {$customerChannelName}. GST Type: {$gstType}. GST Price Mode: {$gstPriceMode}. Payment Status: {$paymentStatus}" . ($isOnline ? " [Online Channel]" : "");
+            $cashGivenRaw = isset($_POST['cash_customer_gave']) && is_numeric($_POST['cash_customer_gave'])
+                ? max(0.0, round((float)$_POST['cash_customer_gave'], 2))
+                : 0.0;
+            $cashGivenNote = ($payMethod === 'cash' && $cashGivenRaw > 0)
+                ? " Cash Given: " . number_format($cashGivenRaw, 2, '.', '') . "."
+                : "";
+            $notes = "POS Terminal Sale. Billing For: {$billingPartyType}. Channel: {$customerChannelName}. GST Type: {$gstType}. GST Price Mode: {$gstPriceMode}. Payment Status: {$paymentStatus}.{$cashGivenNote}" . ($isOnline ? " [Online Channel]" : "");
 
             $invoiceValues = [
                 $customerId, $invDate, $taxableSubtotal, $taxTotal, $discountTotal,

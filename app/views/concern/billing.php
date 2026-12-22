@@ -697,7 +697,7 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                             <label for="cash_customer_gave" class="text-muted small d-block" style="font-size: 0.74rem;">Customer Gave <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">₹</span>
-                                <input type="number" min="0" max="9999999999.99" step="0.01" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" placeholder="0.00" aria-label="Customer gave" aria-required="true" required>
+                                <input type="number" min="0" max="9999999999.99" step="0.01" name="cash_customer_gave" id="cash_customer_gave" class="form-control text-end fw-bold font-monospace" placeholder="0.00" aria-label="Customer gave" aria-required="true" required>
                             </div>
                         </div>
                         <div class="col-4">

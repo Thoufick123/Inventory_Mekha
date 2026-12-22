@@ -1006,7 +1006,23 @@ document.addEventListener('DOMContentLoaded', function() {
                                             <tr><th class="bg-light">Tax / GST</th><td class="text-end">${money(inv.tax_amount)}</td></tr>
                                             <tr><th class="bg-light">Shipping</th><td class="text-end">${money(inv.shipping_amount)}</td></tr>
                                             <tr><th class="bg-light fw-bold">Net Amount</th><td class="text-end fw-bold text-primary">${money(inv.net_amount)}</td></tr>
+                                            <?php /* Customer Given & Remaining Amount */ ?>
                                             <tr><th class="bg-light">Paid Amount</th><td class="text-end fw-semibold text-success">${money(inv.paid_amount)}</td></tr>
+                                            ${(() => {
+                                                const notesStr = String(inv.notes || '');
+                                                const cgMatch = notesStr.match(/Cash Given:\s*([0-9]+(?:\.[0-9]+)?)/i);
+                                                const customerGiven = cgMatch ? Number(cgMatch[1]) : Number(inv.paid_amount || 0);
+                                                const paidAmt = Number(inv.paid_amount || 0);
+                                                const netAmt = Number(inv.net_amount || 0);
+                                                const remainingAmt = Math.max(0, netAmt - paidAmt);
+                                                const changeReturned = Math.max(0, customerGiven - paidAmt);
+                                                let extra = `<tr><th class="bg-light">Customer Given Amount</th><td class="text-end fw-semibold">${money(customerGiven)}</td></tr>`;
+                                                if (changeReturned > 0.009) {
+                                                    extra += `<tr><th class="bg-light">Change Returned</th><td class="text-end fw-semibold text-info">${money(changeReturned)}</td></tr>`;
+                                                }
+                                                extra += `<tr><th class="bg-light">Remaining Amount</th><td class="text-end fw-bold ${remainingAmt > 0.009 ? 'text-danger' : 'text-success'}">${money(remainingAmt)}</td></tr>`;
+                                                return extra;
+                                            })()}
                                         </tbody>
                                     </table>
                                 </div>
