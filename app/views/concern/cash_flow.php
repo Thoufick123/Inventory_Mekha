@@ -42,9 +42,6 @@ $formatCashDenomination = static function ($value): string {
                 <i class="bi bi-plus-circle"></i> Cash Top-Up
             </button>
             <?php endif; ?>
-            <button class="btn btn-outline-secondary shadow-sm d-flex align-items-center gap-1" onclick="window.print()">
-                <i class="bi bi-printer"></i> Print Statement
-            </button>
         </div>
     </div>
 

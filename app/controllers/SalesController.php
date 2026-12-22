@@ -737,171 +737,21 @@ class SalesController extends Controller {
             'direct_count' => 0,
         ];
 
-        $statusInput = $_GET['status'] ?? 'all';
-        $status = is_string($statusInput) ? trim($statusInput) : 'all';
-        if (!in_array($status, ['all', 'paid', 'pending', 'voided'], true)) {
-            $status = 'all';
-        }
-        $channelInput = $_GET['channel'] ?? 'all';
-        $channel = is_string($channelInput) ? trim($channelInput) : 'all';
-        if (!in_array($channel, ['all', 'cash', 'online', 'direct'], true)) {
-            $channel = 'all';
-        }
-        $searchInput = $_GET['q'] ?? '';
-        $search = is_string($searchInput) ? trim($searchInput) : '';
-        $search = function_exists('mb_substr') ? mb_substr($search, 0, 100) : substr($search, 0, 100);
-        $parsedSearchCode = stripos($search, 'GRM') === 0
-            ? QrService::parseFinishedGoodsCode($search)
-            : QrService::parsePayload($search);
-        $searchVariantId = (int)($parsedSearchCode['variant_id'] ?? 0);
-        $dateInput = static function ($value): string {
-            if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-                return '';
-            }
-            [$year, $month, $day] = array_map('intval', explode('-', $value));
-            return checkdate($month, $day, $year) ? $value : '';
-        };
-        $dateFrom = $dateInput($_GET['from'] ?? '');
-        $dateTo = $dateInput($_GET['to'] ?? '');
-        $categoryInput = $_GET['category_id'] ?? '';
-        $categoryId = is_scalar($categoryInput) && ctype_digit((string)$categoryInput) && (int)$categoryInput > 0
-            ? (int)$categoryInput
-            : 0;
-        $paymentInput = $_GET['payment'] ?? '';
-        $payment = is_string($paymentInput) ? trim($paymentInput) : '';
-        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'online'], true)) {
-            $payment = '';
-        }
-        $gstInput = $_GET['gst'] ?? '';
-        $gst = is_string($gstInput) ? trim($gstInput) : '';
-        if (!in_array($gst, ['', 'both', 'igst', 'exempt'], true)) {
-            $gst = '';
-        }
-        $hsnInput = $_GET['hsn'] ?? '';
-        $hsn = is_string($hsnInput) ? trim($hsnInput) : '';
-        $hsn = function_exists('mb_substr') ? mb_substr($hsn, 0, 50) : substr($hsn, 0, 50);
-        $reportInput = $_GET['report'] ?? 'bills';
-        $reportMode = is_string($reportInput) && $reportInput === 'sales' ? 'sales' : 'bills';
-
-        $where = [];
-        $params = [];
-        $where[] = $status === 'voided' ? 'si.voided_at IS NOT NULL' : 'si.voided_at IS NULL';
-        if ($cid) {
-            $where[] = 'si.concern_id = ?';
-            $params[] = $cid;
-        }
-        if ($channel === 'direct') {
-            $where[] = 'si.is_direct_bill = 1';
-        } elseif (in_array($channel, ['cash', 'online'], true)) {
-            $where[] = 'si.is_direct_bill = 0';
-        }
-        if ($channel === 'cash') {
-            $where[] = "si.payment_method = 'cash'
-                        AND (si.notes IS NULL OR si.notes NOT LIKE '%[Online Channel]%')";
-        } elseif ($channel === 'online') {
-            $where[] = "(si.payment_method <> 'cash' OR si.notes LIKE '%[Online Channel]%')";
-        }
-        if ($status === 'paid') {
-            $where[] = "si.payment_status = 'paid'";
-        } elseif ($status === 'pending') {
-            $where[] = "si.payment_status <> 'paid'";
-        }
-        if ($dateFrom !== '') {
-            $where[] = 'si.invoice_date >= ?';
-            $params[] = $dateFrom;
-        }
-        if ($dateTo !== '') {
-            $where[] = 'si.invoice_date <= ?';
-            $params[] = $dateTo;
-        }
-        if ($categoryId > 0) {
-            $where[] = 'EXISTS (
-                SELECT 1
-                FROM sales_invoice_items category_sii
-                JOIN variants category_v ON category_v.id = category_sii.variant_id
-                WHERE category_sii.sales_invoice_id = si.id
-                  AND category_v.concern_id = si.concern_id
-                  AND category_v.category_id = ?
-            )';
-            $params[] = $categoryId;
-        }
-        if ($payment !== '') {
-            if ($payment === 'online') {
-                $where[] = "(si.payment_method <> 'cash' OR si.notes LIKE '%[Online Channel]%')";
-            } else {
-                $where[] = 'si.payment_method = ?';
-                $params[] = $payment;
-            }
-        }
-        if ($gst !== '') {
-            $where[] = 'si.notes LIKE ?';
-            $params[] = '%GST Type: ' . $gst . '%';
-        }
-        if ($hsn !== '') {
-            $where[] = "EXISTS (
-                SELECT 1
-                FROM sales_invoice_items hsn_sii
-                JOIN variants hsn_v ON hsn_v.id = hsn_sii.variant_id
-                LEFT JOIN catalogs hsn_catalog
-                  ON hsn_catalog.id = hsn_v.catalog_id
-                 AND hsn_catalog.concern_id = hsn_v.concern_id
-                LEFT JOIN categories hsn_category
-                  ON hsn_category.id = COALESCE(hsn_v.category_id, hsn_catalog.category_id)
-                 AND hsn_category.concern_id = hsn_v.concern_id
-                WHERE hsn_sii.sales_invoice_id = si.id
-                  AND hsn_sii.concern_id = si.concern_id
-                  AND COALESCE(
-                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
-                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn')) END, ''),
-                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
-                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn_code')) END, ''),
-                      NULLIF(hsn_catalog.hsn_code, ''),
-                      NULLIF(hsn_category.default_hsn, ''),
-                      ''
-                  ) LIKE ?
-            )";
-            $params[] = '%' . $hsn . '%';
-        }
-        if ($search !== '') {
-            $variantIdSearchSql = $searchVariantId > 0 ? ' OR search_v.id = ?' : '';
-            $where[] = "(si.invoice_no LIKE ? OR COALESCE(si.billing_company_name, c.name) LIKE ?
-                         OR COALESCE(si.billing_company_phone, c.phone, '') LIKE ? OR CAST(si.net_amount AS CHAR) LIKE ?
-                         OR EXISTS (
-                             SELECT 1
-                             FROM sales_invoice_items search_sii
-                             JOIN variants search_v ON search_v.id = search_sii.variant_id
-                             WHERE search_sii.sales_invoice_id = si.id
-                               AND (search_v.product_code LIKE ?
-                                    OR CONCAT('GRMV', CASE
-                                        WHEN search_v.id < 1000 THEN LPAD(search_v.id, 3, '0')
-                                        ELSE search_v.id
-                                    END) LIKE ?
-                                    OR COALESCE(search_sii.scanned_codes, '') LIKE ?
-                                    {$variantIdSearchSql}
-                                    OR search_v.name LIKE ?)
-                         ))";
-            $term = '%' . $search . '%';
-            array_push($params, $term, $term, $term, $term, $term, $term, $term);
-            if ($searchVariantId > 0) {
-                $params[] = $searchVariantId;
-            }
-            $params[] = $term;
-        }
-        $filterState = trim((string)($_GET['state'] ?? ''));
-        $filterDistrict = trim((string)($_GET['district'] ?? ''));
-        if ($filterState === 'Tamil Nadu') {
-            $where[] = "LOWER(COALESCE(si.billing_state, '')) = 'tamil nadu'";
-        } elseif ($filterState === 'Other State') {
-            $where[] = "COALESCE(si.billing_state, '') != '' AND LOWER(si.billing_state) != 'tamil nadu'";
-        } elseif ($filterState !== '') {
-            $where[] = "LOWER(COALESCE(si.billing_state, '')) LIKE ?";
-            $params[] = '%' . strtolower($filterState) . '%';
-        }
-        if ($filterDistrict !== '') {
-            $where[] = "LOWER(COALESCE(si.billing_district, '')) LIKE ?";
-            $params[] = '%' . strtolower($filterDistrict) . '%';
-        }
-        $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $filterCtx = $this->buildBillingFilterContext($cid);
+        $status = $filterCtx['status'];
+        $channel = $filterCtx['channel'];
+        $search = $filterCtx['search'];
+        $dateFrom = $filterCtx['dateFrom'];
+        $dateTo = $filterCtx['dateTo'];
+        $categoryId = $filterCtx['categoryId'];
+        $payment = $filterCtx['payment'];
+        $gst = $filterCtx['gst'];
+        $hsn = $filterCtx['hsn'];
+        $reportMode = $filterCtx['reportMode'];
+        $filterState = $filterCtx['filterState'];
+        $filterDistrict = $filterCtx['filterDistrict'];
+        $whereSql = $filterCtx['whereSql'];
+        $params = $filterCtx['params'];
 
         $totalInvoices = (int)DB::fetchValue(
             "SELECT COUNT(*)
@@ -5126,6 +4976,198 @@ class SalesController extends Controller {
         }
     }
 
+    private function buildBillingFilterContext(?int $cid, array $dateScope = []): array {
+        $statusInput = $_GET['status'] ?? ($_GET['payment_status'] ?? 'all');
+        $status = is_string($statusInput) ? trim($statusInput) : 'all';
+        if (!in_array($status, ['all', 'paid', 'pending', 'voided'], true)) {
+            $status = 'all';
+        }
+        $channelInput = $_GET['channel'] ?? 'all';
+        $channel = is_string($channelInput) ? trim($channelInput) : 'all';
+        if (!in_array($channel, ['all', 'cash', 'online', 'direct'], true)) {
+            $channel = 'all';
+        }
+        $searchInput = $_GET['q'] ?? ($_GET['search'] ?? '');
+        $search = is_string($searchInput) ? trim($searchInput) : '';
+        $search = function_exists('mb_substr') ? mb_substr($search, 0, 100) : substr($search, 0, 100);
+        $parsedSearchCode = stripos($search, 'GRM') === 0
+            ? QrService::parseFinishedGoodsCode($search)
+            : QrService::parsePayload($search);
+        $searchVariantId = (int)($parsedSearchCode['variant_id'] ?? 0);
+        $dateInput = static function ($value): string {
+            if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+                return '';
+            }
+            [$year, $month, $day] = array_map('intval', explode('-', $value));
+            return checkdate($month, $day, $year) ? $value : '';
+        };
+        $dateFrom = $dateInput($_GET['from'] ?? '');
+        $dateTo = $dateInput($_GET['to'] ?? '');
+        $categoryInput = $_GET['category_id'] ?? '';
+        $categoryId = is_scalar($categoryInput) && ctype_digit((string)$categoryInput) && (int)$categoryInput > 0
+            ? (int)$categoryInput
+            : 0;
+        $paymentInput = $_GET['payment'] ?? ($_GET['payment_method'] ?? '');
+        $payment = is_string($paymentInput) ? trim($paymentInput) : '';
+        if (!in_array($payment, ['', 'cash', 'upi', 'card', 'split', 'online'], true)) {
+            $payment = '';
+        }
+        $gstInput = $_GET['gst'] ?? '';
+        $gst = is_string($gstInput) ? trim($gstInput) : '';
+        if (!in_array($gst, ['', 'both', 'igst', 'exempt'], true)) {
+            $gst = '';
+        }
+        $hsnInput = $_GET['hsn'] ?? '';
+        $hsn = is_string($hsnInput) ? trim($hsnInput) : '';
+        $hsn = function_exists('mb_substr') ? mb_substr($hsn, 0, 50) : substr($hsn, 0, 50);
+        $reportInput = $_GET['report'] ?? 'bills';
+        $reportMode = is_string($reportInput) && $reportInput === 'sales' ? 'sales' : 'bills';
+
+        $where = [];
+        $params = [];
+        $where[] = $status === 'voided' ? 'si.voided_at IS NOT NULL' : 'si.voided_at IS NULL';
+        if ($cid) {
+            $where[] = 'si.concern_id = ?';
+            $params[] = $cid;
+        }
+        if ($channel === 'direct') {
+            $where[] = 'si.is_direct_bill = 1';
+        } elseif (in_array($channel, ['cash', 'online'], true)) {
+            $where[] = 'si.is_direct_bill = 0';
+        }
+        if ($channel === 'cash') {
+            $where[] = "si.payment_method = 'cash'
+                        AND (si.notes IS NULL OR si.notes NOT LIKE '%[Online Channel]%')";
+        } elseif ($channel === 'online') {
+            $where[] = "(si.payment_method <> 'cash' OR si.notes LIKE '%[Online Channel]%')";
+        }
+        if ($status === 'paid') {
+            $where[] = "si.payment_status = 'paid'";
+        } elseif ($status === 'pending') {
+            $where[] = "si.payment_status <> 'paid'";
+        }
+        $effectiveFrom = $dateFrom !== '' ? $dateFrom : (string)($dateScope['start_date'] ?? '');
+        $effectiveTo = $dateTo !== '' ? $dateTo : (string)($dateScope['end_date'] ?? '');
+        if ($effectiveFrom !== '') {
+            $where[] = 'DATE(si.invoice_date) >= ?';
+            $params[] = $effectiveFrom;
+        }
+        if ($effectiveTo !== '') {
+            $where[] = 'DATE(si.invoice_date) <= ?';
+            $params[] = $effectiveTo;
+        }
+        if ($categoryId > 0) {
+            $where[] = 'EXISTS (
+                SELECT 1
+                FROM sales_invoice_items category_sii
+                JOIN variants category_v ON category_v.id = category_sii.variant_id
+                WHERE category_sii.sales_invoice_id = si.id
+                  AND category_v.concern_id = si.concern_id
+                  AND category_v.category_id = ?
+            )';
+            $params[] = $categoryId;
+        }
+        if ($payment !== '') {
+            if ($payment === 'online') {
+                $where[] = "(si.payment_method <> 'cash' OR si.notes LIKE '%[Online Channel]%')";
+            } else {
+                $where[] = 'si.payment_method = ?';
+                $params[] = $payment;
+            }
+        }
+        if ($gst !== '') {
+            $where[] = 'si.notes LIKE ?';
+            $params[] = '%GST Type: ' . $gst . '%';
+        }
+        $customerId = (int)($_GET['customer_id'] ?? 0);
+        if ($customerId > 0) {
+            $where[] = 'si.customer_id = ?';
+            $params[] = $customerId;
+        }
+        if ($hsn !== '') {
+            $where[] = "EXISTS (
+                SELECT 1
+                FROM sales_invoice_items hsn_sii
+                JOIN variants hsn_v ON hsn_v.id = hsn_sii.variant_id
+                LEFT JOIN catalogs hsn_catalog
+                  ON hsn_catalog.id = hsn_v.catalog_id
+                 AND hsn_catalog.concern_id = hsn_v.concern_id
+                LEFT JOIN categories hsn_category
+                  ON hsn_category.id = COALESCE(hsn_v.category_id, hsn_catalog.category_id)
+                 AND hsn_category.concern_id = hsn_v.concern_id
+                WHERE hsn_sii.sales_invoice_id = si.id
+                  AND hsn_sii.concern_id = si.concern_id
+                  AND COALESCE(
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn')) END, ''),
+                      NULLIF(CASE WHEN JSON_VALID(hsn_v.attributes)
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(hsn_v.attributes, '$.hsn_code')) END, ''),
+                      NULLIF(hsn_catalog.hsn_code, ''),
+                      NULLIF(hsn_category.default_hsn, ''),
+                      ''
+                  ) LIKE ?
+            )";
+            $params[] = '%' . $hsn . '%';
+        }
+        if ($search !== '') {
+            $variantIdSearchSql = $searchVariantId > 0 ? ' OR search_v.id = ?' : '';
+            $where[] = "(si.invoice_no LIKE ? OR COALESCE(si.billing_company_name, c.name) LIKE ?
+                         OR COALESCE(si.billing_company_phone, c.phone, '') LIKE ? OR CAST(si.net_amount AS CHAR) LIKE ?
+                         OR EXISTS (
+                             SELECT 1
+                             FROM sales_invoice_items search_sii
+                             JOIN variants search_v ON search_v.id = search_sii.variant_id
+                             WHERE search_sii.sales_invoice_id = si.id
+                               AND (search_v.product_code LIKE ?
+                                    OR CONCAT('GRMV', CASE
+                                        WHEN search_v.id < 1000 THEN LPAD(search_v.id, 3, '0')
+                                        ELSE search_v.id
+                                    END) LIKE ?
+                                    OR COALESCE(search_sii.scanned_codes, '') LIKE ?
+                                    {$variantIdSearchSql}
+                                    OR search_v.name LIKE ?)
+                         ))";
+            $term = '%' . $search . '%';
+            array_push($params, $term, $term, $term, $term, $term, $term, $term);
+            if ($searchVariantId > 0) {
+                $params[] = $searchVariantId;
+            }
+            $params[] = $term;
+        }
+        $filterState = trim((string)($_GET['state'] ?? ''));
+        $filterDistrict = trim((string)($_GET['district'] ?? ''));
+        if ($filterState === 'Tamil Nadu') {
+            $where[] = "LOWER(COALESCE(si.billing_state, '')) = 'tamil nadu'";
+        } elseif ($filterState === 'Other State') {
+            $where[] = "COALESCE(si.billing_state, '') != '' AND LOWER(si.billing_state) != 'tamil nadu'";
+        } elseif ($filterState !== '') {
+            $where[] = "LOWER(COALESCE(si.billing_state, '')) LIKE ?";
+            $params[] = '%' . strtolower($filterState) . '%';
+        }
+        if ($filterDistrict !== '') {
+            $where[] = "LOWER(COALESCE(si.billing_district, '')) LIKE ?";
+            $params[] = '%' . strtolower($filterDistrict) . '%';
+        }
+        $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+
+        return [
+            'status' => $status,
+            'channel' => $channel,
+            'search' => $search,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'categoryId' => $categoryId,
+            'payment' => $payment,
+            'gst' => $gst,
+            'hsn' => $hsn,
+            'reportMode' => $reportMode,
+            'filterState' => $filterState,
+            'filterDistrict' => $filterDistrict,
+            'whereSql' => $whereSql,
+            'params' => $params,
+        ];
+    }
+
     public function exportBilling(): void {
         $cid = Auth::concernId();
         $format = strtolower($_GET['format'] ?? 'excel');
@@ -5135,32 +5177,84 @@ class SalesController extends Controller {
         $toDate = $_GET['to_date'] ?? null;
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
+        $filterCtx = $this->buildBillingFilterContext($cid, $dateScope);
+        $whereSql = $filterCtx['whereSql'];
+        $params = $filterCtx['params'];
 
-        $sql = "SELECT si.*, c.name AS customer_name, c.phone AS customer_phone, con.name AS concern_name, con.code AS concern_code,
+        if ($filterCtx['reportMode'] === 'sales') {
+            $sql = "SELECT sii.qty, sii.unit_price, sii.total_price, sii.gst_rate, COALESCE(sii.gst_amount, 0) AS gst_amount,
+                           si.invoice_no, si.invoice_date, si.created_at, si.payment_method, si.payment_status,
+                           COALESCE(si.billing_company_name, c.name) AS customer_name,
+                           COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                           con.name AS concern_name,
+                           v.id AS variant_id, v.product_code, v.size,
+                           COALESCE(NULLIF(v.name, ''), cat.name) AS item_name
+                    FROM sales_invoice_items sii
+                    JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                    JOIN customers c ON si.customer_id = c.id
+                    JOIN variants v ON v.id = sii.variant_id
+                    LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                    LEFT JOIN concerns con ON si.concern_id = con.id{$whereSql}
+                    ORDER BY sii.id DESC";
+            $items = DB::fetchAll($sql, $params);
+            $headers = [
+                'Invoice No', 'Date & Time', 'Customer Name', 'Product Code', 'Product Name', 'Size',
+                'Qty', 'Rate (₹)', 'GST %', 'GST (₹)', 'Line Total (₹)', 'Pay Mode', 'Status', 'Concern'
+            ];
+            $rows = [];
+            $totQty = 0; $totGst = 0.0; $totLine = 0.0;
+            foreach ($items as $it) {
+                $qty = (int)round((float)($it['qty'] ?? 0));
+                $gstAmt = (float)($it['gst_amount'] ?? 0);
+                $lineTot = (float)($it['total_price'] ?? 0) + $gstAmt;
+                $totQty += $qty;
+                $totGst += $gstAmt;
+                $totLine += $lineTot;
+                $rows[] = [
+                    $it['invoice_no'],
+                    date('d M Y, h:i A', strtotime($it['created_at'] ?? $it['invoice_date'])),
+                    $it['customer_name'],
+                    \App\Services\QrService::formatBrandVariantCode((int)($it['variant_id'] ?? 0)) ?: $it['product_code'],
+                    $it['item_name'],
+                    $it['size'] ?: '-',
+                    $qty,
+                    '₹' . number_format((float)($it['unit_price'] ?? 0), 2),
+                    number_format((float)($it['gst_rate'] ?? 0), 2) . '%',
+                    '₹' . number_format($gstAmt, 2),
+                    '₹' . number_format($lineTot, 2),
+                    strtoupper($it['payment_method'] ?? 'CASH'),
+                    strtoupper($it['payment_status'] ?? 'PAID'),
+                    $it['concern_name'] ?? 'Consolidated',
+                ];
+            }
+            $totals = ['Total: ' . count($items) . ' Items', '', '', '', '', '', $totQty, '', '', '₹' . number_format($totGst, 2), '₹' . number_format($totLine, 2), '', '', ''];
+            $metadata = [
+                'Report Title' => 'POS Sale-wise Items Report',
+                'Scope / Period' => $dateScope['label'],
+                'Generated At' => date('d M Y, h:i A'),
+                'Total Items' => count($items),
+                'Total Qty' => $totQty,
+                'Total Revenue' => '₹' . number_format($totLine, 2),
+            ];
+            $filename = 'sales_items_' . date('Ymd_His');
+            if ($format === 'pdf') {
+                \App\Services\ExportService::renderPdfView('POS Sale-wise Items Report', $metadata, $headers, $rows, $totals);
+            } elseif ($format === 'csv') {
+                \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+            } else {
+                \App\Services\ExportService::downloadExcel($filename, 'POS Sale-wise Items Report', $metadata, $headers, $rows, $totals);
+            }
+            return;
+        }
+
+        $sql = "SELECT si.*, COALESCE(si.billing_company_name, c.name) AS customer_name,
+                       COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
+                       con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count
                 FROM sales_invoices si
                 JOIN customers c ON si.customer_id = c.id
-                LEFT JOIN concerns con ON si.concern_id = con.id";
-        $params = [];
-        $where = ['si.voided_at IS NULL'];
-        if ($cid) {
-            $where[] = "si.concern_id = ?";
-            $params[] = $cid;
-        }
-        if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(si.invoice_date) BETWEEN ? AND ?";
-            $params[] = $dateScope['start_date'];
-            $params[] = $dateScope['end_date'];
-        }
-        \App\Services\ExportService::applySearchFilter($where, $params, ['si.invoice_no', 'c.name', 'c.phone', 'si.customer_channel']);
-        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_status', 'si.payment_status');
-        \App\Services\ExportService::applyExactFilter($where, $params, 'payment_method', 'si.payment_method');
-        \App\Services\ExportService::applyExactFilter($where, $params, 'channel', 'si.customer_channel');
-        \App\Services\ExportService::applyExactFilter($where, $params, 'customer_id', 'si.customer_id', true);
-        if (!empty($where)) {
-            $sql .= " WHERE " . implode(" AND ", $where);
-        }
-        $sql .= " ORDER BY si.id DESC";
+                LEFT JOIN concerns con ON si.concern_id = con.id{$whereSql}
+                ORDER BY si.id DESC";
         $invoices = DB::fetchAll($sql, $params);
 
         $headers = [

@@ -631,7 +631,11 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                     </small>
                                     <div class="small text-muted"><?= htmlspecialchars((string)($expiryProduct['category_name'] ?? 'General')) ?> / <?= htmlspecialchars((string)($expiryProduct['subcategory_name'] ?? '-')) ?></div>
                                 </td>
-                                <td class="text-end"><?= number_format((float)$expiryProduct['current_qty'], 0) ?></td>
+                                <?php
+                                    $expiryIsFinished = empty($expiryProduct['stock_source']) || in_array($expiryProduct['stock_source'] ?? '', ['own', 'purchase'], true);
+                                    $expiryUnit = $expiryIsFinished ? 'pcs' : ($expiryProduct['weight_unit'] ?: 'pcs');
+                                ?>
+                                <td class="text-end"><?= number_format((float)$expiryProduct['current_qty'], 0) ?> <?= htmlspecialchars((string)$expiryUnit) ?></td>
                                 <td class="text-end">
                                     <span class="badge <?= $expiryBadgeClass ?>"><?= htmlspecialchars($expiryText) ?></span>
                                     <div class="small text-muted"><?= htmlspecialchars(date('d M Y', strtotime((string)$expiryProduct['expiry_date']))) ?></div>
@@ -706,8 +710,12 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                 </td>
                                 <td><?= htmlspecialchars(trim((string)($lowStockProduct['location'] ?? '')) ?: 'Main Store') ?></td>
                                 <td class="text-end">
+                                    <?php
+                                        $lowIsFinished = in_array($lowStockProduct['stock_source'] ?? '', ['own', 'purchase'], true);
+                                        $lowStockUnit = $lowIsFinished ? 'pcs' : ($lowStockProduct['weight_unit'] ?: 'pcs');
+                                    ?>
                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
-                                        <?= number_format((float)$lowStockProduct['qty'], 0) ?> <?= htmlspecialchars((string)($lowStockProduct['weight_unit'] ?? 'Pcs')) ?>
+                                        <?= number_format((float)$lowStockProduct['qty'], 0) ?> <?= htmlspecialchars((string)$lowStockUnit) ?>
                                     </span>
                                 </td>
                                 <td class="text-end">≤ <?= (int)$lowStockProduct['low_stock_threshold'] ?></td>
