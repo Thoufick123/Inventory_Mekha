@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     const posEditData = (window.POS_BILLING_CONFIG ? window.POS_BILLING_CONFIG.posEditData : null);
     const isEditingPosInvoice = Boolean(posEditData);
+    let initialEditSnapshot = null;
     let cart = []; // Cart items array
     let currentPaymentMethod = posEditData ? posEditData.payment_method : 'cash';
 
@@ -1454,6 +1455,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // Update cash received change calculation
         updateCashChange(netPayable);
         updatePaymentStatusDetails(netPayable);
+        if (typeof updateEditSaveButtonVisibility === 'function') {
+            updateEditSaveButtonVisibility();
+        }
     }
 
     function updateSplitBreakdown(netPayable) {
@@ -1772,6 +1776,51 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     updateCustomerChannelFields();
     renderCart();
+
+    function capturePosEditSnapshot() {
+        if (!posBillingForm) return '';
+        const parts = [];
+        const fields = posBillingForm.querySelectorAll('input, select, textarea');
+        fields.forEach(function(el) {
+            if (!el.name && !el.id) return;
+            if (el.name === 'csrf_token' || el.id === 'pos_qr_input') return;
+            const key = el.name || el.id;
+            if (el.type === 'checkbox' || el.type === 'radio') {
+                parts.push(key + ':' + (el.value || '') + '=' + (el.checked ? '1' : '0'));
+            } else {
+                parts.push(key + '=' + (el.value ?? ''));
+            }
+        });
+        return parts.join('|');
+    }
+
+    function updateEditSaveButtonVisibility() {
+        if (!isEditingPosInvoice || !btnCompleteSale || initialEditSnapshot === null) return;
+        const isDirty = capturePosEditSnapshot() !== initialEditSnapshot;
+        if (isDirty) {
+            btnCompleteSale.classList.remove('d-none');
+            if (checkoutHelperHint && cart.length > 0) {
+                checkoutHelperHint.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i> Changes detected. Click Save Invoice Changes &amp; Print to update.</span>';
+            }
+        } else {
+            btnCompleteSale.classList.add('d-none');
+            if (checkoutHelperHint && cart.length > 0) {
+                checkoutHelperHint.innerHTML = '<span class="text-muted"><i class="bi bi-info-circle me-1"></i> No changes made yet. Edit any item or field to save changes.</span>';
+            }
+        }
+    }
+
+    if (isEditingPosInvoice && posBillingForm) {
+        initialEditSnapshot = capturePosEditSnapshot();
+        updateEditSaveButtonVisibility();
+        posBillingForm.addEventListener('input', updateEditSaveButtonVisibility);
+        posBillingForm.addEventListener('change', updateEditSaveButtonVisibility);
+        document.querySelectorAll('.pay-method-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                setTimeout(updateEditSaveButtonVisibility, 0);
+            });
+        });
+    }
 
     let customerChannelsData = (window.POS_BILLING_CONFIG ? window.POS_BILLING_CONFIG.customerChannelsData : []);
     const channelCsrf = (window.POS_BILLING_CONFIG ? window.POS_BILLING_CONFIG.channelCsrf : '');
