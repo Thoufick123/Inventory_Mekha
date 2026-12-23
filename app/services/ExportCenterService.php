@@ -3784,8 +3784,12 @@ class ExportCenterService {
                 .sec-hdr { font-size: 12pt; font-weight: bold; color: #1e3a8a; background: #eff6ff; padding: 6px; border: 1px solid #bfdbfe; }
                 .sec-note { font-size: 9.5pt; color: #475569; background: #f8fafc; padding: 4px 6px; border: 1px solid #e2e8f0; }
                 th { background: #1d4ed8; color: #ffffff; font-weight: bold; border: 1px solid #1e40af; padding: 6px 8px; text-align: left; }
-                td { border: 1px solid #cbd5e1; padding: 5px 8px; }
+                td { border: 1px solid #cbd5e1; padding: 5px 8px; vertical-align: top; }
                 .alt { background: #f8fafc; }
+                .num { text-align: right; white-space: nowrap; }
+                .pnl-gross td { background: #e9f8ee; color: #166534; font-weight: bold; }
+                .pnl-exp td { background: #fff7ed; color: #9a3412; font-weight: bold; }
+                .pnl-net td { background: #eff6ff; color: #1e3a8a; font-weight: bold; border-top: 2px solid #93c5fd; }
                 .empty { color: #64748b; font-style: italic; }
             </style></head><body>';
             echo '<table><tr><td colspan="6" class="title" style="border:none;">Data Export Center - Consolidated Modules Report</td></tr>';
@@ -3813,11 +3817,36 @@ class ExportCenterService {
                 if (empty($ds['rows'])) {
                     echo '<tr><td colspan="' . $colSpan . '" class="empty">No records found for selected filters.</td></tr>';
                 } else {
+                    $isPnlDataset = ($ds['key'] ?? '') === 'profit_loss';
                     foreach ($ds['rows'] as $idx => $row) {
-                        $cls = ($idx % 2 === 1) ? ' class="alt"' : '';
-                        echo '<tr' . $cls . '>';
-                        foreach (\App\Core\MoneyFormatter::formatExportRow($row, $ds['headers']) as $cell) {
-                            echo '<td>' . htmlspecialchars((string)($cell ?? '')) . '</td>';
+                        $rawCells = array_values($row);
+                        $firstLabel = (string)($rawCells[0] ?? '');
+                        $rowCls = ($idx % 2 === 1) ? ' class="alt"' : '';
+                        if ($isPnlDataset) {
+                            if (str_starts_with($firstLabel, 'TOTAL GROSS')) {
+                                $rowCls = ' class="pnl-gross"';
+                            } elseif (str_starts_with($firstLabel, 'LESS: OPERATING EXPENSES')) {
+                                $rowCls = ' class="pnl-exp"';
+                            } elseif (str_starts_with($firstLabel, 'FINAL NET PROFIT / LOSS')) {
+                                $rowCls = ' class="pnl-net"';
+                            }
+                        }
+                        echo '<tr' . $rowCls . '>';
+                        $formattedCells = \App\Core\MoneyFormatter::formatExportRow($row, $ds['headers']);
+                        foreach ($formattedCells as $cIdx => $cell) {
+                            $hdr = strtoupper(trim((string)($ds['headers'][$cIdx] ?? '')));
+                            $cellStr = (string)($cell ?? '');
+                            if ($hdr === 'MARGIN %' && $cellStr !== '' && is_numeric($cellStr)) {
+                                $cellStr = number_format((float)$cellStr, 2) . '%';
+                            }
+                            $isNumericCol = in_array($hdr, [
+                                'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
+                                'TOTAL COST', 'TOTAL SELLING', 'GST AMOUNT', 'EXPECTED P/L', 'REALIZED P/L',
+                                'STOCK VALUE', 'STOCK EXPECTED P/L', 'PAID EXPENSES', 'PENDING EXPENSES', 'NET P/L'
+                            ], true) || (preg_match('/(AMOUNT|TOTAL|COST|PRICE|SELLING|P\/L|GST|TAX|EXPENSES)/', $hdr) === 1);
+                            $tdAttr = $isNumericCol ? ' class="num"' : '';
+                            $rendered = str_replace(["\r\n", "\n", "\r"], '<br style="mso-data-placement:same-cell;">', htmlspecialchars($cellStr));
+                            echo '<td' . $tdAttr . '>' . $rendered . '</td>';
                         }
                         echo '</tr>';
                     }

@@ -947,12 +947,17 @@ document.addEventListener('DOMContentLoaded', function() {
                                     : (/loss/i.test(status) ? 'loss' : (/profit/i.test(status) ? 'profit' : 'neutral'));
                                 return `<td><span class="ec-pnl-status ${tone}">${escapeHtml(status)}</span></td>`;
                             }
-                            const moneyHeaders = ['PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L'];
+                            const moneyHeaders = [
+                                'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'TOTAL COST', 'TOTAL SELLING',
+                                'GST AMOUNT', 'EXPECTED P/L', 'REALIZED P/L', 'STOCK VALUE', 'STOCK EXPECTED P/L',
+                                'Total Cost', 'Total Selling', 'GST Amount', 'Expected P/L', 'Realized P/L',
+                                'Paid Expenses', 'Pending Expenses', 'Net P/L'
+                            ];
                             if (moneyHeaders.includes(headers[cellIndex]) && value !== '' && Number.isFinite(Number(value))) {
-                                return `<td>${escapeHtml(formatOverviewValue(value, 'currency'))}</td>`;
+                                return `<td class="text-end text-nowrap fw-semibold">${escapeHtml(formatOverviewValue(value, 'currency'))}</td>`;
                             }
                             if (headers[cellIndex] === 'MARGIN %' && value !== '' && Number.isFinite(Number(value))) {
-                                return `<td>${escapeHtml(formatOverviewValue(value, 'percentage'))}</td>`;
+                                return `<td class="text-end text-nowrap">${escapeHtml(formatOverviewValue(value, 'percentage'))}</td>`;
                             }
                             return `<td>${escapeHtml(value)}</td>`;
                         };

@@ -106,6 +106,43 @@ class SalesController extends Controller {
         $avgCustomerLtv = $payingCustomers > 0 ? ($totalCustomerRevenue / $payingCustomers) : 0.00;
         $repeatCustomerRate = $payingCustomers > 0 ? round(($repeatBuyers / $payingCustomers) * 100, 0) : 0;
 
+        $prodSql = "SELECT v.id AS variant_id,
+                           v.product_code,
+                           COALESCE(NULLIF(v.name, ''), cat.name, 'Product') AS product_name,
+                           v.size,
+                           COUNT(DISTINCT si.customer_id) AS customers_count,
+                           COUNT(DISTINCT si.id) AS orders_count,
+                           COALESCE(SUM(sii.qty), 0) AS total_qty,
+                           COALESCE(SUM(sii.total_price + COALESCE(sii.gst_amount, 0)), 0) AS total_revenue,
+                           MAX(si.invoice_date) AS last_sold_date,
+                           GROUP_CONCAT(
+                               DISTINCT CONCAT(
+                                   COALESCE(NULLIF(si.billing_company_name, ''), c.name, 'Customer'),
+                                   CASE
+                                       WHEN COALESCE(NULLIF(si.billing_company_phone, ''), NULLIF(c.phone, ''), '') != ''
+                                       THEN CONCAT(' (', COALESCE(NULLIF(si.billing_company_phone, ''), c.phone), ')')
+                                       ELSE ''
+                                   END
+                               )
+                               ORDER BY COALESCE(NULLIF(si.billing_company_name, ''), c.name) ASC
+                               SEPARATOR ', '
+                           ) AS buyers_list
+                    FROM sales_invoice_items sii
+                    JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                    JOIN customers c ON c.id = si.customer_id
+                    JOIN variants v ON v.id = sii.variant_id
+                    LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                    WHERE {$invWhere}
+                    GROUP BY v.id, v.product_code, v.name, cat.name, v.size
+                    ORDER BY total_qty DESC, total_revenue DESC";
+        $prodParams = $cid ? [$cid] : [];
+        $productWiseCustomers = DB::fetchAll($prodSql, $prodParams);
+        foreach ($productWiseCustomers as &$pwRow) {
+            $pwRow['display_code'] = \App\Services\QrService::formatBrandVariantCode((int)($pwRow['variant_id'] ?? 0))
+                ?: (string)($pwRow['product_code'] ?? '-');
+        }
+        unset($pwRow);
+
         $this->render('concern/customers', [
             'pageTitle'            => 'Customer Directory & CRM',
             'currentModule'        => 'customers',
@@ -119,6 +156,7 @@ class SalesController extends Controller {
             'repeatCustomerRate'   => $repeatCustomerRate,
             'repeatBuyers'         => $repeatBuyers,
             'cities'               => $cities,
+            'productWiseCustomers' => $productWiseCustomers,
         ]);
     }
 
@@ -287,6 +325,8 @@ class SalesController extends Controller {
         $toDate     = trim($_GET['to_date'] ?? '');
         $filterCity = trim($_GET['city'] ?? '');
         $scope      = trim($_GET['scope'] ?? 'all');
+        $tab        = strtolower(trim($_GET['tab'] ?? 'customer'));
+        $search     = trim($_GET['search'] ?? ($_GET['q'] ?? ''));
 
         $range = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
@@ -295,6 +335,112 @@ class SalesController extends Controller {
         if ($cid) {
             $con = DB::fetch("SELECT name FROM concerns WHERE id = ?", [$cid]);
             if ($con) $concernName = $con['name'];
+        }
+
+        if ($tab === 'product') {
+            $pwWhere = ['si.voided_at IS NULL'];
+            $pwParams = [];
+            if ($cid) {
+                $pwWhere[] = 'si.concern_id = ?';
+                $pwParams[] = $cid;
+            }
+            if (!empty($range['start_date']) && !empty($range['end_date'])) {
+                $pwWhere[] = 'si.invoice_date >= ? AND si.invoice_date <= ?';
+                $pwParams[] = $range['start_date'];
+                $pwParams[] = $range['end_date'];
+            }
+            if (!empty($filterCity)) {
+                $pwWhere[] = 'c.city = ?';
+                $pwParams[] = $filterCity;
+            }
+            if ($search !== '') {
+                $pwTerm = '%' . $search . '%';
+                $pwWhere[] = "(COALESCE(NULLIF(v.name, ''), cat.name, 'Product') LIKE ?
+                    OR COALESCE(v.product_code, '') LIKE ?
+                    OR CONCAT('GRMV', CASE WHEN v.id < 1000 THEN LPAD(v.id, 3, '0') ELSE v.id END) LIKE ?
+                    OR COALESCE(v.size, '') LIKE ?
+                    OR COALESCE(NULLIF(si.billing_company_name, ''), c.name, '') LIKE ?
+                    OR COALESCE(NULLIF(si.billing_company_phone, ''), c.phone, '') LIKE ?)";
+                array_push($pwParams, $pwTerm, $pwTerm, $pwTerm, $pwTerm, $pwTerm, $pwTerm);
+            }
+            $pwSql = "SELECT v.id AS variant_id,
+                             v.product_code,
+                             COALESCE(NULLIF(v.name, ''), cat.name, 'Product') AS product_name,
+                             v.size,
+                             COALESCE(NULLIF(si.billing_company_name, ''), c.name, 'Customer') AS customer_name,
+                             COALESCE(NULLIF(si.billing_company_phone, ''), NULLIF(c.phone, ''), '-') AS customer_phone,
+                             COALESCE(NULLIF(si.billing_district, ''), NULLIF(c.city, ''), NULLIF(c.address, ''), '-') AS customer_city,
+                             COUNT(DISTINCT si.id) AS bills_count,
+                             COALESCE(SUM(sii.qty), 0) AS qty_bought,
+                             COALESCE(SUM(sii.total_price + COALESCE(sii.gst_amount, 0)), 0) AS total_spend,
+                             MAX(si.invoice_date) AS last_sold_date
+                      FROM sales_invoice_items sii
+                      JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+                      JOIN customers c ON c.id = si.customer_id
+                      JOIN variants v ON v.id = sii.variant_id
+                      LEFT JOIN catalogs cat ON cat.id = v.catalog_id
+                      WHERE " . implode(' AND ', $pwWhere) . "
+                      GROUP BY v.id, v.product_code, v.name, cat.name, v.size, c.id, customer_name, customer_phone, customer_city
+                      ORDER BY product_name ASC, total_spend DESC, customer_name ASC";
+            $pwRows = DB::fetchAll($pwSql, $pwParams);
+
+            $headers = [
+                '#', 'Product Name', 'Variant Code', 'Size', 'Customer Name', 'Phone', 'City',
+                'Bills', 'Qty Bought', 'Total Spend (₹)', 'Last Sold Date'
+            ];
+            $exportData = [];
+            $totBills = 0;
+            $totQty = 0.0;
+            $totSpend = 0.0;
+            $sl = 1;
+            foreach ($pwRows as $r) {
+                $bills = (int)($r['bills_count'] ?? 0);
+                $qty = (float)($r['qty_bought'] ?? 0);
+                $spend = (float)($r['total_spend'] ?? 0);
+                $totBills += $bills;
+                $totQty += $qty;
+                $totSpend += $spend;
+                $code = \App\Services\QrService::formatBrandVariantCode((int)($r['variant_id'] ?? 0))
+                    ?: (string)($r['product_code'] ?? '-');
+                $exportData[] = [
+                    $sl++,
+                    (string)($r['product_name'] ?? 'Product'),
+                    $code,
+                    (string)($r['size'] ?: '-'),
+                    (string)($r['customer_name'] ?? 'Customer'),
+                    (string)($r['customer_phone'] ?? '-'),
+                    (string)($r['customer_city'] ?? '-'),
+                    $bills,
+                    ((float)(int)$qty === $qty ? number_format($qty, 0) : number_format($qty, 2)) . ' pcs',
+                    '₹' . number_format($spend, 2),
+                    !empty($r['last_sold_date']) ? date('d M Y', strtotime($r['last_sold_date'])) : '-',
+                ];
+            }
+            $totalsRow = [
+                'TOTALS', count($exportData) . ' Rows', '', '', '', '', '',
+                $totBills,
+                ((float)(int)$totQty === $totQty ? number_format($totQty, 0) : number_format($totQty, 2)) . ' pcs',
+                '₹' . number_format($totSpend, 2),
+                '',
+            ];
+            $metadata = [
+                'Concern / Outlet' => $concernName,
+                'Period Scope'     => $range['label'],
+                'City Filter'      => !empty($filterCity) ? $filterCity : 'All Cities',
+                'Records Found'    => count($exportData) . ' rows (Product + Customer)',
+            ];
+            $cleanPeriodName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $range['period']);
+            $filename = 'Product_Wise_Customers_' . $cleanPeriodName . '_' . date('Ymd_His');
+            $reportTitle = 'Product-wise Customer Purchase Report';
+
+            if ($format === 'excel' || $format === 'xls' || $format === 'xlsx') {
+                \App\Services\ExportService::downloadExcel($filename, $reportTitle, $metadata, $headers, $exportData, $totalsRow);
+            } elseif ($format === 'pdf') {
+                \App\Services\ExportService::renderPdfView($reportTitle, $metadata, $headers, $exportData, $totalsRow);
+            } else {
+                \App\Services\ExportService::downloadCsv($filename, $headers, $exportData, $totalsRow);
+            }
+            return;
         }
 
         // Build SQL with date filter
@@ -1365,7 +1511,25 @@ class SalesController extends Controller {
                 $editItem['is_complementary'] = (int)$editItem['is_complementary'] === 1;
                 $editItem['use_coupon'] = !empty($editItem['is_coupon_applied']);
                 $editItem['discount'] = 0;
-                $editItem['scanned_codes'] = json_decode((string)$editItem['scanned_codes'], true) ?: [];
+                $formattedVariantCode = \App\Services\QrService::formatBrandVariantCode((int)($editItem['id'] ?? 0))
+                    ?: (string)($editItem['product_code'] ?? '');
+                $rawCodes = json_decode((string)$editItem['scanned_codes'], true) ?: [];
+                $normalizedCodes = [];
+                foreach ((array)$rawCodes as $sc) {
+                    $scStr = trim((string)$sc);
+                    if ($scStr === '') {
+                        continue;
+                    }
+                    if (preg_match('/^\d+$/', $scStr)) {
+                        $scStr = \App\Services\QrService::formatBrandVariantCode((int)$scStr)
+                            ?: ($formattedVariantCode !== '' ? $formattedVariantCode : $scStr);
+                    }
+                    $normalizedCodes[] = $scStr;
+                }
+                if (empty($normalizedCodes) && $formattedVariantCode !== '') {
+                    $normalizedCodes[] = $formattedVariantCode;
+                }
+                $editItem['scanned_codes'] = array_values(array_unique($normalizedCodes));
                 unset($editItem['production_batch_id'], $editItem['catalog_hsn'], $editItem['batch_qty'], $editItem['active_batch_id']);
             }
             unset($editItem);

@@ -112,7 +112,8 @@
             <div class="col-md-9 col-sm-8">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-0 text-muted ps-1"><i class="bi bi-search"></i></span>
-                    <input type="text" id="crm_search_input" class="form-control border-0 shadow-none px-2 text-dark" placeholder="Search by Name, Mobile, Email, GSTIN, Address..." style="font-size: 0.9rem;">
+                    <input type="text" id="crm_search_input" name="search" class="form-control border-0 shadow-none px-2 text-dark" placeholder="Search by Name, Mobile, Email, GSTIN, Address..." style="font-size: 0.9rem;">
+                    <input type="text" id="crm_export_tab" name="tab" value="customer" class="d-none" aria-hidden="true">
                 </div>
             </div>
             <div class="col-md-3 col-sm-4 border-start">
@@ -126,16 +127,26 @@
         </div>
     </div>
 
-    <!-- Customer Records Table Card (Image 1) -->
+    <!-- Customer & Product-wise Records Table Card -->
     <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 overflow-hidden" style="border: 1px solid #e2e8f0 !important;">
-        <div class="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center gap-2">
-            <h6 class="fw-bold text-dark mb-0">Customer Records</h6>
-            <span class="badge rounded-pill px-3 py-1 fw-semibold" id="badge_found_count" style="background: #e0f2fe; color: #0284c7; font-size: 0.78rem;">
-                <?= count($customers) ?> Customer Found
-            </span>
+        <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="fw-bold text-dark mb-0" id="crm_section_heading">Customer Records</h6>
+                <span class="badge rounded-pill px-3 py-1 fw-semibold" id="badge_found_count" style="background: #e0f2fe; color: #0284c7; font-size: 0.78rem;">
+                    <?= count($customers) ?> Customer Found
+                </span>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Customer details view mode">
+                <button type="button" class="btn btn-primary active" id="tab_btn_customer_wise">
+                    <i class="bi bi-people me-1"></i> Customer-wise <span class="badge bg-white text-primary ms-1"><?= count($customers) ?></span>
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="tab_btn_product_wise">
+                    <i class="bi bi-box-seam me-1"></i> Product-wise <span class="badge bg-primary-subtle text-primary ms-1"><?= count($productWiseCustomers ?? []) ?></span>
+                </button>
+            </div>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" id="crm_customer_tab_pane">
             <table class="table table-hover align-middle mb-0" id="crm_customers_table" style="font-size: 0.86rem;">
                 <thead>
                     <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em;">
@@ -243,6 +254,65 @@
                                 </td>
                             </tr>
                         <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-responsive d-none" id="crm_product_tab_pane">
+            <table class="table table-hover align-middle mb-0" id="crm_products_table" style="font-size: 0.86rem;">
+                <thead>
+                    <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em;">
+                        <th style="width: 4%;" class="ps-4">#</th>
+                        <th style="width: 24%;">PRODUCT DETAILS</th>
+                        <th style="width: 8%;">SIZE</th>
+                        <th style="width: 9%;" class="text-center">CUSTOMERS</th>
+                        <th style="width: 8%;" class="text-center">BILLS</th>
+                        <th style="width: 9%;" class="text-center">TOTAL QTY</th>
+                        <th style="width: 12%;">TOTAL REVENUE</th>
+                        <th style="width: 18%;">BUYERS</th>
+                        <th style="width: 8%;" class="pe-4">LAST SOLD</th>
+                    </tr>
+                </thead>
+                <tbody id="crm_product_table_body">
+                    <?php if (empty($productWiseCustomers)): ?>
+                        <tr id="empty_product_row"><td colspan="9" class="text-center py-5 text-muted">No product-wise customer purchases found.</td></tr>
+                    <?php else: ?>
+                        <?php $pRowNum = 1; foreach ($productWiseCustomers as $pw): ?>
+                            <tr class="crm-product-row"
+                                data-product="<?= strtolower(htmlspecialchars((string)($pw['product_name'] ?? ''))) ?>"
+                                data-code="<?= strtolower(htmlspecialchars((string)($pw['display_code'] ?? ''))) ?>"
+                                data-size="<?= strtolower(htmlspecialchars((string)($pw['size'] ?? ''))) ?>"
+                                data-buyers="<?= strtolower(htmlspecialchars((string)($pw['buyers_list'] ?? ''))) ?>">
+                                <td class="ps-4 text-muted fw-bold"><?= $pRowNum++ ?></td>
+                                <td>
+                                    <strong class="text-dark d-block"><?= htmlspecialchars((string)($pw['product_name'] ?? 'Product')) ?></strong>
+                                    <span class="badge bg-dark font-monospace" style="font-size: 0.7rem;"><?= htmlspecialchars((string)($pw['display_code'] ?? '-')) ?></span>
+                                </td>
+                                <td>
+                                    <?php if (!empty($pw['size'])): ?>
+                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)$pw['size']) ?></span>
+                                    <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace"><?= (int)($pw['customers_count'] ?? 0) ?></span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-light text-dark border font-monospace"><?= (int)($pw['orders_count'] ?? 0) ?></span>
+                                </td>
+                                <td class="text-center fw-bold font-monospace"><?= number_format((float)($pw['total_qty'] ?? 0), 0) ?> pcs</td>
+                                <td class="fw-bold text-success font-monospace">₹<?= number_format((float)($pw['total_revenue'] ?? 0), 2) ?></td>
+                                <td class="small text-muted" style="white-space: normal; min-width: 180px;">
+                                    <?= htmlspecialchars((string)($pw['buyers_list'] ?? '-')) ?>
+                                </td>
+                                <td class="pe-4 small text-nowrap">
+                                    <?= !empty($pw['last_sold_date']) ? date('d M Y', strtotime($pw['last_sold_date'])) : '-' ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <tr id="empty_product_search_row" style="display: none;"><td colspan="9" class="text-center py-5 text-muted">No matching products found.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -445,14 +515,46 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('crm_search_input');
     const cityFilter = document.getElementById('crm_city_filter');
     const rows = document.querySelectorAll('.crm-customer-row');
+    const productRows = document.querySelectorAll('.crm-product-row');
     const badgeFound = document.getElementById('badge_found_count');
     const emptyRow = document.getElementById('empty_row');
+    const emptyProductSearchRow = document.getElementById('empty_product_search_row');
+    const tabBtnCustomer = document.getElementById('tab_btn_customer_wise');
+    const tabBtnProduct = document.getElementById('tab_btn_product_wise');
+    const customerPane = document.getElementById('crm_customer_tab_pane');
+    const productPane = document.getElementById('crm_product_tab_pane');
+    const sectionHeading = document.getElementById('crm_section_heading');
+    const crmExportTabInput = document.getElementById('crm_export_tab');
+    let activeCrmTab = 'customer';
 
     // 1. Live Client-Side Filtering
     function filterTable() {
         const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
         const city = cityFilter ? cityFilter.value.toLowerCase().trim() : '';
         let visibleCount = 0;
+
+        if (activeCrmTab === 'product') {
+            productRows.forEach(row => {
+                const prod = row.getAttribute('data-product') || '';
+                const code = row.getAttribute('data-code') || '';
+                const size = row.getAttribute('data-size') || '';
+                const buyers = row.getAttribute('data-buyers') || '';
+                const matchQuery = !query || prod.includes(query) || code.includes(query) || size.includes(query) || buyers.includes(query);
+                if (matchQuery) {
+                    row.style.display = '';
+                    visibleCount++;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+            if (badgeFound) {
+                badgeFound.textContent = visibleCount + (visibleCount === 1 ? ' Product Found' : ' Products Found');
+            }
+            if (emptyProductSearchRow) {
+                emptyProductSearchRow.style.display = (visibleCount === 0 && productRows.length > 0) ? '' : 'none';
+            }
+            return;
+        }
 
         rows.forEach(row => {
             const name = row.getAttribute('data-name') || '';
@@ -481,6 +583,46 @@ document.addEventListener('DOMContentLoaded', function() {
             emptyRow.style.display = (visibleCount === 0 && rows.length > 0) ? '' : 'none';
         }
     }
+
+    function switchCrmTab(tab) {
+        activeCrmTab = tab === 'product' ? 'product' : 'customer';
+        if (crmExportTabInput) {
+            crmExportTabInput.value = activeCrmTab;
+        }
+        const isProd = activeCrmTab === 'product';
+        if (customerPane) customerPane.classList.toggle('d-none', isProd);
+        if (productPane) productPane.classList.toggle('d-none', !isProd);
+        if (tabBtnCustomer) {
+            tabBtnCustomer.classList.toggle('btn-primary', !isProd);
+            tabBtnCustomer.classList.toggle('btn-outline-primary', isProd);
+            tabBtnCustomer.classList.toggle('active', !isProd);
+            const cBadge = tabBtnCustomer.querySelector('.badge');
+            if (cBadge) {
+                cBadge.classList.toggle('bg-white', !isProd);
+                cBadge.classList.toggle('bg-primary-subtle', isProd);
+            }
+        }
+        if (tabBtnProduct) {
+            tabBtnProduct.classList.toggle('btn-primary', isProd);
+            tabBtnProduct.classList.toggle('btn-outline-primary', !isProd);
+            tabBtnProduct.classList.toggle('active', isProd);
+            const pBadge = tabBtnProduct.querySelector('.badge');
+            if (pBadge) {
+                pBadge.classList.toggle('bg-white', isProd);
+                pBadge.classList.toggle('bg-primary-subtle', !isProd);
+            }
+        }
+        if (sectionHeading) {
+            sectionHeading.textContent = isProd ? 'Product-wise Customer Purchases' : 'Customer Records';
+        }
+        if (cityFilter) {
+            cityFilter.disabled = isProd;
+        }
+        filterTable();
+    }
+
+    if (tabBtnCustomer) tabBtnCustomer.addEventListener('click', () => switchCrmTab('customer'));
+    if (tabBtnProduct) tabBtnProduct.addEventListener('click', () => switchCrmTab('product'));
 
     if (searchInput) searchInput.addEventListener('input', filterTable);
     if (cityFilter) cityFilter.addEventListener('change', filterTable);

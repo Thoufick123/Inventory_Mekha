@@ -683,16 +683,18 @@ document.addEventListener('DOMContentLoaded', function() {
                         if (!Array.isArray(cart[existingIndex].scanned_codes)) {
                             cart[existingIndex].scanned_codes = [];
                         }
-                        if (!cart[existingIndex].scanned_codes.includes(query)) {
-                            cart[existingIndex].scanned_codes.push(query);
+                        const normScanCode = formatPosVariantScanCode(query, v.id, v.product_code);
+                        if (normScanCode && !cart[existingIndex].scanned_codes.includes(normScanCode)) {
+                            cart[existingIndex].scanned_codes.push(normScanCode);
                         }
                     } else {
+                        const normScanCode = formatPosVariantScanCode(query, v.id, v.product_code);
                         cart.push({
                             id: v.id,
                             concern_id: Number(v.concern_id),
                             name: v.name,
                             product_code: v.product_code,
-                            scanned_codes: [query],
+                            scanned_codes: normScanCode ? [normScanCode] : [],
                             size: v.size,
                             price: Number(v.price),
                             is_complementary: treatAsFreeComplementary,
@@ -807,6 +809,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 4. Render Cart Function
     const canEditBilledPrice = Boolean(window.POS_BILLING_CONFIG && window.POS_BILLING_CONFIG.canEditBilledPrice);
+
+    function formatPosVariantScanCode(rawCode, variantId, productCode) {
+        const s = String(rawCode ?? '').trim();
+        const pc = String(productCode ?? '').trim();
+        if (s !== '' && !/^\d+$/.test(s)) {
+            return s;
+        }
+        if (pc !== '' && !/^\d+$/.test(pc)) {
+            return pc;
+        }
+        const num = /^\d+$/.test(s) ? parseInt(s, 10) : (parseInt(variantId, 10) || 0);
+        if (num > 0) {
+            return 'GRMV' + (num < 1000 ? String(num).padStart(3, '0') : String(num));
+        }
+        return s || pc;
+    }
 
     function calculateLineAmounts(item) {
         const gstType = gstTypeSelect ? gstTypeSelect.value : 'both';
@@ -1155,7 +1173,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     concern_id: Number(row.dataset.concernId || 0),
                     name: row.dataset.name || '',
                     product_code: row.dataset.sku || '',
-                    scanned_codes: [row.dataset.sku || String(vid)],
+                    scanned_codes: [formatPosVariantScanCode(row.dataset.sku || String(vid), vid, row.dataset.sku)],
                     size: row.dataset.size || 'Free',
                     price: Number(row.dataset.price || 0),
                     is_complementary: false,
