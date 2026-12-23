@@ -1052,6 +1052,10 @@ class QrFinderService {
             !empty($purchaseOrigin)   => 'Finished Goods (Purchase)',
             default                   => 'Finished Goods (Production)',
         };
+        $isFinishedGoods = $sectionType !== 'other';
+        $stockUnit = ($isFinishedGoods || (float)($variant['weight'] ?? 0) <= 0)
+            ? 'pcs'
+            : ((string)($variant['weight_unit'] ?: 'pcs'));
 
         return [
             'found'       => true,
@@ -1080,13 +1084,13 @@ class QrFinderService {
                 'Selling Price'  => self::fmtMoney($selling),
                 'MRP'            => self::fmtMoney($mrp),
                 'Discount'       => $discountDisplay,
-                'Current Stock'  => self::fmtQty($totalStock) . ' ' . ($variant['weight_unit'] ?: 'pcs'),
+                'Current Stock'  => self::fmtQty($totalStock) . ' ' . $stockUnit,
                 'Total Sold'     => self::fmtQty($totalSoldQty) . ' pcs',
                 'Purchase/Mfg'   => (string)($variant['creation_date'] ?: '-'),
                 'Expiry Date'    => (string)($variant['expiry_date'] ?: '-'),
             ],
             'pipeline'      => $pipeline,
-            'locations'     => $locations,
+            'locations'     => self::fetchVariantLocations($vid, $vcid, \App\Core\Auth::isSuperAdmin() ? \App\Core\Auth::concernId() : $vcid),
             'billing_rows'  => $billingRows,
             'damage_rows'   => $damageRows,
             'exchange_rows' => $exchangeRows,
@@ -1095,14 +1099,24 @@ class QrFinderService {
         ];
     }
 
-    private static function fetchVariantLocations(int $variantId, int $concernId): array {
-        return DB::fetchAll(
-            "SELECT location, qty
-             FROM stocks
-             WHERE variant_id = ? AND concern_id = ? AND qty != 0
-             ORDER BY qty DESC, location ASC",
-            [$variantId, $concernId]
-        );
+    private static function fetchVariantLocations(int $variantId, int $concernId, ?int $scopeConcernId = null): array {
+        $sql = "SELECT COALESCE(NULLIF(TRIM(c.name), ''), CONCAT('Concern #', s.concern_id)) AS concern_name,
+                       s.location AS raw_location,
+                       CONCAT(COALESCE(NULLIF(TRIM(c.name), ''), CONCAT('Concern #', s.concern_id)), ' — ', s.location) AS location,
+                       s.qty
+                FROM stocks s
+                LEFT JOIN concerns c ON c.id = s.concern_id
+                WHERE s.variant_id = ? AND s.qty != 0";
+        $params = [$variantId];
+        if ($scopeConcernId !== null && $scopeConcernId > 0) {
+            $sql .= " AND s.concern_id = ?";
+            $params[] = $scopeConcernId;
+        } elseif ($concernId > 0 && !\App\Core\Auth::isSuperAdmin()) {
+            $sql .= " AND s.concern_id = ?";
+            $params[] = $concernId;
+        }
+        $sql .= " ORDER BY s.qty DESC, c.name ASC, s.location ASC";
+        return DB::fetchAll($sql, $params);
     }
 
     private static function fetchVariantJourney(int $variantId, int $concernId): array {

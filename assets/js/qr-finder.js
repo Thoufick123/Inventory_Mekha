@@ -196,8 +196,13 @@
             : '<div class="text-muted small py-2">No stock ledger movement recorded yet.</div>';
 
         const pipeline = Array.isArray(data.pipeline) ? data.pipeline : [];
+        const hasRollStage = pipeline.some(function (p) {
+            const st = String((p && p.stage) || '').toLowerCase();
+            return st.includes('roll') || st.includes('cutting') || st.includes('stitching') || st.includes('qc');
+        });
+        const originFlowTitle = hasRollStage ? 'Roll-to-Stock / Origin Flow' : 'Purchase & Stock Origin Flow';
         const pipelineHtml = pipeline.length
-            ? `<div class="text-uppercase text-muted fw-bold mb-1.5" style="font-size:0.7rem;letter-spacing:0.04em;">Roll-to-Stock / Origin Flow</div>
+            ? `<div class="text-uppercase text-muted fw-bold mb-1.5" style="font-size:0.7rem;letter-spacing:0.04em;">${originFlowTitle}</div>
                <div class="table-responsive mb-3">
                    <table class="table table-sm table-bordered align-middle mb-0">
                        <thead class="table-light">
