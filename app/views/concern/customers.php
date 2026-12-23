@@ -305,7 +305,7 @@
                                 <td class="text-center fw-bold font-monospace"><?= number_format((float)($iw['qty'] ?? 0), 0) ?> pcs</td>
                                 <td class="text-end pe-4">
                                     <div class="fw-bold text-success font-monospace">₹<?= number_format((float)($iw['selling_price'] ?? 0), 2) ?></div>
-                                    <small class="text-muted font-monospace">@ ₹<?= number_format((float)($iw['unit_price'] ?? 0), 2) ?></small>
+                                    <small class="text-muted font-monospace">@ ₹<?= number_format((float)($iw['qty'] ?? 0) * (float)($iw['unit_price'] ?? 0), 2) ?></small>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
