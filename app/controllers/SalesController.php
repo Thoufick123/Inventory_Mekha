@@ -2276,7 +2276,7 @@ class SalesController extends Controller {
             return;
         }
         if ($billingPartyType === 'customer') {
-            if (!preg_match('/^[6-9][0-9]{9}$/D', $custMobile)) {
+            if ($custMobile !== '' && !preg_match('/^[6-9][0-9]{9}$/D', $custMobile)) {
                 $this->flash('error', 'Enter a valid 10-digit customer mobile number.');
                 $this->redirect($terminalPath);
                 return;

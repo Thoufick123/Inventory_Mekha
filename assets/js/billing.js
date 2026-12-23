@@ -1646,7 +1646,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (posBillingForm) {
         posBillingForm.addEventListener('submit', function(e) {
             if (billingPartyType.value === 'customer') {
-                if (!/^[6-9][0-9]{9}$/.test(custMobile.value.trim())) {
+                const mobileVal = custMobile.value.trim();
+                if (mobileVal !== '' && !/^[6-9][0-9]{9}$/.test(mobileVal)) {
                     e.preventDefault();
                     showPosInlineError('Enter a valid 10-digit customer mobile number.', custMobile);
                     return false;
@@ -1686,7 +1687,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Customer or company details are mandatory.
             if (billingPartyType.value === 'customer') {
-                if (!/^[6-9][0-9]{9}$/.test(custMobile.value.trim())) {
+                const mobileVal = custMobile.value.trim();
+                if (mobileVal !== '' && !/^[6-9][0-9]{9}$/.test(mobileVal)) {
                     e.preventDefault();
                     showPosInlineError('Enter a valid 10-digit customer mobile number.', custMobile);
                     return false;

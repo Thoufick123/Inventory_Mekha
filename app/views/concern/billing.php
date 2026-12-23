@@ -217,9 +217,9 @@ $formatNetAmount = static function (float $amount) use ($netRoundMode): string {
                     <div class="row g-2 mb-1">
                         <div class="col-12 col-sm-6 position-relative">
                             <label class="form-label text-secondary small fw-bold mb-1" style="font-size: 0.78rem;">
-                                <i class="bi bi-phone text-muted me-1"></i> MOBILE NUMBER *
+                                <i class="bi bi-phone text-muted me-1"></i> MOBILE NUMBER
                             </label>
-                            <input type="tel" name="customer_mobile" id="cust_mobile" class="form-control" placeholder="10-digit mobile number *" maxlength="10" required autocomplete="off" style="border-radius: 8px; font-size: 0.88rem;">
+                            <input type="tel" name="customer_mobile" id="cust_mobile" class="form-control" placeholder="10-digit mobile number (optional)" maxlength="10" autocomplete="off" style="border-radius: 8px; font-size: 0.88rem;">
                             <!-- Customer Previous Orders & Autocomplete Dropdown -->
                             <div id="cust_lookup_dropdown" class="position-absolute bg-white border rounded-3 shadow-lg p-1 d-none" style="top: 100%; left: 0; right: 0; z-index: 1060; max-height: 220px; overflow-y: auto; margin-top: 4px;"></div>
                         </div>

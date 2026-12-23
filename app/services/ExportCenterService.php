@@ -2228,10 +2228,24 @@ class ExportCenterService {
             case 'staff':
                 [$w, $p] = self::buildWhere('st.concern_id', null, true, $startDate, $endDate, $concernIds, null, [], $staffExtra('st.user_id'));
                 $grain = 'Live Snapshot per Staff Member';
-                $headers = ['Staff Code', 'Name', 'Concern', 'Designation', 'Department', 'Phone', 'Salary Type', 'Base Salary', 'Status'];
+                $headers = ['Staff Code', 'Name', 'Concern', 'Role', 'Designation', 'Department', 'Phone', 'Status'];
                 $rows = DB::fetchAll(
-                    "SELECT st.staff_code, st.name, c.name AS concern, st.designation, st.department, st.phone, st.salary_type, st.base_salary, st.status
-                     FROM staff st LEFT JOIN concerns c ON st.concern_id = c.id $w ORDER BY st.name ASC",
+                    "SELECT st.staff_code, st.name, c.name AS concern,
+                            CASE
+                                WHEN r.name IS NOT NULL AND TRIM(r.name) != '' THEN r.name
+                                WHEN EXISTS (
+                                    SELECT 1 FROM user_permissions up
+                                    WHERE up.user_id = st.user_id
+                                      AND (up.can_view = 1 OR up.can_add = 1 OR up.can_edit = 1 OR up.can_delete = 1)
+                                ) THEN 'Custom Permissions'
+                                ELSE 'No Role Assigned'
+                            END AS role_name,
+                            st.designation, st.department, st.phone, st.status
+                     FROM staff st
+                     LEFT JOIN concerns c ON st.concern_id = c.id
+                     LEFT JOIN users u ON st.user_id = u.id
+                     LEFT JOIN roles r ON u.role_id = r.id
+                     $w ORDER BY st.name ASC",
                     $p
                 );
                 break;
