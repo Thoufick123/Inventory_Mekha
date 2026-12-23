@@ -34,17 +34,17 @@ class SalesController extends Controller {
         }
 
         $invWhere = "si.voided_at IS NULL";
-        $params = [];
+        $invParams = [];
         if ($cid) {
             $invWhere .= " AND si.concern_id = ?";
-            $params[] = $cid;
+            $invParams[] = $cid;
         }
 
         $sql = "SELECT c.id, c.concern_id, c.code, c.name, c.phone, c.email, c.gstin, c.address, c.city, c.status, c.created_at,
                        con.name AS concern_name, con.code AS concern_code,
                        COALESCE(inv_stats.orders_count, 0) AS orders_count,
                        COALESCE(inv_stats.total_spend, 0.00) AS total_spend,
-                       COALESCE(inv_stats.total_pcs, 0) AS total_pcs,
+                       COALESCE(item_stats.total_pcs, 0) AS total_pcs,
                        inv_stats.last_order_date,
                        inv_stats.last_invoice_no
                 FROM customers c
@@ -52,16 +52,24 @@ class SalesController extends Controller {
                 LEFT JOIN (
                     SELECT 
                         si.customer_id,
-                        COUNT(DISTINCT si.id) AS orders_count,
+                        COUNT(*) AS orders_count,
                         SUM(si.net_amount) AS total_spend,
-                        COALESCE(SUM(sii.qty), 0) AS total_pcs,
                         MAX(si.invoice_date) AS last_order_date,
                         SUBSTRING_INDEX(GROUP_CONCAT(si.invoice_no ORDER BY si.id DESC SEPARATOR '|||'), '|||', 1) AS last_invoice_no
                     FROM sales_invoices si
-                    LEFT JOIN sales_invoice_items sii ON sii.sales_invoice_id = si.id
                     WHERE {$invWhere}
                     GROUP BY si.customer_id
-                ) inv_stats ON inv_stats.customer_id = c.id";
+                ) inv_stats ON inv_stats.customer_id = c.id
+                LEFT JOIN (
+                    SELECT
+                        si.customer_id,
+                        COALESCE(SUM(sii.qty), 0) AS total_pcs
+                    FROM sales_invoices si
+                    JOIN sales_invoice_items sii ON sii.sales_invoice_id = si.id
+                    WHERE {$invWhere}
+                    GROUP BY si.customer_id
+                ) item_stats ON item_stats.customer_id = c.id";
+        $params = array_merge($invParams, $invParams);
         if ($cid) {
             $sql .= " WHERE c.concern_id = ?";
             $params[] = $cid;
@@ -455,25 +463,32 @@ class SalesController extends Controller {
         $sql = "SELECT c.id, c.code, c.name, c.phone, c.email, c.gstin, c.city, c.address, c.status,
                        COALESCE(inv_stats.orders_count, 0) AS orders_count,
                        COALESCE(inv_stats.total_spend, 0.00) AS total_spend,
-                       COALESCE(inv_stats.total_pcs, 0) AS total_pcs,
+                       COALESCE(item_stats.total_pcs, 0) AS total_pcs,
                        inv_stats.last_order_date,
                        inv_stats.last_invoice_no
                 FROM customers c
                 LEFT JOIN (
                     SELECT 
                         si.customer_id,
-                        COUNT(DISTINCT si.id) AS orders_count,
+                        COUNT(*) AS orders_count,
                         SUM(si.net_amount) AS total_spend,
-                        COALESCE(SUM(sii.qty), 0) AS total_pcs,
                         MAX(si.invoice_date) AS last_order_date,
                         SUBSTRING_INDEX(GROUP_CONCAT(si.invoice_no ORDER BY si.id DESC SEPARATOR '|||'), '|||', 1) AS last_invoice_no
                     FROM sales_invoices si
-                    LEFT JOIN sales_invoice_items sii ON sii.sales_invoice_id = si.id
                     WHERE {$subWhere}
                     GROUP BY si.customer_id
                 ) inv_stats ON inv_stats.customer_id = c.id
+                LEFT JOIN (
+                    SELECT
+                        si.customer_id,
+                        COALESCE(SUM(sii.qty), 0) AS total_pcs
+                    FROM sales_invoices si
+                    JOIN sales_invoice_items sii ON sii.sales_invoice_id = si.id
+                    WHERE {$subWhere}
+                    GROUP BY si.customer_id
+                ) item_stats ON item_stats.customer_id = c.id
                 WHERE 1=1";
-        $params = $subParams;
+        $params = array_merge($subParams, $subParams);
 
         if ($cid) {
             $sql .= " AND c.concern_id = ?";
