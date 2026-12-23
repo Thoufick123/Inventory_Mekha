@@ -2225,6 +2225,7 @@ class StockController extends Controller {
         $sql .= " ORDER BY sl.id DESC";
         $ledger = DB::fetchAll($sql, $params);
         $unifiedCodes = [];
+        $runningBalanceByKey = [];
         foreach ($ledger as &$entry) {
             $variantId = (int)$entry['variant_id'];
             if (!array_key_exists($variantId, $unifiedCodes)) {
@@ -2232,6 +2233,14 @@ class StockController extends Controller {
             }
             $entry['product_code'] = $unifiedCodes[$variantId];
             $entry['variant_name'] = self::resolveLedgerItemName($entry);
+
+            $balKey = (int)($entry['concern_id'] ?? 0) . ':' . $variantId;
+            if (!array_key_exists($balKey, $runningBalanceByKey)) {
+                $runningBalanceByKey[$balKey] = (float)($entry['current_stock'] ?? 0);
+            }
+            $entry['running_balance'] = round($runningBalanceByKey[$balKey], 4);
+            $runningBalanceByKey[$balKey] -= (float)($entry['qty_in'] ?? 0);
+            $runningBalanceByKey[$balKey] += (float)($entry['qty_out'] ?? 0);
         }
         unset($entry);
 

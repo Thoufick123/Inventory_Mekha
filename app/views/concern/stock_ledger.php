@@ -36,7 +36,7 @@
                         <th>Source Module</th>
                         <th>Quantity In (+)</th>
                         <th>Quantity Out (-)</th>
-                        <th>Current Stock</th>
+                        <th>Stock Balance</th>
                         <th>Transaction Note</th>
                         <th>Operator</th>
                     </tr>
@@ -80,7 +80,7 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php $availStock = (float)($l['current_stock'] ?? 0); ?>
+                                    <?php $availStock = (float)($l['running_balance'] ?? $l['current_stock'] ?? 0); ?>
                                     <span class="badge <?= $availStock > 0 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' ?> fw-bold px-2 py-1">
                                         <?= ($availStock == (int)$availStock) ? number_format($availStock, 0) : number_format($availStock, 2) ?> pcs
                                     </span>
