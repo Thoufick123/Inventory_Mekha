@@ -932,7 +932,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         const label = String(cells[0] ?? '');
                         const footer = isProfitLoss
                             ? ({
-                                'TOTAL GROSS': ['pnl-gross-row', 'GEN / SOLD'],
+                                'TOTAL GROSS': ['pnl-gross-row', 'IN STOCK'],
                                 'LESS: OPERATING EXPENSES': ['pnl-expense-row', 'REALIZED P/L'],
                                 'FINAL NET PROFIT / LOSS': ['pnl-net-row', 'EXPECTED P/L']
                             }[label.split(' (')[0]] || null)

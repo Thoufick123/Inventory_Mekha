@@ -2666,6 +2666,34 @@ class ExportCenterService {
                 (string)$batchRow['brand_name'],
                 implode(' ', $productIdentity),
             ], static fn(string $part): bool => $part !== '' && $part !== '-'));
+            $fullVariantCode = QrService::formatBrandVariantCode((int)($batchRow['variant_id'] ?? 0))
+                ?: (string)($batchRow['product_code'] ?? '-');
+            $attrParts = [];
+            $sizeStr = trim((string)($batchRow['size'] ?? ''));
+            if ($sizeStr !== '' && $sizeStr !== '-') {
+                $attrParts[] = 'Size: ' . $sizeStr;
+            }
+            $colorStr = trim((string)($batchRow['color'] ?? ($variantAttributes['color'] ?? '')));
+            if ($colorStr !== '' && $colorStr !== '-') {
+                $attrParts[] = 'Color: ' . $colorStr;
+            }
+            foreach ($variantAttributes as $ak => $av) {
+                $akLower = strtolower((string)$ak);
+                if (in_array($akLower, ['hsn', 'hsn_code', 'size', 'color', 'custom_attributes'], true)) {
+                    continue;
+                }
+                if (is_scalar($av) && trim((string)$av) !== '') {
+                    $attrParts[] = ucfirst(str_replace('_', ' ', (string)$ak)) . ': ' . trim((string)$av);
+                }
+            }
+            if (!empty($variantAttributes['custom_attributes']) && is_array($variantAttributes['custom_attributes'])) {
+                foreach ($variantAttributes['custom_attributes'] as $ck => $cv) {
+                    if (is_scalar($cv) && trim((string)$cv) !== '') {
+                        $attrParts[] = ucfirst(str_replace('_', ' ', (string)$ck)) . ': ' . trim((string)$cv);
+                    }
+                }
+            }
+            $attrDisplay = !empty($attrParts) ? implode(', ', $attrParts) : '-';
 
             $metrics = &$metricsByConcern[$concernId];
             $metrics['batch_ids'][(int)$batchRow['batch_id']] = true;
@@ -2690,6 +2718,10 @@ class ExportCenterService {
                 'concern' => (string)$batchRow['concern'],
                 'batch_no' => (string)$batchRow['batch_no'],
                 'batch_date' => (string)$batchRow['batch_date'],
+                'item_name' => (string)($batchRow['variant_name'] ?: '-'),
+                'brand_name' => trim((string)($batchRow['brand_name'] ?? '')) ?: '-',
+                'variant_code' => $fullVariantCode,
+                'attributes' => $attrDisplay,
                 'product' => empty($productParts) ? '-' : implode("\n", $productParts),
                 'hsn_code' => $hsnCode !== '' ? $hsnCode : '-',
                 'supplier_buyers' => implode("\n", $parties),
@@ -2829,7 +2861,7 @@ class ExportCenterService {
             $headers[] = 'CONCERN';
         }
         $headers = array_merge($headers, [
-            'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
+            'ITEM NAME', 'BRAND NAME', 'VARIANT CODE', 'ATTRIBUTES', 'HSN CODE', 'SUPPLIER / BUYERS', 'IN STOCK', 'SOLD',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
             'TOTAL COST', 'TOTAL SELLING', 'GST AMOUNT', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
@@ -2855,11 +2887,13 @@ class ExportCenterService {
         $liveStockRows = DB::fetchAll(
             "SELECT s.concern_id, s.variant_id, SUM(s.qty) AS qty,
                     MAX(v.product_code) AS product_code, MAX(v.name) AS variant_name, MAX(v.size) AS size,
+                    MAX(COALESCE(br.name, '')) AS brand_name, MAX(COALESCE(v.attributes, '')) AS variant_attributes,
                     MAX(v.cost_price) AS cost_price, MAX(v.price) AS price,
                     MAX(COALESCE(NULLIF(cat.hsn_code, ''), NULLIF(catg.default_hsn, ''), '')) AS hsn_code,
                     MAX(c.name) AS concern_name
              FROM stocks s
              JOIN variants v ON s.variant_id = v.id
+             LEFT JOIN brands br ON br.id = v.brand_id
              LEFT JOIN catalogs cat ON cat.id = v.catalog_id
              LEFT JOIN categories catg ON catg.id = COALESCE(v.category_id, cat.category_id)
              LEFT JOIN concerns c ON s.concern_id = c.id
@@ -2916,10 +2950,14 @@ class ExportCenterService {
             $rows[] = $toRow([
                 'BATCH CODE' => $row['batch_no'] . "\n" . $row['batch_date'],
                 'CONCERN' => $row['concern'],
-                'PRODUCT / BRAND / VARIANT' => $row['product'],
+                'ITEM NAME' => $row['item_name'],
+                'BRAND NAME' => $row['brand_name'],
+                'VARIANT CODE' => $row['variant_code'],
+                'ATTRIBUTES' => $row['attributes'],
                 'HSN CODE' => $row['hsn_code'],
                 'SUPPLIER / BUYERS' => $row['supplier_buyers'],
-                'GEN / SOLD' => $formatQty($genQty) . ' / ' . $formatQty($row['sold_qty']),
+                'IN STOCK' => $formatQty($genQty),
+                'SOLD' => $formatQty($row['sold_qty']),
                 'CURRENT STOCK' => $formatQty($curStock),
                 'STOCK VALUE' => $stockVal,
                 'STOCK EXPECTED P/L' => $stockExpPl,
@@ -2961,13 +2999,28 @@ class ExportCenterService {
                     $uCost = 'COST MISSING';
                     $uExpPl = 'COST MISSING';
                 }
+                $uFullCode = QrService::formatBrandVariantCode((int)($sr['variant_id'] ?? 0))
+                    ?: (string)($sr['product_code'] ?? '-');
+                $uAttrs = json_decode((string)($sr['variant_attributes'] ?? ''), true);
+                $uAttrs = is_array($uAttrs) ? $uAttrs : [];
+                $uAttrParts = [];
+                if (!empty($sr['size']) && $sr['size'] !== '-') {
+                    $uAttrParts[] = 'Size: ' . $sr['size'];
+                }
+                if (!empty($uAttrs['color']) && $uAttrs['color'] !== '-') {
+                    $uAttrParts[] = 'Color: ' . $uAttrs['color'];
+                }
                 $rows[] = $toRow([
                     'BATCH CODE' => 'UNSOLD STOCK',
                     'CONCERN' => $sr['concern_name'] ?? '',
-                    'PRODUCT / BRAND / VARIANT' => $sr['variant_name'] . "\n" . $sr['product_code'] . ($sr['size'] ? ' ' . $sr['size'] : ''),
+                    'ITEM NAME' => (string)($sr['variant_name'] ?? '-'),
+                    'BRAND NAME' => trim((string)($sr['brand_name'] ?? '')) ?: '-',
+                    'VARIANT CODE' => $uFullCode,
+                    'ATTRIBUTES' => !empty($uAttrParts) ? implode(', ', $uAttrParts) : '-',
                     'HSN CODE' => $sr['hsn_code'] ?? '',
                     'SUPPLIER / BUYERS' => 'In Stock (Not Sold)',
-                    'GEN / SOLD' => '0 / 0',
+                    'IN STOCK' => $formatQty($curStock),
+                    'SOLD' => '0',
                     'CURRENT STOCK' => $formatQty($curStock),
                     'STOCK VALUE' => $uCost,
                     'STOCK EXPECTED P/L' => $uExpPl,
@@ -2999,7 +3052,8 @@ class ExportCenterService {
             $rows[] = $toRow([
                 'BATCH CODE' => 'TOTAL GROSS (' . count($overall['batch_ids']) . ' Batches' . $missingCostLabel . ')',
                 'CONCERN' => 'OVERALL',
-                'GEN / SOLD' => $formatQty($overall['generated_qty']) . ' / ' . $formatQty($overall['sold_qty']),
+                'IN STOCK' => $formatQty($overall['generated_qty']),
+                'SOLD' => $formatQty($overall['sold_qty']),
                 'MARGIN %' => $overallMargin,
                 'TOTAL COST' => $overall['total_cost'],
                 'TOTAL SELLING' => $overall['total_selling'],
