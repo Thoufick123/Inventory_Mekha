@@ -572,9 +572,10 @@ class AdminController extends Controller {
             // 6. Seed Default Document Series
             $prefix = strtoupper(substr($code, 0, 3));
             $docTypes = ['INVOICE', 'PO', 'BATCH', 'INWARD', 'OUTWARD', 'REQ', 'DAMAGE'];
-            $insertDs = DB::pdo()->prepare("INSERT INTO doc_series (concern_id, doc_type, prefix, next_no) VALUES (?, ?, ?, 101)");
+            $insertDs = DB::pdo()->prepare("INSERT INTO doc_series (concern_id, doc_type, prefix, next_no) VALUES (?, ?, ?, ?)");
             foreach ($docTypes as $dt) {
-                $insertDs->execute([$concernId, $dt, "{$prefix}-{$dt}-"]);
+                $startNo = ($dt === 'INVOICE') ? 1 : 101;
+                $insertDs->execute([$concernId, $dt, "{$prefix}-{$dt}-", $startNo]);
             }
 
             // 7. Seed Default Cash Accounts
