@@ -1057,13 +1057,16 @@ class QrFinderService {
             ? 'pcs'
             : ((string)($variant['weight_unit'] ?: 'pcs'));
 
+        $displayVariantCode = QrService::formatBrandVariantCode($vid)
+            ?: (string)($variant['product_code'] ?: ('#' . $vid));
+
         return [
             'found'       => true,
             'entity_type' => 'VARIANT',
             'badge_label' => $badgeLabel,
             'status'      => $totalStock > 0 ? 'IN STOCK (' . self::fmtQty($totalStock) . ')' : 'OUT OF STOCK',
             'status_tone' => $totalStock > 0 ? 'success' : 'danger',
-            'code'        => (string)($variant['product_code'] ?: ('#' . $vid)),
+            'code'        => $displayVariantCode,
             'variant_id'  => $vid,
             'title'       => (string)$variant['name'],
             'subtitle'    => $hierarchy !== '' ? $hierarchy : ($variant['catalog_name'] ?: 'Inventory Product'),
@@ -1073,7 +1076,7 @@ class QrFinderService {
                 'code' => (string)($variant['concern_code'] ?? ''),
             ],
             'details' => [
-                'Product Code'   => (string)($variant['product_code'] ?: $vid),
+                'Product Code'   => $displayVariantCode,
                 'Supplier'       => $purchaseOrigin ? (($purchaseOrigin['supplier_name'] ?: '-') . ($purchaseOrigin['bill_no'] ? ' (Bill: ' . $purchaseOrigin['bill_no'] . ')' : '')) : 'In-House Production',
                 'Catalog / Program' => $catalogDisplay,
                 'Category Path'  => $hierarchy !== '' ? $hierarchy : '-',
