@@ -751,6 +751,7 @@ class SalesController extends Controller {
         $filterState = $filterCtx['filterState'];
         $filterDistrict = $filterCtx['filterDistrict'];
         $staffId = $filterCtx['staffId'];
+        $customerChannel = $filterCtx['customerChannel'];
         $whereSql = $filterCtx['whereSql'];
         $params = $filterCtx['params'];
 
@@ -783,6 +784,7 @@ class SalesController extends Controller {
                         si.id AS invoice_id, si.invoice_no, si.invoice_date, si.payment_method,
                         si.payment_status, si.voided_at, si.billing_company_name,
                         si.billing_state, si.billing_district,
+                        COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer') AS customer_channel,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                         COALESCE(NULLIF(si.billing_company_address, ''), c.address) AS customer_address,
@@ -818,6 +820,7 @@ class SalesController extends Controller {
                 "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
                         si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
                         si.billing_state, si.billing_district,
+                        COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer') AS customer_channel,
                         COALESCE(si.billing_company_name, c.name) AS customer_name,
                         COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                         COALESCE(u.name, 'System Administrator') AS billed_by_name
@@ -914,6 +917,31 @@ class SalesController extends Controller {
         $staffSql .= ' ORDER BY name ASC';
         $staffList = DB::fetchAll($staffSql, $staffParams);
 
+        $channelMap = [];
+        foreach ($this->getConcernCustomerChannels($cid ?: 0) as $chRow) {
+            $chName = trim((string)($chRow['channel_name'] ?? ''));
+            if ($chName !== '') {
+                $channelMap[strtolower($chName)] = $chName;
+            }
+        }
+        try {
+            $chSql = "SELECT DISTINCT COALESCE(NULLIF(TRIM(customer_channel), ''), 'Direct Customer') AS ch FROM sales_invoices";
+            $chParams = [];
+            if ($cid) {
+                $chSql .= ' WHERE concern_id = ?';
+                $chParams[] = $cid;
+            }
+            $chSql .= ' ORDER BY ch ASC';
+            foreach (DB::fetchAll($chSql, $chParams) as $chRow) {
+                $chName = trim((string)($chRow['ch'] ?? ''));
+                if ($chName !== '' && !isset($channelMap[strtolower($chName)])) {
+                    $channelMap[strtolower($chName)] = $chName;
+                }
+            }
+        } catch (\Throwable $e) {}
+        $customerChannelList = array_values($channelMap);
+        natcasesort($customerChannelList);
+
         $collectionRate = (float)$summary['all_revenue'] > 0
             ? ((float)$summary['paid_revenue'] / (float)$summary['all_revenue']) * 100
             : 0;
@@ -939,6 +967,8 @@ class SalesController extends Controller {
             'categories' => $categories,
             'staffList' => $staffList,
             'staffId' => $staffId,
+            'customerChannel' => $customerChannel,
+            'customerChannelList' => $customerChannelList,
             'page' => $page,
             'totalPages' => $totalPages,
             'totalInvoices' => $totalInvoices,
@@ -5009,6 +5039,7 @@ class SalesController extends Controller {
     }
 
     private function buildBillingFilterContext(?int $cid, array $dateScope = []): array {
+        $this->getConcernCustomerChannels($cid ?: 0);
         $statusInput = $_GET['status'] ?? ($_GET['payment_status'] ?? 'all');
         $status = is_string($statusInput) ? trim($statusInput) : 'all';
         if (!in_array($status, ['all', 'paid', 'pending', 'voided'], true)) {
@@ -5185,6 +5216,12 @@ class SalesController extends Controller {
             $where[] = "LOWER(COALESCE(si.billing_district, '')) LIKE ?";
             $params[] = '%' . strtolower($filterDistrict) . '%';
         }
+        $customerChannel = trim((string)($_GET['customer_channel'] ?? ''));
+        $customerChannel = function_exists('mb_substr') ? mb_substr($customerChannel, 0, 100) : substr($customerChannel, 0, 100);
+        if ($customerChannel !== '') {
+            $where[] = "LOWER(COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer')) = ?";
+            $params[] = strtolower($customerChannel);
+        }
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
         return [
@@ -5201,6 +5238,7 @@ class SalesController extends Controller {
             'filterState' => $filterState,
             'filterDistrict' => $filterDistrict,
             'staffId' => $staffId,
+            'customerChannel' => $customerChannel,
             'whereSql' => $whereSql,
             'params' => $params,
         ];
@@ -5225,6 +5263,7 @@ class SalesController extends Controller {
                            COALESCE(si.billing_company_name, c.name) AS customer_name,
                            COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                            COALESCE(u.name, 'System Administrator') AS billed_by_name,
+                           COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer') AS customer_channel,
                            con.name AS concern_name,
                            v.id AS variant_id, v.product_code, v.size,
                            COALESCE(NULLIF(v.name, ''), cat.name) AS item_name
@@ -5238,7 +5277,7 @@ class SalesController extends Controller {
                     ORDER BY sii.id DESC";
             $items = DB::fetchAll($sql, $params);
             $headers = [
-                'Invoice No', 'Date & Time', 'Customer Name', 'Billed By', 'Product Code', 'Product Name', 'Size',
+                'Invoice No', 'Date & Time', 'Customer Name', 'Billed By', 'Channel', 'Product Code', 'Product Name', 'Size',
                 'Qty', 'Rate (₹)', 'GST %', 'GST (₹)', 'Line Total (₹)', 'Pay Mode', 'Status', 'Concern'
             ];
             $rows = [];
@@ -5255,6 +5294,7 @@ class SalesController extends Controller {
                     date('d M Y, h:i A', strtotime($it['created_at'] ?? $it['invoice_date'])),
                     $it['customer_name'],
                     $it['billed_by_name'] ?: '-',
+                    $it['customer_channel'] ?: 'Direct Customer',
                     \App\Services\QrService::formatBrandVariantCode((int)($it['variant_id'] ?? 0)) ?: $it['product_code'],
                     $it['item_name'],
                     $it['size'] ?: '-',
@@ -5268,7 +5308,7 @@ class SalesController extends Controller {
                     $it['concern_name'] ?? 'Consolidated',
                 ];
             }
-            $totals = ['Total: ' . count($items) . ' Items', '', '', '', '', '', '', $totQty, '', '', '₹' . number_format($totGst, 2), '₹' . number_format($totLine, 2), '', '', ''];
+            $totals = ['Total: ' . count($items) . ' Items', '', '', '', '', '', '', '', $totQty, '', '', '₹' . number_format($totGst, 2), '₹' . number_format($totLine, 2), '', '', ''];
             $metadata = [
                 'Report Title' => 'POS Sale-wise Items Report',
                 'Scope / Period' => $dateScope['label'],
@@ -5291,6 +5331,7 @@ class SalesController extends Controller {
         $sql = "SELECT si.*, COALESCE(si.billing_company_name, c.name) AS customer_name,
                        COALESCE(si.billing_company_phone, c.phone) AS customer_phone,
                        COALESCE(u.name, 'System Administrator') AS billed_by_name,
+                       COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer') AS customer_channel,
                        con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM sales_invoice_items sii WHERE sii.sales_invoice_id = si.id) AS items_count
                 FROM sales_invoices si
@@ -5301,7 +5342,7 @@ class SalesController extends Controller {
         $invoices = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Invoice No', 'Date & Time', 'Customer Name', 'Phone', 'Billed By', 'Pay Mode', 
+            'Invoice No', 'Date & Time', 'Customer Name', 'Phone', 'Billed By', 'Channel', 'Pay Mode', 
             'Items', 'Subtotal (₹)', 'Discount (₹)', 'Tax (₹)', 'Grand Total (₹)', 'Paid (₹)', 'Status', 'Concern'
         ];
 
@@ -5322,6 +5363,7 @@ class SalesController extends Controller {
                 $i['customer_name'],
                 $i['customer_phone'] ?: '-',
                 $i['billed_by_name'] ?: '-',
+                $i['customer_channel'] ?: 'Direct Customer',
                 strtoupper($i['payment_method'] ?? $i['payment_mode'] ?? 'CASH'),
                 (int)($i['items_count'] ?? 1),
                 '₹' . number_format($sub, 2),
@@ -5335,7 +5377,7 @@ class SalesController extends Controller {
         }
 
         $totals = [
-            'Total: ' . count($invoices) . ' Invoices', '', '', '', '', '', '',
+            'Total: ' . count($invoices) . ' Invoices', '', '', '', '', '', '', '',
             '₹' . number_format($totSub, 2),
             '₹' . number_format($totDisc, 2),
             '₹' . number_format($totTax, 2),

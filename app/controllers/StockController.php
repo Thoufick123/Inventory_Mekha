@@ -237,6 +237,33 @@ class StockController extends Controller {
         return 'Product';
     }
 
+    /**
+     * Resolve display name for a stock ledger row: Product Adding/Purchase items
+     * use the variant name first (matching Live Inventory Stocks), while Own Production
+     * items prefer the catalog/stitching label name.
+     */
+    private static function resolveLedgerItemName(array $row): string {
+        $isOwnProduction = !empty($row['is_own_production']) || in_array((string)($row['ref_module'] ?? ''), [
+            'Production QC',
+            'Production QC Rework',
+            'Production Inward',
+            'Production Stock Adjustment',
+            'Production Inward Damage',
+        ], true);
+
+        $catalogCandidate = trim((string)($row['catalog_name'] ?? ''));
+        if ($catalogCandidate === '') {
+            $catalogCandidate = trim((string)($row['stitching_label_name'] ?? ''));
+        }
+
+        return self::resolveStockDisplayName([
+            'variant_name'         => $row['variant_name'] ?? '',
+            'catalog_name'         => $catalogCandidate,
+            'sub_subcategory_name' => $row['sub_subcategory_name'] ?? '',
+            'subcategory_name'     => $row['subcategory_name'] ?? '',
+        ], $isOwnProduction);
+    }
+
     public function index(): void {
         self::ensureVariantSchema();
         VariantService::ensureSchema();
@@ -2149,13 +2176,8 @@ class StockController extends Controller {
                        cat.name AS catalog_name,
                        ssc.name AS sub_subcategory_name,
                        sub.name AS subcategory_name,
-                       COALESCE(
-                           NULLIF(TRIM(cat.name), ''),
-                           NULLIF(TRIM(ssc.name), ''),
-                           NULLIF(TRIM((SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1)), ''),
-                           NULLIF(TRIM(sub.name), ''),
-                           v.name
-                       ) AS resolved_item_name,
+                       (SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1) AS stitching_label_name,
+                       EXISTS(SELECT 1 FROM stock_ledger sl_own WHERE sl_own.concern_id = sl.concern_id AND sl_own.variant_id = sl.variant_id AND sl_own.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')) AS is_own_production,
                        COALESCE(stk.current_stock, 0) AS current_stock
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
@@ -2209,12 +2231,7 @@ class StockController extends Controller {
                 $unifiedCodes[$variantId] = \App\Services\QrService::formatBrandVariantCode($variantId) ?: ($entry['product_code'] ?? '');
             }
             $entry['product_code'] = $unifiedCodes[$variantId];
-            $entry['variant_name'] = trim((string)($entry['resolved_item_name'] ?? '')) ?: self::resolveStockDisplayName([
-                'variant_name' => $entry['variant_name'] ?? '',
-                'catalog_name' => $entry['catalog_name'] ?? '',
-                'sub_subcategory_name' => $entry['sub_subcategory_name'] ?? '',
-                'subcategory_name' => $entry['subcategory_name'] ?? '',
-            ], true);
+            $entry['variant_name'] = self::resolveLedgerItemName($entry);
         }
         unset($entry);
 
@@ -2759,13 +2776,8 @@ class StockController extends Controller {
                        cat.name AS catalog_name,
                        ssc.name AS sub_subcategory_name,
                        sub.name AS subcategory_name,
-                       COALESCE(
-                           NULLIF(TRIM(cat.name), ''),
-                           NULLIF(TRIM(ssc.name), ''),
-                           NULLIF(TRIM((SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1)), ''),
-                           NULLIF(TRIM(sub.name), ''),
-                           v.name
-                       ) AS resolved_item_name
+                       (SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1) AS stitching_label_name,
+                       EXISTS(SELECT 1 FROM stock_ledger sl_own WHERE sl_own.concern_id = sl.concern_id AND sl_own.variant_id = sl.variant_id AND sl_own.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')) AS is_own_production
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
                 LEFT JOIN catalogs cat ON cat.id = COALESCE(
@@ -2829,12 +2841,7 @@ class StockController extends Controller {
                 '#' . $l['id'],
                 date('d M Y, h:i A', strtotime($l['created_at'])),
                 $unifiedCodes[$variantId],
-                trim((string)($l['resolved_item_name'] ?? '')) ?: self::resolveStockDisplayName([
-                    'variant_name' => $l['variant_name'] ?? '',
-                    'catalog_name' => $l['catalog_name'] ?? '',
-                    'sub_subcategory_name' => $l['sub_subcategory_name'] ?? '',
-                    'subcategory_name' => $l['subcategory_name'] ?? '',
-                ], true),
+                self::resolveLedgerItemName($l),
                 $l['ref_module'] ?: 'Movement',
                 $in,
                 $out,

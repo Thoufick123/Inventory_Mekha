@@ -14,6 +14,8 @@ foreach ([
     'hsn' => $hsn ?? '',
     'payment' => $payment,
     'gst' => $gst,
+    'customer_channel' => $customerChannel ?? '',
+    'staff_id' => !empty($staffId) ? (string)$staffId : '',
     'card_period' => ($cardPeriod ?? 'all') !== 'all' ? (string)$cardPeriod : '',
     'card_from' => ($cardPeriod ?? 'all') === 'custom' ? (string)($cardDateFrom ?? '') : '',
     'card_to' => ($cardPeriod ?? 'all') === 'custom' ? (string)($cardDateTo ?? '') : '',
@@ -482,8 +484,19 @@ document.addEventListener('DOMContentLoaded', function() {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-12 col-md-3 d-flex justify-content-end align-items-center">
-                        <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted">Clear filters</a>
+                    <div class="col-12 col-md-2">
+                        <label for="pos_bill_customer_channel" class="visually-hidden">Customer Channel</label>
+                        <select id="pos_bill_customer_channel" name="customer_channel" class="form-select" aria-label="Customer Channel" onchange="this.form.submit()">
+                            <option value="" <?= ($customerChannel ?? '') === '' ? 'selected' : '' ?>>All Channels</option>
+                            <?php foreach (($customerChannelList ?? []) as $chOpt): ?>
+                                <option value="<?= htmlspecialchars((string)$chOpt, ENT_QUOTES, 'UTF-8') ?>" <?= strcasecmp((string)($customerChannel ?? ''), (string)$chOpt) === 0 ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string)$chOpt, ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-1 d-flex justify-content-end align-items-center">
+                        <a href="<?= htmlspecialchars($billingUrl . '?report=' . urlencode($reportMode), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-link text-muted text-nowrap">Clear filters</a>
                     </div>
                 </div>
             </form>
@@ -501,6 +514,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>HSN</th>
                         <th>Customer Name</th>
                         <th>Billed By</th>
+                        <th>Channel</th>
                         <th>Address</th>
                         <th>State</th>
                         <th>District</th>
@@ -515,7 +529,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$sales): ?>
                         <tr>
-                            <td colspan="16" class="text-center text-muted py-5">
+                            <td colspan="17" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No sale items match the selected filters.' : 'No POS sales have been recorded.' ?>
                             </td>
                         </tr>
@@ -543,6 +557,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <td class="font-monospace"><?= htmlspecialchars($sale['hsn_code'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="fw-semibold"><?= htmlspecialchars($sale['customer_name'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($sale['billed_by_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
+                                <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><?= htmlspecialchars((string)($sale['customer_channel'] ?? 'Direct Customer'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td style="white-space: normal; min-width: 180px;"><?= htmlspecialchars($sale['customer_address'] ?: '-', ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($sale['billing_state'] ?? '') !== '' ? $sale['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($sale['billing_district'] ?? '') !== '' ? $sale['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
@@ -590,6 +605,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>Date</th>
                         <th>Bill To</th>
                         <th>Billed By</th>
+                        <th>Channel</th>
                         <th>State</th>
                         <th>District</th>
                         <th class="text-center">Items</th>
@@ -602,7 +618,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$invoices): ?>
                         <tr>
-                            <td colspan="11" class="text-center text-muted py-5">
+                            <td colspan="12" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No bills match the selected filters.' : 'No POS bills have been created.' ?>
                             </td>
                         </tr>
@@ -630,6 +646,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                     <span class="text-muted small ms-2"><?= htmlspecialchars($invoice['customer_phone'] ?: '-', ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars((string)($invoice['billed_by_name'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
+                                <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><?= htmlspecialchars((string)($invoice['customer_channel'] ?? 'Direct Customer'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td><?= htmlspecialchars((string)(($invoice['billing_state'] ?? '') !== '' ? $invoice['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($invoice['billing_district'] ?? '') !== '' ? $invoice['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-center"><?= number_format((int)$invoice['items_count']) ?></td>
