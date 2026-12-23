@@ -568,7 +568,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
             <small class="text-muted">Expired and expiring within <?= (int)($expiryAlertDays ?? 30) ?> days</small>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'view')): ?>
                 <div class="dropdown">
                     <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-download me-1"></i>Export
@@ -658,7 +658,7 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
             <small class="text-muted">Stock at or below each concern's configured threshold</small>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'view')): ?>
                 <div class="dropdown">
                     <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-download me-1"></i>Export

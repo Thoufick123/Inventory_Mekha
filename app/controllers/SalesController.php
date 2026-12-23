@@ -918,7 +918,7 @@ class SalesController extends Controller {
         $staffList = DB::fetchAll($staffSql, $staffParams);
 
         $channelMap = [];
-        foreach ($this->getConcernCustomerChannels($cid ?: 0) as $chRow) {
+        foreach ($this->ensurePosCustomerChannels($cid ?: 0) as $chRow) {
             $chName = trim((string)($chRow['channel_name'] ?? ''));
             if ($chName !== '') {
                 $channelMap[strtolower($chName)] = $chName;
@@ -5039,7 +5039,7 @@ class SalesController extends Controller {
     }
 
     private function buildBillingFilterContext(?int $cid, array $dateScope = []): array {
-        $this->getConcernCustomerChannels($cid ?: 0);
+        $this->ensurePosCustomerChannels($cid ?: 0);
         $statusInput = $_GET['status'] ?? ($_GET['payment_status'] ?? 'all');
         $status = is_string($statusInput) ? trim($statusInput) : 'all';
         if (!in_array($status, ['all', 'paid', 'pending', 'voided'], true)) {

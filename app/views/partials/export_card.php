@@ -32,9 +32,10 @@ if (!$targetExportModule && !empty($exportUrl)) {
 
 // Restrict Export toolbar: View-only users cannot export data. Super admins and users with add/edit can export.
 if (!\App\Core\Auth::isSuperAdmin()) {
-    $canExport = $targetExportModule ? \App\Core\Auth::can($targetExportModule, 'export') : false;
+    $requiredExportAction = $targetExportModule === 'stocks' ? 'view' : 'export';
+    $canExport = $targetExportModule ? \App\Core\Auth::can($targetExportModule, $requiredExportAction) : false;
     if (!$canExport) {
-        return; // Suppress export card entirely for view-only users
+        return; // Suppress export card entirely for unauthorized users
     }
 }
 $inlineExportControls = !empty($inlineExportControls);

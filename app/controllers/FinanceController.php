@@ -1240,6 +1240,63 @@ class FinanceController extends Controller {
                      WHERE cs.id IN ({$placeholders})",
                     $idList
                 );
+                $shiftDenomMap = [];
+                try {
+                    $denomRows = DB::fetchAll(
+                        "SELECT shift_id, phase, denomination_kind, denomination_label, denomination_value, count_qty, amount
+                         FROM cashier_shift_denominations
+                         WHERE shift_id IN ({$placeholders})
+                           AND (count_qty > 0 OR amount > 0)
+                         ORDER BY phase ASC, denomination_value DESC, id ASC",
+                        $idList
+                    );
+                    foreach ($denomRows as $dr) {
+                        $dSid = (int)$dr['shift_id'];
+                        $dPhase = strtoupper((string)($dr['phase'] ?? 'OPEN')) === 'CLOSE' ? 'CLOSE' : 'OPEN';
+                        $shiftDenomMap[$dSid][$dPhase][] = [
+                            'kind'  => (string)($dr['denomination_kind'] ?? 'NOTE'),
+                            'label' => (string)($dr['denomination_label'] ?? ''),
+                            'value' => (float)($dr['denomination_value'] ?? 0),
+                            'qty'   => (int)($dr['count_qty'] ?? 0),
+                            'amount'=> (float)($dr['amount'] ?? 0),
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                }
+
+                $parseJsonDenoms = static function (?string $rawJson): array {
+                    if (!$rawJson) {
+                        return [];
+                    }
+                    $decoded = json_decode($rawJson, true);
+                    if (!is_array($decoded)) {
+                        return [];
+                    }
+                    $items = [];
+                    foreach ($decoded as $k => $v) {
+                        if ($k === 'total' || $k === 'counted') {
+                            continue;
+                        }
+                        if ($k === 'coins' && is_numeric($v) && (float)$v > 0) {
+                            $items[] = ['kind' => 'COINS_LUMP', 'label' => 'Coins', 'value' => 1.0, 'qty' => 1, 'amount' => (float)$v];
+                        } elseif ($k === 'coin_denominations' && is_array($v)) {
+                            foreach ($v as $cLabel => $cQty) {
+                                $q = (int)$cQty;
+                                $u = is_numeric($cLabel) ? (float)$cLabel : 0.0;
+                                if ($q > 0 && $u > 0) {
+                                    $items[] = ['kind' => 'COIN', 'label' => (string)$cLabel, 'value' => $u, 'qty' => $q, 'amount' => round($q * $u, 2)];
+                                }
+                            }
+                        } elseif (is_numeric($k) && is_numeric($v) && (int)$v > 0) {
+                            $q = (int)$v;
+                            $u = (float)$k;
+                            $items[] = ['kind' => 'NOTE', 'label' => (string)$k, 'value' => $u, 'qty' => $q, 'amount' => round($q * $u, 2)];
+                        }
+                    }
+                    usort($items, static fn(array $a, array $b): int => $b['value'] <=> $a['value']);
+                    return $items;
+                };
+
                 foreach ($shiftRows as $sr) {
                     $sid = (int)$sr['id'];
                     $sCid = (int)$sr['concern_id'];
@@ -1271,6 +1328,12 @@ class FinanceController extends Controller {
                         'variance_reason'        => (string)($sr['variance_reason'] ?? ''),
                         'opening_notes'          => (string)($sr['opening_notes'] ?? ''),
                         'closing_notes'          => (string)($sr['closing_notes'] ?? ''),
+                        'opening_denominations'  => !empty($shiftDenomMap[$sid]['OPEN'])
+                            ? $shiftDenomMap[$sid]['OPEN']
+                            : $parseJsonDenoms($sr['opening_denominations'] ?? null),
+                        'closing_denominations'  => !empty($shiftDenomMap[$sid]['CLOSE'])
+                            ? $shiftDenomMap[$sid]['CLOSE']
+                            : $parseJsonDenoms($sr['closing_denominations'] ?? null),
                         'transactions'           => $shiftTxns,
                     ];
                 }

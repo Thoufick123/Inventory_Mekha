@@ -202,10 +202,10 @@ $router->post('/m/stocks/update-quantity', [StockController::class, 'updateQuant
 $router->post('/m/stocks/delete-line', [StockController::class, 'deleteStockLine'], 'stocks', 'delete');
 $router->post('/m/stocks/bulk-delete', [StockController::class, 'bulkDeleteStockLines'], 'stocks', 'delete');
 $router->post('/m/stocks/bulk-update-price', [StockController::class, 'bulkUpdatePrice'], 'stocks', 'edit');
-$router->get('/m/stocks/export', [StockController::class, 'exportStocks'], 'stocks', 'export');
-$router->get('/m/stocks/export-alerts', [StockController::class, 'exportAlerts'], 'stocks', 'export');
+$router->get('/m/stocks/export', [StockController::class, 'exportStocks'], 'stocks', 'view');
+$router->get('/m/stocks/export-alerts', [StockController::class, 'exportAlerts'], 'stocks', 'view');
 $router->get('/m/stock_ledger', [StockController::class, 'ledger'], 'stocks', 'view');
-$router->get('/m/stock_ledger/export', [StockController::class, 'exportLedger'], 'stocks', 'export');
+$router->get('/m/stock_ledger/export', [StockController::class, 'exportLedger'], 'stocks', 'view');
 
 // Inward & Warehouse Inward Operations
 $router->get('/m/inward', [InwardController::class, 'index'], 'inward', 'view');

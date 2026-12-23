@@ -963,6 +963,49 @@ $formatCashDenomination = static function ($value): string {
                         <div class="col-6 col-md-4"><span class="text-muted">Variance:</span> <strong id="ledgerShiftVariance">-</strong></div>
                     </div>
 
+                    <div class="row g-2 mb-3">
+                        <div class="col-12 col-md-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-uppercase text-success"><i class="bi bi-cash-stack me-1"></i>Opening Denominations</span>
+                                    <span class="small fw-bold text-dark" id="ledgerShiftOpenDenomsTotal">₹0.00</span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-borderless align-middle mb-0 small">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Note / Coin</th>
+                                                <th class="text-center">Count</th>
+                                                <th class="text-end">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="ledgerShiftOpenDenomsBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-uppercase text-primary"><i class="bi bi-cash-coin me-1"></i>Closing Denominations</span>
+                                    <span class="small fw-bold text-dark" id="ledgerShiftCloseDenomsTotal">₹0.00</span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-borderless align-middle mb-0 small">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Note / Coin</th>
+                                                <th class="text-center">Count</th>
+                                                <th class="text-end">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="ledgerShiftCloseDenomsBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <h6 class="fw-bold small text-uppercase text-secondary mb-2">Shift Transactions &amp; Bills</h6>
                     <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
                         <table class="table table-sm table-bordered align-middle mb-0 small">
@@ -1132,6 +1175,37 @@ function showShiftHistoryLog(shiftId) {
         const v = Number(shiftDetails.variance || 0);
         const varText = Math.abs(v) < 0.01 ? '₹0.00 (Match)' : ((v > 0 ? '+₹' : '-₹') + Math.abs(v).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
         document.getElementById('ledgerShiftVariance').textContent = varText + (shiftDetails.variance_reason ? ' — ' + shiftDetails.variance_reason : '');
+
+        function renderShiftDenoms(tbodyId, totalId, rawList, emptyText) {
+            const dBody = document.getElementById(tbodyId);
+            const dTotal = document.getElementById(totalId);
+            if (!dBody || !dTotal) return;
+            const list = Array.isArray(rawList) ? rawList : (rawList && typeof rawList === 'object' ? Object.values(rawList) : []);
+            if (list.length === 0) {
+                dBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-2">' + escapeHtmlSafe(emptyText) + '</td></tr>';
+                dTotal.textContent = '₹0.00';
+                return;
+            }
+            let sum = 0;
+            dBody.innerHTML = list.map(function(d) {
+                const amt = Number(d.amount || 0);
+                sum += amt;
+                const kind = String(d.kind || 'NOTE').toUpperCase();
+                const labelText = kind === 'COINS_LUMP'
+                    ? 'Loose Coins'
+                    : ('₹' + escapeHtmlSafe(d.label || d.value) + (kind === 'COIN' ? ' Coin' : ''));
+                const qtyText = kind === 'COINS_LUMP' ? '-' : ('× ' + Number(d.qty || 0));
+                return '<tr class="border-top">'
+                    + '<td class="fw-semibold">' + labelText + '</td>'
+                    + '<td class="text-center text-muted">' + qtyText + '</td>'
+                    + '<td class="text-end fw-semibold">' + formatInrAmount(amt) + '</td>'
+                    + '</tr>';
+            }).join('');
+            dTotal.textContent = formatInrAmount(sum);
+        }
+
+        renderShiftDenoms('ledgerShiftOpenDenomsBody', 'ledgerShiftOpenDenomsTotal', shiftDetails.opening_denominations, 'No opening denominations recorded.');
+        renderShiftDenoms('ledgerShiftCloseDenomsBody', 'ledgerShiftCloseDenomsTotal', shiftDetails.closing_denominations, isOpen ? 'Shift is still open.' : 'No closing denominations recorded.');
 
         const tbody = document.getElementById('ledgerShiftTxBody');
         const rawTxns = shiftDetails.transactions;
