@@ -141,7 +141,7 @@
                     <i class="bi bi-people me-1"></i> Customer-wise <span class="badge bg-white text-primary ms-1"><?= count($customers) ?></span>
                 </button>
                 <button type="button" class="btn btn-outline-primary" id="tab_btn_product_wise">
-                    <i class="bi bi-box-seam me-1"></i> Product-wise <span class="badge bg-primary-subtle text-primary ms-1"><?= count($productWiseCustomers ?? []) ?></span>
+                    <i class="bi bi-bag-check me-1"></i> Item-wise Sale <span class="badge bg-primary-subtle text-primary ms-1"><?= count($itemWiseSales ?? []) ?></span>
                 </button>
             </div>
         </div>
@@ -264,55 +264,52 @@
                 <thead>
                     <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em;">
                         <th style="width: 4%;" class="ps-4">#</th>
-                        <th style="width: 24%;">PRODUCT DETAILS</th>
-                        <th style="width: 8%;">SIZE</th>
-                        <th style="width: 9%;" class="text-center">CUSTOMERS</th>
-                        <th style="width: 8%;" class="text-center">BILLS</th>
-                        <th style="width: 9%;" class="text-center">TOTAL QTY</th>
-                        <th style="width: 12%;">TOTAL REVENUE</th>
-                        <th style="width: 18%;">BUYERS</th>
-                        <th style="width: 8%;" class="pe-4">LAST SOLD</th>
+                        <th style="width: 16%;">BUYER NAME</th>
+                        <th style="width: 12%;">PH NO</th>
+                        <th style="width: 13%;">BILL NO</th>
+                        <th style="width: 10%;">DATE</th>
+                        <th style="width: 22%;">PRODUCT DETAIL</th>
+                        <th style="width: 7%;">SIZE</th>
+                        <th style="width: 7%;" class="text-center">QTY</th>
+                        <th style="width: 9%;" class="text-end pe-4">SELLING PRICE</th>
                     </tr>
                 </thead>
                 <tbody id="crm_product_table_body">
-                    <?php if (empty($productWiseCustomers)): ?>
-                        <tr id="empty_product_row"><td colspan="9" class="text-center py-5 text-muted">No product-wise customer purchases found.</td></tr>
+                    <?php if (empty($itemWiseSales)): ?>
+                        <tr id="empty_product_row"><td colspan="9" class="text-center py-5 text-muted">No item-wise customer sales found.</td></tr>
                     <?php else: ?>
-                        <?php $pRowNum = 1; foreach ($productWiseCustomers as $pw): ?>
+                        <?php $pRowNum = 1; foreach ($itemWiseSales as $iw): ?>
                             <tr class="crm-product-row"
-                                data-product="<?= strtolower(htmlspecialchars((string)($pw['product_name'] ?? ''))) ?>"
-                                data-code="<?= strtolower(htmlspecialchars((string)($pw['display_code'] ?? ''))) ?>"
-                                data-size="<?= strtolower(htmlspecialchars((string)($pw['size'] ?? ''))) ?>"
-                                data-buyers="<?= strtolower(htmlspecialchars((string)($pw['buyers_list'] ?? ''))) ?>">
+                                data-buyer="<?= strtolower(htmlspecialchars((string)($iw['buyer_name'] ?? ''))) ?>"
+                                data-phone="<?= strtolower(htmlspecialchars((string)($iw['buyer_phone'] ?? ''))) ?>"
+                                data-bill="<?= strtolower(htmlspecialchars((string)($iw['invoice_no'] ?? ''))) ?>"
+                                data-product="<?= strtolower(htmlspecialchars((string)($iw['product_name'] ?? ''))) ?>"
+                                data-code="<?= strtolower(htmlspecialchars((string)($iw['display_code'] ?? ''))) ?>"
+                                data-size="<?= strtolower(htmlspecialchars((string)($iw['size'] ?? ''))) ?>">
                                 <td class="ps-4 text-muted fw-bold"><?= $pRowNum++ ?></td>
+                                <td class="fw-semibold text-dark text-capitalize"><?= htmlspecialchars((string)($iw['buyer_name'] ?? 'Customer')) ?></td>
+                                <td class="font-monospace small"><?= htmlspecialchars((string)($iw['buyer_phone'] ?? '-')) ?></td>
+                                <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars((string)($iw['invoice_no'] ?? '-')) ?></span></td>
+                                <td class="small text-nowrap"><?= !empty($iw['invoice_date']) ? date('d M Y', strtotime($iw['invoice_date'])) : '-' ?></td>
                                 <td>
-                                    <strong class="text-dark d-block"><?= htmlspecialchars((string)($pw['product_name'] ?? 'Product')) ?></strong>
-                                    <span class="badge bg-dark font-monospace" style="font-size: 0.7rem;"><?= htmlspecialchars((string)($pw['display_code'] ?? '-')) ?></span>
+                                    <strong class="text-dark d-block"><?= htmlspecialchars((string)($iw['product_name'] ?? 'Product')) ?></strong>
+                                    <span class="badge bg-dark font-monospace" style="font-size: 0.7rem;"><?= htmlspecialchars((string)($iw['display_code'] ?? '-')) ?></span>
                                 </td>
                                 <td>
-                                    <?php if (!empty($pw['size'])): ?>
-                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)$pw['size']) ?></span>
+                                    <?php if (!empty($iw['size'])): ?>
+                                        <span class="badge bg-light text-dark border"><?= htmlspecialchars((string)$iw['size']) ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">-</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-center">
-                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace"><?= (int)($pw['customers_count'] ?? 0) ?></span>
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge bg-light text-dark border font-monospace"><?= (int)($pw['orders_count'] ?? 0) ?></span>
-                                </td>
-                                <td class="text-center fw-bold font-monospace"><?= number_format((float)($pw['total_qty'] ?? 0), 0) ?> pcs</td>
-                                <td class="fw-bold text-success font-monospace">₹<?= number_format((float)($pw['total_revenue'] ?? 0), 2) ?></td>
-                                <td class="small text-muted" style="white-space: normal; min-width: 180px;">
-                                    <?= htmlspecialchars((string)($pw['buyers_list'] ?? '-')) ?>
-                                </td>
-                                <td class="pe-4 small text-nowrap">
-                                    <?= !empty($pw['last_sold_date']) ? date('d M Y', strtotime($pw['last_sold_date'])) : '-' ?>
+                                <td class="text-center fw-bold font-monospace"><?= number_format((float)($iw['qty'] ?? 0), 0) ?> pcs</td>
+                                <td class="text-end pe-4">
+                                    <div class="fw-bold text-success font-monospace">₹<?= number_format((float)($iw['selling_price'] ?? 0), 2) ?></div>
+                                    <small class="text-muted font-monospace">@ ₹<?= number_format((float)($iw['unit_price'] ?? 0), 2) ?></small>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
-                        <tr id="empty_product_search_row" style="display: none;"><td colspan="9" class="text-center py-5 text-muted">No matching products found.</td></tr>
+                        <tr id="empty_product_search_row" style="display: none;"><td colspan="9" class="text-center py-5 text-muted">No matching item sales found.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -535,11 +532,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (activeCrmTab === 'product') {
             productRows.forEach(row => {
+                const buyer = row.getAttribute('data-buyer') || '';
+                const phone = row.getAttribute('data-phone') || '';
+                const bill = row.getAttribute('data-bill') || '';
                 const prod = row.getAttribute('data-product') || '';
                 const code = row.getAttribute('data-code') || '';
                 const size = row.getAttribute('data-size') || '';
-                const buyers = row.getAttribute('data-buyers') || '';
-                const matchQuery = !query || prod.includes(query) || code.includes(query) || size.includes(query) || buyers.includes(query);
+                const matchQuery = !query || buyer.includes(query) || phone.includes(query) || bill.includes(query) || prod.includes(query) || code.includes(query) || size.includes(query);
                 if (matchQuery) {
                     row.style.display = '';
                     visibleCount++;
@@ -548,7 +547,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
             if (badgeFound) {
-                badgeFound.textContent = visibleCount + (visibleCount === 1 ? ' Product Found' : ' Products Found');
+                badgeFound.textContent = visibleCount + (visibleCount === 1 ? ' Item Found' : ' Items Found');
             }
             if (emptyProductSearchRow) {
                 emptyProductSearchRow.style.display = (visibleCount === 0 && productRows.length > 0) ? '' : 'none';
@@ -613,7 +612,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (sectionHeading) {
-            sectionHeading.textContent = isProd ? 'Product-wise Customer Purchases' : 'Customer Records';
+            sectionHeading.textContent = isProd ? 'Item-wise Sale (Customer Details)' : 'Customer Records';
         }
         if (cityFilter) {
             cityFilter.disabled = isProd;
