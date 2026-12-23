@@ -266,17 +266,6 @@ else:
                             <?php endif; ?>
                         <?php endif; ?>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold text-muted" for="ecStaffSelect">Filter by Staff (Optional)</label>
-                        <select name="staff_id" id="ecStaffSelect" class="form-select ec-filter-trigger">
-                            <option value="0">All Staff Members</option>
-                            <?php foreach (($staffList ?? []) as $stUser): ?>
-                                <option value="<?= (int)$stUser['id'] ?>" <?= (int)($selectedStaffId ?? 0) === (int)$stUser['id'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars((string)$stUser['name']) ?> (<?= htmlspecialchars((string)$stUser['email']) ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
                 </div>
 
                 <!-- Data Detail Level Selector -->
