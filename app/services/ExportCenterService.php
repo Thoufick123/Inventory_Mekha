@@ -673,7 +673,21 @@ class ExportCenterService {
         $isSuperAdmin = Auth::isSuperAdmin();
         $grouped = [];
 
+        $nonSidebarKeys = [
+            'dispatch',
+            'purchase_damage',
+            'label_generation',
+            'fabric_rolls',
+            'cutting_outwards',
+            'wastage_sales',
+            'outward_vs_inward',
+            'admin_concerns',
+        ];
+
         foreach ($specs as $key => $spec) {
+            if (in_array($key, $nonSidebarKeys, true)) {
+                continue;
+            }
             if (!empty($spec['is_super_admin_only']) && !$isSuperAdmin) {
                 continue;
             }
