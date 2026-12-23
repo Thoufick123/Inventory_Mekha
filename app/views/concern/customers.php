@@ -151,13 +151,13 @@
                 <thead>
                     <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em;">
                         <th style="width: 4%;" class="ps-4">#</th>
-                        <th style="width: 25%;">CUSTOMER DETAILS</th>
+                        <th style="width: 21%;">CUSTOMER DETAILS</th>
                         <th style="width: 20%;">CONTACT & LOCATION</th>
                         <th style="width: 9%;" class="text-center">ORDERS</th>
-                        <th style="width: 14%;">TOTAL SPEND</th>
-                        <th style="width: 10%;">AVG / ORDER</th>
-                        <th style="width: 14%;">LAST ACTIVITY</th>
-                        <th style="width: 8%;" class="text-end pe-4">ACTIONS</th>
+                        <th style="width: 13%;">TOTAL SPEND</th>
+                        <th style="width: 9%;">AVG / ORDER</th>
+                        <th style="width: 12%;">LAST ACTIVITY</th>
+                        <th style="width: 12%;" class="text-end pe-4 text-nowrap">ACTIONS</th>
                     </tr>
                 </thead>
                 <tbody id="crm_table_body">
@@ -221,14 +221,14 @@
                                         <span class="text-muted small">No orders yet</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end pe-4">
-                                    <div class="d-inline-flex align-items-center gap-1">
-                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 btn-view-profile" 
-                                                data-id="<?= (int)$c['id'] ?>" style="font-size: 0.78rem;">
-                                            <i class="bi bi-eye"></i> View
+                                <td class="text-end pe-4 text-nowrap">
+                                    <div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 text-nowrap rounded-2 px-2 py-1 btn-view-profile" 
+                                                data-id="<?= (int)$c['id'] ?>" style="font-size: 0.76rem;" title="View Customer Profile">
+                                            <i class="bi bi-eye"></i><span>View</span>
                                         </button>
                                         <?php if (\App\Core\Auth::can('customers', 'edit')): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-2 py-1 btn-edit-customer"
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 text-nowrap rounded-2 px-2 py-1 btn-edit-customer"
                                                 data-id="<?= (int)$c['id'] ?>"
                                                 data-name="<?= htmlspecialchars($c['name']) ?>"
                                                 data-phone="<?= htmlspecialchars($c['phone'] ?: '') ?>"
@@ -237,15 +237,15 @@
                                                 data-address="<?= htmlspecialchars($c['address'] ?: '') ?>"
                                                 data-gstin="<?= htmlspecialchars($c['gstin'] ?: '') ?>"
                                                 data-status="<?= htmlspecialchars($c['status'] ?? 'active') ?>"
-                                                style="font-size: 0.78rem;">
-                                            <i class="bi bi-pencil-square"></i> Edit
+                                                style="font-size: 0.76rem;" title="Edit Customer">
+                                            <i class="bi bi-pencil-square"></i><span>Edit</span>
                                         </button>
                                         <?php endif; ?>
                                         <?php if (\App\Core\Auth::can('customers', 'delete')): ?>
                                         <form action="<?= \App\Core\Controller::url('/m/customers/delete') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete customer <?= htmlspecialchars(addslashes($c['name'])) ?>?');">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                             <input type="hidden" name="id" value="<?= $c['id'] ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-3 px-2 py-1" title="Delete Customer" style="font-size: 0.78rem;">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center rounded-2 px-2 py-1" title="Delete Customer" style="font-size: 0.76rem;">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
