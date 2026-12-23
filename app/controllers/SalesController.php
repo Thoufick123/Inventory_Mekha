@@ -506,7 +506,7 @@ class SalesController extends Controller {
         $rows = DB::fetchAll($sql, $params);
 
         $headers = [
-            '#', 'Customer Code', 'Customer Name', 'Phone', 'City', 'GSTIN',
+            '#', 'Customer ID', 'Customer Name', 'Phone', 'City', 'GSTIN',
             'Orders in Period', 'Pieces Bought', 'Total Spend (₹)', 'Avg / Order (₹)', 'Last Order Date', 'Last Invoice #'
         ];
 
@@ -528,7 +528,7 @@ class SalesController extends Controller {
 
             $exportData[] = [
                 $sl++,
-                $r['code'] ?: 'CUST-' . $r['id'],
+                '#' . (int)$r['id'],
                 $r['name'],
                 $r['phone'] ?: '-',
                 $r['city'] ?: ($r['address'] ?: '-'),
