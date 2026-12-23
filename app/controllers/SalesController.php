@@ -959,7 +959,8 @@ class SalesController extends Controller {
             );
         } else {
             $invoices = DB::fetchAll(
-                "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.net_amount, si.payment_method,
+                "SELECT si.id, si.concern_id, si.invoice_no, si.invoice_date, si.total_amount, si.tax_amount,
+                        si.discount_amount, si.coupon_discount_amount, si.round_off_amount, si.net_amount, si.payment_method,
                         si.payment_status, si.is_direct_bill, si.voided_at, si.billing_company_name,
                         si.billing_state, si.billing_district,
                         COALESCE(NULLIF(TRIM(si.customer_channel), ''), 'Direct Customer') AS customer_channel,

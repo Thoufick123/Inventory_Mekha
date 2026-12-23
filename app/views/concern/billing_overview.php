@@ -609,6 +609,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>State</th>
                         <th>District</th>
                         <th class="text-center">Items</th>
+                        <th class="text-end text-nowrap">Before Discount</th>
+                        <th class="text-end text-nowrap">Discount</th>
                         <th class="text-end">Total</th>
                         <th>Payment</th>
                         <th>Status</th>
@@ -618,7 +620,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tbody>
                     <?php if (!$invoices): ?>
                         <tr>
-                            <td colspan="12" class="text-center text-muted py-5">
+                            <td colspan="14" class="text-center text-muted py-5">
                                 <?= $hasFilters ? 'No bills match the selected filters.' : 'No POS bills have been created.' ?>
                             </td>
                         </tr>
@@ -650,6 +652,12 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <td><?= htmlspecialchars((string)(($invoice['billing_state'] ?? '') !== '' ? $invoice['billing_state'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)(($invoice['billing_district'] ?? '') !== '' ? $invoice['billing_district'] : '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-center"><?= number_format((int)$invoice['items_count']) ?></td>
+                                <?php
+                                $invDiscount = max(0.0, (float)($invoice['discount_amount'] ?? 0));
+                                $invBeforeDiscount = (float)$invoice['net_amount'] + $invDiscount - (float)($invoice['round_off_amount'] ?? 0);
+                                ?>
+                                <td class="text-end text-nowrap">₹<?= number_format($invBeforeDiscount, 2) ?></td>
+                                <td class="text-end text-nowrap <?= $invDiscount > 0 ? 'text-danger fw-semibold' : 'text-muted' ?>"><?= $invDiscount > 0 ? '-₹' . number_format($invDiscount, 2) : '₹0.00' ?></td>
                                 <td class="text-end fw-bold">₹<?= number_format((float)$invoice['net_amount'], 2) ?></td>
                                 <td><span class="badge bg-primary-subtle text-primary text-uppercase"><?= htmlspecialchars($formatPaymentMethod($invoice['payment_method']), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td><span class="badge bg-<?= $statusClass ?>-subtle text-<?= $statusClass ?> text-uppercase"><?= $isVoided ? 'Voided' : htmlspecialchars($paymentStatus, ENT_QUOTES, 'UTF-8') ?></span></td>
