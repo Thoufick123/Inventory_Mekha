@@ -2299,6 +2299,7 @@ class ExportCenterService {
                     COALESCE(v.price, 0) AS selling_price,
                     COALESCE(sales.sold_qty, 0) AS sold_qty,
                     COALESCE(sales.realized_sales, 0) AS realized_sales,
+                    COALESCE(sales.gst_amount, 0) AS gst_amount,
                     b.status
              FROM batches b
              LEFT JOIN (
@@ -2338,6 +2339,7 @@ class ExportCenterService {
                                 ELSE 0
                             END
                         )) AS realized_sales,
+                        SUM(COALESCE(sii.gst_amount, 0)) AS gst_amount,
                         GROUP_CONCAT(
                             DISTINCT CONCAT(
                                 COALESCE(NULLIF(si.billing_company_name, ''), cust.name, 'Customer'),
@@ -2367,6 +2369,7 @@ class ExportCenterService {
                             ELSE 0
                         END
                     )) AS realized_sales,
+                    SUM(COALESCE(sii.gst_amount, 0)) AS gst_amount,
                     GROUP_CONCAT(
                         DISTINCT CONCAT(
                             COALESCE(NULLIF(si.billing_company_name, ''), cust.name, 'Customer'),
@@ -2390,6 +2393,7 @@ class ExportCenterService {
                 'sale_date' => (string)$unlinkedSalesRow['sale_date'],
                 'sold_qty' => (float)$unlinkedSalesRow['sold_qty'],
                 'realized_sales' => (float)$unlinkedSalesRow['realized_sales'],
+                'gst_amount' => (float)($unlinkedSalesRow['gst_amount'] ?? 0),
                 'buyer_refs' => (string)($unlinkedSalesRow['buyer_refs'] ?? ''),
             ];
         }
@@ -2413,6 +2417,7 @@ class ExportCenterService {
                 }
                 $remainingSaleQty = $saleBucket['sold_qty'];
                 $realizedPerUnit = $saleBucket['realized_sales'] / $saleBucket['sold_qty'];
+                $gstPerUnit = ($saleBucket['gst_amount'] ?? 0.0) / $saleBucket['sold_qty'];
                 foreach ($batchIndexesByVariant[$key] ?? [] as $batchIndex) {
                     if ((string)$batchRows[$batchIndex]['batch_date'] > $saleBucket['sale_date']) {
                         break;
@@ -2422,8 +2427,10 @@ class ExportCenterService {
                         continue;
                     }
                     $allocatedSales = $allocatedQty * $realizedPerUnit;
+                    $allocatedGst = $allocatedQty * $gstPerUnit;
                     $batchRows[$batchIndex]['sold_qty'] = (float)$batchRows[$batchIndex]['sold_qty'] + $allocatedQty;
                     $batchRows[$batchIndex]['realized_sales'] = (float)$batchRows[$batchIndex]['realized_sales'] + $allocatedSales;
+                    $batchRows[$batchIndex]['gst_amount'] = (float)($batchRows[$batchIndex]['gst_amount'] ?? 0) + $allocatedGst;
                     $buyerRefs = array_values(array_unique(array_filter([
                         trim((string)$batchRows[$batchIndex]['buyer_refs']),
                         trim($saleBucket['buyer_refs']),
@@ -2442,6 +2449,7 @@ class ExportCenterService {
                         'sale_date' => $saleBucket['sale_date'],
                         'sold_qty' => $remainingSaleQty,
                         'realized_sales' => $remainingSaleQty * $realizedPerUnit,
+                        'gst_amount' => $remainingSaleQty * $gstPerUnit,
                         'buyer_refs' => $saleBucket['buyer_refs'],
                     ];
                 }
@@ -2519,6 +2527,7 @@ class ExportCenterService {
                     'selling_price' => (float)($meta['selling_price'] ?? 0),
                     'sold_qty' => (float)$bucket['sold_qty'],
                     'realized_sales' => (float)$bucket['realized_sales'],
+                    'gst_amount' => (float)($bucket['gst_amount'] ?? 0),
                     'status' => 'POS SALE',
                 ];
             }
@@ -2546,6 +2555,7 @@ class ExportCenterService {
             'sold_qty' => 0.0,
             'total_cost' => 0.0,
             'total_selling' => 0.0,
+            'gst_amount' => 0.0,
             'costed_total_selling' => 0.0,
             'expected_profit' => 0.0,
             'realized_profit' => 0.0,
@@ -2585,6 +2595,7 @@ class ExportCenterService {
             $unitProfit = $costKnown ? $sellingPrice - $purchaseRate : null;
             $totalCost = $costKnown ? $purchaseRate * $generatedQty : null;
             $totalSelling = $sellingPrice * $generatedQty;
+            $gstAmount = round((float)($batchRow['gst_amount'] ?? 0), 2);
             $expectedProfit = $costKnown ? $unitProfit * $generatedQty : null;
             $realizedProfit = $soldQty <= 0
                 ? 0.0
@@ -2633,6 +2644,7 @@ class ExportCenterService {
             $metrics['generated_qty'] += $generatedQty;
             $metrics['sold_qty'] += $soldQty;
             $metrics['total_selling'] += $totalSelling;
+            $metrics['gst_amount'] += $gstAmount;
             if ($costKnown) {
                 $metrics['total_cost'] += $totalCost;
                 $metrics['costed_total_selling'] += $totalSelling;
@@ -2663,6 +2675,7 @@ class ExportCenterService {
                     : 'COST NOT SET',
                 'total_cost' => $costKnown ? $totalCost : 'COST NOT SET',
                 'total_selling' => $totalSelling,
+                'gst_amount' => $gstAmount,
                 'expected_profit' => $costKnown ? $expectedProfit : 'COST NOT SET',
                 'realized_profit' => $realizedProfit ?? 'COST NOT SET',
                 'status' => !$costKnown
@@ -2685,7 +2698,7 @@ class ExportCenterService {
 
         $overall = $emptyMetrics;
         foreach ($metricsByConcern as &$metrics) {
-            foreach (['generated_qty', 'sold_qty', 'total_cost', 'total_selling', 'costed_total_selling', 'expected_profit', 'realized_profit', 'expense_entries', 'paid_entries', 'paid_expenses', 'pending_entries', 'pending_expenses'] as $field) {
+            foreach (['generated_qty', 'sold_qty', 'total_cost', 'total_selling', 'gst_amount', 'costed_total_selling', 'expected_profit', 'realized_profit', 'expense_entries', 'paid_entries', 'paid_expenses', 'pending_entries', 'pending_expenses'] as $field) {
                 $overall[$field] += $metrics[$field];
             }
             foreach ($metrics['batch_ids'] as $batchId => $_) {
@@ -2725,7 +2738,7 @@ class ExportCenterService {
         $reportNote = implode(' ', $reportNotes);
 
         if ($detailLevel === 'SUMMARY') {
-            $headers = ['Concern', 'Batches', 'Generated Qty', 'Sold Qty', 'Total Cost', 'Total Selling', 'Expected P/L', 'Realized P/L', 'Expense Entries', 'Paid Expense Entries', 'Paid Expenses', 'Pending Expense Entries', 'Pending Expenses', 'Net P/L', 'Status'];
+            $headers = ['Concern', 'Batches', 'Generated Qty', 'Sold Qty', 'Total Cost', 'Total Selling', 'GST Amount', 'Expected P/L', 'Realized P/L', 'Expense Entries', 'Paid Expense Entries', 'Paid Expenses', 'Pending Expense Entries', 'Pending Expenses', 'Net P/L', 'Status'];
             $rows = [];
             foreach ($metricsByConcern as $concernId => $metrics) {
                 $netProfit = $metrics['realized_profit'] - $metrics['paid_expenses'];
@@ -2736,6 +2749,7 @@ class ExportCenterService {
                     $metrics['sold_qty'],
                     $metrics['total_cost'],
                     $metrics['total_selling'],
+                    $metrics['gst_amount'],
                     $metrics['expected_profit'],
                     $metrics['realized_profit'],
                     $metrics['expense_entries'],
@@ -2756,6 +2770,7 @@ class ExportCenterService {
                     $overall['sold_qty'],
                     $overall['total_cost'],
                     $overall['total_selling'],
+                    $overall['gst_amount'],
                     $overall['expected_profit'],
                     $overall['realized_profit'],
                     $overall['expense_entries'],
@@ -2788,7 +2803,7 @@ class ExportCenterService {
         $headers = array_merge($headers, [
             'PRODUCT / BRAND / VARIANT', 'HSN CODE', 'SUPPLIER / BUYERS', 'GEN / SOLD',
             'PURCHASE RATE', 'SELLING PRICE', 'UNIT P/L', 'MARGIN %',
-            'TOTAL COST', 'TOTAL SELLING', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
+            'TOTAL COST', 'TOTAL SELLING', 'GST AMOUNT', 'EXPECTED P/L', 'REALIZED P/L', 'STATUS',
         ]);
         $formatQty = static function (float $qty): string {
             return abs($qty - round($qty)) < 0.00001
@@ -2886,6 +2901,7 @@ class ExportCenterService {
                 'MARGIN %' => $row['margin_percent'],
                 'TOTAL COST' => $rowTotalCost,
                 'TOTAL SELLING' => $rowTotalSelling,
+                'GST AMOUNT' => $row['gst_amount'],
                 'EXPECTED P/L' => $rowExpectedPl,
                 'REALIZED P/L' => $row['realized_profit'],
                 'STATUS' => $row['status'],
@@ -2933,6 +2949,7 @@ class ExportCenterService {
                     'MARGIN %' => $margin,
                     'TOTAL COST' => $uCost,
                     'TOTAL SELLING' => $uSell,
+                    'GST AMOUNT' => 0,
                     'EXPECTED P/L' => $uExpPl,
                     'REALIZED P/L' => 0,
                     'STATUS' => $costKnown ? 'In Stock (Unsold)' : 'In Stock (Cost Missing)',
@@ -2958,6 +2975,7 @@ class ExportCenterService {
                 'MARGIN %' => $overallMargin,
                 'TOTAL COST' => $overall['total_cost'],
                 'TOTAL SELLING' => $overall['total_selling'],
+                'GST AMOUNT' => $overall['gst_amount'],
                 'EXPECTED P/L' => $overall['expected_profit'],
                 'REALIZED P/L' => $overall['realized_profit'],
                 'STATUS' => ($overall['expected_profit'] >= 0 ? 'GROSS PROFIT' : 'GROSS LOSS')
