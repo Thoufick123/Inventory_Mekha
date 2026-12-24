@@ -6174,12 +6174,23 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
                 }
             }
+            event.preventDefault();
             form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (btn) {
                 if (!btn.disabled) {
                     btn.dataset.disabledForSubmit = '1';
                     btn.disabled = true;
                 }
             });
+            setTimeout(function () {
+                if (form.dataset.submitting === '1') {
+                    delete form.dataset.submitting;
+                    form.querySelectorAll('[data-disabled-for-submit="1"]').forEach(function (btn) {
+                        btn.disabled = false;
+                        delete btn.dataset.disabledForSubmit;
+                    });
+                }
+            }, 15000);
+            HTMLFormElement.prototype.submit.call(form);
         }
         form.classList.add('was-validated');
     }, false);

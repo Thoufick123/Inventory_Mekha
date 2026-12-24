@@ -809,6 +809,21 @@
 
     <!-- Bootstrap Bundle JS -->
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/bootstrap.bundle.min.js') ?>"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (registrations) {
+                if (registrations.length > 0) {
+                    Promise.all(registrations.map(function (reg) { return reg.unregister(); }))
+                        .then(function () {
+                            if (navigator.serviceWorker.controller && !sessionStorage.getItem('sw_unreg_reloaded')) {
+                                sessionStorage.setItem('sw_unreg_reloaded', '1');
+                                window.location.reload();
+                            }
+                        });
+                }
+            }).catch(function () {});
+        }
+    </script>
     <script>window.hsnSearchEndpoint = <?= json_encode(\App\Core\Controller::url('/api/hsn/search'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;</script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/hsn-selector.js') ?>"></script>
     <script src="<?= \App\Core\Controller::assetUrl('/assets/js/qrcode.min.js') ?>" defer></script>

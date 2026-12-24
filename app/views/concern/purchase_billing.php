@@ -225,7 +225,7 @@
                 <thead class="table-light">
                     <tr class="fw-bold text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                         <th class="ps-3" style="width: 36px;">#</th>
-                        <th>Inv #</th>
+                        <th>Bill / Inv #</th>
                         <th>Supplier</th>
                         <th>Date</th>
                         <th>Type</th>
@@ -264,14 +264,30 @@
                                 data-inward="<?= $inwStatus ?>">
                                 <td class="ps-3 text-muted"><?= $bIdx++ ?></td>
                                 <td>
+                                    <?php if (!empty($b['bill_no']) && empty($b['is_cross_module_pending'])): ?>
+                                        <div class="fw-bold font-monospace text-primary" style="font-size: 0.78rem;"><?= htmlspecialchars($b['bill_no']) ?></div>
+                                    <?php endif; ?>
                                     <?php if (!empty($b['supplier_invoice_no'])): ?>
-                                        <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($b['supplier_invoice_no']) ?></span>
-                                    <?php else: ?><span class="text-muted">-</span><?php endif; ?>
+                                        <span class="badge bg-light text-dark border font-monospace">Inv: <?= htmlspecialchars($b['supplier_invoice_no']) ?></span>
+                                    <?php elseif (empty($b['bill_no']) || !empty($b['is_cross_module_pending'])): ?>
+                                        <span class="text-muted">-</span>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
-                                    <span class="fw-semibold text-dark"><?= htmlspecialchars($b['supplier_name']) ?></span>
-                                    <?php if (!empty($b['concern_name']) && empty($selectedCid)): ?>
-                                        <span class="text-muted ms-1" style="font-size: 0.71rem;">(<?= htmlspecialchars($b['concern_name']) ?>)</span>
+                                    <div class="fw-semibold text-dark">
+                                        <?= htmlspecialchars($b['supplier_name']) ?>
+                                        <?php if (!empty($b['concern_name']) && empty($selectedCid)): ?>
+                                            <span class="text-muted fw-normal ms-1" style="font-size: 0.71rem;">(<?= htmlspecialchars($b['concern_name']) ?>)</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php
+                                        $supMeta = array_filter([
+                                            trim((string)($b['supplier_company'] ?? '')),
+                                            trim((string)($b['supplier_phone'] ?? '')),
+                                        ]);
+                                    ?>
+                                    <?php if (!empty($supMeta)): ?>
+                                        <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars(implode(' · ', $supMeta)) ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-nowrap"><?= date('d M Y', strtotime($b['bill_date'])) ?></td>

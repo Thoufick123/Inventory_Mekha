@@ -2923,7 +2923,7 @@ class AdminController extends Controller {
         $params = [];
         $whereClauses = [];
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $whereClauses[] = "DATE(a.purchase_date) BETWEEN ? AND ?";
+            $whereClauses[] = "DATE(COALESCE(a.purchase_date, a.created_at)) BETWEEN ? AND ?";
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
@@ -2935,12 +2935,12 @@ class AdminController extends Controller {
                 SELECT 1
                 FROM outward_asset_items pending_oai
                 LEFT JOIN inward_asset_items pending_iai ON pending_iai.outward_asset_item_id = pending_oai.id
-                WHERE pending_oai.asset_id = a.id AND pending_iai.id IS NULL
+                WHERE pending_oai.asset_id = a.id AND pending_iai.id IS NULL AND COALESCE(pending_oai.is_partial, 0) = 0
             )";
         } elseif (!Auth::isSuperAdmin()) {
             $whereClauses[] = "1 = 0";
         }
-        \App\Services\ExportService::applySearchFilter($whereClauses, $params, ['a.asset_code', 'a.name', 'a.category', 'a.location']);
+        \App\Services\ExportService::applySearchFilter($whereClauses, $params, ['a.asset_code', 'a.name', 'a.category', 'a.location', 'a.notes']);
         \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'status', 'a.status');
         \App\Services\ExportService::applyExactFilter($whereClauses, $params, 'category', 'a.category');
         if (!empty($whereClauses)) {
@@ -2949,35 +2949,93 @@ class AdminController extends Controller {
         $sql .= " ORDER BY a.id DESC";
         $assets = DB::fetchAll($sql, $params);
 
+        $assetIds = array_map(static fn($row) => (int)$row['id'], $assets);
+        $unitsByAsset = [];
+        if (!empty($assetIds)) {
+            $placeholders = implode(',', array_fill(0, count($assetIds), '?'));
+            $unitRows = DB::fetchAll(
+                "SELECT aua.asset_id, aua.unit_no, aua.label_code, aua.status,
+                        COALESCE(NULLIF(aua.staff_name, ''), u.name, '') AS resolved_staff_name
+                 FROM asset_unit_assignments aua
+                 LEFT JOIN users u ON u.id = aua.staff_user_id
+                 WHERE aua.asset_id IN ({$placeholders})
+                 ORDER BY aua.asset_id ASC, aua.unit_no ASC",
+                $assetIds
+            );
+            foreach ($unitRows as $ur) {
+                $unitsByAsset[(int)$ur['asset_id']][] = $ur;
+            }
+        }
+
         $headers = [
-            'Asset Code', 'Asset Name', 'Concern', 'Purchase Date', 
-            'Cost Value (₹)', 'Selling Value (₹)', 'Status'
+            'Asset Code', 'Qty', 'Asset Name', 'Description', 'Category',
+            'Assigned Concern', 'Purchase Date', 'Purchase Cost (₹)', 'Selling Value (₹)',
+            'Location', 'Assigned Staff', 'Status'
         ];
 
         $rows = [];
-        $totCost = 0; $totCurrent = 0;
+        $totCost = 0; $totCurrent = 0; $totQty = 0;
         foreach ($assets as $a) {
+            $aid = (int)$a['id'];
+            $rowQty = max(1, (int)($a['quantity'] ?? 1));
+            $uAssigns = $unitsByAsset[$aid] ?? [];
+            $baseCode = $a['asset_code'] ?? ('AST-' . str_pad((string)$aid, 4, '0', STR_PAD_LEFT));
+            if (!empty($uAssigns)) {
+                $firstLbl = (string)($uAssigns[0]['label_code'] ?? $baseCode);
+                $lastLbl = (string)($uAssigns[count($uAssigns) - 1]['label_code'] ?? $baseCode);
+                $dispCode = $rowQty === 1 ? $firstLbl : ($firstLbl . ' .. ' . preg_replace('/^.*-\s*/', '', $lastLbl));
+            } else {
+                $dispCode = $baseCode;
+            }
+
+            $staffNames = [];
+            $unitStatusCounts = [];
+            foreach ($uAssigns as $ua) {
+                $stName = trim((string)($ua['resolved_staff_name'] ?? ''));
+                if ($stName !== '') {
+                    $staffNames[] = $stName;
+                }
+                $uStatus = strtoupper((string)($ua['status'] ?? $a['status'] ?? 'ACTIVE'));
+                $unitStatusCounts[$uStatus] = ($unitStatusCounts[$uStatus] ?? 0) + 1;
+            }
+            $staffText = !empty($staffNames) ? implode(', ', array_values(array_unique($staffNames))) : '-';
+            if (!empty($unitStatusCounts)) {
+                $stParts = [];
+                foreach ($unitStatusCounts as $stKey => $stCnt) {
+                    $stParts[] = count($unitStatusCounts) === 1 && $stCnt === 1 ? $stKey : ($stCnt . ' ' . ucfirst(strtolower($stKey)));
+                }
+                $statusText = implode(', ', $stParts);
+            } else {
+                $statusText = strtoupper((string)($a['status'] ?? 'ACTIVE'));
+            }
+
             $cost = (float)($a['purchase_cost'] ?? ($a['cost_value'] ?? 0));
             $curr = (float)($a['current_value'] ?? 0);
-            $totCost += $cost; $totCurrent += $curr;
+            $totCost += $cost; $totCurrent += $curr; $totQty += $rowQty;
 
             $rows[] = [
-                $a['asset_code'] ?? ('AST-' . str_pad($a['id'], 4, '0', STR_PAD_LEFT)),
+                $dispCode,
+                $rowQty,
                 $a['name'],
+                $a['notes'] ?: '-',
+                $a['category'] ?: 'General',
                 $a['concern_name'] ?: 'Concern assignment required',
                 $a['purchase_date'] ? date('d M Y', strtotime($a['purchase_date'])) : '-',
                 '₹' . number_format($cost, 2),
                 '₹' . number_format($curr, 2),
-                strtoupper($a['status'] ?? 'ACTIVE')
+                $a['location'] ?: '-',
+                $staffText,
+                $statusText
             ];
         }
 
-        $totals = ['Total: ' . count($assets) . ' Assets', '', '', '', '₹' . number_format($totCost, 2), '₹' . number_format($totCurrent, 2), ''];
+        $totals = ['Total: ' . count($assets) . ' Assets', $totQty, '', '', '', '', '', '₹' . number_format($totCost, 2), '₹' . number_format($totCurrent, 2), '', '', ''];
         $metadata = [
             'Report Title' => 'Corporate Capital Assets & Plant Equipment Register',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
             'Total Assets Count' => count($assets),
+            'Total Units' => $totQty,
             'Total Capital Cost' => '₹' . number_format($totCost, 2),
             'Total Book Valuation' => '₹' . number_format($totCurrent, 2)
         ];

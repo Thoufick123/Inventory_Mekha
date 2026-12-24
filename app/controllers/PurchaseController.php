@@ -355,7 +355,7 @@ class PurchaseController extends Controller
         $toDate = is_scalar($_GET['to_date'] ?? null) ? (string) $_GET['to_date'] : null;
         $dateScope = ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT pb.*, s.name AS supplier_name, con.name AS concern_name, con.code AS concern_code,
+        $sql = "SELECT pb.*, s.name AS supplier_name, s.company_name AS supplier_company, s.phone AS supplier_phone, con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS items_count,
                        (SELECT COALESCE(SUM(pbi.qty), 0) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS total_qty,
                        CASE
@@ -399,29 +399,49 @@ class PurchaseController extends Controller
         $bills = PurchaseBillSourceService::attachInvoiceSyncStatus($bills, $cid ?: null);
 
         $headers = [
-            'Bill No.', 'Invoice No.', 'Date', 'Supplier', 'Items Qty',
-            'Total (INR)', 'Tax (INR)', 'Net Amount (INR)', 'Paid (INR)',
-            'Payment Status', 'Inward Status', 'Sync Status', 'Concern'
+            'Bill No.', 'Invoice No.', 'Date', 'Supplier', 'Items Count', 'Total Qty',
+            'Taxable (INR)', 'Tax (INR)', 'Net Amount (INR)', 'Paid (INR)', 'Balance Due (INR)',
+            'Payment Method', 'Payment Status', 'Inward Status', 'Sync Status', 'Concern'
         ];
 
         $rows = [];
+        $sumItems = 0;
+        $sumQty = 0;
+        $sumTaxable = 0;
+        $sumTax = 0;
         $sumNet = 0;
         $sumPaid = 0;
+        $sumDue = 0;
         foreach ($bills as $b) {
+            $itemsCnt = (int) ($b['items_count'] ?? 0);
+            $totQty = (int) round((float) ($b['total_qty'] ?? 0));
+            $taxable = (float) ($b['total_amount'] ?? 0);
+            $taxAmt = (float) ($b['tax_amount'] ?? 0);
             $net = (float) ($b['net_amount'] ?? 0);
             $paid = (float) ($b['paid_amount'] ?? 0);
+            $due = max(0.0, $net - $paid);
+
+            $sumItems += $itemsCnt;
+            $sumQty += $totQty;
+            $sumTaxable += $taxable;
+            $sumTax += $taxAmt;
             $sumNet += $net;
             $sumPaid += $paid;
+            $sumDue += $due;
+
             $rows[] = [
                 $b['bill_no'],
                 $b['supplier_invoice_no'] ?: '-',
                 $b['bill_date'] ? date('d M Y', strtotime($b['bill_date'])) : '-',
                 $b['supplier_name'],
-                (int) ($b['items_count'] ?? 0),
-                number_format((float) ($b['total_amount'] ?? 0), 2),
-                number_format((float) ($b['tax_amount'] ?? 0), 2),
+                $itemsCnt,
+                $totQty,
+                number_format($taxable, 2),
+                number_format($taxAmt, 2),
                 number_format($net, 2),
                 number_format($paid, 2),
+                number_format($due, 2),
+                ucfirst(str_replace('_', ' ', (string) ($b['payment_method'] ?? 'credit'))),
                 strtoupper($b['payment_status'] ?? 'PENDING'),
                 strtoupper($b['resolved_inward_status'] ?? $b['inward_status'] ?? 'PENDING'),
                 $b['sync_label'] ?? '-',
@@ -429,7 +449,7 @@ class PurchaseController extends Controller
             ];
         }
 
-        $totals = ['Total Bills: ' . count($bills), '', '', '', '', '', 'Total Net / Paid:', number_format($sumNet, 2), number_format($sumPaid, 2), '', '', '', ''];
+        $totals = ['Total Bills: ' . count($bills), '', '', '', $sumItems, $sumQty, number_format($sumTaxable, 2), number_format($sumTax, 2), number_format($sumNet, 2), number_format($sumPaid, 2), number_format($sumDue, 2), '', '', '', '', ''];
 
         $metadata = [
             'Report Title' => 'Purchase Invoices Register Report',
@@ -456,7 +476,7 @@ class PurchaseController extends Controller
         PurchaseBillSourceService::ensureSchema();
         $cid = Auth::concernId();
 
-        $sql = "SELECT pb.*, s.name AS supplier_name, con.name AS concern_name, con.code AS concern_code,
+        $sql = "SELECT pb.*, s.name AS supplier_name, s.company_name AS supplier_company, s.phone AS supplier_phone, con.name AS concern_name, con.code AS concern_code,
                        (SELECT COUNT(*) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id) AS items_count,
                        COALESCE((SELECT SUM(pbi.qty) FROM purchase_bill_items pbi WHERE pbi.purchase_bill_id = pb.id), 0) AS total_qty,
                        (SELECT GROUP_CONCAT(DISTINCT pbi.section_type ORDER BY pbi.section_type SEPARATOR ',') 
@@ -1077,28 +1097,46 @@ class PurchaseController extends Controller
         fputcsv($out, ['Inward Status', ucfirst($bill['inward_status']), 'Total Net Value (INR)', '₹' . \App\Core\MoneyFormatter::format($bill['net_amount'])]);
         fputcsv($out, []);  // Blank separator line
 
+        $isProductAddingBill = (($bill['source_module'] ?? '') === 'product_adding');
+
         // Items Column Headers
-        $itemCsvHeaders = [
-            'S.No',
-            'Section / Category',
-            'Product / Item Code',
-            'Item / Product Name',
-            'Color',
-            'Size',
-            'Weight',
-            'HSN Code',
-            'Quantity',
-            'Unit',
-            'Purchase Cost (INR)',
-            'Selling Price (INR)',
-            'MRP (INR)',
-            'Tax Mode',
-            'GST Type',
-            'GST Rate (%)',
-            'Taxable Base (INR)',
-            'Tax Amount (INR)',
-            'Total Value (INR)'
-        ];
+        $itemCsvHeaders = $isProductAddingBill
+            ? [
+                'S.No',
+                'Section / Category',
+                'Product / Item Code',
+                'Item / Product Name',
+                'Color',
+                'Size',
+                'Weight',
+                'HSN Code',
+                'Quantity',
+                'Unit',
+                'Purchase Cost (INR)',
+                'Selling Price (INR)',
+                'MRP (INR)',
+                'Tax Mode',
+                'GST Type',
+                'GST Rate (%)',
+                'Taxable Base (INR)',
+                'Tax Amount (INR)',
+                'Total Value (INR)'
+            ]
+            : [
+                '#',
+                'Product Type',
+                'Name',
+                'HSN',
+                'Qty',
+                'Unit',
+                'Unit Price (INR)',
+                'Line Price (INR)',
+                'Tax Mode',
+                'GST Type',
+                'GST Rate (%)',
+                'Tax (INR)',
+                'Total Value (INR)'
+            ];
         fputcsv($out, $itemCsvHeaders);
 
         $secCounters = ['rolls' => 0, 'garment_other' => 0, 'finished_goods' => 0];
@@ -1122,65 +1160,9 @@ class PurchaseController extends Controller
                 $variantAttrs = [];
             }
 
-            $rawCode = trim((string) ($item['item_code'] ?? ''));
-            if ($secType === 'rolls') {
-                $dispCode = ($rawCode !== '' && !preg_match('/^roll/i', $rawCode))
-                    ? ('Roll #' . $rawCode)
-                    : ($rawCode ?: 'Roll #' . $secCounters['rolls']);
-            } elseif ($secType === 'garment_other') {
-                $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
-            } elseif ($secType === 'finished_goods') {
-                $rawProductCode = trim((string) ($item['variant_product_code'] ?? ''));
-                if ($rawProductCode === '') {
-                    $rawProductCode = $rawCode;
-                }
-                $variantId = (int) ($item['variant_id'] ?? 0);
-                if (preg_match('/^\d+$/', $rawProductCode)) {
-                    $dispCode = \App\Services\QrService::formatBrandVariantCode($variantId)
-                        ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT));
-                } else {
-                    $dispCode = $rawProductCode !== ''
-                        ? $rawProductCode
-                        : (\App\Services\QrService::formatBrandVariantCode($variantId) ?: ('Finished Good #' . $secCounters['finished_goods']));
-                }
-            } else {
-                $dispCode = $rawCode ?: '-';
-            }
-
-            $dispColor = trim((string) ($item['color'] ?? ($variantAttrs['color'] ?? '')));
-            $dispSize = trim((string) ($item['variant_size'] ?? ($item['specification'] ?? '')));
-            $dispWeight = 0.0;
-            foreach ([$item['net_weight'] ?? null, $item['variant_weight'] ?? null, $variantAttrs['weight'] ?? null] as $wCand) {
-                if ((float) $wCand > 0) {
-                    $dispWeight = (float) $wCand;
-                    break;
-                }
-            }
             $dispHsn = trim((string) ($item['hsn_code'] ?? ''));
             if ($dispHsn === '') {
                 $dispHsn = trim((string) ($item['catalog_hsn'] ?? ($variantAttrs['hsn'] ?? '')));
-            }
-
-            $dispCost = 0.0;
-            foreach ([$item['purchase_cost'] ?? null, $item['variant_cost_price'] ?? null] as $cCand) {
-                if ((float) $cCand > 0) {
-                    $dispCost = (float) $cCand;
-                    break;
-                }
-            }
-            $dispSelling = 0.0;
-            foreach ([$item['selling_price'] ?? null, $item['variant_selling_price'] ?? null, $item['unit_price'] ?? null] as $sCand) {
-                if ((float) $sCand > 0) {
-                    $dispSelling = (float) $sCand;
-                    break;
-                }
-            }
-            $dispMrp = 0.0;
-            foreach ([$item['mrp'] ?? null, $item['variant_mrp'] ?? null] as $mCand) {
-                if ((float) $mCand > 0) {
-                    $dispMrp = (float) $mCand;
-                    break;
-                }
             }
 
             $qty = (int) round((float) ($item['qty'] ?? 1));
@@ -1194,52 +1176,133 @@ class PurchaseController extends Controller
             $totalTax += $taxVal;
             $totalNet += $totalVal;
 
-            fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
-                $idx + 1,
-                $sectionLabel,
-                $dispCode,
-                $item['item_name'] ?: '-',
-                $dispColor !== '' ? $dispColor : '-',
-                $dispSize !== '' ? $dispSize : '-',
-                $dispWeight > 0 ? number_format($dispWeight, 2, '.', '') : '-',
-                $dispHsn !== '' ? $dispHsn : '-',
-                $qty,
-                $item['unit'] ?: 'Pcs',
-                $dispCost > 0 ? number_format($dispCost, 2, '.', '') : '-',
-                $dispSelling > 0 ? number_format($dispSelling, 2, '.', '') : '-',
-                $dispMrp > 0 ? number_format($dispMrp, 2, '.', '') : '-',
-                $item['tax_mode'] ?: 'Exclude GST',
-                $item['gst_type'] ?: 'Exempted',
-                number_format($gstRate, 2, '.', '') . '%',
-                number_format($baseVal, 2, '.', ''),
-                number_format($taxVal, 2, '.', ''),
-                number_format($totalVal, 2, '.', '')
-            ], $itemCsvHeaders));
+            if ($isProductAddingBill) {
+                $rawCode = trim((string) ($item['item_code'] ?? ''));
+                if ($secType === 'rolls') {
+                    $dispCode = ($rawCode !== '' && !preg_match('/^roll/i', $rawCode))
+                        ? ('Roll #' . $rawCode)
+                        : ($rawCode ?: 'Roll #' . $secCounters['rolls']);
+                } elseif ($secType === 'garment_other') {
+                    $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
+                } elseif ($secType === 'finished_goods') {
+                    $rawProductCode = trim((string) ($item['variant_product_code'] ?? ''));
+                    if ($rawProductCode === '') {
+                        $rawProductCode = $rawCode;
+                    }
+                    $variantId = (int) ($item['variant_id'] ?? 0);
+                    if ($rawProductCode !== '' && preg_match('/^\d+$/', $rawProductCode)) {
+                        $dispCode = \App\Services\QrService::formatBrandVariantCode($variantId)
+                            ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT));
+                    } elseif ($rawProductCode !== '') {
+                        $dispCode = $rawProductCode;
+                    } else {
+                        $dispCode = $variantId > 0
+                            ? (\App\Services\QrService::formatBrandVariantCode($variantId) ?: '-')
+                            : '-';
+                    }
+                } else {
+                    $dispCode = $rawCode ?: '-';
+                }
+
+                $dispColor = trim((string) ($item['color'] ?? ($variantAttrs['color'] ?? '')));
+                $dispSize = trim((string) ($item['variant_size'] ?? ($item['specification'] ?? '')));
+                $dispWeight = 0.0;
+                foreach ([$item['net_weight'] ?? null, $item['variant_weight'] ?? null, $variantAttrs['weight'] ?? null] as $wCand) {
+                    if ((float) $wCand > 0) {
+                        $dispWeight = (float) $wCand;
+                        break;
+                    }
+                }
+
+                $dispCost = 0.0;
+                foreach ([$item['purchase_cost'] ?? null, $item['variant_cost_price'] ?? null] as $cCand) {
+                    if ((float) $cCand > 0) {
+                        $dispCost = (float) $cCand;
+                        break;
+                    }
+                }
+                $dispSelling = 0.0;
+                foreach ([$item['selling_price'] ?? null, $item['variant_selling_price'] ?? null, $item['unit_price'] ?? null] as $sCand) {
+                    if ((float) $sCand > 0) {
+                        $dispSelling = (float) $sCand;
+                        break;
+                    }
+                }
+                $dispMrp = 0.0;
+                foreach ([$item['mrp'] ?? null, $item['variant_mrp'] ?? null] as $mCand) {
+                    if ((float) $mCand > 0) {
+                        $dispMrp = (float) $mCand;
+                        break;
+                    }
+                }
+
+                $csvRow = [
+                    $idx + 1,
+                    $sectionLabel,
+                    $dispCode,
+                    $item['item_name'] ?: '-',
+                    $dispColor !== '' ? $dispColor : '-',
+                    $dispSize !== '' ? $dispSize : '-',
+                    $dispWeight > 0 ? number_format($dispWeight, 2, '.', '') : '-',
+                    $dispHsn !== '' ? $dispHsn : '-',
+                    $qty,
+                    $item['unit'] ?: 'Pcs',
+                    $dispCost > 0 ? number_format($dispCost, 2, '.', '') : '-',
+                    $dispSelling > 0 ? number_format($dispSelling, 2, '.', '') : '-',
+                    $dispMrp > 0 ? number_format($dispMrp, 2, '.', '') : '-',
+                    $item['tax_mode'] ?: 'Exclude GST',
+                    $item['gst_type'] ?: 'Exempted',
+                    number_format($gstRate, 2, '.', '') . '%',
+                    number_format($baseVal, 2, '.', ''),
+                    number_format($taxVal, 2, '.', ''),
+                    number_format($totalVal, 2, '.', '')
+                ];
+            } else {
+                $unitRate = (float) ($item['unit_price'] ?? 0);
+                if ($unitRate <= 0 && $qty > 0 && $baseVal > 0) {
+                    $unitRate = $baseVal / $qty;
+                }
+                $csvRow = [
+                    $idx + 1,
+                    $sectionLabel,
+                    $item['item_name'] ?: '-',
+                    $dispHsn !== '' ? $dispHsn : '-',
+                    $qty,
+                    $item['unit'] ?: 'Pcs',
+                    number_format($unitRate, 2, '.', ''),
+                    number_format($baseVal, 2, '.', ''),
+                    $item['tax_mode'] ?: 'Exclude GST',
+                    $item['gst_type'] ?: 'Exempted',
+                    number_format($gstRate, 2, '.', '') . '%',
+                    number_format($taxVal, 2, '.', ''),
+                    number_format($totalVal, 2, '.', '')
+                ];
+            }
+
+            fputcsv($out, \App\Core\MoneyFormatter::formatExportRow($csvRow, $itemCsvHeaders));
         }
 
         // Summary row
         fputcsv($out, []);
-        fputcsv($out, \App\Core\MoneyFormatter::formatExportRow([
-            'TOTAL',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            $totalQty,
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            number_format($totalBase, 2, '.', ''),
-            number_format($totalTax, 2, '.', ''),
-            number_format($totalNet, 2, '.', '')
-        ], $itemCsvHeaders));
+        $summaryRow = $isProductAddingBill
+            ? [
+                'TOTAL', '', '', '', '', '', '', '',
+                $totalQty,
+                '', '', '', '', '', '', '',
+                number_format($totalBase, 2, '.', ''),
+                number_format($totalTax, 2, '.', ''),
+                number_format($totalNet, 2, '.', '')
+            ]
+            : [
+                'TOTAL', '', '', '',
+                $totalQty,
+                '', '',
+                number_format($totalBase, 2, '.', ''),
+                '', '', '',
+                number_format($totalTax, 2, '.', ''),
+                number_format($totalNet, 2, '.', '')
+            ];
+        fputcsv($out, \App\Core\MoneyFormatter::formatExportRow($summaryRow, $itemCsvHeaders));
 
         fclose($out);
         exit;
