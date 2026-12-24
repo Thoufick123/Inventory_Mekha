@@ -351,9 +351,9 @@ class ProductionStockRequestController extends Controller {
                        (SELECT COALESCE(SUM(dispatched_qty), 0) FROM production_stock_request_items WHERE request_id = psr.id) AS total_disp_qty,
                        (SELECT COALESCE(SUM(received_qty), 0) FROM production_stock_request_items WHERE request_id = psr.id) AS total_recv_qty
                 FROM production_stock_requests psr
-                LEFT JOIN concerns sc ON psr.source_concern_id = sc.id
+                LEFT JOIN concerns sc ON (psr.source_concern_id = sc.id OR (psr.source_concern_id IS NULL AND psr.concern_id = sc.id))
                 LEFT JOIN concerns dc ON psr.destination_concern_id = dc.id
-                LEFT JOIN users u ON psr.requested_by = u.id
+                LEFT JOIN users u ON psr.created_by = u.id
                 WHERE 1=1";
         $params = [];
         if ($cid) {
@@ -376,38 +376,69 @@ class ProductionStockRequestController extends Controller {
         $sql .= " ORDER BY psr.id DESC";
         $requests = DB::fetchAll($sql, $params);
 
+        $stocksRaw = DB::fetchAll(
+            "SELECT concern_id, variant_id, SUM(qty) AS total_qty 
+             FROM stocks 
+             WHERE location NOT LIKE '%:DAMAGED%' AND location NOT LIKE '%IN_TRANSIT%' 
+             GROUP BY concern_id, variant_id"
+        );
+        $concernStocksMap = [];
+        foreach ($stocksRaw as $stk) {
+            $concernStocksMap[(int)$stk['concern_id']][(int)$stk['variant_id']] = (float)$stk['total_qty'];
+        }
+        $this->attachItemsAndReplies($requests, $concernStocksMap);
+
         $headers = [
-            'Request No', 'Date', 'Source Unit', 'Status',
-            'Items Count', 'Requested Qty', 'Dispatched Qty', 'Received Qty',
-            'Requested By', 'Dispatch Challan', 'Notes'
+            'Request #', 'Source Concern', 'Destination Concern', 'Items & Qty', 'Notes & Replies', 'Requested By', 'Status'
         ];
 
         $rows = [];
-        $totReq = 0; $totDisp = 0; $totRecv = 0;
+        $totAvail = 0; $totReq = 0; $totDisp = 0;
         foreach ($requests as $r) {
             $reqQty = (float)($r['total_req_qty'] ?? 0);
             $dispQty = (float)($r['total_disp_qty'] ?? 0);
-            $recvQty = (float)($r['total_recv_qty'] ?? 0);
             $totReq += $reqQty;
             $totDisp += $dispQty;
-            $totRecv += $recvQty;
+
+            $itemParts = [];
+            foreach (($r['items'] ?? []) as $it) {
+                $availQty = (float)($it['live_source_available'] ?? 0);
+                $totAvail += $availQty;
+                $dispAvail = ($availQty == (int)$availQty) ? (int)$availQty : round($availQty, 2);
+                $sizeTxt = !empty($it['size']) ? ' (' . $it['size'] . ')' : '';
+                $itemParts[] = ($it['variant_name'] ?? 'Item') . $sizeTxt . ' - Avail: ' . $dispAvail;
+            }
+            $itemsText = !empty($itemParts) ? implode(', ', $itemParts) : '-';
+
+            $noteParts = [];
+            if (!empty($r['notes'])) {
+                $noteParts[] = 'Note: ' . trim((string)$r['notes']);
+            }
+            foreach (($r['replies'] ?? []) as $rep) {
+                $noteParts[] = 'Reply (' . ($rep['actor_name'] ?? 'Staff') . '): ' . trim((string)($rep['notes'] ?? ''));
+            }
+            $notesText = !empty($noteParts) ? implode(' | ', $noteParts) : '-';
+
+            $reqStatus = strtoupper((string)($r['status'] ?? 'PENDING'));
+            if (!empty($r['replies']) && $reqStatus === 'PENDING') {
+                $reqStatus = 'REPLIED';
+            }
 
             $rows[] = [
-                $r['request_no'],
-                date('d M Y, h:i A', strtotime($r['created_at'])),
-                $r['source_concern_name'] ? "{$r['source_concern_name']} ({$r['source_concern_code']})" : 'Central Warehouse',
-                strtoupper($r['status'] ?? 'PENDING'),
-                (int)($r['item_count'] ?? 0),
-                $reqQty,
-                $dispQty,
-                $recvQty,
-                $r['requested_by_user'] ?? 'Staff',
-                $r['dispatch_challan_no'] ?: '-',
-                $r['notes'] ?: '-'
+                $r['request_no'] . ' (' . strtoupper((string)($r['priority'] ?? 'NORMAL')) . ')',
+                $r['source_concern_name'] ?: 'Central Warehouse',
+                $r['destination_concern_name'] ?: 'Main Retail Store',
+                $itemsText,
+                $notesText,
+                ($r['requested_by_user'] ?? 'Staff') . ' (' . date('d M Y', strtotime($r['created_at'])) . ')',
+                $reqStatus
             ];
         }
 
-        $totals = ['Total Requisitions: ' . count($requests), '', '', '', '', $totReq, $totDisp, $totRecv, '', '', ''];
+        $dispTotAvail = ($totAvail == (int)$totAvail) ? (int)$totAvail : round($totAvail, 2);
+        $dispTotReq = ($totReq == (int)$totReq) ? (int)$totReq : round($totReq, 2);
+        $dispTotDisp = ($totDisp == (int)$totDisp) ? (int)$totDisp : round($totDisp, 2);
+        $totals = ['Total Requisitions: ' . count($requests), '', '', 'Total Available Qty: ' . $dispTotAvail, '', '', ''];
         $metadata = [
             'Report Title' => 'Stock Requisitions & Transfer Register Report',
             'Scope / Period' => $dateScope['label'] ?? 'All Time',

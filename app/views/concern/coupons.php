@@ -28,6 +28,15 @@ $canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'd
         </div>
     </div>
 
+    <!-- Export Intelligence Toolbar -->
+    <?php
+    $exportTitle = 'Export POS Coupons & Offers (Excel & PDF)';
+    $exportSubtitle = 'Download coupon codes, discount rules, usage counts, expiry dates & status';
+    $exportUrl = \App\Core\Controller::url('/m/coupons/export');
+    $prefix = 'coupons_exp';
+    include __DIR__ . '/../partials/export_card.php';
+    ?>
+
     <!-- KPI Summary Cards -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">

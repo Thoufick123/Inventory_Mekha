@@ -133,15 +133,13 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         invoiceItemsBody.innerHTML = invoiceItems.map(function(item, index) {
-            const pieceTag = item.tag_code ? String(item.tag_code) : '';
-            const itemCode = pieceTag ? 'Piece Tag: ' + pieceTag : String(item.product_code || '');
             const invoiceScannedCodes = Array.isArray(item.invoice_scanned_codes) ? item.invoice_scanned_codes : [];
             const returnScannedCodes = Array.isArray(item.return_scanned_codes) ? item.return_scanned_codes : [];
             const returnCondition = item.return_condition || 'Good (Restock)';
-            const label = escapeHtml(itemCode) + ' · ' + escapeHtml(item.product_name) +
+            const label = escapeHtml(item.product_name) +
                 (item.size ? ' · Size: ' + escapeHtml(item.size) : '');
             return '<tr data-invoice-line="' + index + '" data-sku="' + escapeHtml(item.product_code) + '" data-tag-code="' + escapeHtml(item.tag_code) + '">' +
-                '<td><strong class="d-block">' + label + '</strong><small class="text-muted d-block">Product Code: ' + escapeHtml(item.product_code) + '</small>' +
+                '<td><strong class="d-block">' + label + '</strong>' +
                     (invoiceScannedCodes.length ? '<small class="text-muted d-block">Invoice scanned: ' + escapeHtml(invoiceScannedCodes.join(', ')) + '</small>' : '') +
                     '<small class="text-primary d-block shop-return-scanned-code ' + (returnScannedCodes.length ? '' : 'd-none') + '">' +
                         (returnScannedCodes.length ? 'Return scanned: ' + escapeHtml(returnScannedCodes.join(', ')) : '') +
@@ -168,7 +166,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const scannedCodes = Array.isArray(item.scanned_codes) ? item.scanned_codes : [];
             const lineAmounts = calculateReplacementAmounts(item, Number(item.qty));
             return '<tr data-replacement-index="' + index + '">' +
-                '<td><strong class="d-block">' + escapeHtml(item.name) + '</strong><small class="text-muted font-monospace d-block">' + escapeHtml(item.product_code) + '</small>' +
+                '<td><strong class="d-block">' + escapeHtml(item.name) + '</strong>' +
                     (scannedCodes.length ? '<small class="text-primary font-monospace d-block">Scanned: ' + escapeHtml(scannedCodes.join(', ')) + '</small>' : '') + '</td>' +
                 '<td class="text-center">' + Number(item.available_qty) + '</td>' +
                 '<td class="text-center"><input type="number" class="form-control form-control-sm text-center shop-replacement-qty" min="0" max="' + Number(item.available_qty) + '" step="1" value="' + Number(item.qty) + '" aria-label="Replacement quantity for ' + escapeHtml(item.product_code) + '"></td>' +

@@ -351,6 +351,7 @@ $router->post('/m/coupons/update', [CouponController::class, 'update'], 'coupons
 $router->post('/m/coupons/toggle-status', [CouponController::class, 'toggleStatus'], 'coupons', 'edit');
 $router->post('/m/coupons/delete', [CouponController::class, 'delete'], 'coupons', 'delete');
 $router->get('/m/coupons/print', [CouponController::class, 'printCoupon'], 'coupons', 'view');
+$router->get('/m/coupons/export', [CouponController::class, 'export'], 'coupons', 'view');
 // Production Outward & Dispatch (Image 1)
 $router->get('/m/outward', [OutwardController::class, 'index'], 'outward', 'view');
 $router->get('/production/outward', [OutwardController::class, 'index'], 'outward', 'view');

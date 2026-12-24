@@ -342,4 +342,107 @@ class CouponController extends Controller
         echo json_encode(['success' => true, 'coupons' => $coupons]);
         exit;
     }
+
+    public function export(): void
+    {
+        ModuleGuard::enforce('coupons', 'view');
+        CouponService::ensureSchema();
+        $cid = Auth::concernId();
+        $format = strtolower((string) ($_GET['format'] ?? 'excel'));
+        $period = (string) ($_GET['period'] ?? 'all');
+        $singleDate = $_GET['single_date'] ?? null;
+        $fromDate = $_GET['from_date'] ?? null;
+        $toDate = $_GET['to_date'] ?? null;
+
+        $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
+
+        $where = [];
+        $params = [];
+        if ($cid) {
+            $where[] = 'pc.concern_id = ?';
+            $params[] = $cid;
+        }
+        if ($dateScope['start_date'] && $dateScope['end_date']) {
+            $where[] = 'DATE(pc.created_at) BETWEEN ? AND ?';
+            $params[] = $dateScope['start_date'];
+            $params[] = $dateScope['end_date'];
+        }
+        \App\Services\ExportService::applySearchFilter($where, $params, ['pc.code', 'pc.title', 'con.name']);
+        \App\Services\ExportService::applyExactFilter($where, $params, 'status', 'pc.status');
+
+        $sql = "SELECT pc.*, con.name AS concern_name, con.code AS concern_code,
+                       ib.invoice_no AS issued_invoice_no, rb.invoice_no AS redeemed_invoice_no
+                FROM pos_coupons pc
+                LEFT JOIN concerns con ON con.id = pc.concern_id
+                LEFT JOIN sales_invoices ib ON ib.id = pc.issued_bill_id
+                LEFT JOIN sales_invoices rb ON rb.id = pc.redeemed_bill_id";
+        if ($where) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY pc.id DESC';
+        $coupons = DB::fetchAll($sql, $params);
+
+        $headers = [
+            'Coupon Code', 'Title', 'Discount Type', 'Discount Value', 'Min Bill (₹)',
+            'Used Count', 'Max Uses', 'Issued Bill', 'Redeemed Bill', 'Expires At',
+            'Status', 'Created At', 'Concern'
+        ];
+
+        $rows = [];
+        $activeCount = 0;
+        $redeemedCount = 0;
+        $totalUsed = 0;
+        foreach ($coupons as $cp) {
+            $st = strtoupper((string) ($cp['status'] ?? 'ACTIVE'));
+            if ($st === 'ACTIVE') {
+                $activeCount++;
+            } elseif ($st === 'REDEEMED') {
+                $redeemedCount++;
+            }
+            $used = (int) ($cp['used_count'] ?? 0);
+            $maxUses = (int) ($cp['max_uses'] ?? 0);
+            $totalUsed += $used;
+
+            $discountVal = (float) ($cp['discount_value'] ?? 0);
+            $discountDisp = ($cp['discount_type'] ?? '') === 'PERCENT'
+                ? number_format($discountVal, 2) . '%'
+                : '₹' . number_format($discountVal, 2);
+
+            $rows[] = [
+                $cp['code'] ?: '-',
+                $cp['title'] ?: '-',
+                strtoupper((string) ($cp['discount_type'] ?? 'FLAT')),
+                $discountDisp,
+                '₹' . number_format((float) ($cp['min_redemption_amount'] ?? 0), 2),
+                $used,
+                $maxUses === 0 ? 'Unlimited' : $maxUses,
+                !empty($cp['issued_invoice_no']) ? '#' . $cp['issued_invoice_no'] : '-',
+                !empty($cp['redeemed_invoice_no']) ? '#' . $cp['redeemed_invoice_no'] : '-',
+                !empty($cp['expires_at']) ? date('d M Y', strtotime((string) $cp['expires_at'])) : 'No Expiry',
+                $st,
+                !empty($cp['created_at']) ? date('d M Y', strtotime((string) $cp['created_at'])) : '-',
+                $cp['concern_name'] ?? 'Consolidated',
+            ];
+        }
+
+        $totals = ['Total Coupons: ' . count($coupons), '', '', '', '', $totalUsed, '', '', '', '', '', '', ''];
+        $metadata = [
+            'Report Title' => 'POS Coupons & Promotional Offers Registry',
+            'Scope / Period' => $dateScope['label'],
+            'Generated At' => date('d M Y, h:i A'),
+            'Total Coupons' => count($coupons),
+            'Active Coupons' => $activeCount,
+            'Redeemed Coupons' => $redeemedCount,
+        ];
+
+        $filename = 'pos_coupons_' . date('Ymd_His');
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView('POS Coupons & Offers Report', $metadata, $headers, $rows, $totals);
+        } elseif ($format === 'csv') {
+            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+        } else {
+            \App\Services\ExportService::downloadExcel($filename, 'POS Coupons & Offers Report', $metadata, $headers, $rows, $totals);
+        }
+    }
 }

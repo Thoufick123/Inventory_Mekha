@@ -4565,7 +4565,9 @@ class SalesController extends Controller {
         $sql = "SELECT re.*, c.name AS customer_name, v1.id AS returned_vid, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
                        v2.id AS exchange_vid, v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
                        con.name AS concern_name, con.code AS concern_code, si.invoice_no,
-                       pr.id AS production_return_id, pr.status AS production_status
+                       pr.id AS production_return_id, pr.status AS production_status,
+                       COALESCE(pr.refund_amount, 0) AS resolved_refund_amount,
+                       COALESCE(pr.extra_charge, 0) AS resolved_extra_charge
                 FROM returns_exchanges re
                 JOIN customers c ON re.customer_id = c.id
                 JOIN variants v1 ON re.returned_variant_id = v1.id
@@ -5593,13 +5595,13 @@ class SalesController extends Controller {
                 LEFT JOIN sales_invoices si ON o.sales_invoice_id = si.id
                 LEFT JOIN concerns con ON o.concern_id = con.id";
         $params = [];
-        $where = ['COALESCE(o.damage_transfer, 0) = 0'];
+        $where = [];
         if ($cid) {
             $where[] = "o.concern_id = ?";
             $params[] = $cid;
         }
         if ($dateScope['start_date'] && $dateScope['end_date']) {
-            $where[] = "DATE(o.outward_date) BETWEEN ? AND ?";
+            $where[] = "DATE(COALESCE(o.outward_date, o.dispatched_at, o.created_at)) BETWEEN ? AND ?";
             $params[] = $dateScope['start_date'];
             $params[] = $dateScope['end_date'];
         }
@@ -5610,7 +5612,7 @@ class SalesController extends Controller {
         $outwards = DB::fetchAll($sql, $params);
 
         $headers = [
-            'Outward No', 'Date', 'Customer Name', 'Total Items', 
+            'Outward No', 'Date', 'Outward Type', 'Customer / Destination', 'Total Items', 
             'Total Qty', 'Transport Mode', 'Vehicle No', 'LR / Gate Pass', 'Status', 'Concern'
         ];
 
@@ -5620,13 +5622,20 @@ class SalesController extends Controller {
             $itms = (int)($o['items_count'] ?? 0);
             $qty  = (float)($o['total_qty'] ?? 0);
             $totItems += $itms; $totQty += $qty;
+            $dispQty = ($qty == (int)$qty) ? (int)$qty : round($qty, 2);
+            $outwardDateRaw = $o['outward_date'] ?: ($o['dispatched_at'] ?: ($o['created_at'] ?? ''));
+            $outwardType = !empty($o['damage_transfer']) ? 'Damage Outward' : 'Regular Outward';
+            $destination = $o['customer_name']
+                ?: ($o['dest_concern_name'] ? "Unit Transfer: {$o['dest_concern_name']} ({$o['dest_concern_code']})"
+                : (!empty($o['destination_warehouse']) ? $o['destination_warehouse'] : 'Inter-Unit Transfer'));
 
             $rows[] = [
                 $o['outward_no'],
-                !empty($o['outward_date']) ? date('d M Y', strtotime((string)$o['outward_date'])) : '-',
-                $o['customer_name'] ?: ($o['dest_concern_name'] ? "Unit Transfer: {$o['dest_concern_name']} ({$o['dest_concern_code']})" : 'Inter-Unit Transfer'),
+                !empty($outwardDateRaw) ? date('d M Y', strtotime((string)$outwardDateRaw)) : '-',
+                $outwardType,
+                $destination,
                 $itms,
-                $qty,
+                $dispQty,
                 ($o['transporter_name'] ?? '') ?: 'Road Transport',
                 ($o['vehicle_number'] ?? '') ?: '-',
                 ($o['lr_number'] ?? $o['gate_pass_no'] ?? '') ?: '-',
@@ -5635,13 +5644,14 @@ class SalesController extends Controller {
             ];
         }
 
-        $totals = ['Total Outwards: ' . count($outwards), '', '', $totItems, $totQty, '', '', '', '', ''];
+        $dispTotQty = ($totQty == (int)$totQty) ? (int)$totQty : round($totQty, 2);
+        $totals = ['Total Outwards: ' . count($outwards), '', '', '', $totItems, $dispTotQty, '', '', '', '', ''];
         $metadata = [
             'Report Title' => 'Outward Consignments & Material Deliveries',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
             'Total Outwards' => count($outwards),
-            'Total Units Dispatched' => number_format($totQty, 2)
+            'Total Units Dispatched' => (string)$dispTotQty
         ];
 
         $filename = 'outwards_report_' . date('Ymd_His');
@@ -5738,11 +5748,14 @@ class SalesController extends Controller {
 
         $sql = "SELECT re.*, c.name AS customer_name, v1.id AS returned_vid, v1.name AS returned_variant_name, v1.product_code AS returned_product_code,
                        v2.id AS exchange_vid, v2.name AS exchange_variant_name, v2.product_code AS exchange_product_code,
-                       con.name AS concern_name, con.code AS concern_code
+                       con.name AS concern_name, con.code AS concern_code,
+                       COALESCE(pr.refund_amount, 0) AS resolved_refund_amount,
+                       COALESCE(pr.extra_charge, 0) AS resolved_extra_charge
                 FROM returns_exchanges re
                 JOIN customers c ON re.customer_id = c.id
                 JOIN variants v1 ON re.returned_variant_id = v1.id
                 LEFT JOIN variants v2 ON re.exchange_variant_id = v2.id
+                LEFT JOIN production_returns pr ON pr.return_no = re.return_no AND pr.concern_id = re.concern_id
                 LEFT JOIN concerns con ON re.concern_id = con.id";
         $params = [];
         $where = [];
@@ -5765,41 +5778,70 @@ class SalesController extends Controller {
 
         $headers = [
             'Return No', 'Date', 'Customer Name', 'Type', 'Returned Product Code', 'Returned Item', 
-            'Return Qty', 'Exchange Product Code', 'Exchange Item', 'Exchange Qty', 'Refund (₹)', 'Reason', 'Concern'
+            'Return Qty', 'Exchange Product Code', 'Exchange Item', 'Exchange Qty', 'Refund (₹)', 'Extra Paid (₹)', 'Difference Amount (₹)', 'Reason', 'Concern'
         ];
 
         $rows = [];
-        $totRetQty = 0; $totRefund = 0;
+        $totRetQty = 0; $totRefund = 0; $totExtra = 0;
         foreach ($returns as $r) {
             $rqty = (float)$r['returned_qty'];
-            $ref = (float)($r['refund_amount'] ?? 0);
-            $totRetQty += $rqty; $totRefund += $ref;
+            $eqty = (float)($r['exchange_qty'] ?? 0);
+            $ref = (float)($r['resolved_refund_amount'] ?? $r['refund_amount'] ?? 0);
+            $extra = (float)($r['resolved_extra_charge'] ?? 0);
+            $diff = $extra - $ref;
+            $totRetQty += $rqty; $totRefund += $ref; $totExtra += $extra;
+
+            $retCode = trim((string)($r['returned_product_code'] ?? ''));
+            $retVid = (int)($r['returned_vid'] ?? $r['returned_variant_id'] ?? 0);
+            if ($retVid > 0 && ($retCode === '' || preg_match('/^\d+$/', $retCode))) {
+                $retCode = QrService::formatBrandVariantCode($retVid) ?: $retCode;
+            }
+            $exCode = trim((string)($r['exchange_product_code'] ?? ''));
+            $exVid = (int)($r['exchange_vid'] ?? $r['exchange_variant_id'] ?? 0);
+            if ($exVid > 0 && ($exCode === '' || preg_match('/^\d+$/', $exCode))) {
+                $exCode = QrService::formatBrandVariantCode($exVid) ?: $exCode;
+            }
+
+            $dispRqty = ($rqty == (int)$rqty) ? (int)$rqty : round($rqty, 2);
+            $dispEqty = ($eqty == (int)$eqty) ? (int)$eqty : round($eqty, 2);
+            $diffLabel = $diff > 0
+                ? ('+₹' . number_format($diff, 2) . ' (Extra Paid)')
+                : ($diff < 0 ? ('-₹' . number_format(abs($diff), 2) . ' (Refund)') : '₹0.00');
 
             $rows[] = [
                 $r['return_no'],
                 date('d M Y', strtotime($r['created_at'])),
                 $r['customer_name'],
                 strtoupper($r['type']),
-                $r['returned_product_code'],
+                $retCode ?: '-',
                 $r['returned_variant_name'],
-                $rqty,
-                $r['exchange_product_code'] ?: '-',
+                $dispRqty,
+                $exCode ?: '-',
                 $r['exchange_variant_name'] ?: '-',
-                (float)($r['exchange_qty'] ?? 0),
+                $dispEqty,
                 '₹' . number_format($ref, 2),
+                '₹' . number_format($extra, 2),
+                $diffLabel,
                 $r['reason'] ?: '-',
                 $r['concern_name'] ?? 'Consolidated'
             ];
         }
 
-        $totals = ['Total Records: ' . count($returns), '', '', '', '', '', $totRetQty, '', '', '', '₹' . number_format($totRefund, 2), '', ''];
+        $dispTotRetQty = ($totRetQty == (int)$totRetQty) ? (int)$totRetQty : round($totRetQty, 2);
+        $totDiff = $totExtra - $totRefund;
+        $totDiffLabel = $totDiff > 0
+            ? ('+₹' . number_format($totDiff, 2))
+            : ($totDiff < 0 ? ('-₹' . number_format(abs($totDiff), 2)) : '₹0.00');
+        $totals = ['Total Records: ' . count($returns), '', '', '', '', '', $dispTotRetQty, '', '', '', '₹' . number_format($totRefund, 2), '₹' . number_format($totExtra, 2), $totDiffLabel, '', ''];
         $metadata = [
             'Report Title' => 'Customer Returns & Replacement Exchange Register',
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
             'Total Transactions' => count($returns),
-            'Total Returned Units' => number_format($totRetQty, 2),
-            'Total Refunds' => '₹' . number_format($totRefund, 2)
+            'Total Returned Units' => (string)$dispTotRetQty,
+            'Total Refunds' => '₹' . number_format($totRefund, 2),
+            'Total Extra Paid' => '₹' . number_format($totExtra, 2),
+            'Net Difference' => $totDiffLabel
         ];
 
         $filename = 'returns_exchanges_' . date('Ymd_His');

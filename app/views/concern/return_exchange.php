@@ -52,6 +52,7 @@
                         <th>Returned Variant</th>
                         <th class="text-end">Restocked (+Qty)</th>
                         <th>Exchange Replacement</th>
+                        <th class="text-end">Difference Amount</th>
                         <th>Scanned Codes</th>
                         <th>Reason</th>
                         <th>Date</th>
@@ -60,7 +61,7 @@
                 </thead>
                 <tbody>
                     <?php if (empty($returns)): ?>
-                        <tr><td colspan="11" class="text-center py-4 text-muted">No returns or exchanges recorded.</td></tr>
+                        <tr><td colspan="12" class="text-center py-4 text-muted">No returns or exchanges recorded.</td></tr>
                     <?php else: ?>
                         <?php foreach ($returns as $r): ?>
                             <tr>
@@ -115,6 +116,21 @@
                                         <span class="text-danger fw-bold ms-1">-<?= number_format($r['exchange_qty'], 0) ?></span>
                                     <?php else: ?>
                                         <span class="text-muted">None (Pure Return)</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <?php
+                                        $rowExtra = (float)($r['resolved_extra_charge'] ?? 0);
+                                        $rowRefund = (float)($r['resolved_refund_amount'] ?? $r['refund_amount'] ?? 0);
+                                    ?>
+                                    <?php if ($rowExtra > 0): ?>
+                                        <span class="text-primary fw-bold">+₹<?= ($rowExtra == (int)$rowExtra) ? number_format($rowExtra, 0) : number_format($rowExtra, 2) ?></span>
+                                        <small class="d-block text-muted">Extra Paid</small>
+                                    <?php elseif ($rowRefund > 0): ?>
+                                        <span class="text-danger fw-bold">-₹<?= ($rowRefund == (int)$rowRefund) ? number_format($rowRefund, 0) : number_format($rowRefund, 2) ?></span>
+                                        <small class="d-block text-muted">Refund</small>
+                                    <?php else: ?>
+                                        <span class="text-muted">₹0</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="font-monospace">
@@ -257,7 +273,7 @@
                 <div class="table-responsive border rounded-3 mb-3">
                     <table class="table table-sm align-middle mb-0">
                         <thead class="table-light">
-                            <tr><th>Old Product Item &amp; Piece Tags</th><th class="text-center">Sold</th><th class="text-center">Return Qty</th><th>Condition</th><th class="text-end">Unit Rate</th><th class="text-end">Line Credit</th></tr>
+                            <tr><th>Old Product Item</th><th class="text-center">Sold</th><th class="text-center">Return Qty</th><th>Condition</th><th class="text-end">Unit Rate</th><th class="text-end">Line Credit</th></tr>
                         </thead>
                         <tbody id="shop_return_invoice_items">
                             <tr><td colspan="6" class="text-center text-muted py-3">Select an invoice to load its products.</td></tr>
