@@ -1787,39 +1787,66 @@ class PurchaseStockController extends Controller {
                 // Consolidated Color & Design Stock Report (read-only; syncSpecs runs on writes)
                 RollRegistryService::ensureSpecsPopulated($selectedCid);
                 $consRolls = RollRegistryService::getConsolidatedStock($selectedCid);
-                $csvHeaders = ['Design Name / Pattern', 'Color / Shade', 'HSN Code', 'Total Available Qty (Rolls)', 'Total Fabric Weight (kg)', 'Unit Rate (INR)', 'Total Stock Valuation (INR)', 'Inward Batches Count', 'Latest Bill No', 'Latest Supplier', 'Stock Status'];
+                $csvHeaders = [
+                    'Concern',
+                    'Fabric Name',
+                    'Design / Pattern',
+                    'Color',
+                    'Purchase Date',
+                    'HSN',
+                    'Stock (Rolls)',
+                    'Weight (kg)',
+                    'Unit Rate (INR)',
+                    'Valuation (INR)',
+                    'Status'
+                ];
                 foreach ($consRolls as $cr) {
+                    $qtyVal = (float) ($cr['qty'] ?? 0);
+                    $dispQty = ($qtyVal == (int) $qtyVal) ? (int) $qtyVal : round($qtyVal, 2);
                     $exportRows[] = [
+                        $cr['concern_name'] ?: '-',
+                        trim((string) ($cr['last_item_name'] ?? '')) ?: 'Purchase Item',
                         $cr['design_name'] ?: '-',
                         $cr['color'] ?: '-',
+                        !empty($cr['purchase_date']) ? $cr['purchase_date'] : 'No date',
                         $cr['hsn_code'] ?: '-',
-                        $cr['qty'],
-                        $cr['net_weight'],
+                        $dispQty,
+                        number_format((float) ($cr['net_weight'] ?? 0), 2, '.', ''),
                         $cr['last_unit_price'],
                         $cr['total_value'],
-                        $cr['bills_count'],
-                        $cr['last_bill_no'] ?: '-',
-                        $cr['last_supplier_name'] ?: '-',
-                        (float)$cr['qty'] > 0 ? 'IN STOCK' : 'OUT OF STOCK'
+                        $qtyVal > 0 ? 'IN STOCK' : 'OUT OF STOCK'
                     ];
                 }
             }
         } elseif ($tab === 'garment_other') {
-            $csvHeaders = ['Item Code', 'Item Name', 'Specification', 'Unit', 'Qty Inwarded', 'Qty Available', 'Unit Price (INR)', 'Available Value (INR)', 'Bill No', 'Bill Date', 'Supplier', 'Inward Status'];
+            $csvHeaders = [
+                'Concern',
+                'Code',
+                'Supply Item',
+                'Specification',
+                'Unit',
+                'Inwarded',
+                'Available',
+                'Unit Price (INR)',
+                'Valuation (INR)',
+                'Status'
+            ];
             foreach ($items as $g) {
+                $inwQty = (float) ($g['qty'] ?? 0);
+                $availQty = (float) ($g['available_qty'] ?? 0);
+                $dispInw = ($inwQty == (int) $inwQty) ? (int) $inwQty : round($inwQty, 2);
+                $dispAvail = ($availQty == (int) $availQty) ? (int) $availQty : round($availQty, 2);
                 $exportRows[] = [
+                    $g['concern_name'] ?: '-',
                     $g['item_code'] ?: '-',
                     $g['item_name'] ?: '-',
                     $g['specification'] ?: '-',
                     $g['unit'] ?: 'Pcs',
-                    $g['qty'],
-                    $g['available_qty'],
+                    $dispInw,
+                    $dispAvail,
                     $g['unit_price'],
                     $g['available_value'],
-                    $g['bill_no'],
-                    $g['bill_date'],
-                    $g['supplier_name'] ?: '-',
-                    strtoupper($g['inward_status'] ?? 'PENDING')
+                    $availQty > 0 ? 'IN STOCK' : 'OUT OF STOCK'
                 ];
             }
         } else {
