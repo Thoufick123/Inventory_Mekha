@@ -291,6 +291,9 @@ class StockController extends Controller {
                        latest_inbound.ref_module AS latest_inbound_module,
                        pbi_selected.id AS purchase_item_id,
                        pbi_selected.purchase_date AS purchase_item_purchase_date,
+                       pbi_selected.expiry_date AS purchase_item_expiry_date,
+                       v.expiry_date,
+                       COALESCE(pbi_selected.expiry_date, v.expiry_date) AS resolved_expiry_date,
                        pbi_selected.mrp AS purchase_item_mrp,
                        pbi_selected.selling_price AS purchase_item_selling_price,
                        pbi_selected.hsn_code AS purchase_item_hsn,
@@ -2779,14 +2782,15 @@ class StockController extends Controller {
 
         $dateScope = \App\Services\ExportService::resolveDateRange($period, $singleDate, $fromDate, $toDate);
 
-        $sql = "SELECT sl.id, sl.variant_id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note, sl.created_at,
+        $sql = "SELECT sl.id, sl.concern_id, sl.variant_id, sl.ref_module, sl.ref_id, sl.qty_in, sl.qty_out, sl.note, sl.created_at,
                        v.name AS variant_name, v.product_code, v.weight_unit, u.name AS user_name,
                        con.name AS concern_name, con.code AS concern_code,
                        cat.name AS catalog_name,
                        ssc.name AS sub_subcategory_name,
                        sub.name AS subcategory_name,
                        (SELECT si_lbl.catalog_label_name FROM stitching_items si_lbl WHERE si_lbl.variant_id = v.id AND si_lbl.catalog_label_name IS NOT NULL AND TRIM(si_lbl.catalog_label_name) != '' ORDER BY si_lbl.id DESC LIMIT 1) AS stitching_label_name,
-                       EXISTS(SELECT 1 FROM stock_ledger sl_own WHERE sl_own.concern_id = sl.concern_id AND sl_own.variant_id = sl.variant_id AND sl_own.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')) AS is_own_production
+                       EXISTS(SELECT 1 FROM stock_ledger sl_own WHERE sl_own.concern_id = sl.concern_id AND sl_own.variant_id = sl.variant_id AND sl_own.ref_module IN ('Production QC', 'Production QC Rework', 'Production Inward', 'Production Stock Adjustment', 'Production Inward Damage')) AS is_own_production,
+                       COALESCE(stk.current_stock, 0) AS current_stock
                 FROM stock_ledger sl
                 JOIN variants v ON sl.variant_id = v.id
                 LEFT JOIN catalogs cat ON cat.id = COALESCE(
@@ -2807,7 +2811,16 @@ class StockController extends Controller {
                     NULLIF(ssc.subcategory_id, 0)
                 )
                 LEFT JOIN concerns con ON sl.concern_id = con.id
-                LEFT JOIN users u ON sl.created_by = u.id";
+                LEFT JOIN users u ON sl.created_by = u.id
+                LEFT JOIN (
+                    SELECT concern_id, variant_id, COALESCE(SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END), 0) AS current_stock
+                    FROM stocks
+                    WHERE location NOT LIKE '%:DAMAGED%'
+                      AND location NOT LIKE '%:QUARANTINE%'
+                      AND location NOT LIKE '%:RESERVED%'
+                      AND location NOT LIKE '%IN_TRANSIT%'
+                    GROUP BY concern_id, variant_id
+                ) stk ON stk.concern_id = sl.concern_id AND stk.variant_id = sl.variant_id";
 
         $params = [];
         $where = [
@@ -2833,6 +2846,7 @@ class StockController extends Controller {
         $sql .= " ORDER BY sl.id DESC";
         $ledger = DB::fetchAll($sql, $params);
         $unifiedCodes = [];
+        $runningBalanceByKey = [];
 
         $rows = [];
         $totIn = 0;
@@ -2846,14 +2860,28 @@ class StockController extends Controller {
             $out = (float)($l['qty_out'] ?? 0);
             $totIn += $in;
             $totOut += $out;
+
+            $balKey = (int)($l['concern_id'] ?? 0) . ':' . $variantId;
+            if (!array_key_exists($balKey, $runningBalanceByKey)) {
+                $runningBalanceByKey[$balKey] = (float)($l['current_stock'] ?? 0);
+            }
+            $stockBal = round($runningBalanceByKey[$balKey], 4);
+            $runningBalanceByKey[$balKey] -= $in;
+            $runningBalanceByKey[$balKey] += $out;
+
+            $dispIn = ($in == (int)$in) ? (int)$in : round($in, 2);
+            $dispOut = ($out == (int)$out) ? (int)$out : round($out, 2);
+            $dispBal = ($stockBal == (int)$stockBal) ? (int)$stockBal : round($stockBal, 2);
+
             $rows[] = [
                 '#' . $l['id'],
                 date('d M Y, h:i A', strtotime($l['created_at'])),
                 $unifiedCodes[$variantId],
                 self::resolveLedgerItemName($l),
                 $l['ref_module'] ?: 'Movement',
-                $in,
-                $out,
+                $dispIn,
+                $dispOut,
+                $dispBal,
                 $l['ref_id'] ? '#' . $l['ref_id'] : '-',
                 $l['note'] ?: '-',
                 $l['user_name'] ?? 'System',
@@ -2863,10 +2891,12 @@ class StockController extends Controller {
 
         $headers = [
             'ID', 'Date & Time', 'Product Code', 'Variant Name', 'Module',
-            'Qty In (+)', 'Qty Out (-)', 'Ref ID', 'Notes', 'User', 'Concern'
+            'Qty In (+)', 'Qty Out (-)', 'Stock Balance', 'Ref ID', 'Notes', 'User', 'Concern'
         ];
 
-        $totals = ['Total: ' . count($ledger) . ' Records', '', '', '', '', $totIn, $totOut, '', '', '', ''];
+        $dispTotIn = ($totIn == (int)$totIn) ? (int)$totIn : round($totIn, 2);
+        $dispTotOut = ($totOut == (int)$totOut) ? (int)$totOut : round($totOut, 2);
+        $totals = ['Total: ' . count($ledger) . ' Records', '', '', '', '', $dispTotIn, $dispTotOut, '', '', '', '', ''];
         $metadata = [
             'Report Title' => 'Stock Movement Ledger (Audit Trail)',
             'Scope / Period' => $dateScope['label'],

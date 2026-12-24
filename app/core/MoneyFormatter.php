@@ -34,7 +34,7 @@ final class MoneyFormatter {
 
     public static function isMoneyColumn(string $label): bool {
         $normalized = strtolower($label);
-        if (preg_match('/qty|quantity|weight|(?:^|\W)wt(?:\W|$)|pieces?|items?|count|percent|percentage|margin|rate%|gst rate|tax rate/', $normalized)) {
+        if (preg_match('/qty|quantity|stock.?balance|weight|(?:^|\W)wt(?:\W|$)|pieces?|items?|count|percent|percentage|margin|rate%|gst rate|tax rate/', $normalized)) {
             return false;
         }
 
@@ -52,7 +52,7 @@ final class MoneyFormatter {
 
     public static function isMoneyFieldName(string $fieldName): bool {
         $normalized = strtolower($fieldName);
-        if (preg_match('/qty|quantity|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate/', $normalized)) {
+        if (preg_match('/qty|quantity|stock.?balance|weight|percent|percentage|gst.?rate|tax.?rate|rate.?percent|shipping.?rate/', $normalized)) {
             return false;
         }
 

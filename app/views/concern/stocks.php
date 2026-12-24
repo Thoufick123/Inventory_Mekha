@@ -383,6 +383,9 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
+                                            <?php
+                                                $rawExpiryDate = trim((string)($s['resolved_expiry_date'] ?? $s['purchase_item_expiry_date'] ?? $s['expiry_date'] ?? ''));
+                                            ?>
                                             <?php if ($expiryAlert): ?>
                                                 <?php
                                                     $expiryDaysRemaining = (int)$expiryAlert['days_to_expiry'];
@@ -402,6 +405,8 @@ $lowStockAlertProducts = $lowStockAlertProducts ?? [];
                                                     <?= htmlspecialchars($expiryStatusLabel) ?>
                                                 </span>
                                                 <div class="small text-muted"><?= htmlspecialchars($expiryDateLabel) ?></div>
+                                            <?php elseif ($rawExpiryDate !== '' && strtotime($rawExpiryDate) !== false): ?>
+                                                <div class="small fw-semibold text-dark"><?= htmlspecialchars(date('d M Y', strtotime($rawExpiryDate))) ?></div>
                                             <?php else: ?>
                                                 <span class="text-muted">—</span>
                                             <?php endif; ?>

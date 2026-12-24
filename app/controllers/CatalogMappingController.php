@@ -2310,6 +2310,10 @@ class CatalogMappingController extends Controller
 
         $cid = Auth::concernId();
         $format = strtolower(trim((string)($_GET['format'] ?? 'excel')));
+        $scope = strtolower(trim((string)($_GET['scope'] ?? 'all')));
+        if (!in_array($scope, ['all', 'categories', 'subcategories', 'items', 'attributes', 'hsn', 'variants'], true)) {
+            $scope = 'all';
+        }
         $period = $_GET['period'] ?? 'all';
         $singleDate = $_GET['single_date'] ?? null;
         $fromDate = $_GET['from_date'] ?? null;
@@ -2330,6 +2334,11 @@ class CatalogMappingController extends Controller
             if ($codeKey !== '' && !isset($hsnGstMap[$codeKey]) && $hr['gst_rate'] !== null && $hr['gst_rate'] !== '') {
                 $hsnGstMap[$codeKey] = (float)$hr['gst_rate'];
             }
+        }
+
+        if ($scope !== 'all' && $scope !== 'variants') {
+            $this->exportCatalogIndividualScope($scope, $format, $dateScope, $search, $hsnGstMap);
+            return;
         }
 
         // 1. Load Variant ID Details (includes 3-tier hierarchy, HSN/GST, attributes, price, stock)
@@ -2434,7 +2443,7 @@ class CatalogMappingController extends Controller
         }
 
         // 2. Include 3-Tier Hierarchy items (and standalone Categories/Subcategories) without variants
-        if (!$startDate || !$endDate) {
+        if ($scope === 'all' && (!$startDate || !$endDate)) {
             $subSubSql = "SELECT ss.name AS item_name, ss.status AS item_status, ss.created_at,
                                  s.name AS sub_name, s.default_hsn AS sub_hsn,
                                  c.name AS cat_name, c.default_hsn AS cat_hsn,
@@ -2490,32 +2499,205 @@ class CatalogMappingController extends Controller
             }
         }
 
-        $totals = [
-            'Total: ' . count($rows) . ' rows',
-            'Variants: ' . $variantCount,
-            'Hierarchy Only: ' . $hierarchyOnlyCount,
-            '', '', '', '', '', '', '', '', '',
-            $totalStock,
-            '', '', '', ''
-        ];
+        $reportTitle = $scope === 'variants'
+            ? 'Catalog Variant IDs Export'
+            : 'Catalog Management Master Export';
+        $totals = $scope === 'variants'
+            ? ['Total: ' . count($rows) . ' variants', '', '', '', '', '', '', '', '', '', '', '', $totalStock, '', '', '', '']
+            : [
+                'Total: ' . count($rows) . ' rows',
+                'Variants: ' . $variantCount,
+                'Hierarchy Only: ' . $hierarchyOnlyCount,
+                '', '', '', '', '', '', '', '', '',
+                $totalStock,
+                '', '', '', ''
+            ];
 
         $metadata = [
-            'Report Title' => 'Catalog Management Master Export',
+            'Report Title' => $reportTitle,
             'Scope / Period' => $dateScope['label'],
             'Generated At' => date('d M Y, h:i A'),
             'Total Variants' => $variantCount,
-            'Unmapped Hierarchy Items' => $hierarchyOnlyCount,
             'Total Stock Qty' => number_format($totalStock),
         ];
+        if ($scope === 'all') {
+            $metadata['Unmapped Hierarchy Items'] = $hierarchyOnlyCount;
+        }
 
-        $filename = 'catalog_management_' . date('Ymd_His');
+        $filename = ($scope === 'variants' ? 'catalog_variants_' : 'catalog_management_') . date('Ymd_His');
 
         if ($format === 'pdf') {
-            \App\Services\ExportService::renderPdfView('Catalog Management Master Export', $metadata, $headers, $rows, $totals);
+            \App\Services\ExportService::renderPdfView($reportTitle, $metadata, $headers, $rows, $totals);
         } elseif ($format === 'csv') {
             \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
         } else {
-            \App\Services\ExportService::downloadExcel($filename, 'Catalog Management Master Export', $metadata, $headers, $rows, $totals);
+            \App\Services\ExportService::downloadExcel($filename, $reportTitle, $metadata, $headers, $rows, $totals);
+        }
+    }
+
+    /**
+     * Export an individual catalog section (categories, subcategories, items, attributes, or hsn).
+     */
+    private function exportCatalogIndividualScope(string $scope, string $format, array $dateScope, string $search, array $hsnGstMap): void
+    {
+        $headers = [];
+        $rows = [];
+        $reportTitle = 'Catalog Export';
+        $filePrefix = 'catalog_' . $scope . '_';
+        $formatRate = static function (?string $hsn) use ($hsnGstMap): string {
+            $key = strtoupper(trim((string)$hsn));
+            if ($key !== '' && isset($hsnGstMap[$key])) {
+                return rtrim(rtrim(number_format((float)$hsnGstMap[$key], 2, '.', ''), '0'), '.') . '%';
+            }
+            return '-';
+        };
+
+        if ($scope === 'categories') {
+            $reportTitle = 'Catalog Main Categories Export';
+            $headers = ['#', 'Main Category', 'Default HSN', 'GST Rate (%)', 'Free Item', 'Status', 'Concern', 'Created Date'];
+            $list = DB::fetchAll(
+                "SELECT c.name, c.default_hsn, c.is_complementary, c.status, c.created_at, con.name AS concern_name
+                 FROM categories c LEFT JOIN concerns con ON con.id = c.concern_id
+                 ORDER BY c.name ASC"
+            );
+            foreach ($list as $idx => $r) {
+                $hsn = trim((string)($r['default_hsn'] ?? ''));
+                $row = [
+                    $idx + 1,
+                    $r['name'] ?: '-',
+                    $hsn !== '' ? $hsn : '-',
+                    $formatRate($hsn),
+                    !empty($r['is_complementary']) ? 'Yes' : 'No',
+                    strtoupper((string)($r['status'] ?? 'ACTIVE')),
+                    $r['concern_name'] ?? 'Global / All',
+                    !empty($r['created_at']) ? date('d M Y', strtotime((string)$r['created_at'])) : '-',
+                ];
+                if ($search === '' || stripos(implode(' ', array_map('strval', $row)), $search) !== false) {
+                    $rows[] = $row;
+                }
+            }
+        } elseif ($scope === 'subcategories') {
+            $reportTitle = 'Catalog Subcategories Export';
+            $headers = ['#', 'Subcategory', 'Parent Category', 'Default HSN', 'GST Rate (%)', 'Free Item', 'Status', 'Concern', 'Created Date'];
+            $list = DB::fetchAll(
+                "SELECT s.name, s.default_hsn, s.is_complementary, s.status, s.created_at, c.name AS parent_cat, con.name AS concern_name
+                 FROM subcategories s
+                 LEFT JOIN categories c ON c.id = s.category_id
+                 LEFT JOIN concerns con ON con.id = s.concern_id
+                 ORDER BY c.name ASC, s.name ASC"
+            );
+            foreach ($list as $idx => $r) {
+                $hsn = trim((string)($r['default_hsn'] ?? ''));
+                $row = [
+                    $idx + 1,
+                    $r['name'] ?: '-',
+                    $r['parent_cat'] ?: '-',
+                    $hsn !== '' ? $hsn : '-',
+                    $formatRate($hsn),
+                    !empty($r['is_complementary']) ? 'Yes' : 'No',
+                    strtoupper((string)($r['status'] ?? 'ACTIVE')),
+                    $r['concern_name'] ?? 'Global / All',
+                    !empty($r['created_at']) ? date('d M Y', strtotime((string)$r['created_at'])) : '-',
+                ];
+                if ($search === '' || stripos(implode(' ', array_map('strval', $row)), $search) !== false) {
+                    $rows[] = $row;
+                }
+            }
+        } elseif ($scope === 'items') {
+            $reportTitle = 'Catalog Item Names (Tier-3) Export';
+            $headers = ['#', 'Item Name', 'Subcategory', 'Main Category', 'Default HSN', 'GST Rate (%)', 'Free Item', 'Status', 'Concern', 'Created Date'];
+            $list = DB::fetchAll(
+                "SELECT ss.name, ss.default_hsn, ss.is_complementary, ss.status, ss.created_at,
+                        s.name AS sub_name, c.name AS cat_name, con.name AS concern_name
+                 FROM sub_subcategories ss
+                 LEFT JOIN subcategories s ON s.id = ss.subcategory_id
+                 LEFT JOIN categories c ON c.id = s.category_id
+                 LEFT JOIN concerns con ON con.id = ss.concern_id
+                 ORDER BY c.name ASC, s.name ASC, ss.name ASC"
+            );
+            foreach ($list as $idx => $r) {
+                $hsn = trim((string)($r['default_hsn'] ?? ''));
+                $row = [
+                    $idx + 1,
+                    $r['name'] ?: '-',
+                    $r['sub_name'] ?: '-',
+                    $r['cat_name'] ?: '-',
+                    $hsn !== '' ? $hsn : '-',
+                    $formatRate($hsn),
+                    !empty($r['is_complementary']) ? 'Yes' : 'No',
+                    strtoupper((string)($r['status'] ?? 'ACTIVE')),
+                    $r['concern_name'] ?? 'Global / All',
+                    !empty($r['created_at']) ? date('d M Y', strtotime((string)$r['created_at'])) : '-',
+                ];
+                if ($search === '' || stripos(implode(' ', array_map('strval', $row)), $search) !== false) {
+                    $rows[] = $row;
+                }
+            }
+        } elseif ($scope === 'attributes') {
+            $reportTitle = 'Catalog Product Attributes Export';
+            $headers = ['#', 'Attribute Type', 'Available Values', 'Free Item', 'Concern'];
+            $list = DB::fetchAll(
+                "SELECT pa.attribute_type, pa.attribute_value, pa.is_complementary, con.name AS concern_name
+                 FROM product_attributes pa
+                 LEFT JOIN concerns con ON con.id = pa.concern_id
+                 ORDER BY pa.attribute_type ASC, pa.id ASC"
+            );
+            foreach ($list as $idx => $r) {
+                $row = [
+                    $idx + 1,
+                    $r['attribute_type'] ?: '-',
+                    $r['attribute_value'] ?: '-',
+                    !empty($r['is_complementary']) ? 'Yes' : 'No',
+                    $r['concern_name'] ?? 'Global / All',
+                ];
+                if ($search === '' || stripos(implode(' ', array_map('strval', $row)), $search) !== false) {
+                    $rows[] = $row;
+                }
+            }
+        } elseif ($scope === 'hsn') {
+            $reportTitle = 'Catalog HSN Master Export';
+            $headers = ['#', 'HSN Code', 'Description', 'Category / Classification', 'GST Rate (%)', 'Status', 'Scope'];
+            $list = DB::fetchAll(
+                "SELECT h.hsn_code, h.description, h.category, h.gst_rate, h.is_active, con.name AS concern_name
+                 FROM hsn_masters h
+                 LEFT JOIN concerns con ON con.id = h.concern_id
+                 WHERE h.code_type = 'HSN' AND h.is_active = 1
+                 ORDER BY h.hsn_code ASC"
+            );
+            foreach ($list as $idx => $r) {
+                $gst = ($r['gst_rate'] !== null && $r['gst_rate'] !== '')
+                    ? rtrim(rtrim(number_format((float)$r['gst_rate'], 2, '.', ''), '0'), '.') . '%'
+                    : '-';
+                $row = [
+                    $idx + 1,
+                    $r['hsn_code'] ?: '-',
+                    $r['description'] ?: '-',
+                    $r['category'] ?: '-',
+                    $gst,
+                    !empty($r['is_active']) ? 'ACTIVE' : 'INACTIVE',
+                    $r['concern_name'] ?? 'Global / All',
+                ];
+                if ($search === '' || stripos(implode(' ', array_map('strval', $row)), $search) !== false) {
+                    $rows[] = $row;
+                }
+            }
+        }
+
+        $totals = array_merge(['Total: ' . count($rows) . ' records'], array_fill(0, max(0, count($headers) - 1), ''));
+        $metadata = [
+            'Report Title' => $reportTitle,
+            'Scope / Period' => $dateScope['label'],
+            'Generated At' => date('d M Y, h:i A'),
+            'Total Records' => count($rows),
+        ];
+        $filename = $filePrefix . date('Ymd_His');
+
+        if ($format === 'pdf') {
+            \App\Services\ExportService::renderPdfView($reportTitle, $metadata, $headers, $rows, $totals);
+        } elseif ($format === 'csv') {
+            \App\Services\ExportService::downloadCsv($filename, $headers, $rows, $totals);
+        } else {
+            \App\Services\ExportService::downloadExcel($filename, $reportTitle, $metadata, $headers, $rows, $totals);
         }
     }
 

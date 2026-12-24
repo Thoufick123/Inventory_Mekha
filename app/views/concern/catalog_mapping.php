@@ -30,16 +30,34 @@
                 </button>
             <?php endif; ?>
             <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'export')): ?>
-                <div class="dropdown">
-                    <button class="btn btn-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-download me-1"></i>Export Catalog
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('excel', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=excel')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
-                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('pdf', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=pdf')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
-                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openExportPreview('csv', <?= htmlspecialchars(json_encode(\App\Core\Controller::url('/production/catalog-mapping/export?format=csv')), ENT_QUOTES, 'UTF-8') ?>)"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
-                    </ul>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="catalogExportScope" class="form-select form-select-sm" style="width: auto; min-width: 185px;" aria-label="Export section">
+                        <option value="all">All Catalog (Merged)</option>
+                        <option value="categories">Main Categories Only</option>
+                        <option value="subcategories">Subcategories Only</option>
+                        <option value="items">Item Names Only</option>
+                        <option value="attributes">Product Attributes Only</option>
+                        <option value="hsn">HSN Master Only</option>
+                        <option value="variants">Variant IDs Only</option>
+                    </select>
+                    <div class="dropdown">
+                        <button class="btn btn-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-download me-1"></i>Export Catalog
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCatalogWithScope('excel')"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel</a></li>
+                            <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCatalogWithScope('pdf')"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</a></li>
+                            <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCatalogWithScope('csv')"><i class="bi bi-file-earmark-arrow-down text-secondary me-2"></i>CSV</a></li>
+                        </ul>
+                    </div>
                 </div>
+                <script>
+                function exportCatalogWithScope(fmt) {
+                    const scope = document.getElementById('catalogExportScope')?.value || 'all';
+                    const base = <?= json_encode(\App\Core\Controller::url('/production/catalog-mapping/export')) ?>;
+                    openExportPreview(fmt, base + '?format=' + encodeURIComponent(fmt) + '&scope=' + encodeURIComponent(scope));
+                }
+                </script>
             <?php endif; ?>
         </div>
     <?php endif; ?>

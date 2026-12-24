@@ -603,6 +603,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             <th>WEIGHT</th>
                             <th>HSN</th>
                             <th>QTY</th>
+                            <th>PURCHASE COST (₹)</th>
                             <th>SELLING PRICE (₹)</th>
                             <th>MRP (₹)</th>
                             <th>TAX</th>
@@ -630,9 +631,38 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             $variantAttrs = !empty($f['variant_attributes']) ? json_decode((string)$f['variant_attributes'], true) : [];
                             $fgColor = trim((string)($f['color'] ?? ($variantAttrs['color'] ?? '')));
                             $fgSize = trim((string)($f['variant_size'] ?? ($f['specification'] ?? '')));
-                            $fgWeight = (float)($f['net_weight'] ?? ($f['variant_weight'] ?? 0));
-                            $fgSelling = (float)($f['selling_price'] ?? ($f['variant_selling_price'] ?? ($f['unit_price'] ?? 0)));
-                            $fgMrp = (float)($f['mrp'] ?? ($f['variant_mrp'] ?? 0));
+                            $fgWeight = 0.0;
+                            foreach ([$f['net_weight'] ?? null, $f['variant_weight'] ?? null, $variantAttrs['weight'] ?? null] as $wCand) {
+                                if ((float)$wCand > 0) {
+                                    $fgWeight = (float)$wCand;
+                                    break;
+                                }
+                            }
+                            $fgHsn = trim((string)($f['hsn_code'] ?? ''));
+                            if ($fgHsn === '') {
+                                $fgHsn = trim((string)($f['catalog_hsn'] ?? ($variantAttrs['hsn'] ?? '')));
+                            }
+                            $fgCost = 0.0;
+                            foreach ([$f['purchase_cost'] ?? null, $f['variant_cost_price'] ?? null] as $cCand) {
+                                if ((float)$cCand > 0) {
+                                    $fgCost = (float)$cCand;
+                                    break;
+                                }
+                            }
+                            $fgSelling = 0.0;
+                            foreach ([$f['selling_price'] ?? null, $f['variant_selling_price'] ?? null, $f['unit_price'] ?? null] as $sCand) {
+                                if ((float)$sCand > 0) {
+                                    $fgSelling = (float)$sCand;
+                                    break;
+                                }
+                            }
+                            $fgMrp = 0.0;
+                            foreach ([$f['mrp'] ?? null, $f['variant_mrp'] ?? null] as $mCand) {
+                                if ((float)$mCand > 0) {
+                                    $fgMrp = (float)$mCand;
+                                    break;
+                                }
+                            }
                             $fgCat = trim((string)($f['category_name'] ?? ''));
                             $fgSearchText = strtolower(trim(implode(' ', [
                                 $productCode,
@@ -660,9 +690,10 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 </td>
                                 <td><?= htmlspecialchars($fgColor !== '' ? $fgColor : '-') ?></td>
                                 <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($fgSize !== '' ? $fgSize : '-') ?></span></td>
-                                <td><?= $fgWeight > 0 ? number_format($fgWeight, 2) . ' kg' : '-' ?></td>
-                                <td class="font-monospace"><?= htmlspecialchars($f['hsn_code'] ?: '-') ?></td>
+                                <td><?= $fgWeight > 0 ? rtrim(rtrim(number_format($fgWeight, 3, '.', ''), '0'), '.') . ' kg' : '-' ?></td>
+                                <td class="font-monospace"><?= htmlspecialchars($fgHsn !== '' ? $fgHsn : '-') ?></td>
                                 <td class="fw-bold"><?= (int)$f['qty'] ?></td>
+                                <td class="fw-semibold"><?= $fgCost > 0 ? '₹' . number_format($fgCost, 2) : '-' ?></td>
                                 <td class="fw-semibold">₹<?= number_format($fgSelling, 2) ?></td>
                                 <td><?= $fgMrp > 0 ? '₹' . number_format($fgMrp, 2) : '-' ?></td>
                                 <td>
@@ -824,13 +855,14 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th rowspan="2" class="text-center" style="width: 3%;">#</th>
-                                <th rowspan="2" class="text-start" style="width: 10%;">Item / Ref</th>
-                                <th rowspan="2" class="text-start" style="width: 21%;">Description & Specification</th>
+                                <th rowspan="2" class="text-start" style="width: 10%;">Product / Ref</th>
+                                <th rowspan="2" class="text-start" style="width: 19%;">Description &amp; Specs</th>
                                 <th rowspan="2" class="text-center" style="width: 7%;">HSN</th>
-                                <th rowspan="2" class="text-center" style="width: 9%;">Qty / Weight</th>
-                                <th rowspan="2" class="text-end" style="width: 12%;">Rate / Taxable</th>
-                                <th colspan="2" class="text-center" style="width: 24%;">GST</th>
-                                <th rowspan="2" class="text-end" style="width: 14%;">Total (₹)</th>
+                                <th rowspan="2" class="text-center" style="width: 8%;">Qty / Wt</th>
+                                <th rowspan="2" class="text-end" style="width: 9%;">Purchase Cost</th>
+                                <th rowspan="2" class="text-end" style="width: 12%;">Selling / MRP</th>
+                                <th colspan="2" class="text-center" style="width: 20%;">GST</th>
+                                <th rowspan="2" class="text-end" style="width: 12%;">Total (₹)</th>
                             </tr>
                             <tr class="fw-bold text-uppercase">
                                 <th class="text-center">CGST</th>
@@ -858,9 +890,45 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                     'finished_goods' => 'Finished Good',
                                     default => 'General'
                                 };
-                                $qty = (float)($it['qty'] ?? 1);
-                                $wt = (float)($it['net_weight'] ?? 0);
-                                $price = (float)($it['unit_price'] ?? 0);
+                                $variantAttrs = !empty($it['variant_attributes']) ? json_decode((string)$it['variant_attributes'], true) : [];
+                                if (!is_array($variantAttrs)) {
+                                    $variantAttrs = [];
+                                }
+
+                                $qty = (int)round((float)($it['qty'] ?? 1));
+                                $wt = 0.0;
+                                foreach ([$it['net_weight'] ?? null, $it['variant_weight'] ?? null, $variantAttrs['weight'] ?? null] as $wCand) {
+                                    if ((float)$wCand > 0) {
+                                        $wt = (float)$wCand;
+                                        break;
+                                    }
+                                }
+                                $printCost = 0.0;
+                                foreach ([$it['purchase_cost'] ?? null, $it['variant_cost_price'] ?? null] as $cCand) {
+                                    if ((float)$cCand > 0) {
+                                        $printCost = (float)$cCand;
+                                        break;
+                                    }
+                                }
+                                $price = 0.0;
+                                foreach ([$it['selling_price'] ?? null, $it['variant_selling_price'] ?? null, $it['unit_price'] ?? null] as $sCand) {
+                                    if ((float)$sCand > 0) {
+                                        $price = (float)$sCand;
+                                        break;
+                                    }
+                                }
+                                $printMrp = 0.0;
+                                foreach ([$it['mrp'] ?? null, $it['variant_mrp'] ?? null] as $mCand) {
+                                    if ((float)$mCand > 0) {
+                                        $printMrp = (float)$mCand;
+                                        break;
+                                    }
+                                }
+                                $printHsn = trim((string)($it['hsn_code'] ?? ''));
+                                if ($printHsn === '') {
+                                    $printHsn = trim((string)($it['catalog_hsn'] ?? ($variantAttrs['hsn'] ?? '')));
+                                }
+
                                 $base = (float)($it['total_price'] ?? 0);
                                 $tax = (float)($it['tax_amount'] ?? 0);
                                 $lineTotal = $base + $tax;
@@ -908,7 +976,19 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 } elseif ($secType === 'garment_other') {
                                     $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
                                 } elseif ($secType === 'finished_goods') {
-                                    $dispCode = $rawCode !== '' ? $rawCode : ('Finished Good #' . $secCounters['finished_goods']);
+                                    $rawProductCode = trim((string)($it['variant_product_code'] ?? ''));
+                                    if ($rawProductCode === '') {
+                                        $rawProductCode = $rawCode;
+                                    }
+                                    $variantId = (int)($it['variant_id'] ?? 0);
+                                    if (preg_match('/^\d+$/', $rawProductCode)) {
+                                        $dispCode = \App\Services\QrService::formatBrandVariantCode($variantId)
+                                            ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT));
+                                    } else {
+                                        $dispCode = $rawProductCode !== ''
+                                            ? $rawProductCode
+                                            : (\App\Services\QrService::formatBrandVariantCode($variantId) ?: ('Finished Good #' . $secCounters['finished_goods']));
+                                    }
                                 } else {
                                     $dispCode = $rawCode ?: '-';
                                 }
@@ -931,15 +1011,16 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 if (!empty($it['pattern']) && stripos($displayTitle, $it['pattern']) === false) {
                                     $specs[] = 'Pattern: ' . htmlspecialchars($it['pattern']);
                                 }
-                                if (!empty($it['color'])) {
-                                    $specs[] = 'Color: ' . htmlspecialchars(ucwords($it['color']));
+                                $printColor = trim((string)($it['color'] ?? ($variantAttrs['color'] ?? '')));
+                                if ($printColor !== '') {
+                                    $specs[] = 'Color: ' . htmlspecialchars($printColor);
                                 }
-                                if (!empty($it['specification'])) {
-                                    $cleanSpec = trim($it['specification']);
-                                    $colorVal  = trim($it['color'] ?? '');
-                                    $patVal    = trim($it['pattern'] ?? '');
-                                    if (strcasecmp($cleanSpec, $colorVal) !== 0 && strcasecmp($cleanSpec, $patVal) !== 0 && strcasecmp($cleanSpec, $rawName) !== 0) {
-                                        $specs[] = htmlspecialchars($cleanSpec);
+                                $printSize = trim((string)($it['variant_size'] ?? ($it['specification'] ?? '')));
+                                if ($printSize !== '') {
+                                    $colorVal = $printColor;
+                                    $patVal = trim($it['pattern'] ?? '');
+                                    if (strcasecmp($printSize, $colorVal) !== 0 && strcasecmp($printSize, $patVal) !== 0 && strcasecmp($printSize, $rawName) !== 0) {
+                                        $specs[] = 'Size: ' . htmlspecialchars($printSize);
                                     }
                                 }
 
@@ -961,20 +1042,25 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                             <div class="text-muted small mt-1" style="font-size: 0.72rem; line-height: 1.25;"><?= implode(' &bull; ', $specs) ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-center font-monospace small nowrap-num"><?= htmlspecialchars($it['hsn_code'] ?: '-') ?></td>
+                                    <td class="text-center font-monospace small nowrap-num"><?= htmlspecialchars($printHsn !== '' ? $printHsn : '-') ?></td>
                                     <td class="text-center">
-                                        <div class="fw-bold text-dark nowrap-num"><?= (float)$qty ?> <span class="fw-normal text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($unitName) ?></span></div>
+                                        <div class="fw-bold text-dark nowrap-num"><?= (int)$qty ?> <span class="fw-normal text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($unitName) ?></span></div>
                                         <?php if ($wt > 0): ?>
-                                            <div class="text-secondary small mt-0 nowrap-num" style="font-size: 0.70rem;"><?= number_format($wt, 2) ?> kg</div>
+                                            <div class="text-secondary small mt-0 nowrap-num" style="font-size: 0.70rem;"><?= number_format($wt, 2) ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end">
-                                        <div class="fw-semibold text-dark nowrap-num">₹<?= number_format($price, 2) ?></div>
+                                        <div class="fw-semibold text-dark nowrap-num"><?= $printCost > 0 ? '₹' . number_format($printCost, 2) : '-' ?></div>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="fw-semibold text-dark nowrap-num"><?= $price > 0 ? '₹' . number_format($price, 2) : '-' ?></div>
+                                        <?php if ($printMrp > 0): ?>
+                                            <div class="text-muted small nowrap-num" style="font-size: 0.68rem;">MRP: ₹<?= number_format($printMrp, 2) ?></div>
+                                        <?php endif; ?>
                                         <?php if (($it['tax_mode'] ?? '') === 'Include GST'): ?>
-                                            <div class="text-muted small nowrap-num" style="font-size: 0.68rem;">Taxable: ₹<?= number_format($base, 2) ?></div>
-                                            <div class="text-muted" style="font-size: 0.62rem;">(Incl. GST)</div>
+                                            <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Taxable: ₹<?= number_format($base, 2) ?></div>
                                         <?php else: ?>
-                                            <div class="text-muted small nowrap-num" style="font-size: 0.68rem;">Base: ₹<?= number_format($base, 2) ?></div>
+                                            <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Base: ₹<?= number_format($base, 2) ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <?php if ($igstRate > 0 || $igstTax > 0): ?>
@@ -1008,11 +1094,12 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             <tr>
                                 <td colspan="4" class="text-end text-uppercase" style="font-size: 0.75rem;">Totals:</td>
                                 <td class="text-center nowrap-num">
-                                    <div><?= number_format($printQtyTotal, 0) ?> Qty</div>
+                                    <div><?= (int)round($printQtyTotal) ?> Qty</div>
                                     <?php if ($printWtTotal > 0): ?>
-                                        <div class="text-muted fw-normal" style="font-size: 0.70rem;"><?= number_format($printWtTotal, 2) ?> kg</div>
+                                        <div class="text-muted fw-normal" style="font-size: 0.70rem;"><?= number_format($printWtTotal, 2) ?></div>
                                     <?php endif; ?>
                                 </td>
+                                <td class="text-end nowrap-num">-</td>
                                 <td class="text-end nowrap-num">
                                     <div>₹<?= number_format($printBaseTotal, 2) ?></div>
                                     <div class="text-muted fw-normal" style="font-size: 0.65rem;">(Taxable Base)</div>
@@ -1027,7 +1114,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             </tr>
                             <?php if ($printIgstTotal > 0): ?>
                                 <tr>
-                                    <td colspan="6" class="text-end text-uppercase" style="font-size: 0.72rem;">IGST Total:</td>
+                                    <td colspan="7" class="text-end text-uppercase" style="font-size: 0.72rem;">IGST Total:</td>
                                     <td colspan="2" class="text-center nowrap-num">₹<?= number_format($printIgstTotal, 2) ?></td>
                                     <td></td>
                                 </tr>

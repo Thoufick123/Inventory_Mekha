@@ -646,6 +646,7 @@ class PurchaseController extends Controller
                     v.weight AS variant_weight,
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
+                    c.hsn_code AS catalog_hsn,
                     c.name AS catalog_name,
                     cat.name AS catalog_category_name,
                     sub.name AS catalog_subcategory_name,
@@ -962,6 +963,7 @@ class PurchaseController extends Controller
                     v.weight AS variant_weight,
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
+                    c.hsn_code AS catalog_hsn,
                     c.name AS catalog_name
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
@@ -1031,6 +1033,7 @@ class PurchaseController extends Controller
                     v.weight AS variant_weight,
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
+                    c.hsn_code AS catalog_hsn,
                     c.name AS catalog_name
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
@@ -1078,12 +1081,17 @@ class PurchaseController extends Controller
         $itemCsvHeaders = [
             'S.No',
             'Section / Category',
-            'Item Code / Roll No',
+            'Product / Item Code',
             'Item / Product Name',
+            'Color',
+            'Size',
+            'Weight',
             'HSN Code',
             'Quantity',
             'Unit',
-            'Unit Price (INR)',
+            'Purchase Cost (INR)',
+            'Selling Price (INR)',
+            'MRP (INR)',
             'Tax Mode',
             'GST Type',
             'GST Rate (%)',
@@ -1097,7 +1105,7 @@ class PurchaseController extends Controller
         $totalBase = 0.0;
         $totalTax = 0.0;
         $totalNet = 0.0;
-        $totalQty = 0.0;
+        $totalQty = 0;
 
         foreach ($items as $idx => $item) {
             $secType = (string) ($item['section_type'] ?? '');
@@ -1109,6 +1117,11 @@ class PurchaseController extends Controller
                 default => ucfirst(str_replace('_', ' ', $secType ?: 'General'))
             };
 
+            $variantAttrs = !empty($item['variant_attributes']) ? json_decode((string) $item['variant_attributes'], true) : [];
+            if (!is_array($variantAttrs)) {
+                $variantAttrs = [];
+            }
+
             $rawCode = trim((string) ($item['item_code'] ?? ''));
             if ($secType === 'rolls') {
                 $dispCode = ($rawCode !== '' && !preg_match('/^roll/i', $rawCode))
@@ -1117,13 +1130,60 @@ class PurchaseController extends Controller
             } elseif ($secType === 'garment_other') {
                 $dispCode = $rawCode !== '' ? $rawCode : ('Other Supply #' . $secCounters['garment_other']);
             } elseif ($secType === 'finished_goods') {
-                $dispCode = $rawCode !== '' ? $rawCode : ('Finished Good #' . $secCounters['finished_goods']);
+                $rawProductCode = trim((string) ($item['variant_product_code'] ?? ''));
+                if ($rawProductCode === '') {
+                    $rawProductCode = $rawCode;
+                }
+                $variantId = (int) ($item['variant_id'] ?? 0);
+                if (preg_match('/^\d+$/', $rawProductCode)) {
+                    $dispCode = \App\Services\QrService::formatBrandVariantCode($variantId)
+                        ?: ('GRMV' . str_pad($rawProductCode, 3, '0', STR_PAD_LEFT));
+                } else {
+                    $dispCode = $rawProductCode !== ''
+                        ? $rawProductCode
+                        : (\App\Services\QrService::formatBrandVariantCode($variantId) ?: ('Finished Good #' . $secCounters['finished_goods']));
+                }
             } else {
                 $dispCode = $rawCode ?: '-';
             }
 
-            $qty = (float) ($item['qty'] ?? 1);
-            $unitPrice = (float) ($item['unit_price'] ?? 0);
+            $dispColor = trim((string) ($item['color'] ?? ($variantAttrs['color'] ?? '')));
+            $dispSize = trim((string) ($item['variant_size'] ?? ($item['specification'] ?? '')));
+            $dispWeight = 0.0;
+            foreach ([$item['net_weight'] ?? null, $item['variant_weight'] ?? null, $variantAttrs['weight'] ?? null] as $wCand) {
+                if ((float) $wCand > 0) {
+                    $dispWeight = (float) $wCand;
+                    break;
+                }
+            }
+            $dispHsn = trim((string) ($item['hsn_code'] ?? ''));
+            if ($dispHsn === '') {
+                $dispHsn = trim((string) ($item['catalog_hsn'] ?? ($variantAttrs['hsn'] ?? '')));
+            }
+
+            $dispCost = 0.0;
+            foreach ([$item['purchase_cost'] ?? null, $item['variant_cost_price'] ?? null] as $cCand) {
+                if ((float) $cCand > 0) {
+                    $dispCost = (float) $cCand;
+                    break;
+                }
+            }
+            $dispSelling = 0.0;
+            foreach ([$item['selling_price'] ?? null, $item['variant_selling_price'] ?? null, $item['unit_price'] ?? null] as $sCand) {
+                if ((float) $sCand > 0) {
+                    $dispSelling = (float) $sCand;
+                    break;
+                }
+            }
+            $dispMrp = 0.0;
+            foreach ([$item['mrp'] ?? null, $item['variant_mrp'] ?? null] as $mCand) {
+                if ((float) $mCand > 0) {
+                    $dispMrp = (float) $mCand;
+                    break;
+                }
+            }
+
+            $qty = (int) round((float) ($item['qty'] ?? 1));
             $baseVal = (float) ($item['total_price'] ?? 0);
             $taxVal = (float) ($item['tax_amount'] ?? 0);
             $totalVal = $baseVal + $taxVal;
@@ -1139,10 +1199,15 @@ class PurchaseController extends Controller
                 $sectionLabel,
                 $dispCode,
                 $item['item_name'] ?: '-',
-                $item['hsn_code'] ?: '-',
+                $dispColor !== '' ? $dispColor : '-',
+                $dispSize !== '' ? $dispSize : '-',
+                $dispWeight > 0 ? number_format($dispWeight, 2, '.', '') : '-',
+                $dispHsn !== '' ? $dispHsn : '-',
                 $qty,
                 $item['unit'] ?: 'Pcs',
-                number_format($unitPrice, 2, '.', ''),
+                $dispCost > 0 ? number_format($dispCost, 2, '.', '') : '-',
+                $dispSelling > 0 ? number_format($dispSelling, 2, '.', '') : '-',
+                $dispMrp > 0 ? number_format($dispMrp, 2, '.', '') : '-',
                 $item['tax_mode'] ?: 'Exclude GST',
                 $item['gst_type'] ?: 'Exempted',
                 number_format($gstRate, 2, '.', '') . '%',
@@ -1160,7 +1225,12 @@ class PurchaseController extends Controller
             '',
             '',
             '',
-            number_format($totalQty, 2, '.', ''),
+            '',
+            '',
+            '',
+            $totalQty,
+            '',
+            '',
             '',
             '',
             '',
