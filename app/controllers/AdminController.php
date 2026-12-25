@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\DB;
 use App\Core\Auth;
+use App\Core\ModuleGuard;
 use App\Core\ModuleRegistry;
 use App\Models\Concern;
 use App\Models\Asset;
