@@ -780,24 +780,15 @@ function applyConcernView(cid) {
 
     // Populate the selected concern's explicit permissions. The role supplies defaults only.
     const perms = window.concernPerms[cid] || {};
-    const adminMode = isAdminAccessSelected();
-    const optionalIds = adminMode ? getAdminOptionalModuleIds() : [];
     allowed.forEach(mid => {
         const p = perms[mid] || {};
-        const isAdminLocked = adminMode && !optionalIds.includes(mid);
         const map = { view: 'm_view_', add: 'm_add_', edit: 'm_edit_', delete: 'm_delete_', edit_price: 'm_edit_price_' };
         Object.keys(map).forEach(act => {
             const cb = document.getElementById(map[act] + mid);
             if (!cb) return;
-            if (isAdminLocked && act !== 'edit_price') {
-                cb.checked = true;
-                cb.disabled = true;
-                cb.setAttribute('title', 'Always enabled for Admin');
-            } else {
-                cb.disabled = false;
-                cb.checked = isPermissionEnabled(p, act);
-                cb.removeAttribute('title');
-            }
+            cb.disabled = false;
+            cb.checked = isPermissionEnabled(p, act);
+            cb.removeAttribute('title');
         });
     });
 

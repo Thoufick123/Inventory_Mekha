@@ -585,17 +585,17 @@
                 <i class="bi bi-chevron-down arrow-icon"></i>
             </button>
             <div class="collapse <?= $isStaffActive ? 'show' : '' ?>" id="submenuStaff">
-                <?php if ($isSuperAdmin && $selectedConcernId === null): ?>
+                <?php if ($isSuperAdmin && $selectedConcernId === null && \App\Core\Auth::can('admin_concerns', 'view|add|edit|delete')): ?>
                 <a href="<?= \App\Core\Controller::url('/admin/concerns') ?>" class="nav-sublink <?= $isConcernsActive ? 'active' : '' ?>">
                     <span>Concern Management</span>
                 </a>
                 <?php endif; ?>
-                <?php if ($isSuperAdmin || \App\Core\Auth::can('staff', 'view')): ?>
+                <?php if (($isSuperAdmin && !\App\Core\Auth::isRestrictedAdmin()) || \App\Core\Auth::can('staff', 'view|add|edit|delete')): ?>
                 <a href="<?= \App\Core\Controller::url('/m/staff/roles') ?>" class="nav-sublink <?= $isRolesActive ? 'active' : '' ?>">
                     <span>Role Creation</span>
                 </a>
                 <?php endif; ?>
-                <?php if ($isSuperAdmin || \App\Core\Auth::can('staff', 'add')): ?>
+                <?php if (($isSuperAdmin && !\App\Core\Auth::isRestrictedAdmin()) || \App\Core\Auth::can('staff', 'add')): ?>
                 <a href="<?= \App\Core\Controller::url('/m/staff/create') ?>" class="nav-sublink <?= $isAddStaffActive ? 'active' : '' ?>">
                     <span>Add New Staff</span>
                 </a>

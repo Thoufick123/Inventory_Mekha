@@ -840,8 +840,8 @@ class StaffController extends Controller {
                 }
 
                 // Save module-level CRUD permissions (View, Create, Edit, Delete) for this staff account
-                if (!empty($_POST['perms'])) {
-                    $this->persistUserPermissions($userId, (array)$_POST['perms'], $concernIds);
+                if (!empty($_POST['perms']) || $isAdminAccess) {
+                    $this->persistUserPermissions($userId, (array)($_POST['perms'] ?? []), $concernIds);
                 }
             } elseif ($email !== '' && ($passwordHash || $selectedRole || $isAdminAccess)) {
                 $passHash = $passwordHash ?: password_hash('password123', PASSWORD_BCRYPT);
@@ -870,8 +870,8 @@ class StaffController extends Controller {
                 }
 
                 // Save module-level CRUD permissions (View, Create, Edit, Delete) for this staff account
-                if (!empty($_POST['perms'])) {
-                    $this->persistUserPermissions($userId, (array)$_POST['perms'], $concernIds);
+                if (!empty($_POST['perms']) || $isAdminAccess) {
+                    $this->persistUserPermissions($userId, (array)($_POST['perms'] ?? []), $concernIds);
                 }
             }
 
@@ -2429,7 +2429,10 @@ class StaffController extends Controller {
         );
 
         $this->ensureBackupModule();
-        $allMods = DB::fetchAll("SELECT id, code, group_name FROM modules WHERE (is_super_admin_only = 0 AND group_name != 'Super Admin') OR code = 'backup'");
+        $isAdminUser = DB::fetchValue("SELECT concern_id FROM users WHERE id = ?", [$userId]) === null;
+        $allMods = $isAdminUser
+            ? DB::fetchAll("SELECT id, code, group_name, is_super_admin_only FROM modules")
+            : DB::fetchAll("SELECT id, code, group_name, is_super_admin_only FROM modules WHERE (is_super_admin_only = 0 AND group_name != 'Super Admin') OR code = 'backup'");
         $cashModId = null;
         $cashFlowModId = null;
         $dashModId = null;
@@ -2482,11 +2485,11 @@ class StaffController extends Controller {
             }
         }
 
-        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId, $backupModId): array {
+        $clampPerm = static function (int $mid, array $rawPerm, ?array $allowedConcernSet) use ($dashModId, $backupModId, $isAdminUser): array {
             if ($dashModId && $mid === $dashModId) {
                 return [1, 0, 0, 0, 0];
             }
-            if ($backupModId && $mid === $backupModId) {
+            if ($isAdminUser || ($backupModId && $mid === $backupModId)) {
                 $allowedConcernSet = null;
             }
             if ($allowedConcernSet !== null && !isset($allowedConcernSet[$mid])) {

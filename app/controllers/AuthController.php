@@ -8,10 +8,23 @@ use App\Core\Auth;
 use App\Core\DB;
 
 class AuthController extends Controller {
+    private function superAdminHomeRoute(): string {
+        if (Auth::can('admin_dashboard', 'view')) {
+            return '/admin/dashboard';
+        }
+        if (Auth::can('admin_concerns', 'view')) {
+            return '/admin/concerns';
+        }
+        if (Auth::can('staff', 'view')) {
+            return '/m/staff';
+        }
+        return '/system/settings?tab=general';
+    }
+
     public function showLogin(): void {
         if (Auth::check()) {
             if (Auth::isSuperAdmin()) {
-                $this->redirect('/admin/dashboard');
+                $this->redirect($this->superAdminHomeRoute());
             } else {
                 $concerns = Auth::getUserConcerns(Auth::id());
                 if (count($concerns) > 1 && empty(Auth::concernId())) {
@@ -46,7 +59,7 @@ class AuthController extends Controller {
 
             if (Auth::isSuperAdmin()) {
                 $this->flash('success', 'Welcome back, ' . $user['name'] . '!');
-                $this->redirect('/admin/dashboard');
+                $this->redirect($this->superAdminHomeRoute());
             }
 
             // Check how many concerns / shops this person is assigned to
@@ -101,7 +114,7 @@ class AuthController extends Controller {
         }
 
         if (Auth::isSuperAdmin()) {
-            $this->redirect('/admin/dashboard');
+            $this->redirect($this->superAdminHomeRoute());
         }
 
         $userId = Auth::id();

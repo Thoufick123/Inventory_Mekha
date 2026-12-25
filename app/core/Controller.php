@@ -357,8 +357,8 @@ abstract class Controller {
                     ModuleRegistry::merge($databaseModules, true),
                     static function (array $m): bool {
                         $code = (string)($m['code'] ?? '');
-                        if (in_array($code, ['backup', 'printer_config'], true)) {
-                            return Auth::can($code, 'view');
+                        if (Auth::isRestrictedAdmin() || in_array($code, ['backup', 'printer_config'], true)) {
+                            return Auth::can($code, 'view|add|edit|delete');
                         }
                         return true;
                     }

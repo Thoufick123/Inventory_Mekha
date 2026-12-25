@@ -790,27 +790,32 @@ class Auth {
     }
 
     private static function hasExplicitAdminModuleRestriction(string $moduleCode): ?bool {
-        if (!in_array($moduleCode, ['backup', 'printer_config'], true)) {
-            return null;
-        }
-        $uid = self::id();
-        if (!$uid) {
-            return null;
-        }
-        static $hasExplicitRowsCache = [];
-        if (!array_key_exists($uid, $hasExplicitRowsCache)) {
-            $hasExplicitRowsCache[$uid] = (int)DB::fetchValue("SELECT COUNT(*) FROM user_permissions WHERE user_id = ?", [$uid]) > 0;
-        }
-        if (!$hasExplicitRowsCache[$uid]) {
+        if (!self::isRestrictedAdmin()) {
             return null;
         }
         return true;
     }
 
     public static function hasModule(string $moduleCode): bool {
+        if ($moduleCode === 'cash') {
+            $moduleCode = 'cash_flow';
+        }
+        if ($moduleCode === 'variants' || $moduleCode === 'stock_ledger') {
+            $moduleCode = 'stocks';
+        }
         if (self::isSuperAdmin()) {
             if (self::hasExplicitAdminModuleRestriction($moduleCode)) {
                 $uid = self::id();
+                $cid = self::concernId();
+                if ($cid !== null && $cid > 0) {
+                    $val = DB::fetchValue(
+                        "SELECT up.can_view FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ? AND up.concern_id = ? LIMIT 1",
+                        [$uid, $moduleCode, $cid]
+                    );
+                    if ($val !== false && $val !== null) {
+                        return (int)$val === 1;
+                    }
+                }
                 $val = DB::fetchValue(
                     "SELECT MAX(up.can_view) FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ?",
                     [$uid, $moduleCode]
@@ -818,12 +823,6 @@ class Auth {
                 return (int)$val === 1;
             }
             return true;
-        }
-        if ($moduleCode === 'cash') {
-            $moduleCode = 'cash_flow';
-        }
-        if ($moduleCode === 'variants' || $moduleCode === 'stock_ledger') {
-            $moduleCode = 'stocks';
         }
         $mods = $_SESSION['enabled_modules'] ?? [];
         if (in_array($moduleCode, $mods, true)) {
@@ -864,6 +863,12 @@ class Auth {
     }
 
     public static function can(string $moduleCode, string $action = 'view'): bool {
+        if ($moduleCode === 'cash') {
+            $moduleCode = 'cash_flow';
+        }
+        if ($moduleCode === 'variants' || $moduleCode === 'stock_ledger') {
+            $moduleCode = 'stocks';
+        }
         if (self::isSuperAdmin()) {
             if (self::hasExplicitAdminModuleRestriction($moduleCode)) {
                 if (str_contains($action, '|')) {
@@ -875,9 +880,25 @@ class Auth {
                     return false;
                 }
                 $act = strtolower($action);
+                if ($act === 'export') {
+                    return self::can($moduleCode, 'add') || self::can($moduleCode, 'edit');
+                }
+                if ($act === 'edit_price' && !self::can($moduleCode, 'view')) {
+                    return false;
+                }
                 $colMap = ['view' => 'can_view', 'add' => 'can_add', 'create' => 'can_add', 'edit' => 'can_edit', 'update' => 'can_edit', 'delete' => 'can_delete', 'edit_price' => 'can_edit_price'];
                 $col = $colMap[$act] ?? 'can_view';
                 $uid = self::id();
+                $cid = self::concernId();
+                if ($cid !== null && $cid > 0) {
+                    $val = DB::fetchValue(
+                        "SELECT up.{$col} FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ? AND up.concern_id = ? LIMIT 1",
+                        [$uid, $moduleCode, $cid]
+                    );
+                    if ($val !== false && $val !== null) {
+                        return (int)$val === 1;
+                    }
+                }
                 $val = DB::fetchValue(
                     "SELECT MAX(up.{$col}) FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ?",
                     [$uid, $moduleCode]
@@ -885,12 +906,6 @@ class Auth {
                 return (int)$val === 1;
             }
             return true;
-        }
-        if ($moduleCode === 'cash') {
-            $moduleCode = 'cash_flow';
-        }
-        if ($moduleCode === 'variants' || $moduleCode === 'stock_ledger') {
-            $moduleCode = 'stocks';
         }
         if (!self::hasModule($moduleCode)) {
             return false;

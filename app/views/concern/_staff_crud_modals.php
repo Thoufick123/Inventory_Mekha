@@ -742,19 +742,12 @@ function applyEditConcernView(cid) {
         const visible = allowed.includes(mid);
         row.style.display = visible ? '' : 'none';
         if (visible) groupCounts[group] = (groupCounts[group] || 0) + 1;
-        const isAdminLocked = adminMode && !optionalIds.includes(mid);
         ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(action => {
             const checkbox = document.getElementById('edit_m_' + action + '_' + mid);
             if (!checkbox) return;
-            if (isAdminLocked && action !== 'edit_price') {
-                checkbox.checked = true;
-                checkbox.disabled = true;
-                checkbox.setAttribute('title', 'Always enabled for Admin');
-            } else {
-                checkbox.disabled = false;
-                checkbox.checked = !!(permissions[mid] && permissions[mid][action]);
-                checkbox.removeAttribute('title');
-            }
+            checkbox.disabled = false;
+            checkbox.checked = !!(permissions[mid] && permissions[mid][action]);
+            checkbox.removeAttribute('title');
         });
     });
     document.querySelectorAll('#modalEditStaff .matrix-group-header').forEach(header => {

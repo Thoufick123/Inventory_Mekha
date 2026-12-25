@@ -209,6 +209,7 @@ class AdminController extends Controller {
     }
 
     public function dashboard(): void {
+        ModuleGuard::enforce('admin_dashboard', 'view');
         // Scheduled backups are executed via OS scheduler (cron/daily_db_backup.ps1 or cron/backup.php),
         // not synchronously inside Super Admin dashboard HTTP requests.
         $concernsCount = DB::fetchValue("SELECT COUNT(*) FROM concerns WHERE status = 'active'");
@@ -316,6 +317,7 @@ class AdminController extends Controller {
     }
 
     public function concerns(): void {
+        ModuleGuard::enforce('admin_concerns', 'view');
         $this->ensureSchema();
         $concerns = DB::fetchAll(
             "SELECT c.id, c.code, c.name, c.email, c.phone, c.address, c.gstin, c.logo, c.status, c.created_at,
@@ -368,6 +370,7 @@ class AdminController extends Controller {
     }
 
     public function storeConcern(): void {
+        ModuleGuard::enforce('admin_concerns', 'add');
         $this->ensureSchema();
         $this->validateCsrf();
         $this->syncMasterModules();
@@ -621,6 +624,7 @@ class AdminController extends Controller {
     }
 
     public function toggleModule(): void {
+        ModuleGuard::enforce('admin_concerns', 'edit');
         $this->validateCsrf();
 
         $concernId = (int)($_POST['concern_id'] ?? 0);
@@ -643,6 +647,7 @@ class AdminController extends Controller {
     }
 
     public function updateConcern(): void {
+        ModuleGuard::enforce('admin_concerns', 'edit');
         $this->ensureSchema();
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
@@ -875,6 +880,7 @@ class AdminController extends Controller {
     }
 
     public function deleteConcern(): void {
+        ModuleGuard::enforce('admin_concerns', 'delete');
         $this->validateCsrf();
         $id = (int)($_POST['id'] ?? 0);
         $concern = DB::fetch("SELECT * FROM concerns WHERE id = ?", [$id]);
@@ -2018,22 +2024,27 @@ class AdminController extends Controller {
     }
 
     public function exportCenter(): void {
+        ModuleGuard::enforce('export_center', 'view');
         (new ExportController())->index(true);
     }
 
     public function exportCenterCounts(): void {
+        ModuleGuard::enforce('export_center', 'view');
         (new ExportController())->ajaxConcernSummary(true);
     }
 
     public function previewExportCenter(): void {
+        ModuleGuard::enforce('export_center', 'view');
         (new ExportController())->preview(true);
     }
 
     public function downloadExportCenter(): void {
+        ModuleGuard::enforce('export_center', 'view');
         (new ExportController())->download(true);
     }
 
     public function exportReports(): void {
+        ModuleGuard::enforce('admin_dashboard', 'export');
         $format            = strtolower(trim($_GET['format'] ?? 'excel'));
         $period            = trim($_GET['period'] ?? 'all');
         $singleDate        = trim($_GET['single_date'] ?? '');
@@ -2208,6 +2219,7 @@ class AdminController extends Controller {
     }
 
     public function exportConcerns(): void {
+        ModuleGuard::enforce('admin_concerns', 'export');
         $format = strtolower($_GET['format'] ?? 'excel');
         $period = $_GET['period'] ?? 'all';
         $singleDate = $_GET['single_date'] ?? null;
@@ -2278,6 +2290,7 @@ class AdminController extends Controller {
     }
 
     public function downloadConcernDossier(): void {
+        ModuleGuard::enforce('admin_concerns', 'view');
         $id = (int)($_GET['id'] ?? 0);
         $format = strtolower(trim($_GET['format'] ?? 'pdf'));
 
@@ -2804,6 +2817,7 @@ class AdminController extends Controller {
     }
 
     public function downloadConcernTemplate(): void {
+        ModuleGuard::enforce('admin_concerns', 'view');
         $format = strtolower(trim($_GET['format'] ?? 'excel'));
 
         $headers = [

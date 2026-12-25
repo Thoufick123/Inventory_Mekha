@@ -13,6 +13,10 @@ class PrinterConfigController extends Controller
     {
         if ($isAdminScope) {
             ModuleGuard::enforceSuperAdmin();
+            if (\App\Core\Auth::isRestrictedAdmin()) {
+                ModuleGuard::enforce('printer_config', 'view');
+            }
+            return;
         }
         ModuleGuard::enforceAny([
             'label_generation',

@@ -14,12 +14,12 @@ class ModuleGuard {
             exit;
         }
 
-        // If user is super admin, check if trying to access super admin module
-        if (Auth::isSuperAdmin()) {
+        // If user is unrestricted super admin, allow all modules
+        if (Auth::isSuperAdmin() && !Auth::isRestrictedAdmin()) {
             return;
         }
 
-        // For concern users:
+        // For concern users (or restricted admins):
         // 1. Check if concern has this module enabled
         if (!Auth::hasModule($moduleCode)) {
             http_response_code(403);
@@ -46,7 +46,7 @@ class ModuleGuard {
             exit;
         }
 
-        if (Auth::isSuperAdmin()) {
+        if (Auth::isSuperAdmin() && !Auth::isRestrictedAdmin()) {
             return;
         }
 
