@@ -199,6 +199,19 @@ class ExportCenterService {
                 'is_snapshot'      => false,
                 'supports_variant' => true,
             ],
+            'stock_opening_closing' => [
+                'title'            => 'Stock Opening & Closing Analysis',
+                'group'            => 'ANALYSIS REPORTS',
+                'icon'             => 'bi-clipboard2-data',
+                'module_code'      => 'stocks',
+                'description'      => 'Stock-wise opening count, inward, outward & closing count analysis with valuation for the selected period.',
+                'table'            => 'stock_ledger',
+                'date_col'         => 'created_at',
+                'is_datetime'      => true,
+                'unit_col'         => 'location',
+                'is_snapshot'      => false,
+                'supports_variant' => true,
+            ],
             'concern_damage' => [
                 'title'            => 'Concern Damages',
                 'group'            => 'MODULES',
@@ -253,7 +266,7 @@ class ExportCenterService {
             ],
             'profit_loss' => [
                 'title'            => 'Profit and Loss',
-                'group'            => 'MODULES',
+                'group'            => 'ANALYSIS REPORTS',
                 'icon'             => 'bi-graph-up-arrow',
                 'module_code'      => 'billing',
                 'description'      => 'Concern-wise and consolidated batch profit, realized sales, and paid/pending operating expenses.',
@@ -319,7 +332,7 @@ class ExportCenterService {
             ],
             'outward_vs_inward' => [
                 'title'            => 'Outward vs Inward',
-                'group'            => 'MODULES',
+                'group'            => 'ANALYSIS REPORTS',
                 'icon'             => 'bi-arrow-left-right',
                 'module_code'      => 'outward',
                 'alt_module_codes' => ['inward'],
@@ -680,7 +693,6 @@ class ExportCenterService {
             'fabric_rolls',
             'cutting_outwards',
             'wastage_sales',
-            'outward_vs_inward',
             'admin_concerns',
         ];
 
@@ -736,7 +748,7 @@ class ExportCenterService {
         }
 
         $ordered = [];
-        foreach (['SUPER ADMIN', 'PURCHASE', 'PRODUCTION', 'MODULES', 'STAFF'] as $groupOrderName) {
+        foreach (['SUPER ADMIN', 'PURCHASE', 'PRODUCTION', 'MODULES', 'ANALYSIS REPORTS', 'STAFF'] as $groupOrderName) {
             if (!empty($grouped[$groupOrderName])) {
                 $ordered[$groupOrderName] = $grouped[$groupOrderName];
                 unset($grouped[$groupOrderName]);
@@ -1541,6 +1553,161 @@ class ExportCenterService {
                          $w ORDER BY sl.id DESC",
                         $p
                     );
+                }
+                break;
+
+            case 'stock_opening_closing':
+                $hasStart = trim($startDate) !== '';
+                $hasEnd = trim($endDate) !== '';
+                $startDt = $hasStart ? ($startDate . ' 00:00:00') : '';
+                $endDt = $hasEnd ? ($endDate . ' 23:59:59') : date('Y-m-d 23:59:59');
+
+                $extraConds = [];
+                $extraParams = [];
+                if (!empty($stockFilters['category_id'])) {
+                    $extraConds[] = 'COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0)) = ?';
+                    $extraParams[] = (int)$stockFilters['category_id'];
+                }
+                if (!empty($stockFilters['subcategory_id'])) {
+                    $extraConds[] = 'COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0)) = ?';
+                    $extraParams[] = (int)$stockFilters['subcategory_id'];
+                }
+                if (!empty($stockFilters['sub_sub_category_id'])) {
+                    $extraConds[] = 'COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0)) = ?';
+                    $extraParams[] = (int)$stockFilters['sub_sub_category_id'];
+                }
+                if (!empty($stockFilters['variant_id'])) {
+                    $extraConds[] = 'sl.variant_id = ?';
+                    $extraParams[] = (int)$stockFilters['variant_id'];
+                }
+                $extraConds[] = "COALESCE(sl.location, '') NOT LIKE 'IN_TRANSIT:%'";
+                [$w, $wParams] = self::buildWhere('sl.concern_id', null, true, '', '', $concernIds, 'location', $unitIds, $extraConds);
+
+                $billingRefs = "('Billing', 'Billing Edit Reversal', 'Billing Void Reversal')";
+                $productAddingRefs = "('Purchase Inward Item', 'Product Adding', 'Stock Details Edit')";
+                $ocJoins = "
+                         JOIN variants v ON sl.variant_id = v.id
+                         LEFT JOIN catalogs cat ON v.catalog_id = cat.id
+                         LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(v.sub_sub_category_id, 0), NULLIF(cat.sub_sub_category_id, 0))
+                         LEFT JOIN subcategories sub ON sub.id = COALESCE(NULLIF(v.subcategory_id, 0), NULLIF(cat.subcategory_id, 0), NULLIF(ssc.subcategory_id, 0))
+                         LEFT JOIN categories c_cat ON c_cat.id = COALESCE(NULLIF(v.category_id, 0), NULLIF(cat.category_id, 0), NULLIF(sub.category_id, 0))
+                         LEFT JOIN concerns c ON sl.concern_id = c.id";
+
+                $baseConds = $extraConds;
+                $baseParams = array_merge($wParams, $extraParams);
+
+                // 1. Opening balance per concern strictly before startDate
+                $openingByConcern = [];
+                if ($hasStart) {
+                    $openW = ($w !== '' ? ($w . ' AND ') : 'WHERE ') . 'sl.created_at < ?';
+                    $openRows = DB::fetchAll(
+                        "SELECT sl.concern_id,
+                                c.name AS concern,
+                                COALESCE(SUM(sl.qty_in - sl.qty_out), 0) AS opening_qty,
+                                COALESCE(SUM((sl.qty_in - sl.qty_out) * COALESCE(NULLIF(v.cost_price, 0), v.price, 0)), 0) AS opening_cost_value,
+                                COALESCE(SUM((sl.qty_in - sl.qty_out) * COALESCE(v.price, 0)), 0) AS opening_selling_value
+                         FROM stock_ledger sl
+                         $ocJoins
+                         $openW
+                         GROUP BY sl.concern_id, c.name",
+                        array_merge($baseParams, [$startDt])
+                    );
+                    foreach ($openRows as $or) {
+                        $openingByConcern[(int)$or['concern_id']] = [
+                            'concern'               => (string)($or['concern'] ?? ''),
+                            'qty'                   => (float)$or['opening_qty'],
+                            'cost_value'            => (float)$or['opening_cost_value'],
+                            'selling_value'         => (float)$or['opening_selling_value'],
+                        ];
+                    }
+                }
+
+                // 2. Date-wise movements within [startDate, endDate]
+                $dailyWhereParts = [];
+                $dailyParams = $baseParams;
+                if ($hasStart) {
+                    $dailyWhereParts[] = 'sl.created_at >= ?';
+                    $dailyParams[] = $startDt;
+                }
+                if ($hasEnd) {
+                    $dailyWhereParts[] = 'sl.created_at <= ?';
+                    $dailyParams[] = $endDt;
+                }
+                $dailyW = $w;
+                if (!empty($dailyWhereParts)) {
+                    $dailyW = ($dailyW !== '' ? ($dailyW . ' AND ') : 'WHERE ') . implode(' AND ', $dailyWhereParts);
+                }
+
+                $dailyRows = DB::fetchAll(
+                    "SELECT sl.concern_id,
+                            c.name AS concern,
+                            DATE(sl.created_at) AS tx_date,
+                            COALESCE(SUM(CASE WHEN COALESCE(sl.ref_module, '') IN {$productAddingRefs} THEN sl.qty_in ELSE 0 END), 0) AS added_stock,
+                            COALESCE(SUM(CASE WHEN COALESCE(sl.ref_module, '') NOT IN {$billingRefs} AND COALESCE(sl.ref_module, '') NOT IN {$productAddingRefs} THEN sl.qty_in ELSE 0 END), 0) AS inward_items,
+                            COALESCE(SUM(CASE WHEN COALESCE(sl.ref_module, '') IN {$billingRefs} THEN (sl.qty_out - sl.qty_in) ELSE 0 END), 0) AS billed_items,
+                            COALESCE(SUM(CASE WHEN COALESCE(sl.ref_module, '') NOT IN {$billingRefs} AND COALESCE(sl.ref_module, '') NOT IN {$productAddingRefs} THEN sl.qty_out ELSE 0 END), 0) AS outward_items,
+                            COALESCE(SUM(CASE WHEN COALESCE(sl.ref_module, '') IN {$productAddingRefs} THEN sl.qty_out ELSE 0 END), 0) AS added_out,
+                            COALESCE(SUM((sl.qty_in - sl.qty_out) * COALESCE(NULLIF(v.cost_price, 0), v.price, 0)), 0) AS net_cost_value,
+                            COALESCE(SUM((sl.qty_in - sl.qty_out) * COALESCE(v.price, 0)), 0) AS net_selling_value
+                     FROM stock_ledger sl
+                     $ocJoins
+                     $dailyW
+                     GROUP BY sl.concern_id, c.name, DATE(sl.created_at)
+                     ORDER BY c.name ASC, tx_date ASC",
+                    $dailyParams
+                );
+
+                $grain = 'Date-wise Stock Opening & Closing Count';
+                $headers = [
+                    'Date', 'Concern', 'Opening Stock', 'Added Stock', 'Inward Items', 'Billed Items',
+                    'Outward Items', 'Net Change', 'Closing Stock',
+                    'Opening Cost Value', 'Closing Cost Value', 'Closing Selling Value'
+                ];
+
+                $running = $openingByConcern;
+                $rows = [];
+                foreach ($dailyRows as $dr) {
+                    $cidKey = (int)$dr['concern_id'];
+                    if (!isset($running[$cidKey])) {
+                        $running[$cidKey] = [
+                            'concern'       => (string)($dr['concern'] ?? ''),
+                            'qty'           => 0.0,
+                            'cost_value'    => 0.0,
+                            'selling_value' => 0.0,
+                        ];
+                    }
+                    $openQty = $running[$cidKey]['qty'];
+                    $openCost = $running[$cidKey]['cost_value'];
+                    $openSell = $running[$cidKey]['selling_value'];
+
+                    $addedStock = (float)$dr['added_stock'];
+                    $inItems = (float)$dr['inward_items'];
+                    $billedItems = (float)$dr['billed_items'];
+                    $outItems = (float)$dr['outward_items'] + (float)$dr['added_out'];
+                    $netChange = $addedStock + $inItems - $billedItems - $outItems;
+                    $closeQty = $openQty + $netChange;
+
+                    $closeCost = $openCost + (float)$dr['net_cost_value'];
+                    $closeSell = $openSell + (float)$dr['net_selling_value'];
+
+                    $running[$cidKey]['qty'] = $closeQty;
+                    $running[$cidKey]['cost_value'] = $closeCost;
+                    $running[$cidKey]['selling_value'] = $closeSell;
+
+                    $rows[] = [
+                        'date'                  => (string)$dr['tx_date'],
+                        'concern'               => (string)($dr['concern'] ?? ''),
+                        'opening_stock'         => number_format($openQty, 2, '.', ''),
+                        'added_stock'           => number_format($addedStock, 2, '.', ''),
+                        'inward_items'          => number_format($inItems, 2, '.', ''),
+                        'billed_items'          => number_format($billedItems, 2, '.', ''),
+                        'outward_items'         => number_format($outItems, 2, '.', ''),
+                        'net_change'            => number_format($netChange, 2, '.', ''),
+                        'closing_stock'         => number_format($closeQty, 2, '.', ''),
+                        'opening_cost_value'    => number_format($openCost, 2, '.', ''),
+                        'closing_cost_value'    => number_format($closeCost, 2, '.', ''),
+                        'closing_selling_value' => number_format($closeSell, 2, '.', ''),
+                    ];
                 }
                 break;
 

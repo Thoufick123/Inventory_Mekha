@@ -58,6 +58,19 @@ class AuditLog {
         if (!$route) {
             return null;
         }
+        $clean = strtolower($route);
+        if (str_contains($clean, '/export-center')) {
+            return 'export_center';
+        }
+        if (str_contains($clean, '/printer-config')) {
+            return 'printer_config';
+        }
+        if (str_contains($clean, '/system/backup')) {
+            return 'backup';
+        }
+        if (str_contains($clean, '/system/settings')) {
+            return 'system_settings';
+        }
         if (preg_match('#^/(?:m|production|admin|warehouse)/([a-z0-9_-]+)#i', $route, $m)) {
             return strtolower(str_replace('-', '_', $m[1]));
         }
@@ -72,14 +85,33 @@ class AuditLog {
             return;
         }
         $lowerUri = strtolower($uri);
+        $inferredModule = self::inferModuleFromRoute($uri);
+        $effectiveModule = ($moduleCode && $moduleCode !== 'super_admin') ? $moduleCode : ($inferredModule ?: ($moduleCode ?: 'system'));
+
         $action = 'ACTION';
         if (str_contains($lowerUri, 'delete') || str_contains($lowerUri, 'remove')) {
             $action = 'DELETE';
         } elseif (str_contains($lowerUri, 'cancel') || str_contains($lowerUri, 'void')) {
-            $action = 'CANCEL';
-        } elseif (str_contains($lowerUri, 'update') || str_contains($lowerUri, 'edit')) {
+            $action = 'VOID';
+        } elseif (str_contains($lowerUri, 'preview')) {
+            $action = 'EXPORT_PREVIEW';
+        } elseif (str_contains($lowerUri, 'download') || str_contains($lowerUri, 'export')) {
+            $action = 'EXPORT_DOWNLOAD';
+        } elseif (str_contains($lowerUri, 'restore')) {
+            $action = 'RESTORE';
+        } elseif (str_contains($lowerUri, 'reset')) {
+            $action = 'RESET';
+        } elseif (str_contains($lowerUri, 'toggle')) {
+            $action = 'TOGGLE';
+        } elseif (str_contains($lowerUri, 'activate')) {
+            $action = 'ACTIVATE';
+        } elseif (str_contains($lowerUri, 'assign')) {
+            $action = 'ASSIGN';
+        } elseif (str_contains($lowerUri, 'generate')) {
+            $action = 'GENERATE';
+        } elseif (str_contains($lowerUri, 'update') || str_contains($lowerUri, 'edit') || str_contains($lowerUri, 'save')) {
             $action = 'UPDATE';
-        } elseif (str_contains($lowerUri, 'store') || str_contains($lowerUri, 'create') || str_contains($lowerUri, 'add')) {
+        } elseif (str_contains($lowerUri, 'store') || str_contains($lowerUri, 'create') || str_contains($lowerUri, 'add') || str_contains($lowerUri, 'import')) {
             $action = 'CREATE';
         } elseif (str_contains($lowerUri, 'approve') || str_contains($lowerUri, 'complete')) {
             $action = 'APPROVE';
@@ -99,7 +131,18 @@ class AuditLog {
                     $sanitizedPost[$k] = mb_strlen($str) > 200 ? mb_substr($str, 0, 200) . '...' : $str;
                 }
             } elseif (is_array($v)) {
-                $sanitizedPost[$k] = '[' . count($v) . ' items]';
+                $flat = [];
+                foreach ($v as $item) {
+                    if (is_scalar($item) && trim((string)$item) !== '') {
+                        $flat[] = trim((string)$item);
+                    }
+                    if (count($flat) >= 10) {
+                        break;
+                    }
+                }
+                $sanitizedPost[$k] = !empty($flat)
+                    ? implode(', ', $flat) . (count($v) > count($flat) ? ' (+' . (count($v) - count($flat)) . ' more)' : '')
+                    : ('[' . count($v) . ' items]');
             }
             if (count($sanitizedPost) >= 15) {
                 break;
@@ -107,17 +150,16 @@ class AuditLog {
         }
 
         $rowId = !empty($_POST['id']) && is_numeric($_POST['id']) ? (int)$_POST['id'] : null;
-        $tableName = $moduleCode ?: (self::inferModuleFromRoute($uri) ?: 'system');
         self::record(
             Auth::concernId(),
-            $tableName,
+            $effectiveModule,
             $rowId,
             $action,
             null,
             !empty($sanitizedPost) ? $sanitizedPost : ['route' => $uri],
             null,
             Auth::id(),
-            $moduleCode
+            $effectiveModule
         );
     }
 

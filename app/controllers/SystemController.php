@@ -2,10 +2,13 @@
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\DB;
 use App\Core\ModuleGuard;
+use App\Services\AuditLog;
 use App\Services\BackupService;
+use App\Services\CashService;
 use App\Services\NumberSeries;
 use App\Services\SettingsService;
 use Throwable;
@@ -15,7 +18,7 @@ class SystemController extends Controller
     public function settings(): void
     {
         $tab = strtolower(trim((string)($_GET['tab'] ?? 'general')));
-        if (!in_array($tab, ['general', 'pos', 'theme', 'backup'], true)) {
+        if (!in_array($tab, ['general', 'pos', 'theme', 'cash_flow', 'backup'], true)) {
             $tab = 'general';
         }
         if ($tab === 'backup') {
@@ -25,6 +28,7 @@ class SystemController extends Controller
             'general'   => 'System Settings',
             'pos'       => 'POS & Receipt Settings',
             'theme'     => 'Theme Settings',
+            'cash_flow' => 'Cash & Flow Amount Corrections',
             'backup'    => 'Backup',
         ];
         $businessYearInfo = NumberSeries::getBusinessYearInfo();
@@ -44,18 +48,203 @@ class SystemController extends Controller
         } catch (Throwable $e) {
             $billSeriesRows = [];
         }
+        $cashAccounts = [];
+        $openShifts = [];
+        $recentCashCorrections = [];
+        if ($tab === 'cash_flow') {
+            try {
+                $cashAccounts = DB::fetchAll(
+                    "SELECT ca.id, ca.concern_id, ca.name, ca.account_type, ca.account_number, ca.balance, ca.status,
+                            c.name AS concern_name, c.code AS concern_code
+                     FROM cash_accounts ca
+                     JOIN concerns c ON c.id = ca.concern_id
+                     WHERE c.status = 'active' AND ca.status = 'active'
+                     ORDER BY c.name ASC, ca.id ASC"
+                );
+                $openShifts = DB::fetchAll(
+                    "SELECT cs.id, cs.concern_id, cs.shift_no, cs.status, cs.starting_float, cs.closing_float, cs.expected_closing_float, cs.variance, cs.opened_at, cs.closed_at,
+                            u.name AS staff_name, c.name AS concern_name, c.code AS concern_code
+                     FROM cashier_shifts cs
+                     JOIN concerns c ON c.id = cs.concern_id
+                     LEFT JOIN users u ON u.id = cs.user_id
+                     INNER JOIN (
+                         SELECT concern_id,
+                                COALESCE(
+                                    MAX(CASE WHEN status = 'open' THEN id END),
+                                    MAX(id)
+                                ) AS latest_shift_id
+                         FROM cashier_shifts
+                         GROUP BY concern_id
+                     ) latest ON latest.latest_shift_id = cs.id
+                     WHERE c.status = 'active'
+                     ORDER BY c.name ASC"
+                );
+                $recentCashCorrections = DB::fetchAll(
+                    "SELECT ct.id, ct.txn_date, ct.type, ct.amount, ct.description, ct.created_at,
+                            ca.name AS account_name, c.name AS concern_name, u.name AS created_by_name
+                     FROM cash_transactions ct
+                     JOIN cash_accounts ca ON ca.id = ct.account_id
+                     JOIN concerns c ON c.id = ct.concern_id
+                     LEFT JOIN users u ON u.id = ct.created_by
+                     WHERE ct.ref_module = 'Cash Flow Correction'
+                     ORDER BY ct.id DESC
+                     LIMIT 15"
+                );
+            } catch (Throwable $e) {
+                $cashAccounts = [];
+                $openShifts = [];
+                $recentCashCorrections = [];
+            }
+        }
         $this->render('system/settings', [
-            'pageTitle'        => $tabTitles[$tab] ?? 'System Settings',
-            'currentModule'    => 'system_settings',
-            'activeTab'        => $tab,
-            'settingsData'     => SettingsService::all(),
-            'themePresets'     => SettingsService::presets(),
-            'backupSettings'   => BackupService::settings(),
-            'backupArchives'   => BackupService::listArchives(),
-            'resetConcerns'    => BackupService::resettableConcerns(),
-            'businessYearInfo' => $businessYearInfo,
-            'billSeriesRows'   => $billSeriesRows,
+            'pageTitle'             => $tabTitles[$tab] ?? 'System Settings',
+            'currentModule'         => 'system_settings',
+            'activeTab'             => $tab,
+            'settingsData'          => SettingsService::all(),
+            'themePresets'          => SettingsService::presets(),
+            'backupSettings'        => BackupService::settings(),
+            'backupArchives'        => BackupService::listArchives(),
+            'resetConcerns'         => BackupService::resettableConcerns(),
+            'businessYearInfo'      => $businessYearInfo,
+            'billSeriesRows'        => $billSeriesRows,
+            'cashAccounts'          => $cashAccounts,
+            'openShifts'            => $openShifts,
+            'recentCashCorrections' => $recentCashCorrections,
         ]);
+    }
+
+    public function saveCashCorrection(): void
+    {
+        $this->validateCsrf();
+        $reason = trim((string)($_POST['correction_reason'] ?? ''));
+        if ($reason === '') {
+            $reason = 'Manual Cash & Flow balance correction from Settings';
+        }
+        $reason = mb_substr($reason, 0, 220);
+
+        $accountTargets = (array)($_POST['account_balance'] ?? []);
+        $shiftTargets = (array)($_POST['shift_float'] ?? []);
+        $shiftClosingTargets = (array)($_POST['shift_closing_float'] ?? []);
+
+        $updatedAccounts = 0;
+        $updatedShifts = 0;
+
+        DB::beginTransaction();
+        try {
+            foreach ($accountTargets as $accIdRaw => $targetRaw) {
+                $accId = (int)$accIdRaw;
+                if ($accId <= 0 || $targetRaw === '' || !is_numeric($targetRaw)) {
+                    continue;
+                }
+                $acc = DB::fetch(
+                    "SELECT id, concern_id, name, balance FROM cash_accounts WHERE id = ? FOR UPDATE",
+                    [$accId]
+                );
+                if (!$acc) {
+                    continue;
+                }
+                $currentBalance = round((float)$acc['balance'], 2);
+                $targetBalance = round((float)$targetRaw, 2);
+                $diff = round($targetBalance - $currentBalance, 2);
+                if (abs($diff) < 0.01) {
+                    continue;
+                }
+
+                $type = $diff > 0 ? 'credit' : 'debit';
+                $desc = $reason . ' (' . number_format($currentBalance, 2, '.', '') . ' -> ' . number_format($targetBalance, 2, '.', '') . ')';
+                CashService::postTransaction(
+                    (int)$acc['concern_id'],
+                    $accId,
+                    date('Y-m-d'),
+                    $type,
+                    abs($diff),
+                    'Cash Flow Correction',
+                    $accId,
+                    $desc,
+                    Auth::id()
+                );
+                AuditLog::record(
+                    (int)$acc['concern_id'],
+                    'cash_accounts',
+                    $accId,
+                    'CASH_FLOW_CORRECTION',
+                    ['balance' => $currentBalance, 'account' => $acc['name']],
+                    ['balance' => $targetBalance, 'diff' => $diff, 'reason' => $reason],
+                    $desc
+                );
+                $updatedAccounts++;
+            }
+
+            $allShiftIds = array_unique(array_merge(array_keys($shiftTargets), array_keys($shiftClosingTargets)));
+            foreach ($allShiftIds as $shiftIdRaw) {
+                $shiftId = (int)$shiftIdRaw;
+                if ($shiftId <= 0) {
+                    continue;
+                }
+                $shift = DB::fetch(
+                    "SELECT id, concern_id, shift_no, status, starting_float, closing_float, expected_closing_float, variance FROM cashier_shifts WHERE id = ? FOR UPDATE",
+                    [$shiftId]
+                );
+                if (!$shift) {
+                    continue;
+                }
+
+                $oldStart = round((float)$shift['starting_float'], 2);
+                $newStart = isset($shiftTargets[$shiftIdRaw]) && $shiftTargets[$shiftIdRaw] !== '' && is_numeric($shiftTargets[$shiftIdRaw])
+                    ? max(0.0, round((float)$shiftTargets[$shiftIdRaw], 2))
+                    : $oldStart;
+
+                $isClosed = ($shift['status'] === 'closed');
+                $oldClose = $shift['closing_float'] !== null ? round((float)$shift['closing_float'], 2) : null;
+                $newClose = $oldClose;
+                if ($isClosed && isset($shiftClosingTargets[$shiftIdRaw]) && $shiftClosingTargets[$shiftIdRaw] !== '' && is_numeric($shiftClosingTargets[$shiftIdRaw])) {
+                    $newClose = max(0.0, round((float)$shiftClosingTargets[$shiftIdRaw], 2));
+                }
+
+                $startChanged = abs($newStart - $oldStart) >= 0.01;
+                $closeChanged = $isClosed && $newClose !== null && ($oldClose === null || abs($newClose - $oldClose) >= 0.01);
+                if (!$startChanged && !$closeChanged) {
+                    continue;
+                }
+
+                if ($isClosed && $newClose !== null) {
+                    $expectedClose = $shift['expected_closing_float'] !== null ? (float)$shift['expected_closing_float'] : $newClose;
+                    $newVariance = round($newClose - $expectedClose, 2);
+                    DB::query(
+                        "UPDATE cashier_shifts SET starting_float = ?, closing_float = ?, variance = ?, is_float_modified = 1 WHERE id = ?",
+                        [$newStart, $newClose, $newVariance, $shiftId]
+                    );
+                } else {
+                    DB::query(
+                        "UPDATE cashier_shifts SET starting_float = ?, is_float_modified = 1 WHERE id = ?",
+                        [$newStart, $shiftId]
+                    );
+                }
+
+                AuditLog::record(
+                    (int)$shift['concern_id'],
+                    'cashier_shifts',
+                    $shiftId,
+                    'SHIFT_AMOUNT_CORRECTION',
+                    ['shift_no' => $shift['shift_no'], 'status' => $shift['status'], 'starting_float' => $oldStart, 'closing_float' => $oldClose],
+                    ['starting_float' => $newStart, 'closing_float' => $newClose, 'reason' => $reason],
+                    "Shift {$shift['shift_no']} ({$shift['status']}) corrected: {$reason}"
+                );
+                $updatedShifts++;
+            }
+
+            DB::commit();
+            if ($updatedAccounts === 0 && $updatedShifts === 0) {
+                $this->flash('info', 'No balance or float changes were detected.');
+            } else {
+                $this->flash('success', "Applied {$updatedAccounts} account balance correction(s) and {$updatedShifts} open shift float correction(s).");
+            }
+        } catch (Throwable $e) {
+            DB::rollBack();
+            $this->flash('error', 'Failed to apply cash & flow correction: ' . $e->getMessage());
+        }
+
+        $this->redirect('/system/settings?tab=cash_flow');
     }
 
     public function saveSettings(): void

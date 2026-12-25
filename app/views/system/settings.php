@@ -54,6 +54,11 @@ $formatLabels = [
                 </a>
             </li>
             <li class="nav-item" role="presentation">
+                <a class="nav-link <?= $activeTab === 'cash_flow' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=cash_flow') ?>">
+                    <i class="bi bi-cash-coin me-1"></i> Cash &amp; Flow Corrections
+                </a>
+            </li>
+            <li class="nav-item" role="presentation">
                 <a class="nav-link <?= $activeTab === 'backup' ? 'active fw-semibold' : '' ?>" href="<?= \App\Core\Controller::url('/system/settings?tab=backup') ?>">
                     <i class="bi bi-cloud-arrow-down me-1"></i> Data Backup
                 </a>
@@ -554,6 +559,178 @@ $formatLabels = [
     })();
     </script>
 
+    <?php elseif ($activeTab === 'cash_flow'): ?>
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-3">
+            <h6 class="mb-0 fw-bold"><i class="bi bi-cash-coin text-primary me-1"></i> Cash &amp; Flow Amount Corrections</h6>
+            <small class="text-muted">Dynamically adjust cash/bank account balances and open cashier shift floats. Every adjustment posts an audited ledger entry in Cash &amp; Cash Flow.</small>
+        </div>
+        <form method="post" action="<?= \App\Core\Controller::url('/system/settings/cash-correction') ?>" class="card-body">
+            <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold" for="cfgCashCorrectionReason">Correction Reason / Note</label>
+                <input type="text" class="form-control" id="cfgCashCorrectionReason" name="correction_reason" maxlength="220" placeholder="e.g. Opening cash reconciliation / Bank settlement adjustment">
+            </div>
+
+            <div class="fw-semibold small text-uppercase text-secondary mb-2">1. Cash &amp; Bank Account Balances</div>
+            <div class="table-responsive border rounded mb-4">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Concern</th>
+                            <th>Account</th>
+                            <th>Type</th>
+                            <th class="text-end">Current Balance</th>
+                            <th style="width: 190px;">Corrected Balance</th>
+                            <th class="text-end">Adjustment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($cashAccounts)): ?>
+                            <tr><td colspan="6" class="text-center text-muted py-3">No active cash or bank accounts found.</td></tr>
+                        <?php else: ?>
+                            <?php foreach ($cashAccounts as $acc): ?>
+                                <?php $bal = (float)$acc['balance']; ?>
+                                <tr class="cash-corr-row" data-current="<?= number_format($bal, 2, '.', '') ?>">
+                                    <td class="fw-semibold"><?= $escape($acc['concern_name']) ?> <span class="text-muted small font-monospace">(<?= $escape($acc['concern_code']) ?>)</span></td>
+                                    <td><?= $escape($acc['name']) ?></td>
+                                    <td><span class="badge bg-light text-dark border text-uppercase"><?= $escape($acc['account_type']) ?></span></td>
+                                    <td class="text-end font-monospace fw-semibold">₹<?= number_format($bal, 2) ?></td>
+                                    <td>
+                                        <input type="number" step="0.01" class="form-control form-control-sm font-monospace cash-corr-input" name="account_balance[<?= (int)$acc['id'] ?>]" value="<?= number_format($bal, 2, '.', '') ?>">
+                                    </td>
+                                    <td class="text-end"><span class="badge bg-light text-muted border cash-corr-diff">No change</span></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <?php if (!empty($openShifts)): ?>
+            <div class="fw-semibold small text-uppercase text-secondary mb-2">2. Cashier Shift Starting &amp; Closing Float (Open &amp; Closed Shifts)</div>
+            <div class="table-responsive border rounded mb-4">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Concern</th>
+                            <th>Shift No.</th>
+                            <th>Status</th>
+                            <th>Staff</th>
+                            <th style="width: 170px;">Starting Float</th>
+                            <th style="width: 170px;">Closing Float</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($openShifts as $sh): ?>
+                            <?php
+                            $fl = (float)$sh['starting_float'];
+                            $isClosed = ($sh['status'] ?? '') === 'closed';
+                            $cl = $sh['closing_float'] !== null ? (float)$sh['closing_float'] : null;
+                            ?>
+                            <tr>
+                                <td class="fw-semibold"><?= $escape($sh['concern_name']) ?> <span class="text-muted small font-monospace">(<?= $escape($sh['concern_code']) ?>)</span></td>
+                                <td class="font-monospace"><?= $escape($sh['shift_no']) ?></td>
+                                <td>
+                                    <span class="badge <?= $isClosed ? 'bg-secondary' : 'bg-success' ?> text-uppercase"><?= $escape($sh['status'] ?? 'open') ?></span>
+                                </td>
+                                <td><?= $escape($sh['staff_name'] ?: '-') ?></td>
+                                <td>
+                                    <input type="number" min="0" step="0.01" class="form-control form-control-sm font-monospace" name="shift_float[<?= (int)$sh['id'] ?>]" value="<?= number_format($fl, 2, '.', '') ?>">
+                                </td>
+                                <td>
+                                    <?php if ($isClosed): ?>
+                                        <input type="number" min="0" step="0.01" class="form-control form-control-sm font-monospace" name="shift_closing_float[<?= (int)$sh['id'] ?>]" value="<?= number_format((float)($cl ?? 0), 2, '.', '') ?>">
+                                    <?php else: ?>
+                                        <span class="text-muted small">Open (not closed)</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+
+            <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i> Apply Cash &amp; Flow Corrections</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h6 class="mb-0 fw-bold"><i class="bi bi-clock-history text-secondary me-1"></i> Recent Cash &amp; Flow Corrections</h6>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Concern</th>
+                        <th>Account</th>
+                        <th>Type</th>
+                        <th class="text-end">Amount</th>
+                        <th>Description</th>
+                        <th>By</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($recentCashCorrections)): ?>
+                        <tr><td colspan="7" class="text-center text-muted py-3">No cash &amp; flow corrections recorded yet.</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($recentCashCorrections as $rc): ?>
+                            <tr>
+                                <td class="text-nowrap"><?= $escape(date('d M Y', strtotime((string)$rc['txn_date']))) ?></td>
+                                <td class="fw-semibold"><?= $escape($rc['concern_name']) ?></td>
+                                <td><?= $escape($rc['account_name']) ?></td>
+                                <td>
+                                    <span class="badge <?= $rc['type'] === 'credit' ? 'bg-success' : 'bg-danger' ?> text-uppercase"><?= $escape($rc['type']) ?></span>
+                                </td>
+                                <td class="text-end font-monospace fw-semibold">₹<?= number_format((float)$rc['amount'], 2) ?></td>
+                                <td><?= $escape($rc['description'] ?: '-') ?></td>
+                                <td><?= $escape($rc['created_by_name'] ?: 'System') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        document.querySelectorAll('.cash-corr-row').forEach((row) => {
+            const current = parseFloat(row.dataset.current || '0') || 0;
+            const input = row.querySelector('.cash-corr-input');
+            const badge = row.querySelector('.cash-corr-diff');
+            if (!input || !badge) return;
+            const updateDiff = () => {
+                const target = parseFloat(input.value);
+                if (Number.isNaN(target)) {
+                    badge.className = 'badge bg-light text-muted border cash-corr-diff';
+                    badge.textContent = 'Invalid';
+                    return;
+                }
+                const diff = Math.round((target - current) * 100) / 100;
+                if (Math.abs(diff) < 0.01) {
+                    badge.className = 'badge bg-light text-muted border cash-corr-diff';
+                    badge.textContent = 'No change';
+                } else if (diff > 0) {
+                    badge.className = 'badge bg-success-subtle text-success border border-success-subtle cash-corr-diff';
+                    badge.textContent = '+₹' + diff.toFixed(2) + ' (Credit)';
+                } else {
+                    badge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle cash-corr-diff';
+                    badge.textContent = '-₹' + Math.abs(diff).toFixed(2) + ' (Debit)';
+                }
+            };
+            input.addEventListener('input', updateDiff);
+            input.addEventListener('change', updateDiff);
+        });
+    })();
+    </script>
+
     <?php else: ?>
 
     <div class="row g-3 mb-3">
@@ -829,7 +1006,7 @@ $formatLabels = [
                         <strong>No concerns are available.</strong>
                         <div class="small mt-1">No data will be changed.</div>
                     </div>
-                <?php else: ?>
+                    <?php else: ?>
                     <p class="small text-muted mb-2">Select the concerns whose operational data you want to reset. The concerns themselves and their configuration will remain.</p>
                     <div class="border rounded p-3 mb-3">
                         <div class="form-check border-bottom pb-2 mb-2">

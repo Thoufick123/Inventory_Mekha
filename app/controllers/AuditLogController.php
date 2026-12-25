@@ -52,7 +52,8 @@ class AuditLogController extends Controller
 
         $logs = DB::fetchAll(
             "SELECT al.id, al.concern_id, al.user_id, al.action, al.table_name, al.row_id,
-                    al.old_json, al.new_json, al.ip_address, al.created_at,
+                    al.old_json, al.new_json, al.module_code, al.route, al.user_agent,
+                    al.ip_address, al.created_at,
                     u.name AS user_name, u.email AS user_email, r.name AS role_name,
                     con.name AS concern_name, con.code AS concern_code
              FROM (

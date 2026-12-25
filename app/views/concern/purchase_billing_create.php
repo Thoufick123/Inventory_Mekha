@@ -282,6 +282,19 @@ if ($hasPrefill && !empty($existingItems)) {
                                 </tr>
                             </thead>
                             <tbody>
+                                <?php
+                                $totalBillLineAmt = 0.0;
+                                $totalBillQty = 0.0;
+                                $totalDisplayStockQty = 0.0;
+                                $billQtyByUnit = [];
+                                $stockQtyByUnit = [];
+                                $formatSummaryQty = static function (float $val): string {
+                                    $rounded = round($val, 2);
+                                    return fmod($rounded, 1.0) === 0.0
+                                        ? number_format($rounded, 0)
+                                        : rtrim(rtrim(number_format($rounded, 2, '.', ','), '0'), '.');
+                                };
+                                ?>
                                 <?php foreach ($savedBillItems as $rowIdx => $savedItem): ?>
                                     <?php
                                     $savedItemId = (int) $savedItem['id'];
@@ -317,6 +330,13 @@ if ($hasPrefill && !empty($existingItems)) {
                                         }
                                     }
                                     $itemUnit = trim((string) ($savedItem['unit'] ?? ''));
+                                    $displayStockQty = $isSavedItemInStock ? $stockedQty : (float) $purchaseQty;
+                                    $totalBillLineAmt += (float) ($savedItem['total_price'] ?? 0);
+                                    $totalBillQty += (float) $purchaseQty;
+                                    $totalDisplayStockQty += $displayStockQty;
+                                    $unitKey = $itemUnit !== '' ? $itemUnit : 'Qty';
+                                    $billQtyByUnit[$unitKey] = ($billQtyByUnit[$unitKey] ?? 0.0) + (float) $purchaseQty;
+                                    $stockQtyByUnit[$unitKey] = ($stockQtyByUnit[$unitKey] ?? 0.0) + $displayStockQty;
                                     ?>
                                     <tr>
                                         <td class="text-center">
@@ -415,6 +435,39 @@ if ($hasPrefill && !empty($existingItems)) {
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
+                            <?php
+                            $billQtyParts = [];
+                            foreach ($billQtyByUnit as $uLabel => $uSum) {
+                                $billQtyParts[] = $formatSummaryQty($uSum) . ' ' . $uLabel;
+                            }
+                            $stockQtyParts = [];
+                            foreach ($stockQtyByUnit as $uLabel => $uSum) {
+                                $stockQtyParts[] = $formatSummaryQty($uSum) . ' ' . $uLabel;
+                            }
+                            ?>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td colspan="6" class="text-end text-uppercase small text-secondary">Total</td>
+                                    <td class="text-end text-nowrap">₹<?= number_format($totalBillLineAmt, 2) ?></td>
+                                    <td class="text-end text-nowrap" title="<?= htmlspecialchars(implode(' + ', $billQtyParts)) ?>">
+                                        <?= $formatSummaryQty($totalBillQty) ?>
+                                        <?php if (count($billQtyParts) > 1): ?>
+                                            <div class="text-muted fw-normal" style="font-size: 0.7rem;"><?= htmlspecialchars(implode(' · ', $billQtyParts)) ?></div>
+                                        <?php elseif (count($billQtyParts) === 1): ?>
+                                            <span class="fw-normal text-muted"><?= htmlspecialchars(array_key_first($billQtyByUnit)) ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end text-nowrap text-success" title="<?= htmlspecialchars(implode(' + ', $stockQtyParts)) ?>">
+                                        <?= $formatSummaryQty($totalDisplayStockQty) ?>
+                                        <?php if (count($stockQtyParts) > 1): ?>
+                                            <div class="text-muted fw-normal" style="font-size: 0.7rem;"><?= htmlspecialchars(implode(' · ', $stockQtyParts)) ?></div>
+                                        <?php elseif (count($stockQtyParts) === 1): ?>
+                                            <span class="fw-normal text-muted"><?= htmlspecialchars(array_key_first($stockQtyByUnit)) ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                     <div class="card-footer bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
