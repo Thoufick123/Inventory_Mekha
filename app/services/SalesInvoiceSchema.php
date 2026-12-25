@@ -8,7 +8,7 @@ final class SalesInvoiceSchema {
     private static bool $ensured = false;
 
     public static function ensure(): void {
-        if (self::$ensured || \App\Core\SchemaGuard::isReady('sales_invoice_schema')) {
+        if (self::$ensured || \App\Core\SchemaGuard::isReady('sales_invoice_schema_v2')) {
             self::$ensured = true;
             return;
         }
@@ -24,6 +24,9 @@ final class SalesInvoiceSchema {
         }
         if (!in_array('void_reason', $columns, true)) {
             DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `void_reason` VARCHAR(255) NULL AFTER `voided_by`");
+        }
+        if (!in_array('void_reused_at', $columns, true)) {
+            DB::query("ALTER TABLE `sales_invoices` ADD COLUMN `void_reused_at` DATETIME NULL AFTER `void_reason`");
         }
 
         $itemColumns = array_column(DB::fetchAll("SHOW COLUMNS FROM `sales_invoice_items`"), 'Field');
@@ -43,6 +46,6 @@ final class SalesInvoiceSchema {
         }
 
         self::$ensured = true;
-        \App\Core\SchemaGuard::markReady('sales_invoice_schema');
+        \App\Core\SchemaGuard::markReady('sales_invoice_schema_v2');
     }
 }

@@ -54,6 +54,10 @@ class SettingsService
                 'default_gst_mode'   => 'include',
                 'thermal_width_mm'   => '80',
                 'thermal_bold'       => '1',
+                'business_year_start_month' => '4',
+                'bill_format_counter'       => '{CONCERN}-{FY}-{NO}',
+                'bill_format_online'        => '{CONCERN}-ONL-{FY}-{NO}',
+                'bill_no_padding'           => '2',
                 'receipt_show_customer'      => '1',
                 'receipt_show_invoice_meta'  => '1',
                 'receipt_show_payment'        => '1',
@@ -217,6 +221,22 @@ class SettingsService
             $width = (string)($input['thermal_width_mm'] ?? '80');
             $values['thermal_width_mm'] = in_array($width, ['80', '58'], true) ? $width : '80';
             $values['thermal_bold'] = !empty($input['thermal_bold']) ? '1' : '0';
+            $fyMonth = max(1, min(12, (int)($input['business_year_start_month'] ?? 4)));
+            $values['business_year_start_month'] = (string)$fyMonth;
+            $pad = max(1, min(6, (int)($input['bill_no_padding'] ?? 2)));
+            $values['bill_no_padding'] = (string)$pad;
+            $fmtCounter = trim((string)($input['bill_format_counter'] ?? '{CONCERN}-{FY}-{NO}'));
+            $fmtCounter = $fmtCounter !== '' ? substr($fmtCounter, 0, 50) : '{CONCERN}-{FY}-{NO}';
+            if (!str_contains($fmtCounter, '{NO}')) {
+                $fmtCounter = rtrim($fmtCounter, '-') . '-{NO}';
+            }
+            $values['bill_format_counter'] = $fmtCounter;
+            $fmtOnline = trim((string)($input['bill_format_online'] ?? '{CONCERN}-ONL-{FY}-{NO}'));
+            $fmtOnline = $fmtOnline !== '' ? substr($fmtOnline, 0, 50) : '{CONCERN}-ONL-{FY}-{NO}';
+            if (!str_contains($fmtOnline, '{NO}')) {
+                $fmtOnline = rtrim($fmtOnline, '-') . '-{NO}';
+            }
+            $values['bill_format_online'] = $fmtOnline;
             foreach ([
                 'receipt_show_customer',
                 'receipt_show_invoice_meta',

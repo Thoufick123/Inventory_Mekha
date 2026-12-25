@@ -171,6 +171,98 @@ $formatLabels = [
                     </select>
                 </div>
             </div>
+
+            <?php
+            $fyInfo = $businessYearInfo ?? \App\Services\NumberSeries::getBusinessYearInfo();
+            $fyLabel = $fyInfo['fy_full'] ?? '';
+            $fyShort = $fyInfo['fy_short'] ?? '';
+            $fyRange = (!empty($fyInfo['start_date']) && !empty($fyInfo['end_date']))
+                ? (date('d M Y', strtotime($fyInfo['start_date'])) . ' - ' . date('d M Y', strtotime($fyInfo['end_date'])))
+                : '';
+            $monthNames = [
+                1 => 'January (Jan - Dec)',
+                4 => 'April (Apr - Mar / Indian FY)',
+                7 => 'July (Jul - Jun)',
+                10 => 'October (Oct - Sep)',
+            ];
+            $curFyMonth = (int)($posCfg['business_year_start_month'] ?? 4);
+            $curPadding = (int)($posCfg['bill_no_padding'] ?? 2);
+            $curCounterFmt = (string)($posCfg['bill_format_counter'] ?? '{CONCERN}-{FY}-{NO}');
+            $curOnlineFmt = (string)($posCfg['bill_format_online'] ?? '{CONCERN}-ONL-{FY}-{NO}');
+            ?>
+            <div class="border rounded p-3 mt-3 bg-light">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold text-dark"><i class="bi bi-calendar-range text-primary me-1"></i> Business Year Bill Numbering &amp; Dynamic Format</div>
+                        <div class="small text-muted">Counts automatically reset to 1 when a new business year starts. Placeholders: <code>{CONCERN}</code>, <code>{FY}</code> (<?= $escape($fyShort) ?>), <code>{YYYY}</code> (<?= $escape($fyLabel) ?>), <code>{NO}</code>.</div>
+                    </div>
+                    <span class="badge text-bg-primary">Active Business Year: <?= $escape($fyLabel) ?> (<?= $escape($fyRange) ?>)</span>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold" for="cfgFyStartMonth">Business Year Starts</label>
+                        <select class="form-select" id="cfgFyStartMonth" name="business_year_start_month">
+                            <?php foreach ($monthNames as $mNum => $mLabel): ?>
+                                <option value="<?= $mNum ?>" <?= $curFyMonth === $mNum ? 'selected' : '' ?>><?= $escape($mLabel) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold" for="cfgBillPadding">Number Padding (Digits)</label>
+                        <select class="form-select" id="cfgBillPadding" name="bill_no_padding">
+                            <?php foreach ([2, 3, 4, 5] as $padOpt): ?>
+                                <option value="<?= $padOpt ?>" <?= $curPadding === $padOpt ? 'selected' : '' ?>><?= $padOpt ?> digits (e.g. <?= str_pad('1', $padOpt, '0', STR_PAD_LEFT) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold" for="cfgCounterFmt">Counter Bill Format</label>
+                        <input type="text" class="form-control font-monospace" id="cfgCounterFmt" name="bill_format_counter" value="<?= $escape($curCounterFmt) ?>" maxlength="50" placeholder="{CONCERN}-{FY}-{NO}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold" for="cfgOnlineFmt">Online Bill Format</label>
+                        <input type="text" class="form-control font-monospace" id="cfgOnlineFmt" name="bill_format_online" value="<?= $escape($curOnlineFmt) ?>" maxlength="50" placeholder="{CONCERN}-ONL-{FY}-{NO}">
+                    </div>
+                </div>
+                <?php if (!empty($billSeriesRows)): ?>
+                <div class="table-responsive mt-3 bg-white border rounded">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Concern</th>
+                                <th style="width: 170px;">Counter Next Count</th>
+                                <th>Counter Preview</th>
+                                <th style="width: 170px;">Online Next Count</th>
+                                <th>Online Preview</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($billSeriesRows as $sr): ?>
+                                <?php
+                                $sCid = (int)$sr['concern_id'];
+                                $sCode = (string)$sr['code'];
+                                $cNext = (int)$sr['counter_next'];
+                                $oNext = (int)$sr['online_next'];
+                                $cPreview = \App\Services\NumberSeries::formatInvoiceParts($sCode, 'INVOICE', $cNext)['formatted'];
+                                $oPreview = \App\Services\NumberSeries::formatInvoiceParts($sCode, 'ONLINE_INVOICE', $oNext)['formatted'];
+                                ?>
+                                <tr class="bill-series-row" data-concern-code="<?= $escape($sCode) ?>">
+                                    <td class="fw-semibold"><?= $escape($sr['name']) ?> <span class="text-muted small font-monospace">(<?= $escape($sCode) ?>)</span></td>
+                                    <td>
+                                        <input type="number" min="1" step="1" class="form-control form-control-sm bill-next-input" data-type="counter" name="next_bill_no[<?= $sCid ?>][INVOICE]" value="<?= $cNext ?>">
+                                    </td>
+                                    <td><code class="bill-preview-counter text-primary fw-semibold"><?= $escape($cPreview) ?></code></td>
+                                    <td>
+                                        <input type="number" min="1" step="1" class="form-control form-control-sm bill-next-input" data-type="online" name="next_bill_no[<?= $sCid ?>][ONLINE_INVOICE]" value="<?= $oNext ?>">
+                                    </td>
+                                    <td><code class="bill-preview-online text-success fw-semibold"><?= $escape($oPreview) ?></code></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php endif; ?>
+            </div>
             <div class="row g-3 mt-2">
                 <div class="col-lg-5">
                     <div class="border rounded p-3 h-100">
@@ -255,6 +347,61 @@ $formatLabels = [
         widthSelect.addEventListener('change', updateReceiptPreview);
         boldToggle.addEventListener('change', updateReceiptPreview);
         updateReceiptPreview();
+
+        const fySelect = document.getElementById('cfgFyStartMonth');
+        const padSelect = document.getElementById('cfgBillPadding');
+        const counterFmtEl = document.getElementById('cfgCounterFmt');
+        const onlineFmtEl = document.getElementById('cfgOnlineFmt');
+        const computeFyLabels = (startMonth) => {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = now.getMonth() + 1;
+            if (startMonth === 1) {
+                return { short: String(y).slice(-2), full: String(y) };
+            }
+            const startY = m >= startMonth ? y : y - 1;
+            const endY = startY + 1;
+            return {
+                short: String(startY).slice(-2) + '-' + String(endY).slice(-2),
+                full: String(startY) + '-' + String(endY).slice(-2),
+            };
+        };
+        const formatBillPreview = (tpl, concernCode, fy, num, pad) => {
+            let t = (tpl || '').trim() || '{CONCERN}-{FY}-{NO}';
+            if (!t.includes('{NO}')) t = t.replace(/-+$/, '') + '-{NO}';
+            const fullCode = (concernCode || 'INV').trim().toUpperCase().replace(/-+$/, '') || 'INV';
+            const shortCode = fullCode.replace(/^CON-/, '') || fullCode;
+            const numStr = String(Math.max(1, parseInt(num || '1', 10) || 1)).padStart(pad, '0');
+            return t
+                .replace(/\{CONCERN_FULL\}/g, fullCode)
+                .replace(/\{CONCERN\}/g, shortCode)
+                .replace(/\{FY\}/g, fy.short)
+                .replace(/\{YYYY\}/g, fy.full)
+                .replace(/\{NO\}/g, numStr);
+        };
+        const updateBillSeriesPreview = () => {
+            const startMonth = parseInt(fySelect?.value || '4', 10) || 4;
+            const pad = parseInt(padSelect?.value || '2', 10) || 2;
+            const fy = computeFyLabels(startMonth);
+            document.querySelectorAll('.bill-series-row').forEach((row) => {
+                const code = row.dataset.concernCode || 'INV';
+                const cInput = row.querySelector('.bill-next-input[data-type="counter"]');
+                const oInput = row.querySelector('.bill-next-input[data-type="online"]');
+                const cPrev = row.querySelector('.bill-preview-counter');
+                const oPrev = row.querySelector('.bill-preview-online');
+                if (cPrev && cInput) cPrev.textContent = formatBillPreview(counterFmtEl?.value, code, fy, cInput.value, pad);
+                if (oPrev && oInput) oPrev.textContent = formatBillPreview(onlineFmtEl?.value, code, fy, oInput.value, pad);
+            });
+        };
+        [fySelect, padSelect, counterFmtEl, onlineFmtEl].forEach((el) => {
+            if (el) el.addEventListener('input', updateBillSeriesPreview);
+            if (el) el.addEventListener('change', updateBillSeriesPreview);
+        });
+        document.querySelectorAll('.bill-next-input').forEach((el) => {
+            el.addEventListener('input', updateBillSeriesPreview);
+            el.addEventListener('change', updateBillSeriesPreview);
+        });
+        updateBillSeriesPreview();
     })();
     </script>
 

@@ -3,8 +3,10 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\DB;
 use App\Core\ModuleGuard;
 use App\Services\BackupService;
+use App\Services\NumberSeries;
 use App\Services\SettingsService;
 use Throwable;
 
@@ -25,15 +27,34 @@ class SystemController extends Controller
             'theme'     => 'Theme Settings',
             'backup'    => 'Backup',
         ];
+        $businessYearInfo = NumberSeries::getBusinessYearInfo();
+        $billSeriesRows = [];
+        try {
+            $activeConcerns = DB::fetchAll("SELECT id, code, name FROM concerns WHERE status = 'active' ORDER BY name ASC");
+            foreach ($activeConcerns as $c) {
+                $cid = (int)$c['id'];
+                $billSeriesRows[] = [
+                    'concern_id'   => $cid,
+                    'code'         => (string)$c['code'],
+                    'name'         => (string)$c['name'],
+                    'counter_next' => NumberSeries::getCurrentBusinessYearNextNo($cid, 'INVOICE'),
+                    'online_next'  => NumberSeries::getCurrentBusinessYearNextNo($cid, 'ONLINE_INVOICE'),
+                ];
+            }
+        } catch (Throwable $e) {
+            $billSeriesRows = [];
+        }
         $this->render('system/settings', [
-            'pageTitle'      => $tabTitles[$tab] ?? 'System Settings',
-            'currentModule'  => 'system_settings',
-            'activeTab'      => $tab,
-            'settingsData'   => SettingsService::all(),
-            'themePresets'   => SettingsService::presets(),
-            'backupSettings' => BackupService::settings(),
-            'backupArchives' => BackupService::listArchives(),
-            'resetConcerns'  => BackupService::resettableConcerns(),
+            'pageTitle'        => $tabTitles[$tab] ?? 'System Settings',
+            'currentModule'    => 'system_settings',
+            'activeTab'        => $tab,
+            'settingsData'     => SettingsService::all(),
+            'themePresets'     => SettingsService::presets(),
+            'backupSettings'   => BackupService::settings(),
+            'backupArchives'   => BackupService::listArchives(),
+            'resetConcerns'    => BackupService::resettableConcerns(),
+            'businessYearInfo' => $businessYearInfo,
+            'billSeriesRows'   => $billSeriesRows,
         ]);
     }
 
@@ -43,6 +64,19 @@ class SystemController extends Controller
         $group = strtolower(trim((string)($_POST['setting_group'] ?? 'general')));
         try {
             SettingsService::saveGroup($group, $_POST);
+            if ($group === 'pos' && !empty($_POST['next_bill_no']) && is_array($_POST['next_bill_no'])) {
+                foreach ($_POST['next_bill_no'] as $cidRaw => $seriesMap) {
+                    $cid = (int)$cidRaw;
+                    if ($cid <= 0 || !is_array($seriesMap)) {
+                        continue;
+                    }
+                    foreach (['INVOICE', 'ONLINE_INVOICE'] as $docType) {
+                        if (isset($seriesMap[$docType]) && is_numeric($seriesMap[$docType])) {
+                            NumberSeries::setBusinessYearNextNo($cid, $docType, max(1, (int)$seriesMap[$docType]));
+                        }
+                    }
+                }
+            }
             $this->flash('success', ucfirst($group) . ' settings saved successfully.');
         } catch (Throwable $e) {
             $this->flash('error', $e->getMessage());
