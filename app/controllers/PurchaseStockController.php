@@ -438,6 +438,13 @@ class PurchaseStockController extends Controller {
                  ORDER BY pbi.id DESC",
                 [$concernId, $color, $design, $sourcePurchaseDate, $sourcePurchaseDate]
             );
+            foreach ($batches as &$rawBatch) {
+                $rawBatch['original_qty'] = $rawBatch['qty'] ?? 0;
+                $rawBatch['original_net_weight'] = $rawBatch['net_weight'] ?? 0;
+                $rawBatch['original_unit'] = $rawBatch['unit'] ?? 'Rolls';
+                $rawBatch['original_unit_price'] = $rawBatch['unit_price'] ?? 0;
+            }
+            unset($rawBatch);
             $batches = PurchaseStockItemOverrideService::applyToItems($batches);
             $editHistory = PurchaseStockItemOverrideService::getEditHistory(
                 array_column($batches, 'id'),

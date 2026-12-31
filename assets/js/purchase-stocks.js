@@ -360,9 +360,9 @@ function viewPurchaseStock(button) {
                 <tr>
                     <td class="font-monospace small">${escapeHtmlHtml(b.supplier_invoice_no || '-')}</td>
                     <td class="small">${escapeHtmlHtml(b.supplier_name || 'Direct Entry')}${b.bill_date ? `<div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(b.bill_date)}</div>` : ''}</td>
-                    <td class="small text-end">${formatCleanNum(b.qty)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
-                    <td class="small text-end">${formatCleanNum(b.net_weight)} kg</td>
-                    <td class="small text-end fw-semibold">${formatInr(b.unit_price || 0)}</td>
+                    <td class="small text-end">${formatCleanNum(b.original_qty ?? b.qty)} ${escapeHtmlHtml((b.original_unit ?? b.unit) || 'Rolls')}</td>
+                    <td class="small text-end">${formatCleanNum(b.original_net_weight ?? b.net_weight)} kg</td>
+                    <td class="small text-end fw-semibold">${formatInr(b.original_unit_price ?? b.unit_price ?? 0)}</td>
                 </tr>
             `).join('') : '<tr><td colspan="5" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
 
