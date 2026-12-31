@@ -984,10 +984,12 @@ class PurchaseController extends Controller
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
                     c.hsn_code AS catalog_hsn,
-                    c.name AS catalog_name
+                    c.name AS catalog_name,
+                    cat_hsn.default_hsn AS category_default_hsn
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
              LEFT JOIN catalogs c ON COALESCE(pbi.catalog_id, v.catalog_id) = c.id
+             LEFT JOIN categories cat_hsn ON cat_hsn.id = COALESCE(v.category_id, c.category_id)
              WHERE pbi.purchase_bill_id = ?';
         $itemParams = [$id];
         if (!empty($bill['concern_id'])) {
@@ -1054,10 +1056,12 @@ class PurchaseController extends Controller
                     c.style_code AS catalog_style_code,
                     c.hierarchy_path AS catalog_hierarchy_path,
                     c.hsn_code AS catalog_hsn,
-                    c.name AS catalog_name
+                    c.name AS catalog_name,
+                    cat_hsn.default_hsn AS category_default_hsn
              FROM purchase_bill_items pbi
              LEFT JOIN variants v ON pbi.variant_id = v.id
              LEFT JOIN catalogs c ON COALESCE(pbi.catalog_id, v.catalog_id) = c.id
+             LEFT JOIN categories cat_hsn ON cat_hsn.id = COALESCE(v.category_id, c.category_id)
              WHERE pbi.purchase_bill_id = ?';
         $itemParams = [$id];
         if (!empty($bill['concern_id'])) {

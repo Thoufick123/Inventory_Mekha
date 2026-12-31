@@ -267,9 +267,9 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                     <td class="text-center text-muted fw-semibold"><?= $idx++ ?></td>
                                     <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($typeLabels[$sType] ?? $sType) ?></span></td>
                                     <td class="fw-semibold text-dark"><?= htmlspecialchars($item['item_name'] ?? '-') ?></td>
-                                    <td class="font-monospace"><?= htmlspecialchars($item['hsn_code'] ?: '-') ?></td>
+                                    <td class="font-monospace"><?= htmlspecialchars($item['hsn_code'] ?: ($item['catalog_hsn'] ?? ($item['category_default_hsn'] ?? '-')) ?: '-') ?></td>
                                     <td class="text-end"><?= number_format((float)($item['qty'] ?? 0), 0) ?></td>
-                                    <td class="text-end">₹<?= number_format($linePrice, 0) ?></td>
+                                    <td class="text-end">₹<?= rtrim(rtrim(number_format($linePrice, 3, '.', ','), '0'), '.') ?></td>
                                     <td class="text-center"><?= htmlspecialchars($item['tax_mode'] ?? 'Exclude GST') ?></td>
                                     <td class="text-center">
                                         <span class="badge bg-light text-dark border"><?= htmlspecialchars($gstType) ?></span>
@@ -392,11 +392,11 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                     <?php endif; ?>
                                 </td>
                                 <td class="fw-bold font-monospace text-dark"><?= htmlspecialchars($r['item_code']) ?></td>
-                                <td class="font-monospace"><?= htmlspecialchars($r['hsn_code'] ?: '-') ?></td>
+                                <td class="font-monospace"><?= htmlspecialchars($r['hsn_code'] ?: ($r['catalog_hsn'] ?? ($r['category_default_hsn'] ?? '-')) ?: '-') ?></td>
                                 <td><?= htmlspecialchars($r['color'] ?: ($r['specification'] ?: '-')) ?></td>
                                 <td><?= htmlspecialchars($r['pattern'] ?: '-') ?></td>
                                 <td class="fw-semibold text-primary"><?= rtrim(rtrim(number_format($weightKg, 2, '.', ','), '0'), '.') ?> kg</td>
-                                <td>₹<?= number_format($unitPrice, 2) ?></td>
+                                <td>₹<?= rtrim(rtrim(number_format($unitPrice, 3, '.', ','), '0'), '.') ?></td>
                                 <td class="fw-semibold"><?= $qtyRq ?></td>
                                 <td class="fw-semibold">₹<?= number_format($baseVal, 2) ?></td>
                                 <td>
@@ -931,7 +931,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 }
                                 $printHsn = trim((string)($it['hsn_code'] ?? ''));
                                 if ($printHsn === '') {
-                                    $printHsn = trim((string)($it['catalog_hsn'] ?? ($variantAttrs['hsn'] ?? '')));
+                                    $printHsn = trim((string)($it['catalog_hsn'] ?? ($it['category_default_hsn'] ?? ($variantAttrs['hsn'] ?? ''))));
                                 }
 
                                 $base = (float)($it['total_price'] ?? 0);
@@ -1509,9 +1509,9 @@ if ($invNoForPa !== '') {
                                         ?>
                                         <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 0) ?></td>
                                         <td class="text-end"><?= rtrim(rtrim(number_format($paWeight, 2, '.', ','), '0'), '.') ?></td>
-                                        <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 0) ?></td>
+                                        <td class="text-end">₹<?= rtrim(rtrim(number_format((float)($it['unit_price'] ?? 0), 3, '.', ','), '0'), '.') ?></td>
                                         <td>
-                                            <div><?= htmlspecialchars($it['hsn_code'] ?? '—') ?></div>
+                                            <div><?= htmlspecialchars(($it['hsn_code'] ?: ($it['catalog_hsn'] ?? ($it['category_default_hsn'] ?? '—'))) ?: '—') ?></div>
                                             <div class="text-muted" style="font-size: 0.75rem;"><?= number_format((float)($it['gst_rate'] ?? 0), 2) ?>%</div>
                                         </td>
                                         <td>

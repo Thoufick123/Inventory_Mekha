@@ -3410,7 +3410,7 @@ function selectSpecFromRegistry(pattern, color) {
 
                 if (colorInp) colorInp.value = spec.color;
                 if (patInp) patInp.value = spec.design_name;
-                if (priceInp && parseFloat(spec.last_unit_price) > 0) priceInp.value = parseFloat(spec.last_unit_price).toFixed(2);
+                if (priceInp && parseFloat(spec.last_unit_price) > 0) priceInp.value = parseFloat(spec.last_unit_price);
                 if (hsnSel && spec.hsn_code) {
                     hsnSel.value = spec.hsn_code;
                     setHsnInputMetadata(hsnSel, spec.hsn_code);
@@ -3554,7 +3554,7 @@ function addRollRow() {
             <input type="number" step="0.01" min="0.01" name="rolls[${rollCounter}][weight]" class="form-control form-control-sm px-1 text-end roll-input-weight" placeholder="0.00" value="" required oninput="onRollColorOrPatternChange(${rollCounter}); syncRollsTable()">
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="${(window.PURCHASE_BILLING_CONFIG && window.PURCHASE_BILLING_CONFIG.isExchangeBill) ? '0' : '0.01'}" name="rolls[${rollCounter}][price]" class="form-control form-control-sm px-1 text-end roll-input-price" placeholder="0.00" value="" required oninput="syncRollsTable()">
+            <input type="number" step="any" min="${(window.PURCHASE_BILLING_CONFIG && window.PURCHASE_BILLING_CONFIG.isExchangeBill) ? '0' : '0.01'}" name="rolls[${rollCounter}][price]" class="form-control form-control-sm px-1 text-end roll-input-price" placeholder="0.00" value="" required oninput="syncRollsTable()">
         </td>
         <td class="px-1">
             <div class="input-group input-group-sm">
@@ -3590,6 +3590,7 @@ function addRollRow() {
             <input type="date" name="rolls[${rollCounter}][expiry_date]" class="form-control form-control-sm px-1 roll-input-expiry-date" title="Optional Expiry Date">
         </td>` : ''}
         <td class="px-1 roll-photo-td">
+            <input type="hidden" name="rolls[${rollCounter}][existing_photo]" value="">
             <input type="file" name="rolls[${rollCounter}][photo]" id="rollPhotoInput_${rollCounter}" class="visually-hidden roll-input-photo" accept=".jpg,.jpeg,.png,.webp,.avif" onchange="previewRollPhoto(this, ${rollCounter})">
             <label for="rollPhotoInput_${rollCounter}" id="rollPhotoTrigger_${rollCounter}" class="roll-photo-upload-btn" title="Upload roll photo">
                 <i class="bi bi-cloud-arrow-up"></i>
@@ -3926,7 +3927,7 @@ function addOtherRow() {
             </div>
         </td>
         <td class="px-1">
-            <input type="number" step="0.01" min="${(window.PURCHASE_BILLING_CONFIG && window.PURCHASE_BILLING_CONFIG.isExchangeBill) ? '0' : '0.01'}" name="garment_other[${otherCounter}][unit_price]" class="form-control form-control-sm px-1 text-end other-input-price" placeholder="0.00" value="" required oninput="syncOtherTable()">
+            <input type="number" step="any" min="${(window.PURCHASE_BILLING_CONFIG && window.PURCHASE_BILLING_CONFIG.isExchangeBill) ? '0' : '0.01'}" name="garment_other[${otherCounter}][unit_price]" class="form-control form-control-sm px-1 text-end other-input-price" placeholder="0.00" value="" required oninput="syncOtherTable()">
         </td>
         <td class="px-1">
             <div class="input-group input-group-sm">
@@ -4668,9 +4669,11 @@ function loadInitialData() {
             const existingPhotoInput = row.querySelector('input[name$="[existing_photo]"]');
             if (existingPhotoInput) existingPhotoInput.value = existingPhoto;
             if (existingPhoto) {
-                const photoUrl = (existingPhoto.startsWith('http://') || existingPhoto.startsWith('https://'))
-                    ? existingPhoto
-                    : ((window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.baseUrl : '/') + existingPhoto.replace(/^\/+/, ''));
+                const photoUrl = r.photo_url
+                    ? r.photo_url
+                    : ((existingPhoto.startsWith('http://') || existingPhoto.startsWith('https://'))
+                        ? existingPhoto
+                        : ((window.PURCHASE_BILLING_CONFIG ? window.PURCHASE_BILLING_CONFIG.baseUrl : '/') + existingPhoto.replace(/^\/+/, '')));
                 const existingPhotoName = existingPhoto.split('/').pop() || 'Roll Photo';
                 row.dataset.photoUrl = photoUrl;
                 row.dataset.photoName = existingPhotoName;

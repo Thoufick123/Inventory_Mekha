@@ -74,6 +74,7 @@ $existingFinished = [];
 if ($hasPrefill && !empty($existingItems)) {
     foreach ($existingItems as $it) {
         if ($it['section_type'] === 'rolls') {
+            $it['photo_url'] = !empty($it['photo_path']) ? \App\Services\CloudinaryService::url($it['photo_path']) : '';
             $existingRolls[] = $it;
         } elseif ($it['section_type'] === 'garment_other') {
             $existingOther[] = $it;
@@ -379,7 +380,7 @@ if ($hasPrefill && !empty($existingItems)) {
                                         <td class="text-center text-nowrap">
                                             <span class="badge text-bg-light border"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?></span>
                                         </td>
-                                        <td class="text-end text-nowrap">₹<?= number_format((float) ($savedItem['unit_price'] ?? 0), 0) ?></td>
+                                        <td class="text-end text-nowrap">₹<?= rtrim(rtrim(number_format((float) ($savedItem['unit_price'] ?? 0), 3, '.', ','), '0'), '.') ?></td>
                                         <td class="text-end text-nowrap fw-semibold">₹<?= number_format((float) ($savedItem['total_price'] ?? 0), 0) ?></td>
                                         <td class="text-end text-nowrap fw-semibold">
                                             <?= htmlspecialchars($formatSummaryQty((float) $purchaseQty)) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
