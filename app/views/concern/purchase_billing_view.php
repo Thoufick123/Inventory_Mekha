@@ -268,8 +268,8 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                     <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($typeLabels[$sType] ?? $sType) ?></span></td>
                                     <td class="fw-semibold text-dark"><?= htmlspecialchars($item['item_name'] ?? '-') ?></td>
                                     <td class="font-monospace"><?= htmlspecialchars($item['hsn_code'] ?: '-') ?></td>
-                                    <td class="text-end"><?= number_format((float)($item['qty'] ?? 0), 2) ?></td>
-                                    <td class="text-end">₹<?= number_format($linePrice, 2) ?></td>
+                                    <td class="text-end"><?= number_format((float)($item['qty'] ?? 0), 0) ?></td>
+                                    <td class="text-end">₹<?= number_format($linePrice, 0) ?></td>
                                     <td class="text-center"><?= htmlspecialchars($item['tax_mode'] ?? 'Exclude GST') ?></td>
                                     <td class="text-center">
                                         <span class="badge bg-light text-dark border"><?= htmlspecialchars($gstType) ?></span>
@@ -1486,9 +1486,9 @@ if ($invNoForPa !== '') {
                                                 $paTotal = (float)($it['qty'] ?? 0) * (float)($it['unit_price'] ?? 0);
                                             }
                                         ?>
-                                        <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 2) ?></td>
+                                        <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 0) ?></td>
                                         <td class="text-end"><?= number_format($paWeight, 2) ?></td>
-                                        <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 2) ?></td>
+                                        <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 0) ?></td>
                                         <td>
                                             <div><?= htmlspecialchars($it['hsn_code'] ?? '—') ?></div>
                                             <div class="text-muted" style="font-size: 0.75rem;"><?= number_format((float)($it['gst_rate'] ?? 0), 2) ?>%</div>
@@ -1499,7 +1499,7 @@ if ($invNoForPa !== '') {
                                                 <div class="text-muted" style="font-size: 0.75rem;">Exp: <?= htmlspecialchars($it['expiry_date']) ?></div>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end fw-bold">₹<?= number_format($paTotal, 2) ?></td>
+                                        <td class="text-end fw-bold">₹<?= number_format($paTotal, 0) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

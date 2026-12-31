@@ -244,10 +244,10 @@
                                             <?= number_format((float)$cr['net_weight'], 2) ?> kg
                                         </td>
                                         <td class="text-end fw-semibold text-dark py-1 px-2">
-                                            ₹<?= number_format((float)$cr['last_unit_price'], 2) ?>
+                                            ₹<?= number_format((float)$cr['last_unit_price'], 0) ?>
                                         </td>
                                         <td class="text-end fw-bold text-dark py-1 px-2">
-                                            ₹<?= number_format((float)$cr['total_value'], 2) ?>
+                                            ₹<?= number_format((float)$cr['total_value'], 0) ?>
                                         </td>
                                         <td class="py-1 px-2">
                                             <span class="badge bg-<?= (float)$cr['qty'] > 0 ? 'success' : 'secondary' ?> text-white px-2 py-1">
@@ -532,10 +532,10 @@
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end fw-semibold text-dark">
-                                            ₹<?= number_format($uPrice, 2) ?>
+                                            ₹<?= number_format($uPrice, 0) ?>
                                         </td>
                                         <td class="text-end fw-bold text-dark">
-                                            ₹<?= number_format($tot, 2) ?>
+                                            ₹<?= number_format($tot, 0) ?>
                                         </td>
                                         <td class="text-start">
                                             <div>
@@ -665,10 +665,10 @@
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end fw-semibold text-dark py-1 px-2">
-                                            ₹<?= number_format($uPrice, 2) ?>
+                                            ₹<?= number_format($uPrice, 0) ?>
                                         </td>
                                         <td class="text-end fw-bold text-dark py-1 px-2">
-                                            ₹<?= number_format($tot, 2) ?>
+                                            ₹<?= number_format($tot, 0) ?>
                                         </td>
                                         <td class="py-1 px-2">
                                             <?php if ($isInStock && $availableQty > 0): ?>
@@ -1015,11 +1015,11 @@
                                             <?= htmlspecialchars(trim(($pl['color'] ?: '') . (!empty($pl['pattern']) ? ' • ' . $pl['pattern'] : '')) ?: '-') ?>
                                         </td>
                                         <td class="text-end font-monospace fw-bold <?= $isWriteOff ? 'text-secondary' : ($isPlus ? 'text-success' : 'text-danger') ?>">
-                                            <?= $isWriteOff ? '' : ($isPlus ? '+' : '-') ?><?= number_format((float)($pl['qty'] ?? 0), 2) ?>
+                                            <?= $isWriteOff ? '' : ($isPlus ? '+' : '-') ?><?= number_format((float)($pl['qty'] ?? 0), 0) ?>
                                             <span class="text-muted fw-normal" style="font-size: 0.72rem;"><?= htmlspecialchars($pl['unit'] ?? 'pcs') ?></span>
                                         </td>
-                                        <td class="text-end font-monospace text-muted"><?= number_format((float)($pl['qty_before'] ?? 0), 2) ?></td>
-                                        <td class="text-end font-monospace fw-semibold text-dark"><?= number_format((float)($pl['qty_after'] ?? 0), 2) ?></td>
+                                        <td class="text-end font-monospace text-muted"><?= number_format((float)($pl['qty_before'] ?? 0), 0) ?></td>
+                                        <td class="text-end font-monospace fw-semibold text-dark"><?= number_format((float)($pl['qty_after'] ?? 0), 0) ?></td>
                                         <td class="text-end font-monospace"><?= (float)($pl['weight'] ?? 0) > 0 ? number_format((float)$pl['weight'], 2) : '-' ?></td>
                                         <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($pl['concern_name'] ?: '-') ?></span></td>
                                         <td class="small"><?= htmlspecialchars($pl['party_name'] ?: '-') ?></td>

@@ -379,21 +379,21 @@ if ($hasPrefill && !empty($existingItems)) {
                                         <td class="text-center text-nowrap">
                                             <span class="badge text-bg-light border"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $itemSection))) ?></span>
                                         </td>
-                                        <td class="text-end text-nowrap">₹<?= number_format((float) ($savedItem['unit_price'] ?? 0), 2) ?></td>
-                                        <td class="text-end text-nowrap fw-semibold">₹<?= number_format((float) ($savedItem['total_price'] ?? 0), 2) ?></td>
+                                        <td class="text-end text-nowrap">₹<?= number_format((float) ($savedItem['unit_price'] ?? 0), 0) ?></td>
+                                        <td class="text-end text-nowrap fw-semibold">₹<?= number_format((float) ($savedItem['total_price'] ?? 0), 0) ?></td>
                                         <td class="text-end text-nowrap fw-semibold">
-                                            <?= htmlspecialchars((string) $purchaseQty) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
+                                            <?= htmlspecialchars($formatSummaryQty((float) $purchaseQty)) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
                                         </td>
                                         <td class="text-end text-nowrap <?= $isSavedItemInStock ? 'text-success' : 'text-primary' ?>">
-                                            <?= htmlspecialchars((string) ($isSavedItemInStock ? $stockedQty : $purchaseQty)) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
+                                            <?= htmlspecialchars($formatSummaryQty((float) ($isSavedItemInStock ? $stockedQty : $purchaseQty))) ?><?= $itemUnit !== '' ? ' ' . htmlspecialchars($itemUnit) : '' ?>
                                         </td>
                                         <td class="text-center text-nowrap">
                                             <?php if ($savedItem['labels_complete']): ?>
                                                 <span id="productAddingLabelProgress<?= $savedItemId ?>" class="badge text-bg-success">
                                                     <?= $generatedLabelQty ?> labels
                                                     <?= $isSavedItemInStock
-                                                        ? ' · Stocked ' . htmlspecialchars((string) $stockedQty)
-                                                        : ' · Stock qty ' . htmlspecialchars((string) $purchaseQty) ?>
+                                                        ? ' · Stocked ' . htmlspecialchars($formatSummaryQty((float) $stockedQty))
+                                                        : ' · Stock qty ' . htmlspecialchars($formatSummaryQty((float) $purchaseQty)) ?>
                                                 </span>
                                             <?php else: ?>
                                                 <span id="productAddingLabelProgress<?= $savedItemId ?>" class="badge text-bg-warning">No labels printed</span>
