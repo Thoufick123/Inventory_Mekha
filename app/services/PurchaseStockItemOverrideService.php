@@ -34,6 +34,7 @@ class PurchaseStockItemOverrideService {
             `total_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `label_job_baseline_id` INT NOT NULL DEFAULT 0,
             `edit_reason` VARCHAR(1000) NOT NULL DEFAULT '',
+            `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
             `updated_by` INT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -51,6 +52,7 @@ class PurchaseStockItemOverrideService {
             'net_weight' => 'DECIMAL(12,2) NULL DEFAULT NULL AFTER `qty`',
             'selling_price' => 'DECIMAL(12,2) NULL DEFAULT NULL AFTER `gst_rate`',
             'edit_reason' => "VARCHAR(1000) NOT NULL DEFAULT '' AFTER `label_job_baseline_id`",
+            'is_deleted' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `edit_reason`',
         ] as $column => $definition) {
             if (!in_array($column, $columns, true)) {
                 DB::query("ALTER TABLE `purchase_stock_item_overrides` ADD COLUMN `{$column}` {$definition}");
@@ -128,6 +130,7 @@ class PurchaseStockItemOverrideService {
                 }
             }
             $item['total_price'] = $override['total_value'];
+            $item['is_deleted'] = (int)($override['is_deleted'] ?? 0);
             if (array_key_exists('label_job_baseline_id', $override)) {
                 $item['label_job_baseline_id'] = (int)$override['label_job_baseline_id'];
             }
@@ -135,6 +138,49 @@ class PurchaseStockItemOverrideService {
         unset($item);
 
         return $items;
+    }
+
+    public static function markDeleted(array $item, float $retainedQty, ?float $retainedWeight, ?int $userId, string $reason = 'Deleted from Purchase Stock'): void {
+        self::initTable();
+        $qty = max(0.0, round($retainedQty, 2));
+        $netWeight = $retainedWeight !== null ? max(0.0, round($retainedWeight, 2)) : null;
+        $unitPrice = round((float)($item['unit_price'] ?? 0), 2);
+        $totalValue = round($qty * $unitPrice, 2);
+
+        DB::query(
+            "INSERT INTO purchase_stock_item_overrides
+             (concern_id, purchase_bill_item_id, section_type, item_name, pattern, item_code, specification, color, hsn_code, gst_rate, selling_price, unit, qty, net_weight, unit_price, mrp, total_value, edit_reason, is_deleted, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+             ON DUPLICATE KEY UPDATE
+                section_type = VALUES(section_type),
+                qty = VALUES(qty),
+                net_weight = VALUES(net_weight),
+                total_value = VALUES(total_value),
+                edit_reason = VALUES(edit_reason),
+                is_deleted = 1,
+                updated_by = VALUES(updated_by)",
+            [
+                (int)$item['concern_id'],
+                (int)$item['id'],
+                (string)$item['section_type'],
+                (string)($item['item_name'] ?? ''),
+                (string)($item['pattern'] ?? ''),
+                (string)($item['item_code'] ?? ''),
+                (string)($item['specification'] ?? ''),
+                (string)($item['color'] ?? ''),
+                $item['hsn_code'] ?? null,
+                $item['gst_rate'] ?? null,
+                $item['selling_price'] ?? null,
+                (string)($item['unit'] ?? ''),
+                $qty,
+                $netWeight,
+                $unitPrice,
+                round((float)($item['mrp'] ?? 0), 2),
+                $totalValue,
+                $reason,
+                $userId,
+            ]
+        );
     }
 
     public static function saveInwardQuantity(array $item, float $quantity, ?int $userId): void {

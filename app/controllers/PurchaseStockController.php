@@ -102,6 +102,7 @@ class PurchaseStockController extends Controller {
             $rollsWhere['params']
         );
         $rolls = PurchaseStockItemOverrideService::applyToItems($rolls);
+        $rolls = array_values(array_filter($rolls, static fn(array $r): bool => empty($r['is_deleted'])));
         foreach ($rolls as &$r) {
             $r['available_qty'] = max(0.0, (float)$r['qty'] - (float)$r['allocated_qty'] - (float)$r['damaged_qty']);
             $r['available_weight'] = max(0.0, (float)($r['net_weight'] ?? 0) - (float)$r['allocated_weight'] - (float)$r['damaged_weight']);
@@ -139,6 +140,7 @@ class PurchaseStockController extends Controller {
             $otherWhere['params']
         );
         $garmentOther = PurchaseStockItemOverrideService::applyToItems($garmentOther);
+        $garmentOther = array_values(array_filter($garmentOther, static fn(array $r): bool => empty($r['is_deleted'])));
         foreach ($garmentOther as &$item) {
             $item['available_qty'] = max(0.0, (float)$item['qty'] - (float)$item['damaged_qty']);
             $item['available_weight'] = max(0.0, (float)($item['net_weight'] ?? 0) - (float)$item['damaged_weight']);
@@ -209,6 +211,7 @@ class PurchaseStockController extends Controller {
             $finishedWhere['params']
         );
         $finishedGoods = PurchaseStockItemOverrideService::applyToItems($finishedGoods);
+        $finishedGoods = array_values(array_filter($finishedGoods, static fn(array $r): bool => empty($r['is_deleted'])));
         foreach ($finishedGoods as &$item) {
             $item['label_generation_complete'] =
                 (float)$item['qty'] > 0 &&
@@ -432,6 +435,7 @@ class PurchaseStockController extends Controller {
                  WHERE pbi.concern_id = ?
                    AND pbi.section_type = 'rolls'
                    AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                   AND COALESCE(stock_override.is_deleted, 0) = 0
                    AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
                    AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
                    AND (? = '' OR COALESCE(pbi.purchase_date, '" . RollRegistryService::NO_PURCHASE_DATE . "') = ?)
@@ -804,7 +808,7 @@ class PurchaseStockController extends Controller {
                 return;
             }
 
-            $specSql = "SELECT pbi.id, pbi.purchase_bill_id, pb.bill_no
+            $specSql = "SELECT pbi.*, pb.bill_no
                         FROM purchase_bill_items pbi
                         JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
                         LEFT JOIN purchase_stock_item_overrides stock_override
@@ -814,6 +818,7 @@ class PurchaseStockController extends Controller {
                         WHERE pbi.concern_id = ?
                           AND pbi.section_type = 'rolls'
                           AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                          AND COALESCE(stock_override.is_deleted, 0) = 0
                           AND UPPER(TRIM(COALESCE(NULLIF(stock_override.color, ''), NULLIF(pbi.color, ''), 'STANDARD'))) = ?
                           AND UPPER(TRIM(COALESCE(NULLIF(stock_override.pattern, ''), NULLIF(pbi.pattern, ''), pbi.item_name))) = ?
                           AND COALESCE(pbi.purchase_date, '" . RollRegistryService::NO_PURCHASE_DATE . "') = ?";
@@ -825,32 +830,6 @@ class PurchaseStockController extends Controller {
                 $specParams[] = $sourceSpecWeight;
             }
             $matchingItems = DB::fetchAll($specSql, $specParams);
-
-            $itemIds = array_map(static fn($r) => (int)$r['id'], $matchingItems);
-            if (!empty($itemIds)) {
-                $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
-                $allocatedCount = (int)DB::fetchValue(
-                    "SELECT COUNT(*) FROM program_rolls pr
-                     JOIN production_programs pp ON pr.program_id = pp.id
-                     WHERE pp.status != 'cancelled' AND pr.purchase_bill_item_id IN ({$placeholders})",
-                    $itemIds
-                );
-                if ($allocatedCount > 0) {
-                    $this->flash('error', 'Cannot delete this roll stock because some rolls are already allocated to active production programs.');
-                    $this->redirect($returnUrl);
-                    return;
-                }
-                $damagedCount = (int)DB::fetchValue(
-                    "SELECT COUNT(*) FROM purchase_damage_quarantine
-                     WHERE item_type = 'rolls' AND purchase_bill_item_id IN ({$placeholders})",
-                    $itemIds
-                );
-                if ($damagedCount > 0) {
-                    $this->flash('error', 'Cannot delete this roll stock because it has linked damage quarantine records.');
-                    $this->redirect($returnUrl);
-                    return;
-                }
-            }
 
             DB::beginTransaction();
             try {
@@ -870,18 +849,34 @@ class PurchaseStockController extends Controller {
                 foreach ($matchingItems as $mi) {
                     $iid = (int)$mi['id'];
                     $bid = (int)$mi['purchase_bill_id'];
-                    DB::query(
-                        "DELETE FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? AND section_type = 'rolls'",
-                        [$concernId, $iid]
+                    $allocRow = DB::fetch(
+                        "SELECT COALESCE(SUM(pr.allocated_qty), 0) AS qty, COALESCE(SUM(pr.roll_weight), 0) AS weight
+                         FROM program_rolls pr
+                         JOIN production_programs pp ON pr.program_id = pp.id
+                         WHERE pp.status != 'cancelled' AND pr.purchase_bill_item_id = ?",
+                        [$iid]
                     );
-                    if (str_starts_with((string)$mi['bill_no'], 'STK-')) {
+                    $dmgRow = DB::fetch(
+                        "SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(damaged_weight), 0) AS weight
+                         FROM purchase_damage_quarantine
+                         WHERE item_type = 'rolls' AND purchase_bill_item_id = ?",
+                        [$iid]
+                    );
+                    $retainedQty = (float)($allocRow['qty'] ?? 0) + (float)($dmgRow['qty'] ?? 0);
+                    $retainedWeight = (float)($allocRow['weight'] ?? 0) + (float)($dmgRow['weight'] ?? 0);
+
+                    if (str_starts_with((string)$mi['bill_no'], 'STK-') && $retainedQty <= 0.0001) {
+                        DB::query(
+                            "DELETE FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? AND section_type = 'rolls'",
+                            [$concernId, $iid]
+                        );
                         DB::query("DELETE FROM purchase_bill_items WHERE id = ?", [$iid]);
                         $rem = (int)DB::fetchValue("SELECT COUNT(*) FROM purchase_bill_items WHERE purchase_bill_id = ?", [$bid]);
                         if ($rem === 0) {
                             DB::query("DELETE FROM purchase_bills WHERE id = ?", [$bid]);
                         }
                     } else {
-                        DB::query("UPDATE purchase_bill_items SET inward_status = 'pending' WHERE id = ?", [$iid]);
+                        PurchaseStockItemOverrideService::markDeleted($mi, $retainedQty, $retainedWeight, Auth::id());
                     }
                 }
 
@@ -923,7 +918,7 @@ class PurchaseStockController extends Controller {
         }
 
         $row = DB::fetch(
-            "SELECT pbi.id, pbi.purchase_bill_id, pbi.item_name, pb.bill_no
+            "SELECT pbi.*, pb.bill_no
              FROM purchase_bill_items pbi
              JOIN purchase_bills pb ON pbi.purchase_bill_id = pb.id
              WHERE pbi.id = ? AND pbi.concern_id = ? AND pbi.section_type = ?",
@@ -935,33 +930,29 @@ class PurchaseStockController extends Controller {
             return;
         }
 
-        if ($sectionType === 'garment_other') {
-            $damagedCount = (int)DB::fetchValue(
-                "SELECT COUNT(*) FROM purchase_damage_quarantine WHERE concern_id = ? AND purchase_bill_item_id = ? AND item_type = 'garment_other'",
-                [$concernId, $itemId]
-            );
-            if ($damagedCount > 0) {
-                $this->flash('error', 'Cannot delete this stock item because it has linked damage quarantine records.');
-                $this->redirect($returnUrl);
-                return;
-            }
-        }
+        $damagedRow = DB::fetch(
+            "SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(damaged_weight), 0) AS weight
+             FROM purchase_damage_quarantine
+             WHERE concern_id = ? AND purchase_bill_item_id = ? AND item_type = ?",
+            [$concernId, $itemId, $sectionType]
+        );
+        $retainedQty = (float)($damagedRow['qty'] ?? 0);
+        $retainedWeight = (float)($damagedRow['weight'] ?? 0);
 
         DB::beginTransaction();
         try {
-            DB::query(
-                "DELETE FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? AND section_type = ?",
-                [$concernId, $itemId, $sectionType]
-            );
-
-            if (str_starts_with((string)$row['bill_no'], 'STK-')) {
+            if (str_starts_with((string)$row['bill_no'], 'STK-') && $retainedQty <= 0.0001) {
+                DB::query(
+                    "DELETE FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ? AND section_type = ?",
+                    [$concernId, $itemId, $sectionType]
+                );
                 DB::query("DELETE FROM purchase_bill_items WHERE id = ?", [$itemId]);
                 $rem = (int)DB::fetchValue("SELECT COUNT(*) FROM purchase_bill_items WHERE purchase_bill_id = ?", [(int)$row['purchase_bill_id']]);
                 if ($rem === 0) {
                     DB::query("DELETE FROM purchase_bills WHERE id = ?", [(int)$row['purchase_bill_id']]);
                 }
             } else {
-                DB::query("UPDATE purchase_bill_items SET inward_status = 'pending' WHERE id = ?", [$itemId]);
+                PurchaseStockItemOverrideService::markDeleted($row, $retainedQty, $retainedWeight, Auth::id());
             }
 
             DB::commit();

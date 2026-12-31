@@ -254,6 +254,7 @@ class RollRegistryService {
                 ) dmg ON dmg.purchase_bill_item_id = pbi.id
                 WHERE pbi.section_type = 'rolls'
                   AND pbi.inward_status = 'completed'
+                  " . ($hasStockOverrides ? "AND COALESCE(stock_override.is_deleted, 0) = 0" : "") . "
                   AND (TRIM(COALESCE(pbi.pattern, '')) != '' OR TRIM(COALESCE(pbi.item_name, '')) != '')
                   {$whereClause}
                 GROUP BY pbi.concern_id,
@@ -629,6 +630,7 @@ class RollRegistryService {
              WHERE pbi.concern_id = ?
                AND pbi.section_type = 'rolls'
                AND pbi.inward_status = 'completed'
+               " . ($hasStockOverrides ? "AND COALESCE(stock_override.is_deleted, 0) = 0" : "") . "
                AND {$stockColor} = ?
                AND {$stockDesign} = ?
                AND {$dateFilter}
