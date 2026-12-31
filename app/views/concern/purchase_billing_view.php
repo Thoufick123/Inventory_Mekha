@@ -1070,9 +1070,11 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                         <?php endif; ?>
                                     </td>
                                     <?php else: ?>
-                                    <?php $purchaseRateDisp = $printCost > 0 ? $printCost : $price; ?>
+                                    <?php
+                                    $purchaseRateDisp = ($qty > 0 && $base > 0) ? ($base / $qty) : ($printCost > 0 ? $printCost : $price);
+                                    ?>
                                     <td class="text-end">
-                                        <div class="fw-semibold text-dark nowrap-num"><?= $purchaseRateDisp > 0 ? '₹' . number_format($purchaseRateDisp, 2) : '-' ?></div>
+                                        <div class="fw-semibold text-dark nowrap-num"><?= $purchaseRateDisp > 0 ? '₹<span>' . number_format($purchaseRateDisp, 3) . '</span>' : '-' ?></div>
                                         <?php if (($it['tax_mode'] ?? '') === 'Include GST'): ?>
                                             <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Taxable: ₹<?= number_format($base, 2) ?></div>
                                         <?php else: ?>
