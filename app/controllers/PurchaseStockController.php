@@ -501,6 +501,11 @@ class PurchaseStockController extends Controller {
             return;
         }
 
+        $row['original_qty'] = $row['qty'] ?? 0;
+        $row['original_unit'] = $row['unit'] ?? 'Pieces';
+        $row['original_unit_price'] = $row['unit_price'] ?? 0;
+        $row['original_total_price'] = $row['total_price'] ?? 0;
+
         PurchaseStockItemOverrideService::initTable();
         $rows = PurchaseStockItemOverrideService::applyToItems([$row]);
         $item = $rows[0];
@@ -511,6 +516,7 @@ class PurchaseStockController extends Controller {
             'success' => true,
             'section_type' => $sectionType,
             'item' => $item,
+            'batches' => [$item],
         ]);
     }
 
@@ -1501,7 +1507,7 @@ class PurchaseStockController extends Controller {
                  LEFT JOIN concerns c ON c.id = pbi.concern_id
                  WHERE " . implode(' AND ', $inWhere) . "
                  ORDER BY txn_date DESC, pbi.id DESC
-                 LIMIT 200",
+                 LIMIT 1000",
                 $inParams
             );
             foreach ($inRows as $r) {
@@ -1540,7 +1546,7 @@ class PurchaseStockController extends Controller {
                      LEFT JOIN concerns c ON c.id = pr.concern_id
                      WHERE " . implode(' AND ', $prWhere) . "
                      ORDER BY pr.created_at DESC, pr.id DESC
-                     LIMIT 200",
+                     LIMIT 1000",
                     $prParams
                 );
                 foreach ($prRows as $r) {
@@ -1576,7 +1582,7 @@ class PurchaseStockController extends Controller {
                      LEFT JOIN concerns c ON c.id = pdq.concern_id
                      WHERE " . implode(' AND ', $dmgWhere) . "
                      ORDER BY pdq.created_at DESC, pdq.id DESC
-                     LIMIT 200",
+                     LIMIT 1000",
                     $dmgParams
                 );
                 foreach ($dmgRows as $r) {
@@ -1677,6 +1683,74 @@ class PurchaseStockController extends Controller {
                             'remarks'       => 'Damage record deleted (not restored to good stock)',
                         ];
                     }
+                }
+                // 5. Purchase Stock Edits & Deletions from purchase_stock_edit_history
+                $editWhere = ["pseh.section_type IN ('rolls', 'garment_other')"];
+                $editParams = [];
+                if ($selectedCid) {
+                    $editWhere[] = "pseh.concern_id = ?";
+                    $editParams[] = $selectedCid;
+                }
+                if ($supplierFilter > 0) {
+                    $editWhere[] = "pb.supplier_id = ?";
+                    $editParams[] = $supplierFilter;
+                }
+                $editRows = DB::fetchAll(
+                    "SELECT pseh.id AS sort_id,
+                            DATE(pseh.created_at) AS txn_date,
+                            pseh.created_at AS sort_ts,
+                            pseh.section_type,
+                            pseh.reason,
+                            pseh.before_data,
+                            pseh.after_data,
+                            pb.bill_no AS ref_no,
+                            COALESCE(pb.supplier_invoice_no, '') AS sub_ref,
+                            pbi.item_name,
+                            COALESCE(pbi.item_code, '') AS item_code,
+                            COALESCE(pbi.color, '') AS color,
+                            COALESCE(pbi.pattern, '') AS pattern,
+                            COALESCE(pbi.unit, 'pcs') AS unit,
+                            COALESCE(c.name, '-') AS concern_name,
+                            COALESCE(u.username, 'Admin') AS party_name
+                     FROM purchase_stock_edit_history pseh
+                     JOIN purchase_bill_items pbi ON pbi.id = pseh.purchase_bill_item_id
+                     JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+                     LEFT JOIN concerns c ON c.id = pseh.concern_id
+                     LEFT JOIN users u ON u.id = pseh.user_id
+                     WHERE " . implode(' AND ', $editWhere) . "
+                     ORDER BY pseh.created_at DESC, pseh.id DESC
+                     LIMIT 1000",
+                    $editParams
+                );
+                foreach ($editRows as $er) {
+                    $before = json_decode((string)($er['before_data'] ?? ''), true) ?: [];
+                    $after = json_decode((string)($er['after_data'] ?? ''), true) ?: [];
+                    $qtyDiff = round((float)($after['qty'] ?? 0) - (float)($before['qty'] ?? 0), 2);
+                    $wtDiff = round((float)($after['net_weight'] ?? 0) - (float)($before['net_weight'] ?? 0), 2);
+                    if (abs($qtyDiff) <= 0.0001 && abs($wtDiff) <= 0.0001) {
+                        continue;
+                    }
+                    $reasonStr = trim((string)($er['reason'] ?? 'Stock adjusted'));
+                    $isDel = stripos($reasonStr, 'Deleted from Purchase Stock') !== false;
+                    $ledger[] = [
+                        'sort_id'       => (int)$er['sort_id'],
+                        'txn_date'      => (string)$er['txn_date'],
+                        'sort_ts'       => (string)$er['sort_ts'],
+                        'movement_type' => $isDel ? 'STOCK_DELETE' : ($qtyDiff >= 0 ? 'STOCK_EDIT_PLUS' : 'STOCK_EDIT_MINUS'),
+                        'ref_no'        => (string)($er['ref_no'] ?? '-'),
+                        'sub_ref'       => (string)($er['sub_ref'] ?? ''),
+                        'section_type'  => (string)$er['section_type'],
+                        'item_name'     => (string)($er['item_name'] ?? '-'),
+                        'item_code'     => (string)($er['item_code'] ?? ''),
+                        'color'         => (string)($er['color'] ?? ''),
+                        'pattern'       => (string)($er['pattern'] ?? ''),
+                        'qty'           => abs($qtyDiff),
+                        'unit'          => (string)($er['unit'] ?? 'pcs'),
+                        'weight'        => abs($wtDiff),
+                        'concern_name'  => (string)($er['concern_name'] ?? '-'),
+                        'party_name'    => (string)($er['party_name'] ?? 'Admin'),
+                        'remarks'       => $reasonStr,
+                    ];
                 }
             }
         } catch (\Throwable $e) {

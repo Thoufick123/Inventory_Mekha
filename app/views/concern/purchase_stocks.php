@@ -977,24 +977,30 @@
                                 <?php foreach ($purchaseLedger as $pl): ?>
                                     <?php
                                     $mType = $pl['movement_type'] ?? 'INWARD';
-                                    $isPlus = in_array($mType, ['INWARD', 'DAMAGE_REVERSED'], true);
+                                    $isPlus = in_array($mType, ['INWARD', 'DAMAGE_REVERSED', 'STOCK_EDIT_PLUS'], true);
                                     $isWriteOff = $mType === 'DAMAGE_WRITEOFF';
                                     $badgeClass = $mType === 'INWARD'
                                         ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25'
-                                        : ($mType === 'DAMAGE_REVERSED'
+                                        : ($mType === 'DAMAGE_REVERSED' || $mType === 'STOCK_EDIT_PLUS'
                                             ? 'bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25'
                                             : ($isWriteOff
                                                 ? 'bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25'
-                                                : ($mType === 'DAMAGE'
+                                                : ($mType === 'DAMAGE' || $mType === 'STOCK_DELETE' || $mType === 'STOCK_EDIT_MINUS'
                                                     ? 'bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25'
                                                     : 'bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25')));
                                     $badgeLabel = $mType === 'INWARD'
                                         ? 'Inward (+)'
                                         : ($mType === 'DAMAGE_REVERSED'
                                             ? 'Damage Restored (+)'
-                                            : ($isWriteOff
-                                                ? 'Damage Deleted'
-                                                : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program')));
+                                            : ($mType === 'STOCK_EDIT_PLUS'
+                                                ? 'Stock Edit (+)'
+                                                : ($mType === 'STOCK_EDIT_MINUS'
+                                                    ? 'Stock Edit (-)'
+                                                    : ($mType === 'STOCK_DELETE'
+                                                        ? 'Stock Deleted (-)'
+                                                        : ($isWriteOff
+                                                            ? 'Damage Deleted'
+                                                            : ($mType === 'DAMAGE' ? 'Damage (-)' : 'Program'))))));
                                     ?>
                                     <tr>
                                         <td class="text-nowrap text-muted font-monospace"><?= !empty($pl['txn_date']) ? date('d M Y', strtotime($pl['txn_date'])) : '-' ?></td>

@@ -18,10 +18,21 @@
     }
 
     function formatTextNode(node) {
+        if (node.parentElement && node.parentElement.closest('#formPurchaseBill, [data-preserve-decimals="1"], .purchase-cost-cell')) {
+            return;
+        }
         if (node.nodeType === Node.TEXT_NODE && node.nodeValue && node.nodeValue.indexOf('₹') !== -1) {
             const formatted = formatRupeeText(node.nodeValue);
             if (formatted !== node.nodeValue) node.nodeValue = formatted;
         }
+    }
+
+    function shouldPreserveDecimals(input) {
+        if (!input || !input.closest) return false;
+        if (input.dataset && input.dataset.preserveDecimals === '1') return true;
+        if (input.getAttribute('step') === 'any') return true;
+        if (input.closest('#formPurchaseBill, [data-preserve-decimals="1"]')) return true;
+        return false;
     }
 
     function isPercentageDiscount(input) {
@@ -36,6 +47,10 @@
         if (normalizedPriceInputs.has(input)) return;
         const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
         if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier)) return;
+        if (shouldPreserveDecimals(input)) {
+            if (input.type === 'number') input.step = 'any';
+            return;
+        }
         normalizedPriceInputs.add(input);
         if (input.type === 'number') input.step = 'any';
         else input.inputMode = 'numeric';
@@ -77,6 +92,7 @@
     document.addEventListener('submit', function (event) {
         event.target.querySelectorAll('input[type="number"], input[type="text"]').forEach(function (input) {
             if (input.type !== 'number' && input.type !== 'text') return;
+            if (shouldPreserveDecimals(input)) return;
             const identifier = [input.name, input.id, input.getAttribute('aria-label'), input.placeholder].join(' ');
             if (!priceFieldPattern.test(identifier) || nonMoneyPattern.test(identifier) || isPercentageDiscount(input)) return;
             const numericValue = Number(input.value.replace(/,/g, '').replace(/^₹\s*/, ''));

@@ -403,8 +403,18 @@ function viewPurchaseStock(button) {
                 </div>
             `;
         } else {
+            const batches = Array.isArray(data.batches) && data.batches.length ? data.batches : [item];
+            const batchRows = batches.map(b => `
+                <tr>
+                    <td class="font-monospace small">${escapeHtmlHtml(b.supplier_invoice_no || b.bill_no || '-')}</td>
+                    <td class="small">${escapeHtmlHtml(b.supplier_name || 'Direct Entry')}${b.bill_date ? `<div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(b.bill_date)}</div>` : ''}</td>
+                    <td class="small text-end">${formatCleanNum(b.original_qty ?? b.qty)} ${escapeHtmlHtml((b.original_unit ?? b.unit) || 'Pieces')}</td>
+                    <td class="small text-end fw-semibold">${formatInr(b.original_unit_price ?? b.unit_price ?? 0)}</td>
+                </tr>
+            `).join('');
+
             bodyEl.innerHTML = `
-                <div class="row g-3">
+                <div class="row g-3 mb-4">
                     ${detailCard('col-md-6', 'Item Name', `<span class="fw-bold text-dark">${escapeHtmlHtml(item.item_name || '-')}</span>`, true)}
                     ${detailCard('col-md-6', 'Item Code / SKU', `<span class="fw-bold font-monospace text-dark">${escapeHtmlHtml(item.item_code || '-')}</span>`, true)}
                     ${detailCard('col-md-4', 'Color / Spec', `<span class="fw-semibold text-dark">${escapeHtmlHtml((item.color || '-') + ' / ' + (item.specification || '-'))}</span>`)}
@@ -414,6 +424,27 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-4', 'Invoice #', `<span class="fw-semibold font-monospace text-primary">${escapeHtmlHtml(item.supplier_invoice_no || '-')}</span>`)}
                     ${detailCard('col-md-4', 'Supplier', `<span class="fw-semibold text-dark">${escapeHtmlHtml(item.supplier_name || 'Direct Entry')}</span>`)}
                     ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
+                </div>
+                <div class="border rounded-3 overflow-hidden">
+                    <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
+                        <span class="fw-bold small text-uppercase text-secondary" style="letter-spacing: 0.04em;">
+                            <i class="bi bi-clock-history me-1 text-primary"></i> Inward Batch History
+                        </span>
+                        <span class="badge bg-white text-dark border">${batches.length} ${batches.length === 1 ? 'Batch' : 'Batches'}</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle purchase-stock-history-table">
+                            <thead class="table-light small text-uppercase text-muted" style="font-size: 0.72rem;">
+                                <tr>
+                                    <th>Invoice #</th>
+                                    <th>Supplier</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Rate</th>
+                                </tr>
+                            </thead>
+                            <tbody>${batchRows}</tbody>
+                        </table>
+                    </div>
                 </div>
             `;
         }

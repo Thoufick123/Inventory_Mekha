@@ -142,6 +142,19 @@ class PurchaseStockItemOverrideService {
 
     public static function markDeleted(array $item, float $retainedQty, ?float $retainedWeight, ?int $userId, string $reason = 'Deleted from Purchase Stock'): void {
         self::initTable();
+        $concernId = (int)$item['concern_id'];
+        $itemId = (int)$item['id'];
+        $existingOverride = DB::fetch(
+            "SELECT qty, net_weight, unit_price, total_value FROM purchase_stock_item_overrides WHERE concern_id = ? AND purchase_bill_item_id = ?",
+            [$concernId, $itemId]
+        );
+        $beforeQty = $existingOverride ? (float)$existingOverride['qty'] : (float)($item['qty'] ?? 0);
+        $beforeWeight = $existingOverride && $existingOverride['net_weight'] !== null
+            ? (float)$existingOverride['net_weight']
+            : (float)($item['net_weight'] ?? $item['gross_weight'] ?? 0);
+        $beforeUnitPrice = $existingOverride ? (float)$existingOverride['unit_price'] : (float)($item['unit_price'] ?? 0);
+        $beforeTotal = $existingOverride ? (float)$existingOverride['total_value'] : (float)($item['total_price'] ?? 0);
+
         $qty = max(0.0, round($retainedQty, 2));
         $netWeight = $retainedWeight !== null ? max(0.0, round($retainedWeight, 2)) : null;
         $unitPrice = round((float)($item['unit_price'] ?? 0), 2);
@@ -160,15 +173,15 @@ class PurchaseStockItemOverrideService {
                 is_deleted = 1,
                 updated_by = VALUES(updated_by)",
             [
-                (int)$item['concern_id'],
-                (int)$item['id'],
+                $concernId,
+                $itemId,
                 (string)$item['section_type'],
                 (string)($item['item_name'] ?? ''),
                 (string)($item['pattern'] ?? ''),
                 (string)($item['item_code'] ?? ''),
                 (string)($item['specification'] ?? ''),
                 (string)($item['color'] ?? ''),
-                $item['hsn_code'] ?? null,
+                (string)($item['hsn_code'] ?? ''),
                 $item['gst_rate'] ?? null,
                 $item['selling_price'] ?? null,
                 (string)($item['unit'] ?? ''),
@@ -178,6 +191,31 @@ class PurchaseStockItemOverrideService {
                 round((float)($item['mrp'] ?? 0), 2),
                 $totalValue,
                 $reason,
+                $userId,
+            ]
+        );
+
+        DB::query(
+            "INSERT INTO purchase_stock_edit_history
+             (concern_id, purchase_bill_item_id, section_type, reason, before_data, after_data, user_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                $concernId,
+                $itemId,
+                (string)$item['section_type'],
+                $reason,
+                json_encode([
+                    'qty' => $beforeQty,
+                    'net_weight' => $beforeWeight,
+                    'unit_price' => $beforeUnitPrice,
+                    'total_value' => $beforeTotal,
+                ]),
+                json_encode([
+                    'qty' => $qty,
+                    'net_weight' => $netWeight ?? 0,
+                    'unit_price' => $unitPrice,
+                    'total_value' => $totalValue,
+                ]),
                 $userId,
             ]
         );
@@ -408,7 +446,7 @@ class PurchaseStockItemOverrideService {
                 $values['item_code'],
                 $values['specification'],
                 $values['color'],
-                array_key_exists('hsn_code', $values) ? (string)$values['hsn_code'] : null,
+                array_key_exists('hsn_code', $values) ? (string)$values['hsn_code'] : (string)($before['hsn_code'] ?? ''),
                 array_key_exists('gst_rate', $values) ? (float)$values['gst_rate'] : null,
                 array_key_exists('selling_price', $values) ? (float)$values['selling_price'] : null,
                 $values['unit'],
