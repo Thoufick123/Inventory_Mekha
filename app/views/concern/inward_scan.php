@@ -223,7 +223,7 @@ $canModifyInward = \App\Core\Auth::can('inward', 'add|edit');
                 </thead>
                 <tbody>
                     <?php foreach ($items as $idx => $it): ?>
-                    <tr id="rowVariant-<?= (int)$it['variant_id'] ?>"
+                    <tr id="rowVariant-<?= (int)$it['variant_id'] > 0 ? (int)$it['variant_id'] : ('cut-' . $idx) ?>"
                         data-variant-id="<?= (int)$it['variant_id'] ?>"
                         data-product-code="<?= htmlspecialchars((string)$it['product_code'], ENT_QUOTES, 'UTF-8') ?>"
                         data-tag-code="<?= htmlspecialchars((string)$it['tag_code'], ENT_QUOTES, 'UTF-8') ?>"
@@ -287,7 +287,8 @@ $canModifyInward = \App\Core\Auth::can('inward', 'add|edit');
     <!-- Bottom CTA Button / Form Submission -->
     <div class="mb-4">
         <?php if ($canModifyInward): ?>
-        <form action="<?= \App\Core\Controller::url('/m/inward/credit') ?>" method="POST" id="formCreditStock" onsubmit="return validateCreditSubmission(event)">
+        <?php $isCuttingOutward = !empty($outward['cutting_id']); ?>
+        <form action="<?= \App\Core\Controller::url($isCuttingOutward ? '/m/inward/receive-cutting' : '/m/inward/credit') ?>" method="POST" id="formCreditStock" onsubmit="return validateCreditSubmission(event)">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken()) ?>">
             <input type="hidden" name="outward_id" value="<?= (int)$outward['id'] ?>">
             <input type="hidden" name="verified_qty" id="submitVerifiedQty" value="0">
@@ -299,7 +300,11 @@ $canModifyInward = \App\Core\Auth::can('inward', 'add|edit');
             <?php $totalRemainingOnLoad = array_sum(array_map(static fn($it) => max(0, (int)($it['remaining_qty'] ?? 0)), $items ?? [])); ?>
             <button type="submit" onclick="document.getElementById('submitMoveToLabels').value='0'" class="btn btn-success btn-lg w-100 fw-bold shadow py-3 d-flex align-items-center justify-content-center gap-2 text-uppercase" id="btnSubmitStock" style="letter-spacing: 0.03em;" <?= $totalRemainingOnLoad <= 0 ? 'disabled' : '' ?>>
                 <i class="bi bi-box-arrow-in-down fs-4"></i>
-                <?= $isDamageTransfer ? 'Receive Damaged Stock' : 'Add to Stock' ?> (+<span id="btnIncrementalQty">0</span> pcs) to <?= htmlspecialchars($outward['dest_warehouse_name']) ?>
+                <?php if ($isCuttingOutward): ?>
+                    Accept Cutting Batch (+<span id="btnIncrementalQty">0</span> pcs) to Cutting Module
+                <?php else: ?>
+                    <?= $isDamageTransfer ? 'Receive Damaged Stock' : 'Add to Stock' ?> (+<span id="btnIncrementalQty">0</span> pcs) to <?= htmlspecialchars($outward['dest_warehouse_name']) ?>
+                <?php endif; ?>
             </button>
         </form>
         <?php else: ?>
