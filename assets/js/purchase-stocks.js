@@ -294,6 +294,44 @@ function viewPurchaseStock(button) {
                 </div>
             </div>
         `;
+        const formatEditDiff = (entry) => {
+            const before = entry && typeof entry.before_data === 'object' && entry.before_data ? entry.before_data : {};
+            const after = entry && typeof entry.after_data === 'object' && entry.after_data ? entry.after_data : {};
+            const fieldLabels = {
+                item_name: 'Name',
+                pattern: 'Design',
+                color: 'Color',
+                hsn_code: 'HSN',
+                gst_rate: 'GST %',
+                qty: 'Qty',
+                unit: 'Unit',
+                net_weight: 'Weight',
+                unit_price: 'Rate',
+                total_price: 'Total',
+                total_value: 'Total',
+                mrp: 'MRP',
+            };
+            const numericKeys = new Set(['gst_rate', 'qty', 'net_weight', 'unit_price', 'total_price', 'total_value', 'mrp']);
+            const fmtVal = (k, v) => {
+                if (v === null || v === undefined || v === '') return '-';
+                if (numericKeys.has(k) && !Number.isNaN(parseFloat(v))) {
+                    const n = Math.round(parseFloat(v) * 1000) / 1000;
+                    return ['unit_price', 'total_price', 'total_value', 'mrp'].includes(k) ? ('₹' + n.toLocaleString('en-IN')) : String(n);
+                }
+                return String(v);
+            };
+            const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
+            const diffs = [];
+            keys.forEach((k) => {
+                if (!fieldLabels[k]) return;
+                const bVal = fmtVal(k, before[k]);
+                const aVal = fmtVal(k, after[k]);
+                if (bVal !== aVal) {
+                    diffs.push(`<span class="badge bg-light text-dark border fw-normal me-1 mb-1" style="font-size:0.70rem;">${fieldLabels[k]}: <span class="text-danger">${escapeHtmlHtml(bVal)}</span> &rarr; <span class="text-success fw-semibold">${escapeHtmlHtml(aVal)}</span></span>`);
+                }
+            });
+            return diffs.length ? `<div class="mt-1 d-flex flex-wrap">${diffs.join('')}</div>` : '';
+        };
         const renderEditHistory = (entries, fallbackReason = '') => {
             const history = Array.isArray(entries) ? entries : [];
             if (!history.length) {
@@ -302,9 +340,10 @@ function viewPurchaseStock(button) {
                     : '<span class="text-muted">-</span>';
             }
             return history.map(entry => `
-                <div class="mb-1">
-                    <span class="text-dark">${escapeHtmlHtml(entry.reason || '-')}</span>
-                    <div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(entry.created_at || '')} · ${escapeHtmlHtml(entry.user_name || 'System')}</div>
+                <div class="mb-2 pb-1 border-bottom border-light-subtle">
+                    <span class="text-dark fw-semibold">${escapeHtmlHtml(entry.reason || '-')}</span>
+                    ${formatEditDiff(entry)}
+                    <div class="text-muted mt-1" style="font-size:0.72rem;">${escapeHtmlHtml(entry.created_at || '')} · ${escapeHtmlHtml(entry.user_name || 'System')}</div>
                 </div>
             `).join('');
         };

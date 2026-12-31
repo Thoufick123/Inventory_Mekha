@@ -443,10 +443,17 @@ class PurchaseStockController extends Controller {
                 array_column($batches, 'id'),
                 $concernId
             );
+            $aggregatedHistory = [];
             foreach ($batches as &$batch) {
-                $batch['edit_history'] = $editHistory[(int)$batch['id']] ?? [];
+                $bHist = $editHistory[(int)$batch['id']] ?? [];
+                $batch['edit_history'] = $bHist;
+                foreach ($bHist as $hEntry) {
+                    $aggregatedHistory[] = $hEntry;
+                }
             }
             unset($batch);
+            usort($aggregatedHistory, static fn(array $a, array $b): int => ((int)($b['id'] ?? 0)) <=> ((int)($a['id'] ?? 0)));
+            $matched['edit_history'] = $aggregatedHistory;
 
             $this->renderJson([
                 'success' => true,
@@ -720,7 +727,17 @@ class PurchaseStockController extends Controller {
             DB::commit();
 
             if ($sectionType === 'rolls') {
-                RollRegistryService::syncSpecs($concernId);
+                try {
+                $srcColor = strtoupper(trim((string)($source['color'] ?: 'STANDARD')));
+                $srcDesign = strtoupper(trim((string)($source['pattern'] ?: $source['item_name'])));
+                DB::query(
+                    "DELETE FROM fabric_roll_spec_overrides
+                     WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
+                    [$concernId, $srcColor, $srcDesign]
+                );
+            } catch (\Throwable $ignore) {
+            }
+            RollRegistryService::syncSpecs($concernId);
             }
 
             AuditLog::log('CREATE', 'purchase_bill_items', $itemId, null, [
@@ -862,7 +879,17 @@ class PurchaseStockController extends Controller {
                 }
 
                 DB::commit();
-                RollRegistryService::syncSpecs($concernId);
+                try {
+                $srcColor = strtoupper(trim((string)($source['color'] ?: 'STANDARD')));
+                $srcDesign = strtoupper(trim((string)($source['pattern'] ?: $source['item_name'])));
+                DB::query(
+                    "DELETE FROM fabric_roll_spec_overrides
+                     WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
+                    [$concernId, $srcColor, $srcDesign]
+                );
+            } catch (\Throwable $ignore) {
+            }
+            RollRegistryService::syncSpecs($concernId);
 
                 AuditLog::log('DELETE', 'fabric_roll_specs', 0, [
                     'concern_id' => $concernId,
@@ -1238,6 +1265,16 @@ class PurchaseStockController extends Controller {
                     "Reason: {$editReason}",
                     Auth::id()
                 );
+            }
+            try {
+                $srcColor = strtoupper(trim((string)($source['color'] ?: 'STANDARD')));
+                $srcDesign = strtoupper(trim((string)($source['pattern'] ?: $source['item_name'])));
+                DB::query(
+                    "DELETE FROM fabric_roll_spec_overrides
+                     WHERE concern_id = ? AND source_color = ? AND source_design_name = ?",
+                    [$concernId, $srcColor, $srcDesign]
+                );
+            } catch (\Throwable $ignore) {
             }
             RollRegistryService::syncSpecs($concernId);
             DB::commit();
