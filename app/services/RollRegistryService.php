@@ -199,8 +199,8 @@ class RollRegistryService {
             ? 'COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0.00)'
             : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0.00)';
         $stockHsn = $hasStockOverrides
-            ? "COALESCE(stock_override.hsn_code, pbi.hsn_code, '')"
-            : "COALESCE(pbi.hsn_code, '')";
+            ? "COALESCE(NULLIF(TRIM(stock_override.hsn_code), ''), NULLIF(TRIM(pbi.hsn_code), ''), '')"
+            : "COALESCE(NULLIF(TRIM(pbi.hsn_code), ''), '')";
         $overrideJoin = $hasStockOverrides
             ? "LEFT JOIN purchase_stock_item_overrides stock_override
                  ON stock_override.purchase_bill_item_id = pbi.id
@@ -253,7 +253,7 @@ class RollRegistryService {
                     GROUP BY purchase_bill_item_id
                 ) dmg ON dmg.purchase_bill_item_id = pbi.id
                 WHERE pbi.section_type = 'rolls'
-                  AND pbi.inward_status = 'completed'
+                  AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
                   " . ($hasStockOverrides ? "AND COALESCE(stock_override.is_deleted, 0) = 0" : "") . "
                   AND (TRIM(COALESCE(pbi.pattern, '')) != '' OR TRIM(COALESCE(pbi.item_name, '')) != '')
                   {$whereClause}
@@ -576,8 +576,8 @@ class RollRegistryService {
             ? 'COALESCE(stock_override.net_weight, pbi.net_weight, pbi.gross_weight, 0.00)'
             : 'COALESCE(pbi.net_weight, pbi.gross_weight, 0.00)';
         $stockHsn = $hasStockOverrides
-            ? "COALESCE(stock_override.hsn_code, pbi.hsn_code, '')"
-            : "COALESCE(pbi.hsn_code, '')";
+            ? "COALESCE(NULLIF(TRIM(stock_override.hsn_code), ''), NULLIF(TRIM(pbi.hsn_code), ''), '')"
+            : "COALESCE(NULLIF(TRIM(pbi.hsn_code), ''), '')";
         $overrideJoin = $hasStockOverrides
             ? "LEFT JOIN purchase_stock_item_overrides stock_override
                  ON stock_override.purchase_bill_item_id = pbi.id
@@ -629,7 +629,7 @@ class RollRegistryService {
              ) dmg ON dmg.purchase_bill_item_id = pbi.id
              WHERE pbi.concern_id = ?
                AND pbi.section_type = 'rolls'
-               AND pbi.inward_status = 'completed'
+               AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
                " . ($hasStockOverrides ? "AND COALESCE(stock_override.is_deleted, 0) = 0" : "") . "
                AND {$stockColor} = ?
                AND {$stockDesign} = ?
@@ -1216,7 +1216,8 @@ class RollRegistryService {
                  {$candidateOverrideJoin}
                  WHERE pbi.concern_id = frs.concern_id
                    AND pbi.section_type = 'rolls'
-                   AND pbi.inward_status = 'completed'
+                   AND COALESCE(NULLIF(pbi.inward_status, ''), pb.inward_status, 'pending') = 'completed'
+                   " . ($hasStockOverrides ? "AND COALESCE(candidate_override.is_deleted, 0) = 0" : "") . "
                    AND UPPER(TRIM({$candidateColor})) = frs.color
                    AND UPPER(TRIM({$candidateDesign})) = frs.design_name
                    AND COALESCE(pbi.purchase_date, '" . self::NO_PURCHASE_DATE . "') = frs.purchase_date
