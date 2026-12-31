@@ -355,6 +355,7 @@ class InwardController extends Controller
 
             if (!empty($batch['cutting_id'])) {
                 if (!empty($batch['received_cutting_id'])) {
+                    $batch['credited_qty'] = $dispQty;
                     $batch['short_qty'] = 0;
                     $receivedBatchesCount++;
                     $warehouseStockPcsSum += $dispQty;
