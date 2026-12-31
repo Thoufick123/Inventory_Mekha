@@ -598,7 +598,7 @@ class PurchaseController extends Controller
             'quickSupplierSaveUrl' => \App\Core\Controller::url('/m/purchase_billing/suppliers/store'),
             'quickSupplierUpdateUrl' => \App\Core\Controller::url('/m/purchase_billing/suppliers/update'),
             'quickSupplierDeleteUrl' => \App\Core\Controller::url('/m/purchase_billing/suppliers/delete'),
-            'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('purchase_billing', 'add'),
+            'allowQuickSupplier' => Auth::can('purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url('/m/purchase_billing/check_invoice'),
             'rollPhotoLookupUrl' => \App\Core\Controller::url('/m/purchase_billing/roll_photo_lookup'),
             'bill' => $draftPrefill['bill'] ?? $validationDraft['bill'] ?? $headerPrefillBill,
@@ -744,7 +744,7 @@ class PurchaseController extends Controller
             'quickSupplierSaveUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/suppliers/store' : '/m/purchase_billing/suppliers/store'),
             'quickSupplierUpdateUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/suppliers/update' : '/m/purchase_billing/suppliers/update'),
             'quickSupplierDeleteUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/suppliers/delete' : '/m/purchase_billing/suppliers/delete'),
-            'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can($isProductAddingEdit ? 'product_adding' : 'purchase_billing', 'add'),
+            'allowQuickSupplier' => Auth::can($isProductAddingEdit ? 'product_adding' : 'purchase_billing', 'add'),
             'invoiceCheckUrl' => \App\Core\Controller::url($isProductAddingEdit ? '/m/product_adding/check_invoice' : '/m/purchase_billing/check_invoice'),
         ]);
     }

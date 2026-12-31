@@ -5,7 +5,7 @@
             <p class="text-secondary small mb-0">Master catalog holding all attributes (size, weight, fabric, GSM, prices) with strict concern isolation.</p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('stocks', 'export')): ?>
+            <?php if (\App\Core\Auth::can('stocks', 'export')): ?>
                 <div class="dropdown">
                     <button class="btn btn-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-download me-1"></i>Export Catalog

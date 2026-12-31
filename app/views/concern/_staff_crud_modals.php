@@ -620,7 +620,14 @@ function onEditAdminAccessToggle() {
     }
     if (isAdmin) {
         document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = true; });
-        grantEditFullAdminPermissions();
+        const roleSelect = document.getElementById('edit_staff_role_id');
+        const roleId = roleSelect ? (parseInt(roleSelect.value) || 0) : 0;
+        if (roleId > 0) {
+            const defaults = rolePermissionDefaults(roleId);
+            getEditSelectedConcernIds().forEach(cid => { window.editConcernPerms[cid] = JSON.parse(JSON.stringify(defaults)); });
+        } else {
+            grantEditFullAdminPermissions();
+        }
     } else {
         document.querySelectorAll('#modalEditStaff .edit-concern-check').forEach(cb => { cb.checked = false; });
         window.editConcernPerms = {};
@@ -690,23 +697,34 @@ function renderEditConcernTabs() {
     const pills = document.getElementById('edit_concern_matrix_pills');
     if (!pills) return;
     pills.innerHTML = '';
-    selectedIds.forEach(cid => {
-        const concern = (window.staffConcerns || []).find(c => parseInt(c.id) === cid);
-        const active = cid === window.activeEditConcernId;
+    if (isEditAdminSelected()) {
         const li = document.createElement('li');
         li.className = 'nav-item';
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn btn-sm rounded-pill ' + (active ? 'btn-primary text-white' : 'btn-outline-secondary');
-        button.textContent = concern ? `${concern.name} (${concern.code})` : `Concern #${cid}`;
-        button.addEventListener('click', () => {
-            saveActiveEditConcernPerms();
-            window.activeEditConcernId = cid;
-            renderEditConcernTabs();
-        });
+        button.className = 'btn btn-sm rounded-pill btn-danger text-white fw-semibold';
+        button.textContent = 'Admin Access (All Concerns)';
         li.appendChild(button);
         pills.appendChild(li);
-    });
+    } else {
+        selectedIds.forEach(cid => {
+            const concern = (window.staffConcerns || []).find(c => parseInt(c.id) === cid);
+            const active = cid === window.activeEditConcernId;
+            const li = document.createElement('li');
+            li.className = 'nav-item';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm rounded-pill ' + (active ? 'btn-primary text-white' : 'btn-outline-secondary');
+            button.textContent = concern ? `${concern.name} (${concern.code})` : `Concern #${cid}`;
+            button.addEventListener('click', () => {
+                saveActiveEditConcernPerms();
+                window.activeEditConcernId = cid;
+                renderEditConcernTabs();
+            });
+            li.appendChild(button);
+            pills.appendChild(li);
+        });
+    }
     applyEditConcernView(window.activeEditConcernId);
 }
 
@@ -790,8 +808,10 @@ function prepareEditPermissions() {
     const container = document.getElementById('edit_dynamic_perms_inputs');
     container.innerHTML = '';
     const rows = Array.from(document.querySelectorAll('#modalEditStaff .matrix-mod-row'));
+    const adminMode = isEditAdminSelected();
+    const adminPerms = adminMode ? (window.editConcernPerms[window.activeEditConcernId] || {}) : null;
     selectedIds.forEach(cid => {
-        const permissions = window.editConcernPerms[cid] || {};
+        const permissions = adminMode ? adminPerms : (window.editConcernPerms[cid] || {});
         rows.forEach(row => {
             const mid = parseInt(row.getAttribute('data-mid'));
             const modulePermissions = permissions[mid] || {};

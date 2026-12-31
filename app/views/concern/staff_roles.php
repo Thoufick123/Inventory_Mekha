@@ -137,7 +137,7 @@ $activeTab = $activeTab ?? 'staff';
                             Listing of all <?= count($allRoles) ?> created roles, their access scope, and how many staff members are assigned to each role.
                         </p>
                     </div>
-                    <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('staff', 'add')): ?>
+                    <?php if (\App\Core\Auth::can('staff', 'add')): ?>
                     <a href="<?= \App\Core\Controller::url('/m/staff/roles/create') ?>" class="btn btn-sm btn-primary fw-semibold shadow-sm">
                         <i class="bi bi-plus-lg me-1"></i> Create Role
                     </a>

@@ -2553,8 +2553,8 @@ class StaffController extends Controller {
         foreach ($targetCids as $authCid) {
             if ($authCid <= 0) continue;
 
-            $concernPerms = (isset($postedPerms[$authCid]) && is_array($postedPerms[$authCid])) 
-                ? $postedPerms[$authCid] 
+            $concernPerms = (!$isAdminUser && isset($postedPerms[$authCid]) && is_array($postedPerms[$authCid]))
+                ? $postedPerms[$authCid]
                 : $normalizedPerms;
             $allowedSet = $concernEnabledMap[$authCid] ?? [];
 

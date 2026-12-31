@@ -347,7 +347,7 @@
                                 <td class="text-center pe-3">
                                     <div class="d-inline-flex gap-1">
                                         <?php if (!empty($b['is_cross_module_pending'])): ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('purchase_billing', 'add')): ?>
+                                            <?php if (\App\Core\Auth::can('purchase_billing', 'add')): ?>
                                                 <?php
                                                 $pbPrefillUrl = \App\Core\Controller::url('/m/purchase_billing/create?' . http_build_query([
                                                     'prefill_bill_id' => (int)($b['id'] ?? 0),

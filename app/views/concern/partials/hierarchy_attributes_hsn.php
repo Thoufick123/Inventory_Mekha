@@ -3,9 +3,9 @@
 $hierarchyModule = $hierarchyPermissionModule ?? 'catalog_mapping';
 $hierarchyReturn = $hierarchyReturnUrl ?? '/production/catalog-mapping';
 $hierarchyPrefix = $hierarchyRoutePrefix ?? '/production/catalog-mapping';
-$canAddHierarchy = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'add');
-$canEditHierarchy = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'edit');
-$canDeleteHierarchy = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'delete');
+$canAddHierarchy = \App\Core\Auth::can($hierarchyModule, 'add');
+$canEditHierarchy = \App\Core\Auth::can($hierarchyModule, 'edit');
+$canDeleteHierarchy = \App\Core\Auth::can($hierarchyModule, 'delete');
 $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::csrfToken());
 ?>
 <style>
@@ -582,8 +582,8 @@ $csrfVal = htmlspecialchars(!empty($csrfToken) ? $csrfToken : \App\Core\Auth::cs
                                         </td>
                                         <td class="pe-3 text-end text-nowrap">
                                             <?php
-                                            $canEditHsn = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'edit');
-                                            $canDeleteHsn = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($hierarchyModule, 'delete');
+                                            $canEditHsn = \App\Core\Auth::can($hierarchyModule, 'edit');
+                                            $canDeleteHsn = \App\Core\Auth::can($hierarchyModule, 'delete');
                                             ?>
                                             <div class="btn-group btn-group-sm">
                                                 <?php if ($canEditHsn): ?>

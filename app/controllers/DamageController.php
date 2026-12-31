@@ -129,9 +129,9 @@ class DamageController extends Controller {
             'sourceType'    => $sourceType,
             'selectedLocation' => $location,
             'status'        => $status,
-            'canAddDamage'  => Auth::isSuperAdmin() || Auth::can('concern_damage', 'add'),
-            'canEditDamage' => Auth::isSuperAdmin() || Auth::can('concern_damage', 'edit'),
-            'canDeleteDamage' => Auth::isSuperAdmin() || Auth::can('concern_damage', 'delete'),
+            'canAddDamage'  => Auth::can('concern_damage', 'add'),
+            'canEditDamage' => Auth::can('concern_damage', 'edit'),
+            'canDeleteDamage' => Auth::can('concern_damage', 'delete'),
         ]);
     }
 

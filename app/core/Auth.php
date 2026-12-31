@@ -815,6 +815,14 @@ class Auth {
                     if ($val !== false && $val !== null) {
                         return (int)$val === 1;
                     }
+                } else {
+                    $val = DB::fetchValue(
+                        "SELECT up.can_view FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ? AND up.concern_id IS NULL LIMIT 1",
+                        [$uid, $moduleCode]
+                    );
+                    if ($val !== false && $val !== null) {
+                        return (int)$val === 1;
+                    }
                 }
                 $val = DB::fetchValue(
                     "SELECT MAX(up.can_view) FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ?",
@@ -894,6 +902,14 @@ class Auth {
                     $val = DB::fetchValue(
                         "SELECT up.{$col} FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ? AND up.concern_id = ? LIMIT 1",
                         [$uid, $moduleCode, $cid]
+                    );
+                    if ($val !== false && $val !== null) {
+                        return (int)$val === 1;
+                    }
+                } else {
+                    $val = DB::fetchValue(
+                        "SELECT up.{$col} FROM user_permissions up JOIN modules m ON m.id = up.module_id WHERE up.user_id = ? AND m.code = ? AND up.concern_id IS NULL LIMIT 1",
+                        [$uid, $moduleCode]
                     );
                     if ($val !== false && $val !== null) {
                         return (int)$val === 1;
@@ -994,6 +1010,13 @@ class Auth {
 
         // 3. Strict Default Deny: access is denied unless explicitly granted
         return false;
+    }
+
+    /**
+     * Check permission for a specific concern row (useful in Super Admin All-Concerns views).
+     */
+    public static function canForConcern(?int $concernId, string $moduleCode, string $action = 'view'): bool {
+        return self::can($moduleCode, $action);
     }
 
     public static function csrfToken(): string {

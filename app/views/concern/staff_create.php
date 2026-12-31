@@ -608,7 +608,12 @@ function onAdminAccessToggle() {
             cb.checked = true;
         });
         clearConcernSelectionError();
-        grantFullAdminPermissions();
+        const roleId = getSelectedStaffRoleId();
+        if (roleId > 0) {
+            getSelectedConcernIds().forEach(cid => populateConcernPermsFromRole(cid, roleId));
+        } else {
+            grantFullAdminPermissions();
+        }
     } else {
         document.querySelectorAll('.create-concern-check').forEach(cb => {
             cb.checked = false;
@@ -674,26 +679,38 @@ function renderConcernTabs() {
     if (matrixWrap) matrixWrap.classList.remove('d-none');
     if (quickActions) quickActions.classList.remove('d-none');
 
-    cids.forEach(cid => {
-        const c = (window.allConcerns || []).find(item => parseInt(item.id) === cid);
-        const name = c ? c.name : 'Concern #' + cid;
-        const code = c ? c.code : 'CON';
-        const modCount = isAdminAccessSelected()
-            ? (window.allModuleIds || []).length
-            : (window.concernModules[cid] || []).length;
-        const isActive = (cid === window.activeConcernId);
-
+    if (isAdminAccessSelected()) {
+        const modCount = (window.allModuleIds || []).length;
         const li = document.createElement('li');
         li.className = 'nav-item';
         li.innerHTML = `
-            <button type="button" class="btn btn-sm ${isActive ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary bg-white text-dark'} rounded-pill px-3 py-1 d-flex align-items-center gap-2 fw-semibold" style="font-size: 0.78rem;" onclick="switchConcernTab(${cid})">
-                <i class="bi bi-building"></i>
-                <span>${escapeHtml(name)}</span>
-                <span class="badge ${isActive ? 'bg-white text-primary' : 'bg-light text-secondary border'} font-monospace ms-1" style="font-size: 0.68rem;">${escapeHtml(code)} &bull; ${modCount} Modules</span>
+            <button type="button" class="btn btn-sm btn-danger text-white shadow-sm rounded-pill px-3 py-1 d-flex align-items-center gap-2 fw-semibold" style="font-size: 0.78rem;">
+                <i class="bi bi-shield-lock-fill"></i>
+                <span>Admin Access (All Concerns)</span>
+                <span class="badge bg-white text-danger font-monospace ms-1" style="font-size: 0.68rem;">ALL &bull; ${modCount} Modules</span>
             </button>
         `;
         pillsUl.appendChild(li);
-    });
+    } else {
+        cids.forEach(cid => {
+            const c = (window.allConcerns || []).find(item => parseInt(item.id) === cid);
+            const name = c ? c.name : 'Concern #' + cid;
+            const code = c ? c.code : 'CON';
+            const modCount = (window.concernModules[cid] || []).length;
+            const isActive = (cid === window.activeConcernId);
+
+            const li = document.createElement('li');
+            li.className = 'nav-item';
+            li.innerHTML = `
+                <button type="button" class="btn btn-sm ${isActive ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary bg-white text-dark'} rounded-pill px-3 py-1 d-flex align-items-center gap-2 fw-semibold" style="font-size: 0.78rem;" onclick="switchConcernTab(${cid})">
+                    <i class="bi bi-building"></i>
+                    <span>${escapeHtml(name)}</span>
+                    <span class="badge ${isActive ? 'bg-white text-primary' : 'bg-light text-secondary border'} font-monospace ms-1" style="font-size: 0.68rem;">${escapeHtml(code)} &bull; ${modCount} Modules</span>
+                </button>
+            `;
+            pillsUl.appendChild(li);
+        });
+    }
 
     applyConcernView(window.activeConcernId);
 }
@@ -1237,9 +1254,11 @@ function preparePermsOnSubmit() {
     container.innerHTML = '';
 
     const selectedCids = getSelectedConcernIds();
+    const adminMode = isAdminAccessSelected();
+    const adminPerms = adminMode ? (window.concernPerms[window.activeConcernId] || {}) : null;
     selectedCids.forEach(cid => {
         const allowed = getEffectiveAllowedModulesForConcern(cid);
-        const perms = window.concernPerms[cid] || {};
+        const perms = adminMode ? adminPerms : (window.concernPerms[cid] || {});
         allowed.forEach(mid => {
             const p = perms[mid] || {};
             ['view', 'add', 'edit', 'delete', 'edit_price'].forEach(act => {

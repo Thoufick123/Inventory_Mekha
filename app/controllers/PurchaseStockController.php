@@ -336,10 +336,10 @@ class PurchaseStockController extends Controller {
         $suppliers = DB::fetchAll($supSql);
 
         $allConcerns = $isSuperAdmin ? DB::fetchAll("SELECT id, name, code FROM concerns ORDER BY name ASC") : [];
-        $canEditRollStock = $isSuperAdmin || Auth::can('purchase_stocks', 'edit');
+        $canEditRollStock = Auth::can('purchase_stocks', 'edit');
         $canEditPurchaseStock = $canEditRollStock;
-        $canAddPurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'add');
-        $canDeletePurchaseStock = $isSuperAdmin || Auth::can('purchase_stocks', 'delete');
+        $canAddPurchaseStock = Auth::can('purchase_stocks', 'add');
+        $canDeletePurchaseStock = Auth::can('purchase_stocks', 'delete');
         $damageData = PurchaseController::fetchPurchaseDamageData($selectedCid);
         $purchaseLedger = $this->fetchPurchaseStockLedger($selectedCid, $search, $supplierFilter);
         $hsnList = DB::fetchAll(

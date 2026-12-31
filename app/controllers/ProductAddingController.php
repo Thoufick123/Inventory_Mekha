@@ -347,7 +347,7 @@ class ProductAddingController extends Controller
             'brandStoreUrl' => \App\Core\Controller::url('/m/product_adding/brands/store'),
             'brandUpdateUrl' => \App\Core\Controller::url('/m/product_adding/brands/update'),
             'brandDeleteUrl' => \App\Core\Controller::url('/m/product_adding/brands/delete'),
-            'allowQuickSupplier' => Auth::isSuperAdmin() || Auth::can('product_adding', 'add'),
+            'allowQuickSupplier' => Auth::can('product_adding', 'add'),
             'backUrl' => \App\Core\Controller::url('/m/product_adding'),
             'backLabel' => 'Back to Product Adding/QR',
             'submitLabel' => 'Save Product Purchase',

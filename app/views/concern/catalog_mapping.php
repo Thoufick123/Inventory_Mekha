@@ -22,14 +22,14 @@
     include __DIR__ . '/../partials/export_card.php';
     ?>
 
-    <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'export') || \App\Core\Auth::can('catalog_mapping', 'add')): ?>
+    <?php if (\App\Core\Auth::can('catalog_mapping', 'export') || \App\Core\Auth::can('catalog_mapping', 'add')): ?>
         <div class="d-flex justify-content-end gap-2 mb-3">
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'add')): ?>
+            <?php if (\App\Core\Auth::can('catalog_mapping', 'add')): ?>
                 <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#catalogExcelImportModal">
                     <i class="bi bi-file-earmark-arrow-up me-1"></i>Import Excel / CSV
                 </button>
             <?php endif; ?>
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'export')): ?>
+            <?php if (\App\Core\Auth::can('catalog_mapping', 'export')): ?>
                 <div class="d-flex align-items-center gap-2">
                     <select id="catalogExportScope" class="form-select form-select-sm" style="width: auto; min-width: 185px;" aria-label="Export section">
                         <option value="all">All Catalog (Merged)</option>
@@ -142,7 +142,7 @@
     ?>
 </div>
 
-<?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('catalog_mapping', 'add')): ?>
+<?php if (\App\Core\Auth::can('catalog_mapping', 'add')): ?>
 <div class="modal fade" id="catalogExcelImportModal" tabindex="-1" aria-labelledby="catalogExcelImportModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4">

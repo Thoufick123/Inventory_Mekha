@@ -12,7 +12,7 @@
             $prefix = 'pa_exp';
             include dirname(__DIR__) . '/partials/export_card.php';
             ?>
-            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
+            <?php if (\App\Core\Auth::can('product_adding', 'add')): ?>
                 <a href="<?= $createUrl ?>" class="btn text-white shadow-sm px-3 py-2 fw-semibold rounded-2 d-flex align-items-center gap-2" style="background:var(--primary);">
                     <i class="bi bi-bag-plus"></i> Create Product Purchase
                 </a>
@@ -165,7 +165,7 @@
                         <tr>
                             <td colspan="<?= empty($selectedCid) ? '13' : '12' ?>" class="text-center py-5">
                                 <div class="text-muted mb-3">No eligible purchase invoices found.</div>
-                                <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
+                                <?php if (\App\Core\Auth::can('product_adding', 'add')): ?>
                                     <a href="<?= $createUrl ?>" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Create the first purchase</a>
                                 <?php endif; ?>
                             </td>
@@ -226,7 +226,7 @@
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex align-items-center gap-1 flex-nowrap">
                                         <?php if ($isPaCrossPending): ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
+                                            <?php if (\App\Core\Auth::can('product_adding', 'add')): ?>
                                                 <?php
                                                 $paPrefillUrl = \App\Core\Controller::url('/m/product_adding/create?' . http_build_query([
                                                     'prefill_bill_id' => (int)($bill['id'] ?? 0),
@@ -244,12 +244,12 @@
                                             <i class="bi bi-eye"></i>
                                         </a>
                                         <?php if (($bill['source_module'] ?? '') === 'purchase_billing'): ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'edit')): ?>
+                                            <?php if (\App\Core\Auth::can('product_adding', 'edit')): ?>
                                                 <a href="<?= \App\Core\Controller::url('/m/product_adding/edit_purchase_bill?id=' . (int)$bill['id']) ?>" class="btn btn-outline-primary pa-action-btn" title="Edit Invoice">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>
                                             <?php endif; ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'add')): ?>
+                                            <?php if (\App\Core\Auth::can('product_adding', 'add')): ?>
                                                 <form action="<?= \App\Core\Controller::url('/m/product_adding/add_purchase_bill_to_stock') ?>" method="POST" class="d-inline">
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
                                                     <input type="hidden" name="bill_id" value="<?= (int)$bill['id'] ?>">
@@ -259,7 +259,7 @@
                                                 </form>
                                             <?php endif; ?>
                                         <?php else: ?>
-                                            <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'edit')): ?>
+                                            <?php if (\App\Core\Auth::can('product_adding', 'edit')): ?>
                                                 <a href="<?= \App\Core\Controller::url('/m/product_adding/edit_purchase_bill?id=' . (int)$bill['id']) ?>" class="btn btn-outline-primary pa-action-btn" title="Edit Product Adding Bill">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>
@@ -268,7 +268,7 @@
                                                 <i class="bi bi-upc-scan me-1"></i>Labels &amp; Stock
                                             </a>
                                         <?php endif; ?>
-                                        <?php if (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('product_adding', 'delete')): ?>
+                                        <?php if (\App\Core\Auth::can('product_adding', 'delete')): ?>
                                             <form action="<?= \App\Core\Controller::url('/m/product_adding/delete_purchase_bill') ?>" method="POST" class="d-inline" onsubmit="return confirm('Delete this purchase bill? Any unused finished-goods stock will be reversed. Deletion is blocked if stock has been used, allocated to production, or damaged.');">
                                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '') ?>">
                                                 <input type="hidden" name="bill_id" value="<?= (int)$bill['id'] ?>">

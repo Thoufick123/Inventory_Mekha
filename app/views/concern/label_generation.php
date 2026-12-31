@@ -8,8 +8,8 @@ if (!$concern && !empty($selectedCid)) {
     $concern = DB::fetch("SELECT * FROM concerns WHERE id = ?", [$selectedCid]);
 }
 $concernName = $concern['name'] ?? 'GRM Inventory';
-$canAddLabels = Auth::isSuperAdmin() || Auth::can('label_generation', 'add');
-$canScan = Auth::isSuperAdmin() || Auth::can('stocks', 'add') || Auth::can('label_generation', 'add') || Auth::can('inward', 'add') || Auth::can('stocks', 'view');
+$canAddLabels = Auth::can('label_generation', 'add');
+$canScan = Auth::can('stocks', 'add') || Auth::can('label_generation', 'add') || Auth::can('inward', 'add') || Auth::can('stocks', 'view');
 ?>
 <div class="container-fluid px-0">
     <!-- Page Header -->

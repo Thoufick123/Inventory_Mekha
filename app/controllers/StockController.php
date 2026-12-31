@@ -736,8 +736,8 @@ class StockController extends Controller {
             'expiryAlertDays' => $expiryAlertDays,
             'expiryAlertProducts' => $expiryAlertProducts,
             'expiryAlertByStockKey' => $expiryAlertByStockKey,
-            'canEditStock'   => Auth::isSuperAdmin() || Auth::can('stocks', 'edit'),
-            'canDeleteStock' => Auth::isSuperAdmin() || Auth::can('stocks', 'delete'),
+            'canEditStock'   => Auth::can('stocks', 'edit'),
+            'canDeleteStock' => Auth::can('stocks', 'delete'),
             'categories'     => $categories,
             'subcategories'  => $subcategories,
         ]);

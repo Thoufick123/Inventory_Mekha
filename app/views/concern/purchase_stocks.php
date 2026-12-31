@@ -301,7 +301,13 @@
                                                     <i class="bi bi-pencil-square"></i>
                                                 </button>
                                             <?php endif; ?>
-                                            <?php if ($canDeletePurchaseStock): ?>
+                                            <?php
+                                            $rollRowCid = (int)($cr['concern_id'] ?? 0);
+                                            $rowCanDeleteRoll = (!empty($isSuperAdmin) && empty($selectedCid) && $rollRowCid > 0)
+                                                ? \App\Core\Auth::canForConcern($rollRowCid, 'purchase_stocks', 'delete')
+                                                : $canDeletePurchaseStock;
+                                            if ($rowCanDeleteRoll):
+                                            ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sm purchase-stock-action-btn"
                                                     data-section-type="rolls"
                                                     data-concern-id="<?= (int)$cr['concern_id'] ?>"
@@ -715,7 +721,13 @@
                                                         <i class="bi bi-pencil-square"></i>
                                                     </button>
                                                 <?php endif; ?>
-                                                <?php if ($canDeletePurchaseStock): ?>
+                                                <?php
+                                                $otherRowCid = (int)($g['concern_id'] ?? 0);
+                                                $rowCanDeleteOther = (!empty($isSuperAdmin) && empty($selectedCid) && $otherRowCid > 0)
+                                                    ? \App\Core\Auth::canForConcern($otherRowCid, 'purchase_stocks', 'delete')
+                                                    : $canDeletePurchaseStock;
+                                                if ($rowCanDeleteOther):
+                                                ?>
                                                     <button type="button" class="btn btn-outline-danger btn-sm purchase-stock-action-btn" title="Delete this stock item"
                                                         data-section-type="garment_other"
                                                         data-item-id="<?= (int)$g['id'] ?>"

@@ -1,9 +1,9 @@
 <?php
 // app/views/concern/coupons.php - POS Coupons Management
 $csrfVal = htmlspecialchars($csrfToken ?? \App\Core\Auth::csrfToken());
-$canAdd = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'add');
-$canEdit = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'edit');
-$canDelete = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('coupons', 'delete');
+$canAdd = \App\Core\Auth::can('coupons', 'add');
+$canEdit = \App\Core\Auth::can('coupons', 'edit');
+$canDelete = \App\Core\Auth::can('coupons', 'delete');
 ?>
 <div class="container-fluid px-0">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">

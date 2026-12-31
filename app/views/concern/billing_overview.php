@@ -663,7 +663,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <td><span class="badge bg-<?= $statusClass ?>-subtle text-<?= $statusClass ?> text-uppercase"><?= $isVoided ? 'Voided' : htmlspecialchars($paymentStatus, ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td class="text-end pe-3 text-nowrap">
                                     <div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1">
-                                        <?php if (!$isVoided && $isCompanyBill && (\App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can('outward', 'create'))): ?>
+                                        <?php if (!$isVoided && $isCompanyBill && (\App\Core\Auth::can('outward', 'create'))): ?>
                                             <a href="<?= htmlspecialchars(\App\Core\Controller::url('/production/outward?pos_invoice_id=' . (int)$invoice['id']), ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success" title="Send Company Bill to Outward">
                                                 <i class="bi bi-truck"></i><span class="d-none d-lg-inline ms-1">Outward</span>
                                             </a>

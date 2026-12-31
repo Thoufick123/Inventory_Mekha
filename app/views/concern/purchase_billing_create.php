@@ -20,8 +20,7 @@ foreach (($savedBillItems ?? []) as $savedBillItem) {
         break;
     }
 }
-$canEditSavedBill = \App\Core\Auth::isSuperAdmin() ||
-    \App\Core\Auth::can($isProductAddingForm ? 'product_adding' : 'purchase_billing', 'edit');
+$canEditSavedBill = \App\Core\Auth::can($isProductAddingForm ? 'product_adding' : 'purchase_billing', 'edit');
 $savedBillEditUrl = $isProductAddingForm
     ? '/m/product_adding/edit_purchase_bill?id='
     : '/m/purchase_billing/edit?id=';
@@ -1636,8 +1635,8 @@ if ($hasPrefill && !empty($existingItems)) {
                 <div id="viewSupListPane" style="display: none;">
                     <?php
                     $supplierModule = (str_contains($formAction, '/m/product_adding') || !empty($productAddingEdit)) ? 'product_adding' : 'purchase_billing';
-                    $canEditSupplier = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($supplierModule, 'edit');
-                    $canDeleteSupplier = \App\Core\Auth::isSuperAdmin() || \App\Core\Auth::can($supplierModule, 'delete');
+                    $canEditSupplier = \App\Core\Auth::can($supplierModule, 'edit');
+                    $canDeleteSupplier = \App\Core\Auth::can($supplierModule, 'delete');
                     ?>
                     <div class="mb-2">
                         <input type="text" id="viewSupDirectoryFilter" class="form-control form-control-sm" placeholder="Filter suppliers by name, company, phone, or district...">
