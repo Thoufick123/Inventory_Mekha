@@ -954,7 +954,8 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary">Buyer Phone / Mobile <span class="text-danger">*</span> (10 digits)</label>
-                        <input type="tel" name="buyer_phone" id="edit_buyer_phone" class="form-control" required maxlength="10" placeholder="10-digit mobile number">
+                        <input type="tel" name="buyer_phone" id="edit_buyer_phone" class="form-control" required maxlength="10" inputmode="numeric" pattern="[0-9]{10}" placeholder="10-digit mobile number">
+                        <div class="invalid-feedback" id="edit_buyer_phone_error">Enter a valid 10-digit mobile number (numbers only).</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary">Buyer Company / Business Name</label>
@@ -1140,7 +1141,8 @@ document.getElementById('modalDeleteCuttingOutward')?.addEventListener('show.bs.
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-dark mb-1">Buyer Phone / Mobile <span class="text-danger">* (10 digits)</span></label>
-                        <input type="tel" name="buyer_phone" id="inputBuyerPhone" class="form-control form-control-sm" placeholder="10-digit mobile (e.g. 9876543210)" pattern="[0-9]{10}" required>
+                        <input type="tel" name="buyer_phone" id="inputBuyerPhone" class="form-control form-control-sm" placeholder="10-digit mobile (e.g. 9876543210)" maxlength="10" inputmode="numeric" pattern="[0-9]{10}" required>
+                        <div class="invalid-feedback" id="inputBuyerPhoneError">Enter a valid 10-digit mobile number (numbers only).</div>
                     </div>
                 </div>
 
@@ -1628,5 +1630,46 @@ document.addEventListener('DOMContentLoaded', function() {
         editRate.addEventListener('input', () => recalcEdit('rate'));
         editTotal.addEventListener('input', () => recalcEdit('price'));
     }
+
+    ['inputBuyerPhone', 'edit_buyer_phone'].forEach(function(phoneId) {
+        const phoneEl = document.getElementById(phoneId);
+        if (!phoneEl) return;
+        const formEl = phoneEl.closest('form');
+        const errEl = phoneEl.parentElement ? phoneEl.parentElement.querySelector('.invalid-feedback') : null;
+
+        const validatePhone = function(showError) {
+            const cleaned = (phoneEl.value || '').replace(/[^0-9]/g, '').slice(0, 10);
+            if (phoneEl.value !== cleaned) {
+                phoneEl.value = cleaned;
+            }
+            const isValid = /^[0-9]{10}$/.test(cleaned);
+            if (showError || cleaned.length > 0) {
+                phoneEl.classList.toggle('is-invalid', !isValid);
+                phoneEl.classList.toggle('is-valid', isValid);
+                if (errEl) {
+                    errEl.textContent = cleaned.length === 0
+                        ? 'Buyer phone number is required (10 digits).'
+                        : (cleaned.length < 10 ? `Enter ${10 - cleaned.length} more digit(s) (${cleaned.length}/10).` : 'Enter a valid 10-digit mobile number.');
+                    errEl.classList.toggle('d-block', !isValid);
+                }
+            } else {
+                phoneEl.classList.remove('is-invalid', 'is-valid');
+                if (errEl) errEl.classList.remove('d-block');
+            }
+            return isValid;
+        };
+
+        phoneEl.addEventListener('input', () => validatePhone(false));
+        phoneEl.addEventListener('blur', () => validatePhone(true));
+        if (formEl) {
+            formEl.addEventListener('submit', function(e) {
+                if (!validatePhone(true)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    phoneEl.focus();
+                }
+            });
+        }
+    });
 });
 </script>

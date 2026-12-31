@@ -108,13 +108,19 @@ function editConsolidatedRoll(button) {
             hsnInput.value = hsnCode;
             hsnInput.dataset.hsnSelectedCode = hsnCode.trim().toUpperCase();
             hsnInput.dataset.hsnGstRate = gstRate === '' ? '' : String(gstRate);
-            document.getElementById('edit_roll_gst_rate').value = gstRate === '' ? '' : parseFloat(gstRate).toFixed(2);
-            document.getElementById('edit_roll_qty').value = parseFloat(batch.qty || 0).toFixed(2);
+            const fmtExact = (v, dec = 2) => {
+                const n = parseFloat(v);
+                if (!Number.isFinite(n)) return '0';
+                const factor = Math.pow(10, dec);
+                return String(Math.round(n * factor) / factor);
+            };
+            document.getElementById('edit_roll_gst_rate').value = gstRate === '' ? '' : fmtExact(gstRate, 2);
+            document.getElementById('edit_roll_qty').value = fmtExact(batch.qty || 0, 2);
             document.getElementById('edit_roll_unit').value = batch.unit || 'Rolls';
-            document.getElementById('edit_roll_weight').value = parseFloat(batch.net_weight || batch.gross_weight || 0).toFixed(2);
-            document.getElementById('edit_roll_rate').value = parseFloat(batch.unit_price || 0).toFixed(2);
-            document.getElementById('edit_roll_total').value = parseFloat(batch.total_price || 0).toFixed(2);
-            document.getElementById('edit_roll_mrp').value = parseFloat(batch.mrp || 0).toFixed(2);
+            document.getElementById('edit_roll_weight').value = fmtExact(batch.net_weight || batch.gross_weight || 0, 2);
+            document.getElementById('edit_roll_rate').value = fmtExact(batch.unit_price || 0, 3);
+            document.getElementById('edit_roll_total').value = fmtExact(batch.total_price || 0, 2);
+            document.getElementById('edit_roll_mrp').value = fmtExact(batch.mrp || 0, 2);
             document.getElementById('edit_roll_reason').value = '';
             billContext.textContent = `Bill ${batch.bill_no || '-'} · Supplier invoice ${batch.supplier_invoice_no || '-'} · ${batch.supplier_name || 'Direct Entry'} · ${batch.bill_date || ''}`;
         };
@@ -148,14 +154,14 @@ function bindRollAutoCalc() {
     function recalcTotalFromRate() {
         const qty = parseFloat(qtyInput.value) || 0;
         const rate = parseFloat(rateInput.value) || 0;
-        totalInput.value = (qty * rate).toFixed(2);
+        totalInput.value = String(Math.round(qty * rate * 100) / 100);
     }
 
     function recalcRateFromTotal() {
         const qty = parseFloat(qtyInput.value) || 0;
         const total = parseFloat(totalInput.value) || 0;
         if (qty > 0) {
-            rateInput.value = (total / qty).toFixed(2);
+            rateInput.value = String(Math.round((total / qty) * 1000) / 1000);
         }
     }
 
