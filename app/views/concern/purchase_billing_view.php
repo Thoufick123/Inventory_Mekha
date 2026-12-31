@@ -850,17 +850,22 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                 </div>
 
                 <!-- Consolidated Items Table -->
+                <?php $isPaBillForPrint = (($bill['bill_source'] ?? '') === 'product_adding'); ?>
                 <div class="table-responsive mb-3 print-table-container">
                     <table class="table table-bordered table-sm align-middle small mb-0 print-items-table">
                         <thead class="table-light">
                             <tr class="fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.03em;">
                                 <th rowspan="2" class="text-center" style="width: 3%;">#</th>
                                 <th rowspan="2" class="text-start" style="width: 10%;">Product / Ref</th>
-                                <th rowspan="2" class="text-start" style="width: 19%;">Description &amp; Specs</th>
+                                <th rowspan="2" class="text-start" style="width: <?= $isPaBillForPrint ? '19%' : '25%' ?>;">Description &amp; Specs</th>
                                 <th rowspan="2" class="text-center" style="width: 7%;">HSN</th>
                                 <th rowspan="2" class="text-center" style="width: 8%;">Qty / Wt</th>
-                                <th rowspan="2" class="text-end" style="width: 9%;">Purchase Cost</th>
-                                <th rowspan="2" class="text-end" style="width: 12%;">Selling / MRP</th>
+                                <?php if ($isPaBillForPrint): ?>
+                                    <th rowspan="2" class="text-end" style="width: 9%;">Purchase Cost</th>
+                                    <th rowspan="2" class="text-end" style="width: 12%;">Selling / MRP</th>
+                                <?php else: ?>
+                                    <th rowspan="2" class="text-end" style="width: 15%;">Purchase Cost</th>
+                                <?php endif; ?>
                                 <th colspan="2" class="text-center" style="width: 20%;">GST</th>
                                 <th rowspan="2" class="text-end" style="width: 12%;">Total (₹)</th>
                             </tr>
@@ -1049,6 +1054,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                             <div class="text-secondary small mt-0 nowrap-num" style="font-size: 0.70rem;"><?= number_format($wt, 2) ?></div>
                                         <?php endif; ?>
                                     </td>
+                                    <?php if ($isPaBillForPrint): ?>
                                     <td class="text-end">
                                         <div class="fw-semibold text-dark nowrap-num"><?= $printCost > 0 ? '₹' . number_format($printCost, 2) : '-' ?></div>
                                     </td>
@@ -1063,6 +1069,17 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                             <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Base: ₹<?= number_format($base, 2) ?></div>
                                         <?php endif; ?>
                                     </td>
+                                    <?php else: ?>
+                                    <?php $purchaseRateDisp = $printCost > 0 ? $printCost : $price; ?>
+                                    <td class="text-end">
+                                        <div class="fw-semibold text-dark nowrap-num"><?= $purchaseRateDisp > 0 ? '₹' . number_format($purchaseRateDisp, 2) : '-' ?></div>
+                                        <?php if (($it['tax_mode'] ?? '') === 'Include GST'): ?>
+                                            <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Taxable: ₹<?= number_format($base, 2) ?></div>
+                                        <?php else: ?>
+                                            <div class="text-muted small nowrap-num" style="font-size: 0.66rem;">Base: ₹<?= number_format($base, 2) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <?php endif; ?>
                                     <?php if ($igstRate > 0 || $igstTax > 0): ?>
                                         <td colspan="2" class="text-center tax-component">
                                             <div class="tax-component-rate"><?= $igstRate > 0 ? 'IGST ' . number_format($igstRate, 2) . '%' : '' ?></div>
@@ -1099,7 +1116,9 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                         <div class="text-muted fw-normal" style="font-size: 0.70rem;"><?= number_format($printWtTotal, 2) ?></div>
                                     <?php endif; ?>
                                 </td>
+                                <?php if ($isPaBillForPrint): ?>
                                 <td class="text-end nowrap-num">-</td>
+                                <?php endif; ?>
                                 <td class="text-end nowrap-num">
                                     <div>₹<?= number_format($printBaseTotal, 2) ?></div>
                                     <div class="text-muted fw-normal" style="font-size: 0.65rem;">(Taxable Base)</div>
@@ -1114,7 +1133,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                             </tr>
                             <?php if ($printIgstTotal > 0): ?>
                                 <tr>
-                                    <td colspan="7" class="text-end text-uppercase" style="font-size: 0.72rem;">IGST Total:</td>
+                                    <td colspan="<?= $isPaBillForPrint ? 7 : 6 ?>" class="text-end text-uppercase" style="font-size: 0.72rem;">IGST Total:</td>
                                     <td colspan="2" class="text-center nowrap-num">₹<?= number_format($printIgstTotal, 2) ?></td>
                                     <td></td>
                                 </tr>
