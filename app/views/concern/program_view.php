@@ -87,12 +87,13 @@
                         <th>Roll Price (₹)</th>
                         <th>Target Pieces</th>
                         <th>3-Tier Category Hierarchy</th>
+                        <th>Attributes / Sizes</th>
                         <th>Catalog Style</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($rolls)): ?>
-                        <tr><td colspan="8" class="text-center py-4 text-muted">No rolls assigned to this program.</td></tr>
+                        <tr><td colspan="9" class="text-center py-4 text-muted">No rolls assigned to this program.</td></tr>
                     <?php else: ?>
                         <?php foreach ($rolls as $idx => $r): ?>
                             <tr>
@@ -122,6 +123,21 @@
                                         $hier = array_filter([$r['category_name'] ?? '', $r['subcategory_name'] ?? '', $r['subsub_name'] ?? '']);
                                     ?>
                                     <span class="small text-dark fw-semibold"><?= !empty($hier) ? htmlspecialchars(implode(' > ', $hier)) : '-' ?></span>
+                                </td>
+                                <td>
+                                    <?php
+                                        $selSizes = json_decode((string)($r['selected_sizes'] ?? '[]'), true);
+                                        if (!is_array($selSizes)) $selSizes = [];
+                                    ?>
+                                    <?php if (!empty($selSizes)): ?>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <?php foreach ($selSizes as $sz): ?>
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><?= htmlspecialchars((string)$sz) ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <span class="text-muted small">-</span>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php if (!empty($r['catalog_style_name'])): ?>

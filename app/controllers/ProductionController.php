@@ -3302,7 +3302,46 @@ class ProductionController extends Controller {
                 }
             }
 
-            if (empty($variants)) {
+            $selSizes = [];
+            if (!empty($r['selected_sizes'])) {
+                $decodedSizes = json_decode((string)$r['selected_sizes'], true);
+                if (is_array($decodedSizes)) {
+                    foreach ($decodedSizes as $sz) {
+                        $szStr = trim((string)$sz);
+                        if ($szStr !== '') {
+                            $selSizes[] = $szStr;
+                        }
+                    }
+                }
+            }
+
+            if (!empty($selSizes)) {
+                $variantsBySize = [];
+                foreach ($variants as $v) {
+                    $key = strtoupper(trim((string)($v['size'] ?? '')));
+                    if ($key !== '' && !isset($variantsBySize[$key])) {
+                        $variantsBySize[$key] = $v;
+                    }
+                }
+                $dynamicVariants = [];
+                $tagPrefix = ($r['roll_piece_tag'] ?: 'ROLL');
+                $matLabel = ($r['fabric_name'] ?: 'Fabric') . ' (' . ($r['color'] ?: 'Standard') . ')';
+                foreach ($selSizes as $sz) {
+                    $key = strtoupper($sz);
+                    if (isset($variantsBySize[$key])) {
+                        $dynamicVariants[] = $variantsBySize[$key];
+                    } else {
+                        $dynamicVariants[] = [
+                            'id'           => null,
+                            'product_code' => $tagPrefix . '-' . $sz,
+                            'name'         => $matLabel . ' - ' . $sz,
+                            'size'         => $sz,
+                            'price'        => 0.00,
+                        ];
+                    }
+                }
+                $variants = $dynamicVariants;
+            } elseif (empty($variants)) {
                 $defaultSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size'];
                 foreach ($defaultSizes as $ds) {
                     $variants[] = [
@@ -3312,20 +3351,6 @@ class ProductionController extends Controller {
                         'size'     => $ds,
                         'price'    => 0.00,
                     ];
-                }
-            }
-
-            if (!empty($r['selected_sizes'])) {
-                $selSizes = json_decode((string)$r['selected_sizes'], true);
-                if (is_array($selSizes) && !empty($selSizes)) {
-                    $selUpper = array_map(static fn($s) => strtoupper(trim((string)$s)), $selSizes);
-                    $filtered = array_values(array_filter(
-                        $variants,
-                        static fn($v) => in_array(strtoupper(trim((string)($v['size'] ?? ''))), $selUpper, true)
-                    ));
-                    if (!empty($filtered)) {
-                        $variants = $filtered;
-                    }
                 }
             }
 

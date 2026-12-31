@@ -363,6 +363,14 @@ function showProgramDetails(id) {
                 const weightVal = parseFloat(r.roll_weight || 0);
                 const priceVal = parseFloat(r.roll_price || 0);
                 const unitLabel = r.unit || 'pcs';
+                let selSizes = [];
+                try {
+                    const parsed = typeof r.selected_sizes === 'string' ? JSON.parse(r.selected_sizes || '[]') : (r.selected_sizes || []);
+                    if (Array.isArray(parsed)) selSizes = parsed;
+                } catch (e) {}
+                const attrBadges = selSizes.length
+                    ? selSizes.map(s => `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1 mb-1">${String(s).replace(/</g, '&lt;')}</span>`).join('')
+                    : '<span class="text-muted">-</span>';
                 return `
                     <tr>
                         <td class="text-center font-monospace text-muted">${idx + 1}</td>
@@ -375,6 +383,7 @@ function showProgramDetails(id) {
                         <td class="text-end"><span class="fw-bold text-success">${parseInt(r.target_pieces || 0)}</span> <span class="text-muted">pcs</span></td>
                         <td>${styleLabel}</td>
                         <td class="text-secondary"><i class="bi bi-diagram-3 me-1"></i>${hier}</td>
+                        <td>${attrBadges}</td>
                     </tr>
                 `;
             }).join('');
@@ -472,10 +481,11 @@ function showProgramDetails(id) {
                                 <th class="text-end">Target</th>
                                 <th>Catalog Style</th>
                                 <th>3-Tier Hierarchy</th>
+                                <th>Attributes / Sizes</th>
                             </tr>
                         </thead>
                         <tbody>
-                            ${rollRows || '<tr><td colspan="10" class="text-center py-3 text-muted">No rolls assigned.</td></tr>'}
+                            ${rollRows || '<tr><td colspan="11" class="text-center py-3 text-muted">No rolls assigned.</td></tr>'}
                         </tbody>
                     </table>
                 </div>
