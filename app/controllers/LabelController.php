@@ -1656,6 +1656,7 @@ class LabelController extends Controller {
                             cat.style_code AS catalog_code,
                             c.name AS category_name,
                             sc.name AS subcategory_name,
+                            ssc.name AS sub_subcategory_name,
                             b.name AS brand_name,
                             v.product_code AS v_sku,
                             v.name AS v_name,
@@ -1676,6 +1677,7 @@ class LabelController extends Controller {
                      LEFT JOIN variants v ON si.variant_id = v.id
                      LEFT JOIN categories c ON c.id = COALESCE(NULLIF(cat.category_id, 0), v.category_id)
                      LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
+                     LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), cat.sub_sub_category_id)
                      LEFT JOIN brands b ON v.brand_id = b.id
                      WHERE si.stitching_id = ?" . ($cid ? " AND (sl.concern_id = ? OR sl.concern_id = 1 OR sl.concern_id IS NULL)" : "") . "
                      ORDER BY si.catalog_id ASC, " . self::sizeOrderSql('si.size') . ", si.id ASC",
@@ -1802,7 +1804,7 @@ class LabelController extends Controller {
                         return;
                     }
 
-                    $prodName = $bItem['variant_name'] ?: ($bItem['catalog_name'] ?: 'In-House Garment');
+                    $prodName = trim((string)($bItem['sub_subcategory_name'] ?? '')) ?: (trim((string)($bItem['program_name'] ?? '')) ?: ($bItem['variant_name'] ?: ($bItem['catalog_name'] ?: 'In-House Garment')));
                     $tagCode = QrService::formatBrandVariantCode($itemVariantId);
                     if ($tagCode === '') {
                         $this->flash('error', 'Could not generate a product code for the saved variant.');
@@ -1941,6 +1943,7 @@ class LabelController extends Controller {
                         cat.style_code AS catalog_code,
                         c.name AS category_name,
                         sc.name AS subcategory_name,
+                        ssc.name AS sub_subcategory_name,
                         b.name AS brand_name,
                         v.attributes AS v_attributes,
                         pbi.color AS roll_color,
@@ -1957,6 +1960,7 @@ class LabelController extends Controller {
                  LEFT JOIN variants v ON si.variant_id = v.id
                  LEFT JOIN categories c ON c.id = COALESCE(NULLIF(cat.category_id, 0), v.category_id)
                  LEFT JOIN subcategories sc ON sc.id = COALESCE(NULLIF(cat.subcategory_id, 0), v.subcategory_id)
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = COALESCE(NULLIF(pr.sub_sub_category_id, 0), cat.sub_sub_category_id)
                  LEFT JOIN brands b ON v.brand_id = b.id
                  WHERE si.id = ?" . ($cid ? " AND (sl.concern_id = ? OR sl.concern_id = 1 OR sl.concern_id IS NULL)" : ""),
                 $cid ? [$itemId, $cid] : [$itemId]
@@ -2075,7 +2079,7 @@ class LabelController extends Controller {
                 return;
             }
 
-            $prodName = $item['variant_name'] ?: 'In-House Garment';
+            $prodName = trim((string)($item['sub_subcategory_name'] ?? '')) ?: (trim((string)($item['program_name'] ?? '')) ?: ($item['variant_name'] ?: 'In-House Garment'));
             $tagCode = QrService::formatBrandVariantCode($variantId);
             if ($tagCode === '') {
                 $this->flash('error', 'Could not generate a product code for the saved variant.');

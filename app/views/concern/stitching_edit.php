@@ -254,44 +254,6 @@
                             $editCatalogGroups[$gKey]['count']++;
                         }
                     ?>
-                    <?php if (!empty($editCatalogGroups)):
-                        $editLabelNameMode = (($batch['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                    ?>
-                    <div id="catalogNamesToolbar" class="bg-light bg-opacity-50 px-3 py-2.5 border-bottom">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div class="small fw-bold text-dark d-flex align-items-center gap-1">
-                                <i class="bi bi-pencil-square text-primary"></i> Catalog Label Names
-                                <span class="text-muted fw-normal d-none d-sm-inline">(printed on labels)</span>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="small text-muted fw-semibold">Show on Label:</span>
-                                <div class="btn-group btn-group-sm" role="group" aria-label="Label name display mode">
-                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeSubcat" value="subcategory" <?= $editLabelNameMode === 'subcategory' ? 'checked' : '' ?>>
-                                    <label class="btn btn-outline-primary fw-semibold px-2.5" for="editModeSubcat">Subcategory</label>
-                                    <input type="radio" class="btn-check" name="label_name_mode" id="editModeProduct" value="product" <?= $editLabelNameMode === 'product' ? 'checked' : '' ?>>
-                                    <label class="btn btn-outline-primary fw-semibold px-2.5" for="editModeProduct">Product Name</label>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row g-2">
-                            <?php foreach ($editCatalogGroups as $cg): ?>
-                                <div class="col-md-4 col-sm-6">
-                                    <div class="border rounded-3 p-2 bg-white">
-                                        <label class="form-label small fw-semibold text-secondary mb-1 text-truncate d-block" style="font-size: 0.74rem;" title="<?= htmlspecialchars($cg['label']) ?>">
-                                            <i class="bi bi-tag text-primary me-1"></i><?= htmlspecialchars($cg['label']) ?>
-                                        </label>
-                                        <input type="text"
-                                               class="form-control form-control-sm catalog-label-name-input"
-                                               data-cat-group="<?= htmlspecialchars($cg['key']) ?>"
-                                               value="<?= htmlspecialchars($cg['label_name']) ?>"
-                                               maxlength="255"
-                                               placeholder="Enter label name...">
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                    <?php endif; ?>
                     <div id="pricingToolbar" class="bg-light px-3 py-2 border-bottom">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small fw-bold text-secondary d-flex align-items-center gap-1 text-nowrap">

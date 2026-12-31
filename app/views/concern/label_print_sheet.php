@@ -739,14 +739,7 @@ if (!empty($multiLabels)) {
                 }
                 $paDateCode = $paMonthYear;
                 if ($isProduction) {
-                    $paCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
-                    $paSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
-                    $paLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                    $paProductTitle = strtoupper(trim(
-                        ($paLabelMode === 'product' && $paCatalogLabelName !== '')
-                            ? $paCatalogLabelName
-                            : ($paSubcategory ?: ($hTitle ?: 'PRODUCT'))
-                    ));
+                    $paProductTitle = strtoupper(trim((string) ($hTitle ?: $l1Val ?: 'PRODUCT')));
                     $paProdSize = implode(' / ', array_filter(
                         [$vSize, $paDateCode],
                         static fn($value) => trim((string) $value) !== ''
@@ -923,10 +916,7 @@ if (!empty($multiLabels)) {
                         <?php
                 elseif ($isProduction):
                     $prodBrand = trim((string) ($lbl['brand_name'] ?? ''));
-                    $prodCatalogLabelName = trim((string) ($lbl['catalog_label_name'] ?? ''));
-                    $prodSubcategory = trim((string) ($lbl['subcategory_name'] ?? ''));
-                    $prodLabelMode = (($lbl['label_name_mode'] ?? 'subcategory') === 'product') ? 'product' : 'subcategory';
-                    $prodPrefixName = ($prodLabelMode === 'product' && $prodCatalogLabelName !== '') ? $prodCatalogLabelName : $prodSubcategory;
+                    $prodPrefixName = strtoupper(trim((string) ($hTitle ?: $l1Val ?: 'PRODUCT')));
                     $prodColor = $withoutStandardPlaceholder($lbl['variant_color'] ?? ($l2Val ?? ''));
                     $prodDateRaw = trim((string) ($lbl['stitching_date'] ?? $lbl['purchase_date'] ?? ''));
                     $prodMonthYear = '';
