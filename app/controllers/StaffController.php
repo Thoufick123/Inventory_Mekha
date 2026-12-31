@@ -20,7 +20,7 @@ class StaffController extends Controller {
     }
 
     protected function ensureSchema(): void {
-        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('staff')) {
+        if (self::$schemaEnsured || \App\Core\SchemaGuard::isReady('staff_v2')) {
             self::$schemaEnsured = true;
             return;
         }
@@ -139,6 +139,10 @@ class StaffController extends Controller {
             if (!in_array('employee_id', $userCols, true)) {
                 DB::query("ALTER TABLE `users` ADD COLUMN `employee_id` VARCHAR(50) NULL DEFAULT NULL AFTER `name`");
             }
+            $emailColInfo = DB::fetch("SHOW COLUMNS FROM `users` LIKE 'email'");
+            if ($emailColInfo && strtoupper((string)($emailColInfo['Null'] ?? 'NO')) !== 'YES') {
+                DB::query("ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(120) NULL DEFAULT NULL");
+            }
             $userIndexes = array_column(DB::fetchAll('SHOW INDEX FROM `users`'), 'Key_name');
             if (!in_array('idx_users_employee_id', $userIndexes, true)) {
                 DB::query("ALTER TABLE `users` ADD INDEX `idx_users_employee_id` (`employee_id`)");
@@ -201,7 +205,7 @@ class StaffController extends Controller {
             } catch (\Throwable $e) {}
 
             self::$schemaEnsured = true;
-            \App\Core\SchemaGuard::markReady('staff');
+            \App\Core\SchemaGuard::markReady('staff_v2');
         } catch (\Throwable $e) {
             error_log('StaffController ensureSchema error: ' . $e->getMessage());
             throw $e;
@@ -843,7 +847,7 @@ class StaffController extends Controller {
                 if (!empty($_POST['perms']) || $isAdminAccess) {
                     $this->persistUserPermissions($userId, (array)($_POST['perms'] ?? []), $concernIds);
                 }
-            } elseif ($email !== '' && ($passwordHash || $selectedRole || $isAdminAccess)) {
+            } elseif ($email !== '' || $passwordHash || $selectedRole || $isAdminAccess) {
                 $passHash = $passwordHash ?: password_hash('password123', PASSWORD_BCRYPT);
                 if ($isAdminAccess) {
                     $roleId = $adminRoleId;
@@ -855,10 +859,11 @@ class StaffController extends Controller {
                 }
 
                 $userNameToSave = $username !== '' ? $username : $name;
+                $userEmailToSave = $email !== '' ? $email : null;
                 DB::query(
                     "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$userConcernId, $roleId, $userNameToSave, $employeeId, $email, $passHash, $phone, $status]
+                    [$userConcernId, $roleId, $userNameToSave, $employeeId, $userEmailToSave, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
 
@@ -1062,9 +1067,10 @@ class StaffController extends Controller {
             }
 
             $userConcernId = $isAdminAccess ? null : $cid;
+            $userEmailToSave = $email !== '' ? $email : null;
             if ($userId) {
                 $uSql = "UPDATE users SET name = ?, employee_id = ?, email = ?, concern_id = ?, phone = ?, status = ?";
-                $uParams = [$name, $employeeId !== '' ? $employeeId : null, $email, $userConcernId, $phone, $status];
+                $uParams = [$name, $employeeId !== '' ? $employeeId : null, $userEmailToSave, $userConcernId, $phone, $status];
                 if ($password !== '') {
                     $uSql .= ", password_hash = ?";
                     $uParams[] = $passwordHash;
@@ -1076,13 +1082,13 @@ class StaffController extends Controller {
                 $uSql .= " WHERE id = ?";
                 $uParams[] = $userId;
                 DB::query($uSql, $uParams);
-            } elseif ($email !== '') {
+            } elseif ($email !== '' || $password !== '' || $roleId || $isAdminAccess || !empty($_POST['perms']) || !empty($_POST['has_perms_matrix'])) {
                 $assignedRole = $roleId ?: (int)DB::fetchValue("SELECT id FROM roles WHERE (concern_id = ? OR concern_id IS NULL) AND name != 'Super Admin' LIMIT 1", [$cid]) ?: 3;
                 $passHash = $passwordHash ?: password_hash('password123', PASSWORD_BCRYPT);
                 DB::query(
                     "INSERT INTO users (concern_id, role_id, name, employee_id, email, password_hash, phone, status, created_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-                    [$userConcernId, $assignedRole, $name, $employeeId !== '' ? $employeeId : null, $email, $passHash, $phone, $status]
+                    [$userConcernId, $assignedRole, $name, $employeeId !== '' ? $employeeId : null, $userEmailToSave, $passHash, $phone, $status]
                 );
                 $userId = (int)DB::lastInsertId();
             }
