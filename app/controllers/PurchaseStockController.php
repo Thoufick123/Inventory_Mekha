@@ -1497,7 +1497,7 @@ class PurchaseStockController extends Controller {
                         COALESCE(pbi.pattern, '') AS pattern,
                         pbi.qty AS qty,
                         COALESCE(pbi.unit, 'pcs') AS unit,
-                        COALESCE(pbi.net_weight, 0) AS weight,
+                        COALESCE(NULLIF(pbi.net_weight, 0), pbi.gross_weight, 0) AS weight,
                         COALESCE(c.name, '-') AS concern_name,
                         COALESCE(s.name, 'Direct Entry') AS party_name,
                         'Purchase stock inwarded' AS remarks
@@ -1711,7 +1711,7 @@ class PurchaseStockController extends Controller {
                             COALESCE(pbi.pattern, '') AS pattern,
                             COALESCE(pbi.unit, 'pcs') AS unit,
                             COALESCE(c.name, '-') AS concern_name,
-                            COALESCE(u.username, 'Admin') AS party_name
+                            COALESCE(u.name, 'Admin') AS party_name
                      FROM purchase_stock_edit_history pseh
                      JOIN purchase_bill_items pbi ON pbi.id = pseh.purchase_bill_item_id
                      JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
@@ -1732,6 +1732,11 @@ class PurchaseStockController extends Controller {
                     }
                     $reasonStr = trim((string)($er['reason'] ?? 'Stock adjusted'));
                     $isDel = stripos($reasonStr, 'Deleted from Purchase Stock') !== false;
+                    $rowWeight = abs($wtDiff) > 0.0001
+                        ? abs($wtDiff)
+                        : ((string)$er['section_type'] === 'rolls'
+                            ? (float)($after['net_weight'] ?? $before['net_weight'] ?? 0)
+                            : 0.0);
                     $ledger[] = [
                         'sort_id'       => (int)$er['sort_id'],
                         'txn_date'      => (string)$er['txn_date'],
@@ -1746,7 +1751,7 @@ class PurchaseStockController extends Controller {
                         'pattern'       => (string)($er['pattern'] ?? ''),
                         'qty'           => abs($qtyDiff),
                         'unit'          => (string)($er['unit'] ?? 'pcs'),
-                        'weight'        => abs($wtDiff),
+                        'weight'        => $rowWeight,
                         'concern_name'  => (string)($er['concern_name'] ?? '-'),
                         'party_name'    => (string)($er['party_name'] ?? 'Admin'),
                         'remarks'       => $reasonStr,
@@ -1790,7 +1795,7 @@ class PurchaseStockController extends Controller {
             $before = (float)($runningBalances[$balKey] ?? 0.0);
             $mType = (string)($row['movement_type'] ?? 'INWARD');
             $qty = (float)($row['qty'] ?? 0.0);
-            if (in_array($mType, ['INWARD', 'DAMAGE_REVERSED'], true)) {
+            if (in_array($mType, ['INWARD', 'DAMAGE_REVERSED', 'STOCK_EDIT_PLUS'], true)) {
                 $delta = $qty;
             } elseif ($mType === 'DAMAGE_WRITEOFF') {
                 $delta = 0.0;
