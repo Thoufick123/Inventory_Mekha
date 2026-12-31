@@ -303,14 +303,20 @@ function viewPurchaseStock(button) {
             `).join('');
         };
 
+        const formatCleanNum = (v) => {
+            const n = parseFloat(v || 0);
+            if (!Number.isFinite(n)) return '0';
+            return String(Math.round(n * 100) / 100);
+        };
+
         if (data.section_type === 'rolls') {
             const batches = Array.isArray(data.batches) ? data.batches : [];
             let batchRows = batches.length ? batches.map(b => `
                 <tr>
                     <td class="font-monospace small">${escapeHtmlHtml(b.supplier_invoice_no || '-')}</td>
                     <td class="small">${escapeHtmlHtml(b.supplier_name || 'Direct Entry')}${b.bill_date ? `<div class="text-muted" style="font-size:0.72rem;">${escapeHtmlHtml(b.bill_date)}</div>` : ''}</td>
-                    <td class="small text-end">${parseFloat(b.qty || 0).toFixed(2)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
-                    <td class="small text-end">${parseFloat(b.net_weight || 0).toFixed(2)} kg</td>
+                    <td class="small text-end">${formatCleanNum(b.qty)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
+                    <td class="small text-end">${formatCleanNum(b.net_weight)} kg</td>
                     <td class="small text-end fw-semibold">${formatInr(b.unit_price || 0)}</td>
                     <td class="small">${renderEditHistory(b.edit_history, b.edit_reason)}</td>
                 </tr>
@@ -323,8 +329,8 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-3', 'Color / Shade', `<span class="fw-bold text-uppercase text-dark fs-6">${escapeHtmlHtml(item.color || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'HSN Code', `<span class="fw-bold font-monospace text-dark fs-6">${escapeHtmlHtml(item.hsn_code || '-')}</span>`, true)}
                     ${detailCard('col-md-3', 'Purchase Date', `<span class="fw-bold text-dark fs-6">${escapeHtmlHtml(item.purchase_date || 'No date')}</span>`, true)}
-                    ${detailCard('col-md-3', 'Accumulated Stock', `<span class="fw-bold text-primary fs-6">${parseFloat(item.qty || 0).toFixed(2)} ${escapeHtmlHtml(item.unit || 'Rolls')}</span>`)}
-                    ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${parseFloat(item.net_weight || 0).toFixed(2)} kg</span>`)}
+                    ${detailCard('col-md-3', 'Accumulated Stock', `<span class="fw-bold text-primary fs-6">${formatCleanNum(item.qty)} ${escapeHtmlHtml(item.unit || 'Rolls')}</span>`)}
+                    ${detailCard('col-md-3', 'Total Fabric Weight', `<span class="fw-bold text-dark fs-6">${formatCleanNum(item.net_weight)} kg</span>`)}
                     ${detailCard('col-md-3', 'Unit Rate', `<span class="fw-bold text-dark fs-6">${formatInr(item.last_unit_price || 0)}</span>`)}
                     ${detailCard('col-md-3', 'Total Valuation', `<span class="fw-bold text-success fs-6">${formatInr(item.total_value || 0)}</span>`)}
                     ${detailCard('col-12', 'Edit History', renderEditHistory(item.edit_history, item.edit_reason))}
@@ -359,7 +365,7 @@ function viewPurchaseStock(button) {
                     ${detailCard('col-md-6', 'Item Name', `<span class="fw-bold text-dark">${escapeHtmlHtml(item.item_name || '-')}</span>`, true)}
                     ${detailCard('col-md-6', 'Item Code / SKU', `<span class="fw-bold font-monospace text-dark">${escapeHtmlHtml(item.item_code || '-')}</span>`, true)}
                     ${detailCard('col-md-4', 'Color / Spec', `<span class="fw-semibold text-dark">${escapeHtmlHtml((item.color || '-') + ' / ' + (item.specification || '-'))}</span>`)}
-                    ${detailCard('col-md-4', 'Quantity', `<span class="fw-bold text-primary">${parseFloat(item.qty || 0).toFixed(2)} ${escapeHtmlHtml(item.unit || 'Pieces')}</span>`)}
+                    ${detailCard('col-md-4', 'Quantity', `<span class="fw-bold text-primary">${formatCleanNum(item.qty)} ${escapeHtmlHtml(item.unit || 'Pieces')}</span>`)}
                     ${detailCard('col-md-4', 'Unit Price / MRP', `<span class="fw-bold text-dark">${formatInr(item.unit_price || 0)} / ${formatInr(item.mrp || 0)}</span>`)}
                     ${detailCard('col-md-4', 'Total Value', `<span class="fw-bold text-success">${formatInr(item.total_price || 0)}</span>`)}
                     ${detailCard('col-md-4', 'Invoice #', `<span class="fw-semibold font-monospace text-primary">${escapeHtmlHtml(item.supplier_invoice_no || '-')}</span>`)}

@@ -241,7 +241,7 @@
                                             <?= (float)$cr['qty'] ?> <span class="fw-normal text-muted"><?= htmlspecialchars($cr['unit'] ?: 'Rolls') ?></span>
                                         </td>
                                         <td class="fw-bold text-secondary py-1 px-2">
-                                            <?= number_format((float)$cr['net_weight'], 2) ?> kg
+                                            <?= rtrim(rtrim(number_format((float)$cr['net_weight'], 2, '.', ','), '0'), '.') ?> kg
                                         </td>
                                         <td class="text-end fw-semibold text-dark py-1 px-2">
                                             ₹<?= number_format((float)$cr['last_unit_price'], 0) ?>
@@ -500,7 +500,7 @@
                                         </td>
                                         <td class="font-monospace small"><?= htmlspecialchars($r['hsn_code'] ?: '-') ?></td>
                                         <td class="fw-semibold text-secondary">
-                                            <?= $wt > 0 ? number_format($wt, 2) . ' kg' : '-' ?>
+                                            <?= $wt > 0 ? rtrim(rtrim(number_format($wt, 2, '.', ','), '0'), '.') . ' kg' : '-' ?>
                                         </td>
                                         <td class="fw-bold text-dark">
                                             <?= (float)$availQty ?> <span class="fw-normal text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($r['unit'] ?: 'Rolls') ?></span>
@@ -1020,7 +1020,7 @@
                                         </td>
                                         <td class="text-end font-monospace text-muted"><?= number_format((float)($pl['qty_before'] ?? 0), 0) ?></td>
                                         <td class="text-end font-monospace fw-semibold text-dark"><?= number_format((float)($pl['qty_after'] ?? 0), 0) ?></td>
-                                        <td class="text-end font-monospace"><?= (float)($pl['weight'] ?? 0) > 0 ? number_format((float)$pl['weight'], 2) : '-' ?></td>
+                                        <td class="text-end font-monospace"><?= (float)($pl['weight'] ?? 0) > 0 ? rtrim(rtrim(number_format((float)$pl['weight'], 2, '.', ','), '0'), '.') : '-' ?></td>
                                         <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($pl['concern_name'] ?: '-') ?></span></td>
                                         <td class="small"><?= htmlspecialchars($pl['party_name'] ?: '-') ?></td>
                                         <td class="small text-muted"><?= htmlspecialchars($pl['remarks'] ?: '-') ?></td>

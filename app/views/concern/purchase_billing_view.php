@@ -395,7 +395,7 @@ if (empty($billAttachments) && !empty($bill['attachment_path'])) {
                                 <td class="font-monospace"><?= htmlspecialchars($r['hsn_code'] ?: '-') ?></td>
                                 <td><?= htmlspecialchars($r['color'] ?: ($r['specification'] ?: '-')) ?></td>
                                 <td><?= htmlspecialchars($r['pattern'] ?: '-') ?></td>
-                                <td class="fw-semibold text-primary"><?= number_format($weightKg, 2) ?> kg</td>
+                                <td class="fw-semibold text-primary"><?= rtrim(rtrim(number_format($weightKg, 2, '.', ','), '0'), '.') ?> kg</td>
                                 <td>₹<?= number_format($unitPrice, 2) ?></td>
                                 <td class="fw-semibold"><?= $qtyRq ?></td>
                                 <td class="fw-semibold">₹<?= number_format($baseVal, 2) ?></td>
@@ -1487,7 +1487,7 @@ if ($invNoForPa !== '') {
                                             }
                                         ?>
                                         <td class="text-end fw-semibold"><?= number_format((float)($it['qty'] ?? 0), 0) ?></td>
-                                        <td class="text-end"><?= number_format($paWeight, 2) ?></td>
+                                        <td class="text-end"><?= rtrim(rtrim(number_format($paWeight, 2, '.', ','), '0'), '.') ?></td>
                                         <td class="text-end">₹<?= number_format((float)($it['unit_price'] ?? 0), 0) ?></td>
                                         <td>
                                             <div><?= htmlspecialchars($it['hsn_code'] ?? '—') ?></div>
