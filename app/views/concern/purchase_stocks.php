@@ -1117,6 +1117,13 @@
     </div>
 </div>
 
+<style>
+<?php include __DIR__ . '/partials/pa_label_styles.php'; ?>
+.purchase-stock-label-preview {
+    width: 240px;
+    max-width: 100%;
+}
+</style>
 <div class="modal fade" id="rollQrModal" tabindex="-1" aria-labelledby="rollQrModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
