@@ -363,9 +363,8 @@ function viewPurchaseStock(button) {
                     <td class="small text-end">${formatCleanNum(b.qty)} ${escapeHtmlHtml(b.unit || 'Rolls')}</td>
                     <td class="small text-end">${formatCleanNum(b.net_weight)} kg</td>
                     <td class="small text-end fw-semibold">${formatInr(b.unit_price || 0)}</td>
-                    <td class="small">${renderEditHistory(b.edit_history, b.edit_reason)}</td>
                 </tr>
-            `).join('') : '<tr><td colspan="6" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
+            `).join('') : '<tr><td colspan="5" class="text-center text-muted small py-3">No individual batch records found.</td></tr>';
 
             bodyEl.innerHTML = `
                 <div class="row g-3 mb-4">
@@ -396,7 +395,6 @@ function viewPurchaseStock(button) {
                                     <th class="text-end">Qty</th>
                                     <th class="text-end">Weight</th>
                                     <th class="text-end">Rate</th>
-                                    <th>Edit Reason</th>
                                 </tr>
                             </thead>
                             <tbody>${batchRows}</tbody>
