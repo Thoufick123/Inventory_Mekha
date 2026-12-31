@@ -1135,6 +1135,9 @@ class RollRegistryService {
         $latestItemUnitPrice = $hasStockOverrides
             ? 'COALESCE(latest_item_override.unit_price, latest_item.unit_price)'
             : 'latest_item.unit_price';
+        $latestItemHsn = $hasStockOverrides
+            ? "COALESCE(NULLIF(TRIM(latest_item_override.hsn_code), ''), NULLIF(TRIM(latest_item.hsn_code), ''), '')"
+            : "COALESCE(NULLIF(TRIM(latest_item.hsn_code), ''), '')";
 
         $where = [];
         $params = [];
@@ -1191,6 +1194,7 @@ class RollRegistryService {
                     {$latestItemPattern} AS last_item_pattern,
                     latest_item.specification AS last_item_specification,
                     {$latestItemUnitPrice} AS last_item_unit_price,
+                    {$latestItemHsn} AS latest_item_hsn_code,
                     latest_item.mrp AS last_item_mrp,
                     latest_item.purchase_bill_id AS last_item_bill_id,
                     COALESCE(latest_item.purchase_date, latest_bill.bill_date, DATE(latest_bill.created_at)) AS last_item_label_date
@@ -1241,7 +1245,9 @@ class RollRegistryService {
             if ($row['override_id'] !== null) {
                 $row['color'] = $row['override_color'];
                 $row['design_name'] = $row['override_design_name'];
-                $row['hsn_code'] = $row['override_hsn_code'];
+                $row['hsn_code'] = trim((string)($row['override_hsn_code'] ?? '')) !== ''
+                    ? $row['override_hsn_code']
+                    : (trim((string)($row['hsn_code'] ?? '')) !== '' ? $row['hsn_code'] : ($row['latest_item_hsn_code'] ?? ''));
                 $row['qty'] = $row['override_qty_adjustment'] !== null
                     ? max(0.0, (float)$row['qty'] + (float)$row['override_qty_adjustment'])
                     : $row['override_qty'];
@@ -1250,6 +1256,8 @@ class RollRegistryService {
                 $row['last_unit_price'] = $row['override_last_unit_price'];
                 $row['total_value'] = $row['override_total_value'];
                 $row['edit_reason'] = (string)($row['override_edit_reason'] ?? '');
+            } elseif (trim((string)($row['hsn_code'] ?? '')) === '' && trim((string)($row['latest_item_hsn_code'] ?? '')) !== '') {
+                $row['hsn_code'] = $row['latest_item_hsn_code'];
             }
         }
         unset($row);

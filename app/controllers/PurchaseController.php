@@ -1269,7 +1269,7 @@ class PurchaseController extends Controller
                     $dispHsn !== '' ? $dispHsn : '-',
                     $qty,
                     $item['unit'] ?: 'Pcs',
-                    number_format($unitRate, 2, '.', ''),
+                    number_format($unitRate, 3, '.', ''),
                     number_format($baseVal, 2, '.', ''),
                     $item['tax_mode'] ?: 'Exclude GST',
                     $item['gst_type'] ?: 'Exempted',
@@ -1279,7 +1279,11 @@ class PurchaseController extends Controller
                 ];
             }
 
-            fputcsv($out, \App\Core\MoneyFormatter::formatExportRow($csvRow, $itemCsvHeaders));
+            $formattedCsvRow = \App\Core\MoneyFormatter::formatExportRow($csvRow, $itemCsvHeaders);
+            if (!$isProductAddingBill && isset($unitRate)) {
+                $formattedCsvRow[6] = '₹' . number_format($unitRate, 3, '.', ',');
+            }
+            fputcsv($out, $formattedCsvRow);
         }
 
         // Summary row
