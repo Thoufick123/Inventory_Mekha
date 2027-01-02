@@ -1522,6 +1522,9 @@ function updateAssetCodePreview(category) {
     const input = document.getElementById('add_asset_code');
     const nextId = Number(input.dataset.nextId || 1);
     input.value = 'AST-' + assetCategoryPrefix(category) + '-' + String(nextId).padStart(3, '0');
+    if (typeof refreshAddAssetLabelRows === 'function') {
+        refreshAddAssetLabelRows();
+    }
 }
 
 bindAssetCategorySelect(
@@ -1596,14 +1599,15 @@ function renderAssetUnitStaffRows(containerId, countBadgeId, assetId, assetCode,
     const existingLabelMap = {};
     const existingStatusMap = {};
     const existingUnits = {};
+    const isNewAsset = String(assetId || '').trim() === '';
     container.querySelectorAll('input[data-unit-no]').forEach((inp) => {
         existingMap[inp.dataset.unitNo] = inp.value;
-        if (inp.dataset.labelCode) {
+        if (!isNewAsset && inp.dataset.labelCode) {
             existingLabelMap[inp.dataset.unitNo] = inp.dataset.labelCode;
         }
         existingUnits[inp.dataset.unitNo] = {
             unit_no: Number(inp.dataset.unitNo),
-            label_code: inp.dataset.labelCode || ''
+            label_code: isNewAsset ? '' : (inp.dataset.labelCode || '')
         };
     });
     container.querySelectorAll('select[data-unit-status]').forEach((select) => {
